@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using NexaGEM.Abstractions;
@@ -12,6 +13,12 @@ namespace NexaSimulator.Desktop
     public partial class SecsWindow : ISendLogHost
     {
         private SendLogWindow? _sendLog;
+        private int _connectionVersion;
+        int ISendLogHost.ConnectionVersion => _connectionVersion;
+        string ISendLogHost.Endpoint => (_session?.Settings.Role ?? SelectedRole()) == EquipmentRole.Host
+            ? "호스트 · " + AddressBox.Text + ":" + PortBox.Text
+            : "장비 · " + AddressBox.Text + ":" + PortBox.Text;
+        bool ISendLogHost.Confirm(string message) => AskYesNo(message, "전송 내용 확인");
 
         SmdFile ISendLogHost.Smd => _smd;
 
@@ -20,6 +27,31 @@ namespace NexaSimulator.Desktop
         private void OnSendLog(object sender, RoutedEventArgs e) => ShowSendLog(fromViewer: false);
 
         private void OnSendViewerLog(object sender, RoutedEventArgs e) => ShowSendLog(fromViewer: true);
+
+        private void OnEditViewerRows(object sender, RoutedEventArgs e)
+        {
+            var selected = ViewerGrid.SelectedItems.Cast<ViewModels.SecsLogRow>()
+                .Select(r => r.Pair.Kind == PairKind.Reply || r.Pair.Kind == PairKind.ErrorReply
+                    ? _viewerRows[r.Pair.Partner] : r).ToHashSet();
+            var requests = _viewerRows.Where(selected.Contains).ToList();
+            if (requests.Count == 0) return;
+            var window = CreateSendLog(false);
+            if (window.CanReplace())
+            {
+                var entries = requests.Select(r => r.Entry).ToList();
+                window.Input.LoadEntries(entries, "선택한 로그 " + entries.Count + "건",
+                    string.Concat(entries.Select(r => r.ToText())), _formats.FirstOrDefault(), ViewerWriter());
+                for (int i = 0; i < requests.Count; i++)
+                {
+                    var pair = requests[i].Pair;
+                    window.Rows[i].Recorded = pair.Kind == PairKind.Request || pair.Kind == PairKind.ErrorRequest
+                        ? _viewerRows[pair.Partner].Entry : null;
+                }
+                window.RefreshDetail();
+            }
+            window.Show();
+            window.Activate();
+        }
 
         /// <summary>창을 띄운다. 이미 떠 있으면 앞으로 가져온다. 메인 창을 막지 않아서 보내면서 주고받은 메시지를 볼 수 있다.</summary>
         private void ShowSendLog(bool fromViewer)
@@ -41,7 +73,7 @@ namespace NexaSimulator.Desktop
                 window.Closed += (s, e) => _sendLog = null;
             }
 
-            if (fromViewer && _viewerTitle is not null && !window.IsSending)
+            if (fromViewer && _viewerTitle is not null && window.CanReplace())
                 window.Input.LoadEntries(_viewerEntries, _viewerTitle, _viewerText, FormatBox.SelectedItem as LogFormat, ViewerWriter());
             return window;
         }
@@ -56,9 +88,18 @@ namespace NexaSimulator.Desktop
                 var reply = await session.SendAsync(entry.Stream, entry.Function, entry.Wait, entry.Body?.Item, name);
                 if (reply is null) return new SendOutcome("보냄", "success");
                 var took = " · " + clock.ElapsedMilliseconds + "ms";
-                return reply.Function == 0
-                    ? new SendOutcome("S" + reply.Stream + "F0 받음" + took, "warning", "상대가 중단(F0)으로 답함")
-                    : new SendOutcome("S" + reply.Stream + "F" + reply.Function + " 받음" + took, "success");
+                if (reply.Function == 0)
+                    return new SendOutcome("S" + reply.Stream + "F0 받음" + took, "warning", "상대가 중단(F0)으로 답함", reply);
+                if (reply.Stream == 2 && reply.Function == 42)
+                {
+                    var ack = reply.Root?.Format == SecsFormat.List ? reply.Root.Items.FirstOrDefault() : null;
+                    if (ack?.Format != SecsFormat.Binary || ack.Count != 1)
+                        return new SendOutcome("S2F42 확인 필요", "warning", "HCACK 형식을 확인하세요.", reply);
+                    var code = ack.GetValue<byte>();
+                    if (code != 0 && code != 4)
+                        return new SendOutcome("HCACK " + code, "warning", "명령 처리 결과를 확인하세요.", reply);
+                }
+                return new SendOutcome("S" + reply.Stream + "F" + reply.Function + " 받음" + took, "success", null, reply);
             }
             catch (InvalidOperationException ex)
             {

@@ -237,7 +237,11 @@ namespace NexaSimulator.Desktop
             var problem = connected && _connected;
             var changed = connected != _connected;
             _connected = connected;
-            if (changed) _engine.OnConnected(connected);
+            if (changed)
+            {
+                _connectionVersion++;
+                _engine.OnConnected(connected);
+            }
             if (problem)
             {
                 Notify(NoticeLevel.Warning, text);
@@ -269,6 +273,7 @@ namespace NexaSimulator.Desktop
             ShowSendHint();
             ScenarioPane.ShowRun();
             _sendLog?.ShowState();
+            if (!_connected) _sendLog?.StopSending();
         }
 
         /// <summary>옆 칸이 이보다 낮으면 연결 설정을 스스로 접어 메시지 목록에 자리를 준다.</summary>

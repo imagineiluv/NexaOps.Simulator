@@ -59,6 +59,39 @@ try {
     $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No }
     $w.Show()
     Pump 800
+    if (!$Only -or $Only -contains 'edit' -or $Only -contains 'edit-error' -or $Only -contains 'edit-body') {
+        $w.FindName('RoleBox').SelectedIndex = 1
+        $edit = $w.CreateSendLog($false)
+        Set-CaptureWindow $edit $Width $Height $Scale
+        $edit.Show()
+        [void]$edit.Input.LoadFile((Join-Path $samples 'example-vendor.log'))
+        $edit.FindName('RowGrid').SelectedIndex = 2
+        $field = $edit.Rows[2].Fields[1]
+        Pump 300
+        $grid = $edit.FindName('FieldGrid')
+        $grid.SelectedIndex = 1
+        $cell = $grid.Columns[3].GetCellContent($field)
+        $box = [System.Windows.Media.VisualTreeHelper]::GetChild($cell, 0)
+        $box.Text = 'LOT002'
+        Pump 400
+        if ($field.Value -ne 'LOT002') { throw '보낼 값 편집이 반영되지 않았다.' }
+        Save-Shot $edit (Join-Path $Out "simulator-edit-$suffix.png") $Width $Height $Scale
+        $edit.FindName('EditTabs').SelectedIndex = 1
+        $edit.FindName('RepeatBox').Text = '3'
+        $edit.FindName('DelayBox').Text = '1000'
+        $edit.FindName('IncrementBox').IsChecked = $true
+        Pump 300
+        Save-Shot $edit (Join-Path $Out "simulator-edit-body-$suffix.png") $Width $Height $Scale
+        $edit.FindName('EditTabs').SelectedIndex = 0
+        $edit.FindName('RepeatBox').Text = '1'
+        $edit.FindName('DelayBox').Text = '0'
+        $edit.FindName('IncrementBox').IsChecked = $false
+        $field.Value = '생산LOT'
+        Pump 300
+        Save-Shot $edit (Join-Path $Out "simulator-edit-error-$suffix.png") $Width $Height $Scale
+        $edit.Close()
+        $w.FindName('RoleBox').SelectedIndex = 0
+    }
     # 테마 단추가 찍는 테마를 가리키게 한다(누른 것으로만 보이게 하고 사용자 폴더에는 기억하지 않는다).
     $loading = $w.GetType().GetField('_loading', [System.Reflection.BindingFlags]'Instance, NonPublic')
     $loading.SetValue($w, $true)
@@ -109,6 +142,22 @@ try {
     }
     Select-LastLive
     Shot 'connected'
+    if (!$Only -or $Only -contains 'edit-result') {
+        $edit = $w.CreateSendLog($false)
+        Set-CaptureWindow $edit $Width $Height $Scale
+        $edit.Show()
+        $lines = @($live.Items | Where-Object { $_.Entry.Stream -eq 6 } | ForEach-Object { $_.Entry.ToText($null) })
+        $edit.LoadText(($lines -join ''), 'S6F11.log')
+        $edit.Rows[0].Fields[1].Value = '5001'
+        $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::Yes }
+        try { Wait-Task ($edit.SendPickedAsync()) }
+        finally { $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No } }
+        if ($edit.Rows[0].ResultText -notlike 'S6F12*') { throw '수정한 요청의 응답을 받지 못했다.' }
+        $edit.FindName('EditTabs').SelectedIndex = 2
+        Pump 400
+        Save-Shot $edit (Join-Path $Out "simulator-edit-result-$suffix.png") $Width $Height $Scale
+        $edit.Close()
+    }
 
     # ── 타이머·통신 이상 칸을 편 화면(응답 지연과 틀린 응답을 켬) ──
     $w.FindName('ReplyDelayBox').Text = '300'

@@ -830,11 +830,13 @@
                     <TextBlock Text="SMD 만들기…" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="EditViewerButton" DockPanel.Dock="Right" Click="OnEditViewerRows" Content="선택한 요청 편집" VerticalAlignment="Bottom" Margin="10,0,0,6"
+                        ToolTip="선택한 행만 편집합니다. 응답은 일치하는 원 요청으로 이동합니다." />
                 <Button x:Name="SendViewerLogButton" DockPanel.Dock="Right" Click="OnSendViewerLog" VerticalAlignment="Bottom" Margin="12,0,0,6"
                         ToolTip="읽은 메시지를 형식 확인 후 바로 전송 (Ctrl+L). 보낼 것을 고르는 창 표시">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Nx.ButtonIcon}" Text="&#xE8E5;" />
-                    <TextBlock Text="로그로 보내기…" />
+                    <TextBlock Text="전체 로그로 보내기…" />
                   </StackPanel>
                 </Button>
                 <WrapPanel>

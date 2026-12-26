@@ -141,6 +141,8 @@
     <Compile Include="StartupOptions.cs" />
     <Compile Include="ViewModels\ScenarioRows.cs" />
     <Compile Include="ViewModels\SecsRows.cs" />
+    <Compile Include="ViewModels\LogDraft.cs" />
+    <Compile Include="ViewModels\LogPlayback.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Help.txt" />
