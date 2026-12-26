@@ -68,6 +68,10 @@ namespace NexaSimulator.Desktop
             {
                 return new SendOutcome("중지", "muted", "연결 중지. 요청은 이미 나갔을 수 있음");
             }
+            catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
+            {
+                return new SendOutcome(error, "warning", SecsSession.Explain(ex));
+            }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
                 // 요청은 이미 나갔다. 보내지 못했다고 하면 같은 것을 다시 보내게 된다.

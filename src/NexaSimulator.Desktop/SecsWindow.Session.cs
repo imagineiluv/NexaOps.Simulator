@@ -182,9 +182,15 @@ namespace NexaSimulator.Desktop
                 AddLive(entry, settings.Role);
                 if (ReferenceEquals(_session, session)) TellScenarios(entry);
             }));
-            session.NoReply += systemBytes => Dispatcher.BeginInvoke(new Action(() =>
+            session.RequestTimedOut += request => Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (!_closed) MarkNoReply(systemBytes, settings.T3);
+                if (!_closed) MarkNoReply(request, settings.T3);
+            }));
+            session.ConnectionEnded += id => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closed) return;
+                _live.LastOrDefault(r => r.Entry.ConnectionId == id)?.Entry.MarkConnectionEnded();
+                _logWriter.EndConnection(id);
             }));
             // SMD는 화면 스레드에서만 만지므로 답도 화면 스레드에서 고른다. 도는 시나리오가 답할 것이 있으면 그것이 먼저다.
             session.ReplyPicker = async request =>
@@ -382,6 +388,10 @@ namespace NexaSimulator.Desktop
             catch (OperationCanceledException)
             {
                 Notify(NoticeLevel.Warning, what + ": 연결을 멈춰서 그만뒀다.");
+            }
+            catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
+            {
+                Notify(NoticeLevel.Warning, what + " " + error + " 오류 응답.", "로그 뷰어의 S9 오류만 필터에서 원 요청과 오류 본문을 확인하세요.");
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
@@ -606,9 +616,9 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>답을 받지 못한 요청의 줄에 표시한다. '기록 안 함'이거나 이미 지운 줄이면 없다.</summary>
-        private void MarkNoReply(uint systemBytes, int t3)
+        private void MarkNoReply(LogEntry request, int t3)
         {
-            var row = _live.LastOrDefault(r => r.IsSent && r.Entry.Wait && r.Entry.SystemBytes == systemBytes);
+            var row = _live.LastOrDefault(r => ReferenceEquals(r.Entry, request));
             row?.MarkNoReply("요청은 보냄. T3 " + t3 + "초 안에 답 없음.");
         }
 

@@ -501,6 +501,35 @@ namespace NexaSimulator.Tests
         });
 
         [Fact]
+        public void Viewer_filters_S9_with_its_original_request() => _wpf.Run(() =>
+        {
+            var path = Path.GetTempFileName();
+            var window = Open();
+            try
+            {
+                File.WriteAllText(path, "10:00:00 SEND S6F11 W SB=0x05 CONN=cell7\n" +
+                    "10:00:01 RECV S9F7 SB=0x08 CONN=cell7\n" +
+                    "<B [10] 0x00 0x01 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>\n" +
+                    "10:00:02 SEND S1F1 W SB=0x09 CONN=cell7");
+                ((TabControl)window.FindName("Tabs")).SelectedItem = window.FindName("ViewerTab");
+                WpfThread.Settle();
+                Assert.True(window.OpenLog(path));
+                var filter = (CheckBox)window.FindName("ErrorsOnlyBox");
+                filter.IsChecked = true;
+                filter.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var rows = Grid(window, "ViewerGrid").Items.Cast<SecsLogRow>().ToArray();
+                Assert.Equal(new[] { "S6F11 W", "S9F7" }, rows.Select(r => r.SxFy));
+                Assert.All(rows, r => Assert.True(r.Matches("cell7 오류")));
+                Assert.Contains("접속 cell7", Box(window, "ViewerBodyBox").Text);
+            }
+            finally
+            {
+                window.Close();
+                File.Delete(path);
+            }
+        });
+
+        [Fact]
         public void Viewer_reads_a_vendor_log_and_makes_an_smd_that_matches_it() => _wpf.Run(() =>
         {
             var window = Open();

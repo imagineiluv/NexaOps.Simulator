@@ -60,6 +60,13 @@ namespace NexaSimulator.Secs
         /// <summary>SystemBytes. 로그에 없으면 null.</summary>
         public uint? SystemBytes { get; }
 
+        /// <summary>TCP 접속 회차 식별자. 과거 로그에는 없다.</summary>
+        public string? ConnectionId { get; internal set; }
+        internal int ConnectionEpoch { get; set; }
+        internal bool ConnectionEnded { get; set; }
+        internal byte? ErrorFunction { get; set; }
+        public void MarkConnectionEnded() => ConnectionEnded = true;
+
         /// <summary>본문. 없거나 읽지 못했으면 null.</summary>
         public NamedItem? Body { get; }
 
@@ -80,7 +87,8 @@ namespace NexaSimulator.Secs
 
         /// <summary>본문만 바꾼 사본.</summary>
         public LogEntry WithBody(NamedItem? body, string? problem, IReadOnlyList<string>? notes = null) =>
-            new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes);
+            new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes)
+            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded };
 
         /// <summary>파일에 남길 글. <see cref="SecsLog.Read"/>로 되돌릴 수 있다.</summary>
         public string ToText(SmdItem? names = null)
@@ -90,6 +98,7 @@ namespace NexaSimulator.Secs
             if (Direction != LogDirection.Unknown) text.Append(Direction == LogDirection.Sent ? "SEND " : "RECV ");
             text.Append(SxFy);
             if (SystemBytes is not null) text.Append(" SB=0x").Append(SystemBytesText);
+            if (ConnectionId is not null) text.Append(" CONN=").Append(ConnectionId);
             text.Append('\n');
             if (Body is not null) text.Append(SmlText.Write(Body.Item, names)).Append('\n');
             return text.ToString();
@@ -231,6 +240,10 @@ namespace NexaSimulator.Secs
     /// </remarks>
     public static class SecsLog
     {
+        private static readonly Regex ConnectionTag = new Regex(@"\bCONN=(?<id>[\w.:-]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex Boundary = new Regex(
+            @"^\s*(?:(?:\d{4}[-/]\d\d[-/]\d\d[ T])?\d\d:\d\d:\d\d(?:[.,]\d+)?\s+)?(?:CONNECTED|DISCONNECTED)(?:\s+CONN=(?<id>[\w.:-]+))?\s*$",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private const string Tags = @"(?:L|A|B|J|BOOLEAN|BOOL|TF|[UI][1248]|F[48])\b";
 
         private static readonly Regex SystemBytesPattern =
@@ -294,6 +307,9 @@ namespace NexaSimulator.Secs
             var prefix = format.BodyPrefix is null ? null : LogFormat.Compile(format.BodyPrefix);
 
             var entries = new List<LogEntry>();
+            var epochs = new Dictionary<string, int>(StringComparer.Ordinal);
+            var lastByConnection = new Dictionary<string, LogEntry>(StringComparer.Ordinal);
+            int generation = 0, defaultEpoch = 0;
             LogEntry? open = null;
             var separateBody = false;
             var body = new StringBuilder();
@@ -318,10 +334,21 @@ namespace NexaSimulator.Secs
 
                 // NexaGEM 로거는 메시지 줄과 본문 줄을 따로 남긴다. 같은 메시지면 한 건으로 합친다.
                 var last = separateBody
-                    ? entries.FindLastIndex(e => e.Direction == entry.Direction && e.Stream == entry.Stream && e.Function == entry.Function)
+                    ? entries.FindLastIndex(e => e.ConnectionId == entry.ConnectionId && e.ConnectionEpoch == entry.ConnectionEpoch &&
+                        e.Direction == entry.Direction && e.Stream == entry.Stream && e.Function == entry.Function)
                     : -1;
-                if (last >= 0 && entries[last].Body is null && entries[last].Problem is null) entries[last] = entries[last].WithBody(entry.Body, entry.Problem, entry.Notes);
-                else entries.Add(entry);
+                if (last >= 0 && entries[last].Body is null && entries[last].Problem is null)
+                {
+                    var original = entries[last];
+                    entries[last] = original.WithBody(entry.Body, entry.Problem, entry.Notes);
+                    var key = entry.ConnectionId ?? string.Empty;
+                    if (lastByConnection.TryGetValue(key, out var tail) && ReferenceEquals(tail, original)) lastByConnection[key] = entries[last];
+                }
+                else
+                {
+                    entries.Add(entry);
+                    lastByConnection[entry.ConnectionId ?? string.Empty] = entry;
+                }
                 open = null;
                 body.Clear();
             }
@@ -329,18 +356,40 @@ namespace NexaSimulator.Secs
             foreach (var raw in (text ?? string.Empty).Split('\n'))
             {
                 var line = raw.TrimEnd('\r');
+                var boundary = Boundary.Match(line);
+                if (boundary.Success)
+                {
+                    Close();
+                    var id = boundary.Groups["id"].Value;
+                    if (id.Length == 0)
+                    {
+                        foreach (var tail in lastByConnection.Values) tail.ConnectionEnded = true;
+                        lastByConnection.Clear();
+                        epochs.Clear();
+                        defaultEpoch = ++generation;
+                    }
+                    else
+                    {
+                        if (lastByConnection.TryGetValue(id, out var tail)) tail.ConnectionEnded = true;
+                        lastByConnection.Remove(id);
+                        epochs[id] = ++generation;
+                    }
+                    continue;
+                }
                 var match = header.Match(line);
                 var entry = match.Success ? ReadHeader(line, match, format, sent, received) : null;
                 if (entry is not null)
                 {
                     if (open is not null && body.Length == 0 && IsSmlHeaderOf(open, entry))
                     {
-                        open = new LogEntry(open.Time, open.Direction, open.Stream, open.Function, open.Wait || entry.Wait, open.SystemBytes);
+                        open = new LogEntry(open.Time, open.Direction, open.Stream, open.Function, open.Wait || entry.Wait, open.SystemBytes)
+                        { ConnectionId = open.ConnectionId, ConnectionEpoch = open.ConnectionEpoch };
                     }
                     else
                     {
                         Close();
                         open = entry;
+                        open.ConnectionEpoch = epochs.TryGetValue(open.ConnectionId ?? string.Empty, out var epoch) ? epoch : defaultEpoch;
                     }
 
                     var from = Math.Max(match.Groups["f"].Index + match.Groups["f"].Length, match.Groups["w"].Index + match.Groups["w"].Length);
@@ -401,7 +450,10 @@ namespace NexaSimulator.Secs
             if (systemBytes.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) systemBytes = systemBytes.Substring(2);
             var known = uint.TryParse(
                 systemBytes, format.SystemBytesHex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out var number);
-            return new LogEntry(time, direction, stream, function, match.Groups["w"].Success, known ? number : (uint?)null);
+            var id = match.Groups["connection"].Value;
+            if (id.Length == 0) id = ConnectionTag.Match(end < 0 ? line : line.Substring(0, end)).Groups["id"].Value;
+            return new LogEntry(time, direction, stream, function, match.Groups["w"].Success, known ? number : (uint?)null)
+            { ConnectionId = id.Length == 0 ? null : id };
         }
 
         /// <summary>첫 줄에서 본문이 시작하는 자리. <c>이름=&lt;L</c>이면 이름부터.</summary>

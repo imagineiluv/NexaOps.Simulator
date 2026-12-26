@@ -17,6 +17,7 @@ namespace NexaSimulator.Secs
         private static readonly UTF8Encoding Utf8WithBom = new UTF8Encoding(true);
 
         private readonly object _gate = new object();
+        private readonly System.Collections.Generic.HashSet<string> _recorded = new System.Collections.Generic.HashSet<string>();
         private readonly string _prefix;
         private StreamWriter? _writer;
         private DateTime _day;
@@ -50,10 +51,19 @@ namespace NexaSimulator.Secs
         public void Write(LogEntry entry, SmdItem? names = null)
         {
             if (entry is null) throw new ArgumentNullException(nameof(entry));
+            Append(entry.ToText(names) + (entry.Problem is null ? string.Empty : "  # " + entry.Problem.Replace('\n', ' ') + "\n"), entry.ConnectionId);
+        }
+
+        public void EndConnection(string id) =>
+            Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " DISCONNECTED CONN=" + id + "\n", id, ending: true);
+
+        private void Append(string text, string? id, bool ending = false)
+        {
             string? problem = null;
             lock (_gate)
             {
                 if (_disposed || _failed) return;
+                if (ending && (id is null || !_recorded.Remove(id))) return;
                 try
                 {
                     var today = DateTime.Today;
@@ -67,9 +77,9 @@ namespace NexaSimulator.Secs
                         DeleteOld(today);
                     }
 
-                    _writer.Write(entry.ToText(names));
-                    if (entry.Problem is not null) _writer.Write("  # " + entry.Problem.Replace('\n', ' ') + "\n");
+                    _writer.Write(text);
                     _writer.Flush();
+                    if (!ending && id is not null) _recorded.Add(id);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
                 {
