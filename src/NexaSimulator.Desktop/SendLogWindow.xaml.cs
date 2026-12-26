@@ -258,6 +258,7 @@ namespace NexaSimulator.Desktop
         }
         private SendLogRow? Current => RowGrid.SelectedItem as SendLogRow;
         private bool HasChanges => _rows.Any(r => r.Changes != 0);
+        private bool Practice => _host is PracticeHost;
 
         internal SendLogWindow(ISendLogHost host, IReadOnlyList<LogFormat> formats, EquipmentRole writer)
         {
@@ -334,22 +335,39 @@ namespace NexaSimulator.Desktop
         {
             var picked = _rows.Count(r => r.IsPicked);
             var connected = _host.IsConnected;
+            var welcome = Input.IsEmpty && _rows.Count == 0;
+            Workspace.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+            Welcome.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+            PlaybackBar.Visibility = _rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            PreviewButton.IsEnabled = picked > 0 && !IsSending && !Blocked;
+            SaveTemplateButton.IsEnabled = PreviewButton.IsEnabled;
+            LocateButton.Visibility = Blocked ? Visibility.Visible : Visibility.Collapsed;
+            ScenarioButton.IsEnabled = !Blocked && !IsSending && _rows.Count > 0;
+            UndoButton.IsEnabled = !IsSending && _undo.Count > 0;
+            RedoButton.IsEnabled = !IsSending && _redo.Count > 0;
+            if (Practice)
+            {
+                FormatWizardButton.Visibility = RecoverButton.Visibility = ScenarioButton.Visibility =
+                    HistoryButton.Visibility = SendButton.Visibility = SaveTemplateButton.Visibility = Visibility.Collapsed;
+                PreviewButton.Style = (Style)FindResource("Nx.PrimaryButton");
+                PreviewButton.Content = "전송값 미리보기";
+            }
             SendButtonText.Text = picked == 0 ? "보내기" : "보내기 (" + picked + "건)";
             SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !Blocked;
             TargetText.Text = _host.Endpoint;
-            ConnectButton.Visibility = _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
+            ConnectButton.Visibility = Practice || _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
             StopButton.Visibility = IsSending ? Visibility.Visible : Visibility.Collapsed;
             StateDot.SetResourceReference(Shape.FillProperty, connected ? "Nx.Success" : _host.IsStarted ? "Nx.Warning" : "Nx.TextSubtle");
             StateText.Text = (connected ? "연결됨" : _host.IsStarted ? "연결 중 · 상대 기다림" : "연결 안 함") + (_summary is null ? string.Empty : " · " + _summary);
+            if (Practice) StateText.Text = "연습 모드 · 실제 전송 없음" + (_summary == null ? "" : " · " + _summary);
+            else if (_summary == null && !_host.IsStarted && picked > 0) StateText.Text = "연결 전에도 전송값을 미리 볼 수 있습니다.";
             if (Blocked) StateText.Text = "입력 오류 또는 선택한 요청의 형식 오류를 수정하거나 원복하세요.";
             if (_pending != null) StateText.Text += " · 전송한 요청의 응답 대기 중";
             StateText.ToolTip = StateText.Text;
         }
 
-        private async Task SendAsync(IReadOnlyList<SendLogRow> rows)
+        private LogPlayback? MakePlan(IReadOnlyList<SendLogRow> rows)
         {
-            if (Blocked || IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend)) return;
-            var version = _host.ConnectionVersion;
             LogPlayback plan;
             _variables.Clock = DateTime.Now;
             try
@@ -362,11 +380,25 @@ namespace NexaSimulator.Desktop
                         throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않습니다.");
                 }
             }
-            catch (FormatException ex) { _summary = ex.Message; ShowState(); return; }
+            catch (FormatException ex) { _summary = ex.Message; ShowState(); return null; }
+            _summary = null;
+            ShowState();
+            return plan;
+        }
+
+        private List<TransmissionRecord> ReviewRows(LogPlayback plan, int count) =>
+            plan.Requests.Select((r, i) => new TransmissionRecord(_host.Endpoint, i / count + 1,
+                i + 1, r.Row, r.Entry)).ToList();
+
+        private async Task SendAsync(IReadOnlyList<SendLogRow> rows)
+        {
+            if (Blocked || IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend)) return;
+            var version = _host.ConnectionVersion;
+            var plan = MakePlan(rows);
+            if (plan == null) return;
             int total = plan.Requests.Count;
             var target = _host.Endpoint;
-            var preview = plan.Requests.Select((r, i) => new TransmissionRecord(target, i / rows.Count + 1,
-                i + 1, r.Row, r.Entry)).ToList();
+            var preview = ReviewRows(plan, rows.Count);
             if (!_host.Review(this, target + "\n" + plan.Summary + " · 새 System Bytes 사용", preview)) return;
             if (!_host.IsConnected || version != _host.ConnectionVersion || _stale) return;
             var stop = _stop = new TaskCompletionSource<bool>();
@@ -599,7 +631,7 @@ namespace NexaSimulator.Desktop
             _summary = null;
             if (_bulk) return;
             QueueDraft();
-            Input.IsLocked = HasChanges;
+            Input.IsLocked = Practice || HasChanges;
             RefreshDetail();
             ShowPicked();
         }
@@ -639,6 +671,8 @@ namespace NexaSimulator.Desktop
             EditHint.Text = issue == null ? "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
                 : "전송 제외 · " + issue;
             EditHint.ToolTip = EditHint.Text;
+            if (Practice && row?.CanSend == true)
+                EditHint.Text = "LOTID를 LOT010으로 바꾸고 ‘전송값 미리보기’를 눌러 3회차까지 확인하세요.";
             ChangeSummary.Text = row == null ? "" : "현재 요청 변경 " + row.Changes + "개" +
                 (HasChanges ? "  ·  원문 보호 중" : "") + (row.IsPicked ? "  ·  전송 선택됨" : "");
             var old = row?.Recorded;

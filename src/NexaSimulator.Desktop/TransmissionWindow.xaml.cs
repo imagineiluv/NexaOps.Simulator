@@ -12,6 +12,13 @@ namespace NexaSimulator.Desktop
     {
         private readonly IReadOnlyList<TransmissionRecord> _rows;
 
+        public void PreviewOnly()
+        {
+            Title = Heading.Text = "전송값 미리보기";
+            Hint.Text = "미리보기에서는 송신하지 않습니다. 실제 전송 시 시각과 임의 값은 다시 생성됩니다.";
+            Proceed.Visibility = Visibility.Collapsed;
+        }
+
         public TransmissionWindow(IReadOnlyList<TransmissionRecord> rows, string? plan = null)
         {
             InitializeComponent();

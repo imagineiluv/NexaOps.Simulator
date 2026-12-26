@@ -1,12 +1,104 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Threading.Tasks;
+using NexaGEM.Abstractions;
+using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Secs;
 
 namespace NexaSimulator.Desktop
 {
+    // 연습 창은 실제 SecsWindow와 세션을 공유하지 않는다.
+    internal sealed class PracticeHost : ISendLogHost
+    {
+        public SmdFile Smd { get; } = SmdFile.Create();
+        public EquipmentRole Role => EquipmentRole.Host;
+        public bool IsStarted => false;
+        public bool IsConnected => false;
+        public int ConnectionVersion => 0;
+        public string? DraftFolder => null;
+        public string Endpoint => "연습 모드 · 호스트 → 장비";
+        public bool StartSession() => false;
+        public bool Confirm(string message) => MessageBox.Show(message, "연습", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+        public bool Review(SendLogWindow owner, string summary, IReadOnlyList<TransmissionRecord> rows) => false;
+        public void AddFormat(LogFormat format) { }
+        public bool MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify) => false;
+        public Task<SendOutcome> SendAsync(LogEntry entry, string? name) =>
+            Task.FromResult(new SendOutcome("연습 모드", "muted", "실제 전송 없음"));
+    }
+
+    public partial class SecsWindow
+    {
+        private void OnPractice(object sender, RoutedEventArgs e) => SendLogWindow.CreatePractice(this).ShowDialog();
+    }
+
     public partial class SendLogWindow
     {
+        public static SendLogWindow CreatePractice(Window owner)
+        {
+            var window = new SendLogWindow(new PracticeHost(), new[] { LogFormat.Auto }, EquipmentRole.Host)
+            { Owner = owner, Title = "예제로 연습 · 실제 전송 없음" };
+            window.LoadText("10:00:00 SEND S2F41 W SB=0x0C\n<L [2]\n  <A 'START'>\n  <L [1]\n" +
+                "    <L [2]\n      <A 'LOTID'>\n      <A 'LOT001'>\n    >\n  >\n>\n" +
+                "10:00:01 RECV S2F42 SB=0x0C\n<L [2] <B 0x00> <L [0]>>", "연습용 로그");
+            window.Input.IsLocked = true;
+            window.RepeatBox.Text = "3";
+            window.IncrementBox.IsChecked = true;
+            window.FieldGrid.SelectedIndex = 1;
+            return window;
+        }
+
+        private void OnPractice(object sender, RoutedEventArgs e) => CreatePractice(this).ShowDialog();
+
+        private void OnPasteLog(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var text = Clipboard.GetText();
+                if (!string.IsNullOrWhiteSpace(text)) { Input.LoadText(text, "붙여넣은 로그"); return; }
+                _summary = "먼저 다른 프로그램에서 로그를 복사하세요.";
+            }
+            catch (System.Runtime.InteropServices.ExternalException) { _summary = "클립보드를 열 수 없습니다."; }
+            ShowState();
+        }
+
+        private void OnLocate(object sender, RoutedEventArgs e)
+        {
+            var row = _rows.FirstOrDefault(r => r.Error != null || r.Blocked);
+            if (row == null) return;
+            SearchField.Clear();
+            OnlyEdited.IsChecked = false;
+            RowGrid.SelectedItem = row;
+            RowGrid.ScrollIntoView(row);
+            EditTabs.SelectedIndex = row.Error == null ? 1 : 0;
+            FilterFields();
+            var field = row.Fields.FirstOrDefault(f => f.Invalid);
+            if (field == null) return;
+            FieldGrid.SelectedItem = field;
+            FieldGrid.ScrollIntoView(field);
+        }
+
+        private void OnPreview(object sender, RoutedEventArgs e)
+        {
+            var dialog = CreatePreview();
+            dialog?.ShowDialog();
+        }
+
+        public TransmissionWindow? CreatePreview()
+        {
+            Input.Flush();
+            Recheck();
+            if (IsSending || Blocked) return null;
+            var rows = _rows.Where(r => r.IsPicked && r.CanSend).ToList();
+            if (rows.Count == 0) return null;
+            var plan = MakePlan(rows);
+            if (plan == null) return null;
+            var dialog = new TransmissionWindow(ReviewRows(plan, rows.Count), _host.Endpoint + "\n" + plan.Summary);
+            if (IsVisible) dialog.Owner = this;
+            dialog.PreviewOnly();
+            return dialog;
+        }
+
         private void OnFormatWizard(object sender, RoutedEventArgs e)
         {
             if (IsSending) return;

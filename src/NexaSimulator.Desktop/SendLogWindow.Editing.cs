@@ -53,7 +53,7 @@ namespace NexaSimulator.Desktop
                 if (_batch.Count > 0) _undo.Push(_batch);
                 _batch = null;
                 _bulk = false;
-                Input.IsLocked = HasChanges;
+                Input.IsLocked = Practice || HasChanges;
                 QueueDraft();
                 ShowPicked();
                 RefreshDetail();
@@ -75,6 +75,7 @@ namespace NexaSimulator.Desktop
                 RowGrid.SelectedItem = changes[0].Row;
                 FilterFields();
                 destination.Push(changes);
+                ShowState();
             }
             finally { _restoring = false; }
         }

@@ -473,14 +473,20 @@
               <Border Style="{StaticResource Nx.Card}" Padding="14,10,14,12">
                 <Grid>
                   <StackPanel x:Name="EditorEmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="20"
-                               Text="왼쪽에서 메시지를 고르거나, '표준 메시지 넣기'나 + 단추로 메시지를 만든다.&#x0a;SMD 파일을 열어도 된다. 메시지 로그가 있으면 SMD 없이 바로 보낼 수 있다." />
-                    <Button x:Name="EmptySendLogButton" HorizontalAlignment="Center" Margin="0,12,0,0" Click="OnSendLog" ToolTip="로그 글이나 파일의 메시지를 형식 확인 후 바로 전송 (Ctrl+L)">
+                    <TextBlock Style="{StaticResource Nx.H2}" TextAlignment="Center" Text="어떤 메시지로 시작할까요?"/>
+                    <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0"
+                               Text="보유한 로그를 열어 값을 바꾸거나, 예제로 전송 과정을 연습하세요.&#x0a;연습에는 장비 연결과 SMD 파일이 필요 없습니다." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,12">
+                    <Button x:Name="PracticeButton" Content="예제로 연습" Style="{StaticResource Nx.PrimaryButton}" Margin="0,0,8,0" Click="OnPractice"/>
+                    <Button x:Name="EmptySendLogButton" HorizontalAlignment="Center" Click="OnSendLog" ToolTip="로그에서 요청을 선택하고 편집합니다 (Ctrl+L)">
                       <StackPanel Orientation="Horizontal">
                           <TextBlock Style="{StaticResource Nx.ButtonIcon}" Text="&#xE8E5;" />
-                          <TextBlock Text="로그로 보내기…" />
+                          <TextBlock Text="내 로그 열기 · Ctrl+L" />
                         </StackPanel>
                       </Button>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’를 사용하세요."/>
                   </StackPanel>
                   <DockPanel x:Name="EditorPanel" Visibility="Collapsed">
                     <!-- 머리: 이름, SxFy, 방향, 설명 / 그 아래에 켜고 끄는 것 -->

@@ -16,6 +16,8 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="HistoryButton" Content="전송 이력" IsEnabled="False" Click="OnHistory" ToolTip="회차별 전송 결과와 HTML 보고서" Margin="0,0,8,0"/>
           <Button x:Name="CloseButton" Style="{StaticResource Nx.GhostButton}" Content="닫기" IsCancel="True" Click="OnClose" Margin="0,0,8,0" />
+          <Button x:Name="LocateButton" Content="오류 위치로" Click="OnLocate" Visibility="Collapsed" Margin="0,0,8,0"/>
+          <Button x:Name="PreviewButton" Content="미리보기" Click="OnPreview" Margin="0,0,8,0" ToolTip="실제 송신 없이 회차별 값과 본문을 확인합니다."/>
           <Button x:Name="ConnectButton" Content="연결 시작" Click="OnConnect" Margin="0,0,8,0" ToolTip="메인 창의 연결 설정으로 연결 시작" />
           <Button x:Name="StopButton" Content="중지" Click="OnStop" Margin="0,0,8,0" Visibility="Collapsed" ToolTip="남은 메시지 보내기 중지" />
           <Button x:Name="SendButton" Style="{StaticResource Nx.PrimaryButton}" Click="OnSend" MinWidth="104" ToolTip="선택한 메시지를 로그 순서대로 전송 (F5, Ctrl+Enter)">
@@ -28,7 +30,7 @@
       </DockPanel>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Nx.Surface}" Padding="20,8" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0">
+    <Border x:Name="PlaybackBar" DockPanel.Dock="Bottom" Background="{DynamicResource Nx.Surface}" Padding="20,8" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0">
       <StackPanel Orientation="Horizontal" x:Name="Playback">
         <TextBlock Text="전송 설정" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0"/>
         <TextBlock Text="반복" VerticalAlignment="Center"/>
@@ -48,7 +50,7 @@
     </Border>
     <DockPanel DockPanel.Dock="Top" Background="{DynamicResource Nx.Surface}" LastChildFill="False" Margin="0,0,0,0">
       <Button Click="OnToggleSource" x:Name="ToggleSource" Margin="20,8,6,8" Content="원문 접기"/>
-      <Button Click="OnFormatWizard" Margin="0,8,6,8" Content="업체 형식 등록…"/>
+      <Button x:Name="FormatWizardButton" Click="OnFormatWizard" Margin="0,8,6,8" Content="업체 형식 등록…"/>
       <Button Click="OnRecover" Margin="0,8,6,8" Content="작업 복구" x:Name="RecoverButton" ToolTip="이 PC에 저장된 마지막 편집본 열기"/>
       <Button Click="OnScenario" Margin="0,8,6,8" Content="시나리오 만들기…" x:Name="ScenarioButton"/>
       <Button x:Name="UndoButton" Click="OnUndo" Margin="0,8,4,8" Content="↶ 실행 취소" ToolTip="Ctrl+Z"/>
@@ -74,7 +76,19 @@
 
       <GridSplitter x:Name="SourceDivider" Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="로그 칸 너비" />
 
-      <DockPanel Grid.Column="2">
+      <Border x:Name="Welcome" Grid.Column="2" Style="{StaticResource Nx.Card}" Padding="24">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="500">
+          <TextBlock Style="{StaticResource Nx.H2}" Text="로그에서 보낼 요청을 고르세요"/>
+          <TextBlock Style="{StaticResource Nx.Muted}" Margin="0,10,0,20" TextWrapping="Wrap" LineHeight="23"
+                     Text="왼쪽에 로그를 붙여넣거나 파일을 끌어다 놓으세요.&#x0a;요청을 고르고 값을 수정한 뒤 ‘미리보기’로 확인할 수 있습니다."/>
+          <StackPanel Orientation="Horizontal">
+            <Button Content="로그 붙여넣기" Style="{StaticResource Nx.PrimaryButton}" Click="OnPasteLog" Margin="0,0,8,0"/>
+            <Button Content="예제로 연습" Click="OnPractice"/>
+          </StackPanel>
+          <TextBlock Style="{StaticResource Nx.Muted}" Margin="0,16,0,0" Text="연습 창은 실제 장비에 연결하거나 송신하지 않습니다."/>
+        </StackPanel>
+      </Border>
+      <DockPanel x:Name="Workspace" Grid.Column="2">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Height="32">
           <CheckBox x:Name="AllBox" DockPanel.Dock="Right" Content="가능한 요청 모두" IsThreeState="False" VerticalAlignment="Center" Click="OnAllClicked" />
           <TextBlock x:Name="TargetText" DockPanel.Dock="Right" Style="{StaticResource Nx.Muted}" VerticalAlignment="Center" Margin="12,0,18,0"/>
@@ -137,7 +151,7 @@
               </DockPanel>
               <TextBlock DockPanel.Dock="Top" x:Name="EditHint" TextWrapping="Wrap" MaxHeight="48" Margin="0,0,0,6" Foreground="{DynamicResource Nx.TextSubtle}"/>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Content="템플릿 저장…" Click="OnSaveTemplate" ToolTip="체크한 요청의 수정본을 다시 열 수 있는 로그로 저장합니다."/>
+                <Button x:Name="SaveTemplateButton" DockPanel.Dock="Right" Content="템플릿 저장…" Click="OnSaveTemplate" ToolTip="체크한 요청의 수정본을 다시 열 수 있는 로그로 저장합니다."/>
                 <Button DockPanel.Dock="Right" Content="전체 원복" Click="OnResetAll" Margin="0,0,6,0" Style="{StaticResource Nx.GhostButton}"/>
                 <TextBlock x:Name="ChangeSummary" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DockPanel>

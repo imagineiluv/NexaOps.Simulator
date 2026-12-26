@@ -64,6 +64,24 @@ try {
         $edit = $w.CreateSendLog($false)
         Set-CaptureWindow $edit $Width $Height $Scale
         $edit.Show()
+        if ($Only -contains 'extras') {
+            Pump 250
+            Save-Shot $edit (Join-Path $Out "simulator-welcome-$suffix.png") $Width $Height $Scale
+            $practice = [NexaSimulator.Desktop.SendLogWindow]::CreatePractice($w)
+            Set-CaptureWindow $practice $Width $Height $Scale
+            $practice.Show()
+            $practice.Rows[0].Fields[1].Value = 'LOT010'
+            Pump 250
+            Save-Shot $practice (Join-Path $Out "simulator-practice-$suffix.png") $Width $Height $Scale
+            $plan = $practice.CreatePreview()
+            Set-CaptureWindow $plan $Width $Height $Scale
+            $plan.Show()
+            $plan.FindName('GridRows').SelectedIndex = 2
+            Pump 250
+            Save-Shot $plan (Join-Path $Out "simulator-offline-$suffix.png") $Width $Height $Scale
+            $plan.Close()
+            $practice.Close()
+        }
         [void]$edit.Input.LoadFile((Join-Path $samples 'example-vendor.log'))
         $edit.FindName('RowGrid').SelectedIndex = 2
         $field = $edit.Rows[2].Fields[1]

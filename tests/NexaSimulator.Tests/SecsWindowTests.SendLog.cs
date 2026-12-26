@@ -273,6 +273,58 @@ namespace NexaSimulator.Tests
             finally { window.Close(); }
         });
 
+        [Fact]
+        public void Practice_previews_three_lots_without_enabling_a_live_send() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = SendLogWindow.CreatePractice(window);
+                Assert.True(send.Input.IsLocked);
+                Assert.Equal(Visibility.Collapsed, ((Button)send.FindName("ConnectButton")).Visibility);
+                Assert.Equal(Visibility.Collapsed, ((Button)send.FindName("SendButton")).Visibility);
+                send.Rows[0].Fields.Single(f => f.Name == "LOTID").Value = "LOT010";
+                var preview = send.CreatePreview()!;
+                Assert.NotNull(preview);
+                var rows = ((DataGrid)preview.FindName("GridRows")).Items.Cast<TransmissionRecord>().ToArray();
+                Assert.Equal(3, rows.Length);
+                Assert.Contains("LOT012", rows[2].Detail);
+                Assert.Equal(Visibility.Collapsed, ((Button)preview.FindName("Proceed")).Visibility);
+                preview.Close();
+                Assert.True(send.SendPickedAsync().IsCompleted);
+                Assert.Empty(send.History);
+                Assert.False(window.IsStarted);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Offline_preview_locates_a_blocking_error_in_another_request() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                Assert.Equal(Visibility.Visible, ((Border)send.FindName("Welcome")).Visibility);
+                send.LoadText("SEND S6F11 W <L <U4 1> <U4 2> <L>>\nSEND S1F1 W");
+                var grid = (DataGrid)send.FindName("RowGrid");
+                send.Rows[0].Fields[1].Value = "-1";
+                grid.SelectedIndex = 1;
+                Assert.Null(send.CreatePreview());
+                Press(send, "LocateButton");
+                Assert.Equal(0, grid.SelectedIndex);
+                Assert.Equal(1, ((DataGrid)send.FindName("FieldGrid")).SelectedIndex);
+                send.Rows[0].Fields[1].Value = "3";
+                var preview = send.CreatePreview();
+                Assert.NotNull(preview);
+                preview!.Close();
+                Assert.Empty(send.History);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
         private const string MixedLog =
             "10:00:00 SEND S5F1 W <L <B 0x81> <U4 1001> <A \"PRESSURE\">>\n" + // 정의와 같다
             "10:00:01 RECV S5F2 <B 0x00>\n" +                                // 상대가 보낸 것
