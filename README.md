@@ -157,6 +157,8 @@ cd dist
   .\build.ps1 -Locked        # 잠금 파일(packages.lock.json)과 다른 패키지 버전을 받지 않는다
   ```
 
+  출력은 새 폴더나 빈 폴더에 만든다. 다음 빌드는 `.nexaops-package` 목록으로 기존 배포물이 그대로인지 확인한 뒤 완성된 새 폴더로 교체한다. 이전 버전에서 만든 `dist`가 있거나 배포 파일을 직접 고쳤으면 기존 폴더를 보관하고 `.\build.ps1 -Output dist-new`처럼 새 경로를 지정한다.
+
 **패키지 잠금:** 프로젝트마다 `packages.lock.json`에 패키지 버전과 내용 해시가 있다. 미러의 패키지 내용이 다르면 복원이 멈춘다(NU1403). 패키지를 바꾸면 Visual Studio에서 한 번 복원하거나 `.\build.ps1`을 돌려 잠금 파일을 새로 만들고 함께 커밋한다. `-Vs2019Check`는 컴파일러 패키지가 더해져 잠금 파일이 달라지므로 `obj\` 아래의 잠금 파일을 쓴다.
 
 **CI:** GitHub Actions(`.github/workflows/build.yml`)가 push와 PR마다 Windows에서 `.\build.ps1 -Locked`(빌드와 시험)와 `.\build.ps1 -Vs2019Check -SkipTests`를 돈다. null 경고(CS86xx)는 오류다.

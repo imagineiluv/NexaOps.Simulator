@@ -38,7 +38,7 @@ namespace NexaEmulator.Tests
         [InlineData("왼쪽 조금 아래", 40, 50)]
         [InlineData("왼쪽으로 반쯤 겹침", 200, 40)]
         [InlineData("오른쪽 가까이 아래", 520, 200)]
-        public void Detour_goes_around_both_cards(string _, double toLeft, double dy)
+        public void Detour_goes_around_both_cards(string position, double toLeft, double dy)
         {
             var from = new NodeBox(300, 300, Width, Height);
             var to = new NodeBox(toLeft, 300 + dy, Width, Height);
@@ -49,7 +49,7 @@ namespace NexaEmulator.Tests
             var route = EdgeRoute.Detour(from, to, start, end);
 
             AssertClean(route, start, end, from, to);
-            Assert.True(route.Count <= 6, "너무 많이 꺾인다: " + string.Join(" → ", route));
+            Assert.True(route.Count <= 6, position + " 배치에서 너무 많이 꺾인다: " + string.Join(" → ", route));
         }
 
         [Fact]

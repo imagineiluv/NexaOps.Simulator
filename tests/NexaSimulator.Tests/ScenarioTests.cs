@@ -365,7 +365,9 @@ namespace NexaSimulator.Tests
         [InlineData("lot", HeadlessExitCode.Ok, "[EQ01]   2-1. 보냄: S6F11 W S6F11_LotEnded → 답 S6F12")]
         [InlineData("틀림", HeadlessExitCode.ExpectationFailed, "[EQ01] 실패: 시나리오 틀림: 1번째 단계(send S6F11_LotEnded): 답 S6F12이 reply(S5F2)와 다르다.")]
         [InlineData("없는 것", HeadlessExitCode.Settings, "시나리오 '없는 것'가 없다. 있는 시나리오: ")]
-        public async Task The_console_runs_one_scenario_and_ends(string name, int expected, string text)
+        [InlineData("lot", HeadlessExitCode.Link, "missing.smd", true)]
+        [InlineData("틀림", HeadlessExitCode.ExpectationFailed, "missing.smd", true)]
+        public async Task The_console_runs_one_scenario_and_ends(string name, int expected, string text, bool brokenLink = false)
         {
             var folder = NewFolder();
             try
@@ -379,7 +381,8 @@ namespace NexaSimulator.Tests
                 // --run은 저절로 시작하는 것을 돌리지 않는다.
                 File.WriteAllText(Path.Combine(folder, "scenarios", "auto.scenario.yaml"), "name: 자동\nstart: connected\nsteps:\n  - send: S5F1_AlarmReport\n");
                 var yaml = Path.Combine(folder, "simulator.yaml");
-                File.WriteAllText(yaml, "secs:\n  - name: EQ01\n    port: " + port + "\n    smdFile: example.smd\n    scenarioFolder: scenarios\nlogs:\n  enabled: false\n");
+                var otherLink = brokenLink ? "  - { name: OTHER, smdFile: missing.smd }\n" : string.Empty;
+                File.WriteAllText(yaml, "secs:\n  - name: EQ01\n    port: " + port + "\n    smdFile: example.smd\n    scenarioFolder: scenarios\n" + otherLink + "logs:\n  enabled: false\n");
 
                 using var host = new HostSide(port);
                 var output = new StringWriter();

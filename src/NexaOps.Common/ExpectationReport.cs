@@ -102,6 +102,9 @@ namespace NexaOps.Common
         /// <summary>결과 파일에 적는 제품 이름(JUnit의 classname 앞머리, TRX의 codeBase).</summary>
         public string Product { get; set; } = "NexaEmulator";
 
+        /// <summary>설정 파일에서 기대 파일로 가는 상대 경로. 묶음 안의 같은 표시 이름을 구분한다.</summary>
+        public string? SourceKey { get; set; }
+
         public int FailedCount => Results.Count(r => !r.Passed);
 
         public bool Passed => FailedCount == 0 && !Stopped;
