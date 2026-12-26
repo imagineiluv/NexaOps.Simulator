@@ -67,11 +67,15 @@ namespace NexaSimulator.Desktop
             var chosen = new HashSet<object>(LiveGrid.SelectedItems.Cast<object>());
             var rows = _live.Where(chosen.Contains).ToList();
             if (rows.Count == 0) return false;
+            return ((ISendLogHost)this).MakeScenario(rows.Select(r => r.Entry).ToList(), _live.Select(r => r.Entry).ToList());
+        }
+
+        bool ISendLogHost.MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify)
+        {
             var role = _session?.Settings.Role ?? SelectedRole();
             var added = new List<string>();
             var steps = ScenarioFromMessages.Build(
-                rows.Select(r => r.Entry).ToList(),
-                _live.Select(r => r.Entry).ToList(),
+                requests, all,
                 role,
                 _smd,
                 entry =>
@@ -81,7 +85,7 @@ namespace NexaSimulator.Desktop
                     var message = _smd.AddCopy(made, _smd.UniqueName(made.Name));
                     added.Add(message.Name);
                     return message;
-                });
+                }, verify);
             if (steps.Count == 0)
             {
                 Notify(NoticeLevel.Warning, "시나리오로 만들 메시지 없음.", "홀수 Function 메시지(요청, 보고) 선택 필요. 답은 요청에 맞춰 저절로 포함.");

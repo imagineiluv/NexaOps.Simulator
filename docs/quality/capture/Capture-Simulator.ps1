@@ -59,6 +59,76 @@ try {
     $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No }
     $w.Show()
     Pump 800
+    if (!$Only -or $Only -contains 'edit' -or $Only -contains 'edit-error' -or $Only -contains 'edit-body') {
+        $w.FindName('RoleBox').SelectedIndex = 1
+        $edit = $w.CreateSendLog($false)
+        Set-CaptureWindow $edit $Width $Height $Scale
+        $edit.Show()
+        if ($Only -contains 'extras') {
+            Pump 250
+            Save-Shot $edit (Join-Path $Out "simulator-welcome-$suffix.png") $Width $Height $Scale
+            $practice = [NexaSimulator.Desktop.SendLogWindow]::CreatePractice($w)
+            Set-CaptureWindow $practice $Width $Height $Scale
+            $practice.Show()
+            $practice.Rows[0].Fields[1].Value = 'LOT010'
+            Pump 250
+            Save-Shot $practice (Join-Path $Out "simulator-practice-$suffix.png") $Width $Height $Scale
+            $plan = $practice.CreatePreview()
+            Set-CaptureWindow $plan $Width $Height $Scale
+            $plan.Show()
+            $plan.FindName('GridRows').SelectedIndex = 2
+            Pump 250
+            Save-Shot $plan (Join-Path $Out "simulator-offline-$suffix.png") $Width $Height $Scale
+            $plan.Close()
+            $practice.Close()
+        }
+        [void]$edit.Input.LoadFile((Join-Path $samples 'example-vendor.log'))
+        $edit.FindName('RowGrid').SelectedIndex = 2
+        $field = $edit.Rows[2].Fields[1]
+        Pump 300
+        $grid = $edit.FindName('FieldGrid')
+        $grid.SelectedIndex = 1
+        $cell = $grid.Columns[3].GetCellContent($field)
+        $box = [System.Windows.Media.VisualTreeHelper]::GetChild($cell, 0)
+        $box.Text = 'LOT002'
+        Pump 400
+        if ($field.Value -ne 'LOT002') { throw '보낼 값 편집이 반영되지 않았다.' }
+        Save-Shot $edit (Join-Path $Out "simulator-edit-$suffix.png") $Width $Height $Scale
+        if ($Only -contains 'extras') {
+            $edit.FindName('SourceTabs').SelectedIndex = 1
+            $edit.FindName('VariablesBox').Text = 'PREFIX=LOT'
+            $field.Value = '{PREFIX}{SEQ:000}'
+            $edit.FindName('RepeatBox').Text = '3'
+            Pump 300
+            Save-Shot $edit (Join-Path $Out "simulator-variables-$suffix.png") $Width $Height $Scale
+            $edit.FindName('SourceTabs').SelectedIndex = 0
+            $field.Value = 'LOT002'
+            $formats = New-Object 'System.Collections.Generic.List[NexaSimulator.Secs.LogFormat]'
+            $formats.Add([NexaSimulator.Secs.LogFormat]::Auto)
+            $wizard = [NexaSimulator.Desktop.LogFormatWindow]::new([IO.File]::ReadAllText((Join-Path $samples 'example-vendor.log')), $formats)
+            Set-CaptureWindow $wizard $Width $Height $Scale
+            $wizard.FindName('FormatName').Text = 'Line A'
+            $wizard.Show()
+            Pump 400
+            Save-Shot $wizard (Join-Path $Out "simulator-format-$suffix.png") $Width $Height $Scale
+            $wizard.Close()
+        }
+        $edit.FindName('EditTabs').SelectedIndex = 1
+        $edit.FindName('RepeatBox').Text = '3'
+        $edit.FindName('DelayBox').Text = '1000'
+        $edit.FindName('IncrementBox').IsChecked = $true
+        Pump 300
+        Save-Shot $edit (Join-Path $Out "simulator-edit-body-$suffix.png") $Width $Height $Scale
+        $edit.FindName('EditTabs').SelectedIndex = 0
+        $edit.FindName('RepeatBox').Text = '1'
+        $edit.FindName('DelayBox').Text = '0'
+        $edit.FindName('IncrementBox').IsChecked = $false
+        $field.Value = '생산LOT'
+        Pump 300
+        Save-Shot $edit (Join-Path $Out "simulator-edit-error-$suffix.png") $Width $Height $Scale
+        $edit.Close()
+        $w.FindName('RoleBox').SelectedIndex = 0
+    }
     # 테마 단추가 찍는 테마를 가리키게 한다(누른 것으로만 보이게 하고 사용자 폴더에는 기억하지 않는다).
     $loading = $w.GetType().GetField('_loading', [System.Reflection.BindingFlags]'Instance, NonPublic')
     $loading.SetValue($w, $true)
@@ -109,6 +179,52 @@ try {
     }
     Select-LastLive
     Shot 'connected'
+    if (!$Only -or $Only -contains 'edit-result') {
+        $edit = $w.CreateSendLog($false)
+        Set-CaptureWindow $edit $Width $Height $Scale
+        $edit.Show()
+        $lines = @($live.Items | Where-Object { $_.Entry.Stream -eq 6 } | ForEach-Object { $_.Entry.ToText($null) })
+        $edit.LoadText(($lines -join ''), 'S6F11.log')
+        $edit.Rows[0].Fields[1].Value = '5001'
+        if ($Only -contains 'extras') {
+            $edit.FindName('RepeatBox').Text = '3'
+            $edit.Rows[0].Fields[0].Value = '{SEQ:000}'
+            # 실제 모달을 렌더링하고 취소한 뒤, 이력에 아무것도 남지 않았는지 확인한다.
+            $timer = New-Object System.Windows.Threading.DispatcherTimer
+            $timer.Interval = [TimeSpan]::FromMilliseconds(550)
+            $timer.add_Tick({
+                $dialog = [System.Windows.Application]::Current.Windows | Where-Object { $_ -is [NexaSimulator.Desktop.TransmissionWindow] } | Select-Object -First 1
+                if (!$dialog) { return }
+                $timer.Stop()
+                try {
+                    $dialog.FindName('GridRows').SelectedIndex = 1
+                    Save-Shot $dialog (Join-Path $Out "simulator-review-$suffix.png") $Width $Height $Scale
+                } finally { $dialog.Close() }
+            })
+            $w.AskOverride = $null
+            $timer.Start()
+            try { Wait-Task ($edit.SendPickedAsync()) } finally { $timer.Stop() }
+            if ($edit.History.Count -ne 0) { throw '확인 창에서 취소해도 송신했다.' }
+        }
+        $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::Yes }
+        try { Wait-Task ($edit.SendPickedAsync()) }
+        finally { $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No } }
+        if ($edit.Rows[0].ResultText -notlike 'S6F12*') { throw '수정한 요청의 응답을 받지 못했다.' }
+        $edit.FindName('EditTabs').SelectedIndex = 2
+        Pump 400
+        Save-Shot $edit (Join-Path $Out "simulator-edit-result-$suffix.png") $Width $Height $Scale
+        if ($Only -contains 'extras') {
+            $history = [NexaSimulator.Desktop.TransmissionWindow]::new($edit.History, $null)
+            Set-CaptureWindow $history $Width $Height $Scale
+            $history.Show()
+            $history.FindName('GridRows').SelectedIndex = 2
+            Pump 300
+            Save-Shot $history (Join-Path $Out "simulator-history-$suffix.png") $Width $Height $Scale
+            [IO.File]::WriteAllText((Join-Path $Out 'example-report.html'), [NexaSimulator.Desktop.ViewModels.TransmissionRecord]::Report($edit.History))
+            $history.Close()
+        }
+        $edit.Close()
+    }
 
     # ── 타이머·통신 이상 칸을 편 화면(응답 지연과 틀린 응답을 켬) ──
     $w.FindName('ReplyDelayBox').Text = '300'
@@ -159,6 +275,20 @@ try {
     Shot 'viewer'
     [void]$w.OpenLog($brokenLog)
     Shot 'viewer-open-failed'
+    if ($Only -contains 'extras' -and $Only -contains 'edit-result') {
+        $scenarioEdit = $w.CreateSendLog($false)
+        Set-CaptureWindow $scenarioEdit $Width $Height $Scale
+        $scenarioEdit.Show()
+        $scenarioEdit.LoadText(($lines -join ''), 'S6F11.log')
+        $scenarioEdit.Rows[0].Fields[1].Value = '5001'
+        $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::Yes }
+        try { Send-Click $scenarioEdit.FindName('ScenarioButton') }
+        finally { $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No } }
+        Pump 350
+        if ($tabs.SelectedItem -ne $w.FindName('ScenarioTab')) { throw '시나리오 만들기 실패' }
+        Save-Shot $w (Join-Path $Out "simulator-scenario-$suffix.png") $Width $Height $Scale
+        $scenarioEdit.Close()
+    }
 }
 finally {
     if ($peer) { $peer.DisposeAsync().AsTask().Wait(10000) | Out-Null }

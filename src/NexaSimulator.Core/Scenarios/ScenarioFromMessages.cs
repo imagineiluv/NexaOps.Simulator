@@ -26,19 +26,44 @@ namespace NexaSimulator.Scenarios
         /// <param name="define">보낼 메시지의 정의가 SMD에 없을 때 부른다. 정의를 SMD에 넣고 돌려준다. 만들지 못하면 null.</param>
         /// <returns>단계. 고른 것 가운데 요청(홀수 Function)이 없으면 빈 목록.</returns>
         public static List<SecsStep> Build(IReadOnlyList<LogEntry> chosen, IReadOnlyList<LogEntry> all, EquipmentRole role, SmdFile smd, Func<LogEntry, SmdMessage?> define)
+            => Build(chosen, all, role, smd, define, false);
+
+        /// <summary>verify를 지정하면 일치하는 원 응답 본문으로 값 비교 단계를 추가한다.</summary>
+        public static List<SecsStep> Build(IReadOnlyList<LogEntry> chosen, IReadOnlyList<LogEntry> all, EquipmentRole role, SmdFile smd, Func<LogEntry, SmdMessage?> define, bool verify)
         {
             var other = role == EquipmentRole.Host ? EquipmentRole.Equipment : EquipmentRole.Host;
             var steps = new List<SecsStep>();
+            var pairs = SecsPairs.Find(all);
+            var replies = new Dictionary<LogEntry, LogEntry>();
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                var pair = pairs[i];
+                if (pair.Kind != PairKind.Request && pair.Kind != PairKind.InferredRequest) continue;
+                var found = all[pair.Partner];
+                if (found.Problem == null && found.Direction != LogDirection.Unknown && all[i].SystemBytes == found.SystemBytes)
+                    replies[all[i]] = found;
+            }
             string? before = null; // 앞 단계의 일이 끝난 시각
             foreach (var entry in chosen)
             {
-                if (entry.Problem != null || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
-                var reply = entry.Wait ? ReplyOf(entry, all) : null;
+                if (entry.Problem != null || entry.Stream == 9 || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
+                var reply = entry.Wait && replies.TryGetValue(entry, out var back) ? back : null;
                 SecsStep step;
                 if (entry.Direction == LogDirection.Sent)
                 {
                     if (!(DefinitionOf(entry, role, smd, define) is { } message)) continue;
                     step = new SecsStep { Send = message.Name, Set = Changes(message, entry), Reply = reply is null ? null : "S" + reply.Stream + "F" + reply.Function };
+                    if (verify && reply?.Body != null && reply.Notes.Count == 0 && reply.Function != 0)
+                    {
+                        var expected = SmdCheck.Find(smd, reply.Stream, reply.Function, reply.Body.Item, other, true);
+                        var check = expected.Definition != null && expected.Differences.Count == 0 &&
+                            Equals(expected.Definition.ToSecs().Root, reply.Body.Item) ? expected.Definition : define(reply);
+                        if (check != null)
+                        {
+                            step.Reply = check.Name;
+                            step.Values = true;
+                        }
+                    }
                     if (SecsPairs.Between(before, entry.Time) is { } gap && gap >= ShortestDelay)
                         step.Delay = DurationText.Format(TimeSpan.FromMilliseconds(Math.Round(gap.TotalMilliseconds / 100) * 100));
                 }
@@ -58,15 +83,6 @@ namespace NexaSimulator.Scenarios
             }
 
             return steps;
-        }
-
-        /// <summary>요청 뒤에 반대 방향으로 간, SystemBytes가 같은 답.</summary>
-        private static LogEntry? ReplyOf(LogEntry request, IReadOnlyList<LogEntry> all)
-        {
-            var back = request.Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent;
-            return all.SkipWhile(e => !ReferenceEquals(e, request)).Skip(1).FirstOrDefault(e =>
-                e.Direction == back && e.SystemBytes == request.SystemBytes && e.Stream == request.Stream && e.Problem is null
-                && (e.Function == request.Function + 1 || e.Function == 0));
         }
 
         private static SmdMessage? DefinitionOf(LogEntry entry, EquipmentRole sender, SmdFile smd, Func<LogEntry, SmdMessage?> define)

@@ -34,6 +34,8 @@
     <Reference Include="System.Core" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Xml.Linq" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="UIAutomationProvider" />
@@ -89,6 +91,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TransmissionWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Compile Include="TransmissionWindow.xaml.cs" />
+    <Compile Include="SendLogWindow.Editing.cs" />
+    <Compile Include="SendLogWindow.Drafts.cs" />
+    <Compile Include="SendLogWindow.Workflow.cs" />
+    <Page Include="LogFormatWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Compile Include="LogFormatWindow.xaml.cs" />
+    <Compile Include="ViewModels\TransmissionRecord.cs" />
     <Page Include="SendLogWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -141,6 +151,8 @@
     <Compile Include="StartupOptions.cs" />
     <Compile Include="ViewModels\ScenarioRows.cs" />
     <Compile Include="ViewModels\SecsRows.cs" />
+    <Compile Include="ViewModels\LogDraft.cs" />
+    <Compile Include="ViewModels\LogPlayback.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Help.txt" />
