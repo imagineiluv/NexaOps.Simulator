@@ -51,7 +51,7 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
-        public void Without_system_bytes_replies_go_to_the_oldest_waiting_request()
+        public void Ambiguous_requests_are_not_assigned_by_order()
         {
             var entries = new[]
             {
@@ -62,9 +62,36 @@ namespace NexaSimulator.Tests
                 Line("10:00:09", LogDirection.Unknown, 6, 12, false, null),
             };
             var pairs = SecsPairs.Find(entries);
-            Assert.Equal(new[] { 2, 3, 0, 1, -1 }, pairs.Select(p => p.Partner));
-            Assert.Equal(new[] { "1.00 s", "짝 있음", "1.00 s", "짝 있음", "요청 없음" }, pairs.Select(p => p.Text));
+            Assert.All(pairs, p => Assert.Equal(PairKind.Uncertain, p.Kind));
+            var single = SecsPairs.Find(new[] { entries[0], entries[2] });
+            Assert.Equal(PairKind.InferredRequest, single[0].Kind);
+            Assert.Equal(PairKind.InferredReply, single[1].Kind);
             Assert.Empty(SecsPairs.Find(new LogEntry[0]));
+        }
+
+        [Fact]
+        public void S9_uses_the_original_header_even_when_the_outer_number_differs()
+        {
+            var entries = SecsLog.Read("10:00:00 SEND S6F11 W SB=0x05 CONN=a\n" +
+                "10:00:01 RECV S9F7 SB=0x08 CONN=a\n<B [10] 0x00 0x01 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>\n" +
+                "10:00:02 RECV S9F7 SB=0x05 CONN=a\n<B [1] 0x05>");
+            var pairs = SecsPairs.Find(entries);
+            Assert.Equal((PairKind.ErrorRequest, 1), (pairs[0].Kind, pairs[0].Partner));
+            Assert.Equal((PairKind.ErrorReply, 0), (pairs[1].Kind, pairs[1].Partner));
+            Assert.Equal(PairKind.UnmatchedError, pairs[2].Kind);
+            Assert.Equal("a", SecsLog.Read(entries[1].ToText()).Single().ConnectionId);
+        }
+
+        [Fact]
+        public void Reconnect_and_interleaved_connections_isolate_identical_numbers()
+        {
+            var entries = SecsLog.Read("10:00:00 SEND S6F11 W SB=5\n10:00:01 DISCONNECTED\n10:00:02 CONNECTED\n" +
+                "10:00:03 RECV S6F12 SB=5\n10:00:04 SEND S6F11 W SB=5 CONN=A\n10:00:05 SEND S6F11 W SB=5 CONN=B\n" +
+                "10:00:06 DISCONNECTED CONN=B\n10:00:07 RECV S6F12 SB=5 CONN=A\n10:00:08 RECV S6F12 SB=5 CONN=B");
+            var pairs = SecsPairs.Find(entries);
+            Assert.Equal(new[] { PairKind.Disconnected, PairKind.NoRequest, PairKind.Request, PairKind.Disconnected, PairKind.Reply, PairKind.NoRequest },
+                pairs.Select(p => p.Kind));
+            Assert.Equal(4, pairs[2].Partner);
         }
 
         [Theory]
@@ -137,6 +164,18 @@ namespace NexaSimulator.Tests
             Assert.All(new[] { same, unknown }, row => Assert.Single(row.DirectionGlyph));
             Assert.Equal(string.Empty, unchecked_.DirectionGlyph);
         }
+
+        [Fact]
+        public void Writer_ends_only_recorded_connections() => WithFolder(folder =>
+        {
+            using var writer = new SecsLogWriter(folder);
+            writer.EndConnection("silent");
+            var path = writer.PathFor(DateTime.Today);
+            Assert.False(File.Exists(path));
+            writer.Write(SecsLog.Read("10:00:00 SEND S6F11 W SB=5 CONN=cell7").Single());
+            writer.EndConnection("cell7");
+            Assert.Equal(PairKind.Disconnected, SecsPairs.Find(SecsLog.Open(path).Entries).Single().Kind);
+        });
 
         [Fact]
         public void The_log_file_writer_makes_a_file_the_viewer_reads() => WithFolder(folder =>

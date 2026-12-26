@@ -198,6 +198,10 @@ namespace NexaSimulator.Secs
 
         /// <summary>보낸 요청의 답이 T3 안에 오지 않음. 그 요청의 SystemBytes.</summary>
         public event Action<uint>? NoReply;
+        public event Action<LogEntry>? RequestTimedOut;
+
+        /// <summary>한 TCP 접속이 끝났다. 기록에서 이 회차의 미완료 요청을 구분한다.</summary>
+        public event Action<string>? ConnectionEnded;
 
         /// <summary>받은 요청에 보낼 답을 고른다. null이면 답하지 않는다.</summary>
         public Func<SecsMessage, Task<SecsMessage?>>? ReplyPicker { get; set; }
@@ -238,7 +242,11 @@ namespace NexaSimulator.Secs
         }
 
         /// <summary>요청은 나갔고 답만 T3 안에 오지 않았는지. 보내지 못한 것과 다르다(다시 보내면 상대가 두 번 받는다).</summary>
-        public static bool IsNoReply(Exception ex) => ex is SecsTimeoutException timeout && timeout.TimerName == "T3";
+        public static bool IsNoReply(Exception ex) => ex is SecsTimeoutException timeout && timeout.TimerName == "T3" && ErrorReply(ex) is null;
+
+        // 통신 계층은 S9를 secondary로 처리하지 않아 원 요청의 T3 예외가 뒤따른다.
+        private const string ErrorReplyKey = "NexaSimulator.S9Reply";
+        public static string? ErrorReply(Exception ex) => ex.Data[ErrorReplyKey] as string;
 
         /// <summary>요청을 보내고 답을 기다린다. T3이 지나면 어느 요청이었는지 알린다.</summary>
         private async Task<SecsMessage?> AskAsync(SecsConnection connection, SecsMessage message, CancellationToken stop)
@@ -253,11 +261,19 @@ namespace NexaSimulator.Secs
                 LogEntry? late;
                 lock (_gate)
                 {
-                    late = _asked.FirstOrDefault(e => e.Stream == message.Stream && e.Function == message.Function);
+                    late = ReferenceEquals(_open, connection)
+                        ? _asked.FirstOrDefault(e => e.Stream == message.Stream && e.Function == message.Function)
+                        : null;
                     if (late is not null) _asked.Remove(late);
                 }
 
-                if (late?.SystemBytes is uint systemBytes) NoReply?.Invoke(systemBytes);
+                if (late?.ErrorFunction is byte function)
+                    ex.Data[ErrorReplyKey] = "S9F" + function;
+                else if (late?.SystemBytes is uint systemBytes)
+                {
+                    RequestTimedOut?.Invoke(late);
+                    NoReply?.Invoke(systemBytes);
+                }
                 throw;
             }
         }
@@ -272,9 +288,16 @@ namespace NexaSimulator.Secs
                     if (_asked.Count >= MaxWaiting) _asked.RemoveAt(0);
                     _asked.Add(entry);
                 }
+                else if (entry.Direction == LogDirection.Received && SecsPairs.OriginalHeader(entry) is { } original)
+                {
+                    var request = _asked.FirstOrDefault(e => e.ConnectionId == entry.ConnectionId && e.Stream == original.Stream &&
+                        e.Function == original.Function && e.SystemBytes == original.SystemBytes);
+                    if (request is not null) request.ErrorFunction = entry.Function;
+                }
                 else if (entry.Direction == LogDirection.Received && entry.Function % 2 == 0)
                 {
-                    _asked.RemoveAll(e => e.SystemBytes == entry.SystemBytes);
+                    _asked.RemoveAll(e => e.ConnectionId == entry.ConnectionId && e.SystemBytes == entry.SystemBytes &&
+                        e.Stream == entry.Stream && (entry.Function == 0 || entry.Function == e.Function + 1));
                 }
             }
 
@@ -284,6 +307,7 @@ namespace NexaSimulator.Secs
         /// <summary>예외를 화면에 보일 글로 바꾼다.</summary>
         public static string Explain(Exception ex)
         {
+            if (ErrorReply(ex) is string error) return error + " 오류 응답을 받았다.";
             if (ex is SecsTimeoutException timeout && !string.IsNullOrEmpty(timeout.TimerName)) return timeout.TimerName + " 시간이 지났다.";
             if (ex is SecsException && ex.InnerException is SocketException socket) return socket.Message;
             if (ex is AggregateException many && many.InnerException is not null) return Explain(many.InnerException);
@@ -424,6 +448,7 @@ namespace NexaSimulator.Secs
                     _waiting.Clear();
                     _asked.Clear();
                 }
+                ConnectionEnded?.Invoke(tap.ConnectionId);
             }
         }
 
@@ -553,6 +578,7 @@ namespace NexaSimulator.Secs
         /// <summary>오가는 프레임을 그대로 넘기면서 풀어서 알린다. 실제로 보낸 SystemBytes까지 기록하려고 전송 계층에서 본다.</summary>
         private sealed class TapTransport : ITransport
         {
+            internal string ConnectionId { get; } = Guid.NewGuid().ToString("N");
             private const int HeaderSize = 10;
 
             private readonly SecsIICodec _codec = new SecsIICodec();
@@ -615,7 +641,8 @@ namespace NexaSimulator.Secs
                 }
 
                 _seen(new LogEntry(
-                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), direction, stream, function, wait, systemBytes, body, problem));
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), direction, stream, function, wait, systemBytes, body, problem)
+                    { ConnectionId = ConnectionId });
             }
         }
     }

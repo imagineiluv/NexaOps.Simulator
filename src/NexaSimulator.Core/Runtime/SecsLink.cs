@@ -70,6 +70,7 @@ namespace NexaSimulator.Runtime
             _role = session.Role;
             var mode = settings.ReplyMode();
             _session = new SecsSession(session);
+            if (_log != null) _session.ConnectionEnded += _log.EndConnection;
             Scenarios = new ScenarioEngine(this);
             _session.ReplyPicker = async request =>
             {

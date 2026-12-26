@@ -488,7 +488,7 @@
                                ToolTip="{Binding ConnectionText}">
                       <Run Text="{Binding Endpoint, Mode=OneWay}" FontFamily="{DynamicResource {x:Static nexa:ThemeKeys.MonospaceFontFamily}}" /><Run Text="{Binding ConnectionShort, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Nx.Danger}" TextWrapping="Wrap" FontSize="{StaticResource Nx.FontSmall}" Margin="20,6,0,0"
+                    <TextBlock Text="{Binding Runtime.DisplayError}" ToolTip="{Binding Error}" Foreground="{DynamicResource Nx.Danger}" TextWrapping="Wrap" FontSize="{StaticResource Nx.FontSmall}" Margin="20,6,0,0"
                                Visibility="{Binding HasError, Converter={StaticResource Nx.BoolToVisibility}}" />
                   </StackPanel>
                   <nexa:ButtonWidget Grid.Column="1" FillMode="Flat" VerticalAlignment="Center" Icon="{Binding SuspendGlyph, Converter={x:Static controls:EmulatorIcons.FromGlyph}}"
@@ -685,6 +685,13 @@
                   <TextBlock x:Name="EmptyEditorText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                              Foreground="{DynamicResource Nx.TextMuted}" IsHitTestVisible="False"
                              Text="왼쪽에서 워크플로우를 고르거나 +로 새로 만들기" />
+                  <StackPanel x:Name="FirstStartPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="PLC 설정을 선택하세요" Style="{StaticResource Nx.H2}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                    <WrapPanel HorizontalAlignment="Center">
+                      <nexa:ButtonWidget Content="설정 열기" Click="OnOpenSettings" Margin="4" />
+                      <nexa:ButtonWidget Content="샘플로 시작" Click="OnStartSample" Margin="4" />
+                    </WrapPanel>
+                  </StackPanel>
 
                   <!-- 떠 있는 도구 막대 -->
                   <Border x:Name="CanvasToolbar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"

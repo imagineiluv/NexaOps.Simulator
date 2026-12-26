@@ -96,25 +96,7 @@ if (-not $SkipTests) {
     }
 }
 
-# 프로그램(화면 exe, 창 없는 Console.exe), 그 설정 파일, 함께 쓰는 DLL, 예제.
-if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
-New-Item -ItemType Directory -Force $Output | Out-Null
-foreach ($product in @('NexaEmulator', 'NexaSimulator')) {
-    $files = @(Get-ChildItem "src\$product.Desktop\bin\$Configuration" -File | Where-Object {
-        $_.Extension -in @('.exe', '.dll', '.config') -or ($_.Extension -eq '.pdb' -and $_.BaseName -match '^NexaLogic\.')
-    })
-    # 콘솔 모드는 같은 DLL을 쓰므로 실행 파일과 그 설정 파일(바인딩 리디렉션)만 더한다.
-    $files += @(Get-ChildItem "src\$product.Console\bin\$Configuration" -File -Filter "$product.Console.exe*")
-    foreach ($file in $files) {
-        $target = Join-Path $Output $file.Name
-        # 두 제품이 같은 이름의 DLL을 다른 내용으로 쓰면 한 폴더에 둘 수 없다(한쪽의 바인딩 리디렉션이 틀어진다).
-        if ((Test-Path $target) -and (Get-FileHash $target).Hash -ne (Get-FileHash $file.FullName).Hash) {
-            throw "$($file.Name)이 NexaEmulator와 $product에서 서로 다르다. 두 제품의 패키지 버전을 맞춘다."
-        }
-        Copy-Item $file.FullName $target -Force
-    }
-    Copy-Item "src\$product.Desktop\bin\$Configuration\samples" $Output -Recurse -Force
-}
+& "$PSScriptRoot\tools\Publish-Dist.ps1" -Configuration $Configuration -Output $Output
 
 Write-Host ''
 Write-Host "완료: $((Resolve-Path $Output).Path)" -ForegroundColor Green

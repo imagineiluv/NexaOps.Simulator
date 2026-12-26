@@ -56,6 +56,16 @@ try {
     New-Item -ItemType Directory $work | Out-Null
     Copy-Item (Join-Path $repo 'samples\scenario') (Join-Path $work 'scenario') -Recurse
     $settings = Join-Path $work 'scenario\emulator.yaml'
+    $yaml = [IO.File]::ReadAllText($settings)
+    $ports = foreach ($port in 5001,5002,5003) {
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        try {
+            $yaml = $yaml.Replace("port: $port", "port: " + $listener.LocalEndpoint.Port)
+            $listener.LocalEndpoint.Port
+        } finally { $listener.Stop() }
+    }
+    [IO.File]::WriteAllText($settings, $yaml, [Text.UTF8Encoding]::new($true))
     Add-Content -Path $settings -Value "`nlogs:`n  folder: logs`n" -Encoding UTF8
     $broken = Join-Path $work 'broken\emulator.yaml'
     New-Item -ItemType Directory (Split-Path $broken -Parent) | Out-Null
@@ -75,7 +85,6 @@ try {
     $w.FindName('SideColumn').Width = New-Object System.Windows.GridLength(264)
     $w.FindName('InspectorColumn').Width = New-Object System.Windows.GridLength(320)
     $tabs = $w.FindName('Tabs')
-    $notice = $w.FindName('NoticeBar')
 
     function Restart([string]$Path) { Wait-Task (Invoke-Private $w 'RestartAsync' @($Path)) 30000; Pump 800 }
 
@@ -84,7 +93,6 @@ try {
 
     # ── 정상: 시나리오 예제를 띄움 ──
     Restart $settings
-    $notice.Hide()
     $devices = $w.FindName('DeviceList')
     $devices.SelectedIndex = 1
     Pump 400
@@ -137,11 +145,12 @@ try {
     }
 
     # ── 조회 실패: 읽지 못하는 설정 파일 ──
-    if (Want 'load-failed') { Restart $broken; Shot 'load-failed'; $notice.Hide() }
+    if (Want 'load-failed') { Restart $broken; Shot 'load-failed' }
 
     # ── 알람: 장치 하나가 포트를 열지 못함 ──
     if (Want 'alarm-port-busy') {
-        $busy = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 5002)
+        Wait-Task (Invoke-Private $w 'StopAsync') 20000
+        $busy = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $ports[1])
         $busy.Start()
         Restart $settings
         $devices.SelectedIndex = 1

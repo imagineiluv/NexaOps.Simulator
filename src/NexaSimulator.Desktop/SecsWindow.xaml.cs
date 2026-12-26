@@ -119,7 +119,11 @@ namespace NexaSimulator.Desktop
         {
             // 탭 안의 표·목록이 일으킨 선택 사건도 여기로 올라온다.
             if (!ReferenceEquals(e.OriginalSource, Tabs)) return;
-            if (ReferenceEquals(Tabs.SelectedItem, ViewerTab)) RefreshViewerIfStale();
+            bool viewer = ReferenceEquals(Tabs.SelectedItem, ViewerTab);
+            ConnectionSidebar.Visibility = SidebarSplitter.Visibility = viewer ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(Tabs, viewer ? 0 : 1);
+            Grid.SetColumnSpan(Tabs, viewer ? 2 : 1);
+            if (viewer) RefreshViewerIfStale();
         }
 
         /// <summary>닫아도 되는지 묻는다(저장 안 한 SMD와 시나리오). 그만두면 거짓.</summary>

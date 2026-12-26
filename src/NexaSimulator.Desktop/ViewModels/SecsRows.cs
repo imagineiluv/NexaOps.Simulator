@@ -186,6 +186,13 @@ namespace NexaSimulator.Desktop.ViewModels
             {
                 switch (Pair.Kind)
                 {
+                    case PairKind.ErrorRequest:
+                    case PairKind.ErrorReply: return "S9 오류 본문의 원 헤더(MHEAD)가 이 거래와 일치한다.";
+                    case PairKind.UnmatchedError: return "S9 오류의 원 요청을 로그에서 확인할 수 없다.";
+                    case PairKind.Disconnected: return "응답을 관측하기 전에 이 접속이 끝났다.";
+                    case PairKind.Uncertain: return "로그 정보로 거래를 하나로 식별할 수 없다.";
+                    case PairKind.InferredRequest:
+                    case PairKind.InferredReply: return "방향이나 System Bytes가 없어 같은 접속의 유일한 후보로 추정했다.";
                     case PairKind.Request: return "응답을 받았다" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간은 모른다)." : ". 요청에서 응답까지 걸린 시간이다.");
                     case PairKind.Reply: return "요청에 맞는 응답이다" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간은 모른다)." : ". 요청에서 이 응답까지 걸린 시간이다.");
                     case PairKind.NoReply: return _noReplyTip ?? "응답을 바란 요청(W)인데 로그에 응답이 없다.";
@@ -199,7 +206,8 @@ namespace NexaSimulator.Desktop.ViewModels
         public bool IsUnanswered => Pair.Kind == PairKind.NoReply;
 
         /// <summary>짝이 없는 줄인지(답 없는 요청, 요청 없는 응답).</summary>
-        public bool IsUnpaired => Pair.Kind == PairKind.NoReply || Pair.Kind == PairKind.NoRequest;
+        public bool IsUnpaired => Pair.Kind == PairKind.NoReply || Pair.Kind == PairKind.NoRequest ||
+            Pair.Kind == PairKind.Disconnected || Pair.Kind == PairKind.Uncertain || Pair.Kind == PairKind.UnmatchedError;
 
         /// <summary>본문 미리 보기 한 줄.</summary>
         public string Preview => Entry.Body is null ? string.Empty : SmlText.WriteLine(Entry.Body.Item);
@@ -230,7 +238,7 @@ namespace NexaSimulator.Desktop.ViewModels
         public bool Matches(string search)
         {
             if (string.IsNullOrWhiteSpace(search)) return true;
-            var text = Time + " " + TimeText + " " + DirectionText + " " + SxFy.Replace(" ", string.Empty) + " " + SxFy + " " + Name + " " + SystemBytes + " " + CheckText + " " + PairText + " " + Preview;
+            var text = Entry.ConnectionId + " " + Time + " " + TimeText + " " + DirectionText + " " + SxFy.Replace(" ", string.Empty) + " " + SxFy + " " + Name + " " + SystemBytes + " " + CheckText + " " + PairText + " " + Preview;
             return search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).All(word => text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 

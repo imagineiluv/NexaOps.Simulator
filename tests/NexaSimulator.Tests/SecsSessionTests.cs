@@ -144,6 +144,8 @@ namespace NexaSimulator.Tests
                 host.Start();
                 await Within(up);
 
+                var timeouts = new ConcurrentQueue<LogEntry>();
+                host.RequestTimedOut += timeouts.Enqueue;
                 // 틀린 SystemBytes: 답은 나가지만 상대는 자기 요청의 답으로 보지 않는다.
                 equipment.ReplyFault = ReplyFault.WrongSystemBytes;
                 await Assert.ThrowsAsync<SecsTimeoutException>(() => host.SendAsync(2, 41, true, Item.A("GO")));
@@ -153,9 +155,13 @@ namespace NexaSimulator.Tests
 
                 // S9F7: 답 대신 요청의 머리 10바이트를 실어 보낸다.
                 equipment.ReplyFault = ReplyFault.S9F7;
-                await Assert.ThrowsAsync<SecsTimeoutException>(() => host.SendAsync(2, 41, true, Item.A("GO")));
+                var timeout = await Assert.ThrowsAsync<SecsTimeoutException>(() => host.SendAsync(2, 41, true, Item.A("GO")));
+                Assert.False(SecsSession.IsNoReply(timeout));
+                Assert.Equal("S9F7", SecsSession.ErrorReply(timeout));
                 var again = seen.Last(e => e.Stream == 2 && e.Function == 41);
                 var s9 = seen.Single(e => e.Stream == 9);
+                Assert.Equal(asked.SystemBytes, Assert.Single(timeouts).SystemBytes);
+                Assert.Equal(PairKind.ErrorRequest, SecsPairs.Find(new[] { again, s9 })[0].Kind);
                 Assert.Equal((7, false, LogDirection.Sent), (s9.Function, s9.Wait, s9.Direction));
                 var sb = again.SystemBytes!.Value;
                 Assert.Equal(Item.B(0, 3, 0x82, 41, 0, 0, (byte)(sb >> 24), (byte)(sb >> 16), (byte)(sb >> 8), (byte)sb), s9.Body!.Item);

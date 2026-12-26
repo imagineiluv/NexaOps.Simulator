@@ -206,7 +206,7 @@
       </Grid.ColumnDefinitions>
 
       <!-- ───────── 옆 칸: 연결, 메시지 목록 ───────── -->
-      <Border Style="{StaticResource Nx.SideColumn}">
+      <Border x:Name="ConnectionSidebar" Style="{StaticResource Nx.SideColumn}">
         <DockPanel x:Name="SidePanel" Margin="16,18,16,12" SizeChanged="OnSideSizeChanged">
           <TextBlock DockPanel.Dock="Top" Text="연결" Style="{StaticResource Nx.H2}" Margin="0,0,0,10" />
           <Border DockPanel.Dock="Top" Style="{StaticResource Nx.Card}" Padding="12,10,12,10">
@@ -395,7 +395,7 @@
           </Border>
         </DockPanel>
       </Border>
-      <GridSplitter Grid.Column="0" Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" Margin="0,0,-3,0" AutomationProperties.Name="옆 칸 너비" />
+      <GridSplitter x:Name="SidebarSplitter" Grid.Column="0" Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" Margin="0,0,-3,0" AutomationProperties.Name="옆 칸 너비" />
 
       <TabControl Grid.Column="1" x:Name="Tabs" Style="{StaticResource Nx.Tabs}">
         <!-- ═════════ 시뮬레이터 ═════════ -->
@@ -767,8 +767,8 @@
                           </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                          <DataGridTextColumn Header="시각" Binding="{Binding ShortTime}" Width="122" ElementStyle="{StaticResource MutedCell}" />
-                          <DataGridTemplateColumn Header="방향" Width="70" SortMemberPath="DirectionText">
+                          <DataGridTextColumn Header="시각" Binding="{Binding ShortTime}" MinWidth="122" Width="122" ElementStyle="{StaticResource MutedCell}" />
+                          <DataGridTemplateColumn Header="방향" MinWidth="72" Width="72" SortMemberPath="DirectionText">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -778,10 +778,9 @@
                               </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
-                          <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" Width="80" ElementStyle="{StaticResource MonoCell}" />
-                          <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="136" ElementStyle="{StaticResource Cell}" />
-                          <DataGridTextColumn Header="SystemBytes" Binding="{Binding SystemBytes}" Width="92" ElementStyle="{StaticResource MutedCell}" />
-                          <DataGridTemplateColumn Header="SMD와 비교" Width="92" SortMemberPath="CheckText">
+                          <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" MinWidth="100" Width="100" ElementStyle="{StaticResource MonoCell}" />
+                          <DataGridTextColumn Header="SystemBytes" Binding="{Binding SystemBytes}" MinWidth="110" Width="110" ElementStyle="{StaticResource MutedCell}" />
+                          <DataGridTemplateColumn Header="SMD" MinWidth="64" Width="64" SortMemberPath="CheckText">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
                                 <Border Style="{StaticResource TonePill}" Tag="{Binding CheckTone}" ToolTip="{Binding CheckTip}">
@@ -790,13 +789,14 @@
                               </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
-                          <DataGridTemplateColumn Header="응답" Width="72" SortMemberPath="PairText">
+                          <DataGridTemplateColumn Header="응답" MinWidth="96" Width="96" SortMemberPath="PairText">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
                                 <TextBlock Text="{Binding PairText}" ToolTip="{Binding PairTip}" Style="{StaticResource PairCell}" />
                               </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
+                          <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="136" MinWidth="110" ElementStyle="{StaticResource Cell}" />
                           <DataGridTextColumn Header="본문" Binding="{Binding Preview}" Width="*" MinWidth="60" ElementStyle="{StaticResource MutedCell}" />
                         </DataGrid.Columns>
                       </DataGrid>
@@ -869,7 +869,9 @@
                   <CheckBox x:Name="ProblemsOnlyBox" Style="{StaticResource FilterChip}" Content="SMD와 다른 것만" VerticalAlignment="Bottom" Margin="0,0,6,6" Click="OnViewerFilterChanged"
                             ToolTip="정의와 다르거나, 정의가 없거나, 읽지 못한 메시지만 보인다" />
                   <CheckBox x:Name="UnpairedOnlyBox" Style="{StaticResource FilterChip}" Content="짝 없는 것만" VerticalAlignment="Bottom" Margin="0,0,6,6" Click="OnViewerFilterChanged"
-                            ToolTip="응답이 없는 요청(W)과 요청이 없는 응답만 보인다" />
+                            ToolTip="무응답, 접속 종료, 판정 불가, 원 요청 미확인 행을 보인다" />
+                  <CheckBox x:Name="ErrorsOnlyBox" Style="{StaticResource FilterChip}" Content="S9 오류만" VerticalAlignment="Bottom" Margin="0,0,6,6" Click="OnViewerFilterChanged"
+                            ToolTip="S9 오류와 연결된 원 요청을 함께 보인다" />
                   <CheckBox x:Name="ValuesBox" Style="{StaticResource FilterChip}" Content="값도 비교" VerticalAlignment="Bottom" Margin="0,0,6,6" Click="OnViewerValuesChanged"
                             ToolTip="SMD와 비교할 때 정의에 적힌 값과도 견준다(예: 응답의 ACK가 0인지). 값이 비었거나 자리표시인 항목, 되풀이되는 리스트 안의 항목은 보지 않는다" />
                 </WrapPanel>
@@ -895,11 +897,11 @@
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" MinWidth="320" />
                   <ColumnDefinition Width="10" />
-                  <ColumnDefinition x:Name="ViewerBodyColumn" Width="400" MinWidth="160" />
+                  <ColumnDefinition x:Name="ViewerBodyColumn" Width="330" MinWidth="160" />
                 </Grid.ColumnDefinitions>
                 <DataGrid x:Name="ViewerGrid" AutomationProperties.Name="로그" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnViewerSelected">
                   <DataGrid.Columns>
-                    <DataGridTextColumn Header="시각" Binding="{Binding TimeText}" SortMemberPath="Time" Width="150" ElementStyle="{StaticResource MutedCell}" />
+                    <DataGridTextColumn Header="시각" Binding="{Binding TimeText}" SortMemberPath="Time" MinWidth="150" Width="150" ElementStyle="{StaticResource MutedCell}" />
                     <DataGridTemplateColumn Header="방향" Width="70" SortMemberPath="DirectionText">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -910,9 +912,9 @@
                         </DataTemplate>
                       </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" Width="84" ElementStyle="{StaticResource MonoCell}" />
-                    <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="170" ElementStyle="{StaticResource Cell}" />
-                    <DataGridTextColumn Header="SystemBytes" Binding="{Binding SystemBytes}" Width="96" ElementStyle="{StaticResource MutedCell}" />
+                    <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" MinWidth="100" Width="100" ElementStyle="{StaticResource MonoCell}" />
+                    <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="130" ElementStyle="{StaticResource Cell}" />
+                    <DataGridTextColumn Header="SystemBytes" Binding="{Binding SystemBytes}" MinWidth="110" Width="110" ElementStyle="{StaticResource MutedCell}" />
                     <DataGridTemplateColumn Header="SMD와 비교" Width="96" SortMemberPath="CheckText">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -922,7 +924,7 @@
                         </DataTemplate>
                       </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="응답" Width="84" SortMemberPath="Pair.Elapsed">
+                    <DataGridTemplateColumn Header="응답" MinWidth="96" Width="96" SortMemberPath="Pair.Elapsed">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                           <TextBlock Text="{Binding PairText}" ToolTip="{Binding PairTip}" Style="{StaticResource PairCell}" />
@@ -936,7 +938,7 @@
                            TextAlignment="Center" TextWrapping="Wrap" LineHeight="22" IsHitTestVisible="False"
                            Text="로그 파일을 여기에 끌어다 놓거나 '로그 열기'를 누른다.&#x0a;줄에 SxFy가 있고 본문이 &lt;L …&gt; 꼴이면 업체가 달라도 읽는다. 첫 줄이 다르게 생긴 로그는 형식 파일(JSON)을 더한다." />
                 <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="본문 너비" />
-                <TextBox Grid.Column="2" x:Name="ViewerBodyBox" Style="{StaticResource BodyBox}" IsReadOnly="True" BorderThickness="1,0,0,0" AutomationProperties.Name="고른 메시지의 본문" />
+                <TextBox Grid.Column="2" x:Name="ViewerBodyBox" Style="{StaticResource BodyBox}" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="1,0,0,0" AutomationProperties.Name="고른 메시지의 본문" />
               </Grid>
              </DockPanel>
             </Border>

@@ -26,6 +26,10 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Locked
 
+      - name: Verify package replacement and preservation
+        shell: powershell
+        run: ./tests/Test-PublishDist.ps1
+
       # 빌드가 커밋을 붙였는지, 깨끗한 체크아웃에서 빌드했는지 본다(예: NexaEmulator 0.1.0 (abc1234)). 두 제품을 다 본다.
       - name: Show the build version
         shell: pwsh

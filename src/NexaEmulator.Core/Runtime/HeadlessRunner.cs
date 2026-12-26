@@ -728,7 +728,9 @@ namespace NexaEmulator.Runtime
 
                 // 돌리지 못한 파일도 결과 파일에 오류로 남긴다(보고 도구가 통과로 읽지 않게).
                 var now = DateTimeOffset.Now;
-                reports.Add(report ?? new ExpectationReport(file.DisplayName, now, now, "돌리지 못했다(종료 코드 " + code + ")", Array.Empty<ExpectationResult>(), stopped: true));
+                var entry = report ?? new ExpectationReport(file.DisplayName, now, now, "돌리지 못했다(종료 코드 " + code + ")", Array.Empty<ExpectationResult>(), stopped: true);
+                entry.SourceKey = new Uri(Path.GetFullPath(options.SettingsPath)).MakeRelativeUri(new Uri(file.Path!)).ToString();
+                reports.Add(entry);
                 if (code == HeadlessExitCode.Stopped || stop.IsCancellationRequested) break;
             }
 

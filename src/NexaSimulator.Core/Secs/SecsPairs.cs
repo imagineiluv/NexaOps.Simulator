@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Buffers.Binary;
+using NexaGEM.Abstractions;
 using System.Text.RegularExpressions;
 
 namespace NexaSimulator.Secs
@@ -22,6 +25,13 @@ namespace NexaSimulator.Secs
 
         /// <summary>로그에 요청이 없는 응답.</summary>
         NoRequest,
+        ErrorRequest,
+        ErrorReply,
+        UnmatchedError,
+        Disconnected,
+        Uncertain,
+        InferredRequest,
+        InferredReply,
     }
 
     /// <summary>메시지 하나의 짝.</summary>
@@ -57,6 +67,13 @@ namespace NexaSimulator.Secs
                 {
                     case PairKind.NoReply: return "답 없음";
                     case PairKind.NoRequest: return "요청 없음";
+                    case PairKind.ErrorRequest:
+                    case PairKind.ErrorReply: return "오류 응답";
+                    case PairKind.UnmatchedError: return "오류 · 원 요청 미확인";
+                    case PairKind.Disconnected: return "연결 종료";
+                    case PairKind.Uncertain: return "판정 불가";
+                    case PairKind.InferredRequest:
+                    case PairKind.InferredReply: return "추정";
                     case PairKind.Request:
                     case PairKind.Reply: return Elapsed is null ? "짝 있음" : SecsPairs.Format(Elapsed.Value);
                     default: return string.Empty;
@@ -66,7 +83,7 @@ namespace NexaSimulator.Secs
     }
 
     /// <summary>
-    /// 로그의 요청과 응답을 짝짓는다. SystemBytes가 있으면 그것으로, 없으면 차례로(같은 Stream의 Function+1) 맞춘다.
+    /// 로그의 요청과 응답을 짝짓는다. 접속별로 SystemBytes와 원 헤더를 확인하고 불확실한 결과를 구분한다.
     /// </summary>
     public static class SecsPairs
     {
@@ -88,34 +105,63 @@ namespace NexaSimulator.Secs
         {
             if (entries is null) throw new ArgumentNullException(nameof(entries));
             var pairs = new SecsPair[entries.Count];
-            var open = new Dictionary<int, List<int>>(); // Stream*256+Function → 응답을 기다리는 요청의 자리
-            for (var i = 0; i < entries.Count; i++)
+            foreach (var group in Enumerable.Range(0, entries.Count).GroupBy(i => (entries[i].ConnectionId, entries[i].ConnectionEpoch)))
             {
-                var entry = entries[i];
-                if (entry.Function % 2 == 1)
+                var open = new Dictionary<int, List<int>>();
+                foreach (var i in group)
                 {
-                    var key = entry.Stream * 256 + entry.Function;
-                    if (!open.TryGetValue(key, out var list)) open[key] = list = new List<int>();
-                    if (list.Count >= MaxOpen) list.RemoveAt(0);
-                    list.Add(i);
-                    continue;
+                    var entry = entries[i];
+                    if (entry.Stream == 9)
+                    {
+                        if (OriginalHeader(entry) is { } original &&
+                            open.TryGetValue(original.Stream * 256 + original.Function, out var requests))
+                            PairReply(entries, pairs, requests, i, original.SystemBytes, error: true);
+                        pairs[i] ??= new SecsPair(PairKind.UnmatchedError, -1, null);
+                    }
+                    else if ((entry.Function & 1) != 0)
+                    {
+                        var key = entry.Stream * 256 + entry.Function;
+                        if (!open.TryGetValue(key, out var requests)) open[key] = requests = new List<int>();
+                        if (requests.Count == MaxOpen)
+                        {
+                            pairs[requests[0]] = new SecsPair(PairKind.Uncertain, -1, null);
+                            requests.RemoveAt(0);
+                        }
+                        requests.Add(i);
+                    }
+                    else
+                    {
+                        var key = entry.Stream * 256 + entry.Function - 1;
+                        var candidates = entry.Function == 0
+                            ? open.Where(p => p.Key / 256 == entry.Stream).SelectMany(p => p.Value)
+                            : open.TryGetValue(key, out var requests) ? (IEnumerable<int>)requests : Array.Empty<int>();
+                        PairReply(entries, pairs, candidates, i, entry.SystemBytes, error: false);
+                        pairs[i] ??= new SecsPair(PairKind.NoRequest, -1, null);
+                    }
+                    if (pairs[i] is { Partner: >= 0 } match)
+                    {
+                        var request = entries[match.Partner];
+                        open[request.Stream * 256 + request.Function].Remove(match.Partner);
+                    }
                 }
 
-                var request = entry.Function == 0 ? TakeAborted(entries, open, entry) : Take(entries, open, entry.Stream * 256 + entry.Function - 1, entry);
-                if (request < 0)
-                {
-                    pairs[i] = new SecsPair(PairKind.NoRequest, -1, null);
-                    continue;
-                }
-
-                var elapsed = Elapsed(entries[request].Time, entry.Time);
-                pairs[request] = new SecsPair(PairKind.Request, i, elapsed);
-                pairs[i] = new SecsPair(PairKind.Reply, request, elapsed);
+                var ended = entries[group.Last()].ConnectionEnded;
+                foreach (var i in group)
+                    pairs[i] ??= entries[i].Wait
+                        ? new SecsPair(ended ? PairKind.Disconnected : PairKind.NoReply, -1, null)
+                        : SecsPair.None;
             }
-
-            for (var i = 0; i < pairs.Length; i++)
-                pairs[i] ??= entries[i].Wait ? new SecsPair(PairKind.NoReply, -1, null) : SecsPair.None;
             return pairs;
+        }
+
+        internal static (int Stream, int Function, uint SystemBytes)? OriginalHeader(LogEntry entry)
+        {
+            var header = entry.Body?.Item;
+            if (entry.Stream != 9 || entry.Function is not (1 or 3 or 5 or 7 or 9 or 11) ||
+                header?.Format != SecsFormat.Binary || header.RawData.Length != 10) return null;
+            var bytes = header.RawData.Span;
+            if (bytes[4] != 0 || bytes[5] != 0) return null;
+            return (bytes[2] & 0x7f, bytes[3], BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(6)));
         }
 
         /// <summary>걸린 시간을 짧게 적는다.</summary>
@@ -189,58 +235,35 @@ namespace NexaSimulator.Secs
 
         private static int Part(string digits, int start, int length) => int.Parse(digits.Substring(start, length), CultureInfo.InvariantCulture);
 
-        /// <summary>기다리는 요청 가운데 이 응답의 요청을 꺼낸다. 없으면 -1.</summary>
-        private static int Take(IReadOnlyList<LogEntry> entries, Dictionary<int, List<int>> open, int key, LogEntry reply)
+        private static void PairReply(IReadOnlyList<LogEntry> entries, SecsPair[] pairs, IEnumerable<int> candidates,
+            int replyIndex, uint? sb, bool error)
         {
-            if (!open.TryGetValue(key, out var list)) return -1;
-            var at = Match(entries, list, reply);
-            if (at < 0) return -1;
-            var request = list[at];
-            list.RemoveAt(at);
-            return request;
-        }
-
-        /// <summary>SxF0(중단)은 같은 Stream의 어느 요청에든 답이 된다.</summary>
-        private static int TakeAborted(IReadOnlyList<LogEntry> entries, Dictionary<int, List<int>> open, LogEntry reply)
-        {
-            var best = -1;
-            List<int>? bestList = null;
-            var bestAt = -1;
-            foreach (var pair in open)
+            var reply = entries[replyIndex];
+            var possible = candidates.Where(i => Opposite(entries[i], reply) &&
+                (entries[i].SystemBytes == sb || (!error && (sb is null || entries[i].SystemBytes is null)))).ToList();
+            if (sb.HasValue && possible.Any(i => entries[i].SystemBytes == sb))
+                possible.RemoveAll(i => entries[i].SystemBytes != sb);
+            if (possible.Count == 0) return;
+            if (possible.Count > 1)
             {
-                if (pair.Key / 256 != reply.Stream) continue;
-                var at = Match(entries, pair.Value, reply);
-                if (at < 0) continue;
-                // SystemBytes가 없으면 가장 오래 기다린 요청을 고른다.
-                if (best >= 0 && pair.Value[at] > best) continue;
-                best = pair.Value[at];
-                bestList = pair.Value;
-                bestAt = at;
+                var uncertain = new SecsPair(PairKind.Uncertain, -1, null);
+                foreach (var i in possible) pairs[i] = uncertain;
+                pairs[replyIndex] = uncertain;
+                return;
             }
 
-            bestList?.RemoveAt(bestAt);
-            return best;
-        }
-
-        private static int Match(IReadOnlyList<LogEntry> entries, List<int> list, LogEntry reply)
-        {
-            // SystemBytes가 있으면 가장 가까운(늦은) 같은 번호, 없으면 가장 오래 기다린 요청.
-            if (reply.SystemBytes is not null)
+            var index = possible[0];
+            var request = entries[index];
+            var inferred = !sb.HasValue || !request.SystemBytes.HasValue ||
+                request.Direction == LogDirection.Unknown || reply.Direction == LogDirection.Unknown;
+            var elapsed = Elapsed(request.Time, reply.Time);
+            if (error && inferred)
             {
-                for (var i = list.Count - 1; i >= 0; i--)
-                {
-                    var request = entries[list[i]];
-                    if (request.SystemBytes == reply.SystemBytes && Opposite(request, reply)) return i;
-                }
+                pairs[index] = pairs[replyIndex] = new SecsPair(PairKind.Uncertain, -1, null);
+                return;
             }
-
-            for (var i = 0; i < list.Count; i++)
-            {
-                var request = entries[list[i]];
-                if ((request.SystemBytes is null || reply.SystemBytes is null) && Opposite(request, reply)) return i;
-            }
-
-            return -1;
+            pairs[index] = new SecsPair(error ? PairKind.ErrorRequest : inferred ? PairKind.InferredRequest : PairKind.Request, replyIndex, elapsed);
+            pairs[replyIndex] = new SecsPair(error ? PairKind.ErrorReply : inferred ? PairKind.InferredReply : PairKind.Reply, index, elapsed);
         }
 
         /// <summary>요청과 응답은 방향이 반대다. 한쪽이라도 방향을 모르면 따지지 않는다.</summary>

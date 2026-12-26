@@ -179,7 +179,9 @@ namespace NexaSimulator.Desktop
             var search = ViewerSearchBox.Text.Trim();
             var problemsOnly = ProblemsOnlyBox.IsChecked == true;
             var unpairedOnly = UnpairedOnlyBox.IsChecked == true;
-            var shown = _viewerRows.Where(r => (!problemsOnly || r.IsProblem) && (!unpairedOnly || r.IsUnpaired) && r.Matches(search)).ToList();
+            var errorsOnly = ErrorsOnlyBox.IsChecked == true;
+            var shown = _viewerRows.Where(r => (!problemsOnly || r.IsProblem) && (!unpairedOnly || r.IsUnpaired) &&
+                (!errorsOnly || r.Entry.Stream == 9 || r.Pair.Kind == PairKind.ErrorRequest) && r.Matches(search)).ToList();
             var selected = (ViewerGrid.SelectedItem as SecsLogRow)?.Entry;
             ViewerGrid.ItemsSource = shown;
             ViewerGrid.SelectedItem = shown.FirstOrDefault(r => ReferenceEquals(r.Entry, selected)) ?? shown.FirstOrDefault();
@@ -228,6 +230,19 @@ namespace NexaSimulator.Desktop
             }
 
             if (shown != _viewerRows.Count) text += " · 보이는 줄 " + shown;
+            foreach (var group in _viewerRows.GroupBy(r => r.Pair.Kind))
+            {
+                var label = group.Key switch
+                {
+                    PairKind.ErrorRequest => "오류 응답",
+                    PairKind.Disconnected => "연결 종료",
+                    PairKind.Uncertain => "판정 불가",
+                    PairKind.UnmatchedError => "원 요청 미확인 오류",
+                    PairKind.InferredRequest => "추정 거래",
+                    _ => null,
+                };
+                if (label != null) text += " · " + label + " " + group.Count();
+            }
             ViewerSummaryText.Text = text;
         }
 
@@ -244,11 +259,13 @@ namespace NexaSimulator.Desktop
         {
             if (row is null) return string.Empty;
             var partner = row.Pair.Partner >= 0 && row.Pair.Partner < _viewerRows.Count ? _viewerRows[row.Pair.Partner] : null;
-            if (partner is null) return row.Pair.Kind == PairKind.None ? row.BodyText : "! " + row.PairTip + "\n\n" + row.BodyText;
-            var title = (row.Pair.Kind == PairKind.Request ? "응답 " : "요청 ") + partner.SxFy +
+            var identity = "접속 " + (row.Entry.ConnectionId ?? "기록 없음") + " · SB " + (row.Entry.SystemBytesText.Length == 0 ? "기록 없음" : row.Entry.SystemBytesText);
+            if (partner is null) return (row.Pair.Kind == PairKind.None ? "" : "! " + row.PairTip + "\n\n") + row.BodyText + "\n\n" + identity;
+            var isRequest = row.Pair.Kind == PairKind.Request || row.Pair.Kind == PairKind.ErrorRequest || row.Pair.Kind == PairKind.InferredRequest;
+            var title = (isRequest ? "응답 " : "요청 ") + partner.SxFy +
                         (partner.Time.Length > 0 ? " · " + partner.ShortTime : string.Empty) +
-                        (row.Pair.Elapsed is null ? string.Empty : " · " + SecsPairs.Format(row.Pair.Elapsed.Value) + (row.Pair.Kind == PairKind.Request ? " 뒤" : " 앞"));
-            return row.BodyText + "\n\n── " + title + " ──\n" + partner.BodyText;
+                        (row.Pair.Elapsed is null ? string.Empty : " · " + SecsPairs.Format(row.Pair.Elapsed.Value) + (isRequest ? " 뒤" : " 앞"));
+            return row.BodyText + "\n\n" + identity + "\n" + row.PairTip + "\n\n── " + title + " ──\n" + partner.BodyText;
         }
     }
 }
