@@ -2,16 +2,51 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using NexaGEM.Abstractions;
 using NexaSimulator.Secs;
 
 namespace NexaSimulator.Desktop.ViewModels
 {
+    internal sealed class LogVariables
+    {
+        private static readonly Regex Token = new Regex(@"\{(?<key>[A-Za-z_][A-Za-z_0-9]*)(?::(?<arg>[^{}]{1,32}))?\}");
+        private readonly Random _random = new Random();
+        public string Text { get; set; } = "";
+        public DateTime Clock { get; set; } = DateTime.Now;
+
+        public string Expand(string value, int pass)
+        {
+            if (!value.Contains("{")) return value;
+            var result = Token.Replace(value, match =>
+            {
+                var key = match.Groups["key"].Value;
+                var arg = match.Groups["arg"].Value;
+                if (key == "SEQ" && arg.All(c => c == '0'))
+                    return pass.ToString(arg == "" ? "0" : arg, CultureInfo.InvariantCulture);
+                if (key == "NOW" && Regex.IsMatch(arg, @"^[yMdHhmsf:/ ._-]+$"))
+                    return Clock.ToString(arg, CultureInfo.InvariantCulture);
+                if (key == "RAND" && int.TryParse(arg, out var max) && max > 0)
+                    return _random.Next(max).ToString(CultureInfo.InvariantCulture);
+                var values = Text.Split('\n').Select(l => l.TrimEnd('\r').Split(new[] { '=' }, 2))
+                    .Where(p => p.Length == 2 && p[0].Trim() == key).ToArray();
+                if (values.Length != 1 || arg != "") throw new FormatException("입력 변수 확인 필요 · " + key);
+                return values[0][1];
+            });
+            if (result.Contains("{") || result.Contains("}")) throw new FormatException("입력 변수의 괄호를 확인하세요.");
+            return result;
+        }
+    }
+
     /// <summary>원본의 잎 항목만 바꾼다. 형식, 숫자 배열 길이, 리스트 순서는 유지한다.</summary>
     public sealed class LogField : INotifyPropertyChanged
     {
         private readonly NamedItem _source;
         private readonly Action _changed;
+        internal LogVariables Variables { get; set; } = new LogVariables();
+        internal Action<LogField, string, string>? BeforeEdit { get; set; }
+        internal bool Dynamic => Modified && Value.Contains("{");
         private string _value;
 
         internal LogField(NamedItem source, string path, string name, string? key, Action changed)
@@ -41,29 +76,36 @@ namespace NexaSimulator.Desktop.ViewModels
             set
             {
                 if (_value == value) return;
+                BeforeEdit?.Invoke(this, _value, value);
                 _value = value;
-                Error = null;
-                Current = _source;
-                if (Modified)
-                {
-                    try
-                    {
-                        var item = Parse(value);
-                        Current = new NamedItem(item, _source.Name);
-                    }
-                    catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
-                    {
-                        Error = Name + " (" + Type + ") · " + (ex is FormatException && ex.Message.StartsWith("입력")
-                            ? ex.Message : "형식 또는 허용 범위를 확인하세요.");
-                    }
-                }
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-                _changed();
+                Validate();
             }
         }
 
-        internal Item Parse(string text)
+        internal void Validate()
         {
+            Error = null;
+            Current = _source;
+            if (Modified)
+            {
+                try
+                {
+                    var item = Parse(Value);
+                    Current = new NamedItem(item, _source.Name);
+                }
+                catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+                {
+                    Error = Name + " (" + Type + ") · " + (ex is FormatException && ex.Message.StartsWith("입력")
+                        ? ex.Message : "형식 또는 허용 범위를 확인하세요.");
+                }
+            }
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+            _changed();
+        }
+
+        internal Item Parse(string text, int pass = 1)
+        {
+            text = Variables.Expand(text, pass);
             var format = _source.Item.Format;
             var item = SmlText.Build(format, text);
             if (format == SecsFormat.ASCII || format == SecsFormat.JIS8)
@@ -123,21 +165,22 @@ namespace NexaSimulator.Desktop.ViewModels
             }
         }
 
-        public LogEntry Snapshot(LogField? replace = null, string? value = null)
+        public LogEntry Snapshot(LogField? replace = null, string? value = null, int pass = 0)
         {
             if (replace == null && !_fields.Any(f => f.Modified)) return _original;
-            return _original.WithBody(Rebuild(_original.Body!, replace, value), _original.Problem, _original.Notes);
+            return _original.WithBody(Rebuild(_original.Body!, replace, value, pass), _original.Problem, _original.Notes);
         }
 
-        private NamedItem Rebuild(NamedItem node, LogField? replace, string? value)
+        private NamedItem Rebuild(NamedItem node, LogField? replace, string? value, int pass)
         {
             if (node.Item.Format != SecsFormat.List)
             {
                 if (!_leaves.TryGetValue(node, out var f)) return node;
                 if (f == replace) return new NamedItem(f.Parse(value!), node.Name);
+                if (pass > 0 && f.Dynamic) return new NamedItem(f.Parse(f.Value, pass), node.Name);
                 return f.Modified && f.Error is null ? f.Current : node;
             }
-            var children = node.Children.Select(child => Rebuild(child, replace, value)).ToArray();
+            var children = node.Children.Select(child => Rebuild(child, replace, value, pass)).ToArray();
             return new NamedItem(Item.L(children.Select(c => c.Item).ToArray()), node.Name, children);
         }
     }

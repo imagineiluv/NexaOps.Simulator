@@ -143,6 +143,15 @@ namespace NexaSimulator.Desktop.Controls
             if (!_locked) LoadFile(files[0]);
         }
 
+        internal string? SourceTextValue => _text;
+        internal LogFormat? ActiveFormat => FormatBox.SelectedItem as LogFormat;
+        internal IReadOnlyList<LogFormat> Formats => _formats;
+        internal void SelectFormat(LogFormat format)
+        {
+            FormatBox.Items.Refresh();
+            FormatBox.SelectedItem = format;
+        }
+
         public bool Reparsed { get; private set; }
 
         private void ReadTyped()

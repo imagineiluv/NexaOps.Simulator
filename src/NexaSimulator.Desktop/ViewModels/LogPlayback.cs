@@ -35,6 +35,7 @@ namespace NexaSimulator.Desktop.ViewModels
                     if (fields.Length != 1 || fields[0].Type != "A")
                         throw new FormatException("LOTID가 중복되었거나 A 형식이 아닙니다.");
                     var field = fields[0];
+                    if (field.Dynamic) throw new FormatException("LOTID 변수와 자동 증가는 동시에 사용할 수 없습니다.");
                     var start = field.Value.Length;
                     while (start > 0 && field.Value[start - 1] >= '0' && field.Value[start - 1] <= '9') start--;
                     var digits = field.Value.Substring(start);
@@ -52,7 +53,7 @@ namespace NexaSimulator.Desktop.ViewModels
                 LogEntry? last = null;
                 foreach (var row in rows)
                 {
-                    var entry = row.Entry;
+                    var entry = row.Resolve(pass + 1);
                     var wait = Requests.Count == 0 ? 0 : ms;
                     if (last != null && timing != 0)
                     {
@@ -64,7 +65,7 @@ namespace NexaSimulator.Desktop.ViewModels
                     if (pass > 0 && lots.TryGetValue(row, out var lot))
                     {
                         var next = (lot.Number + (ulong)pass).ToString(CultureInfo.InvariantCulture);
-                        entry = row.WithValue(lot.Field, lot.Prefix + next.PadLeft(lot.Digits.Length, '0'));
+                        entry = row.Resolve(pass + 1, lot.Field, lot.Prefix + next.PadLeft(lot.Digits.Length, '0'));
                     }
                     Requests.Add((row, entry, row.Name, wait));
                     last = entry;

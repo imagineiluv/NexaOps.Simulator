@@ -76,6 +76,25 @@ try {
         Pump 400
         if ($field.Value -ne 'LOT002') { throw '보낼 값 편집이 반영되지 않았다.' }
         Save-Shot $edit (Join-Path $Out "simulator-edit-$suffix.png") $Width $Height $Scale
+        if ($Only -contains 'extras') {
+            $edit.FindName('SourceTabs').SelectedIndex = 1
+            $edit.FindName('VariablesBox').Text = 'PREFIX=LOT'
+            $field.Value = '{PREFIX}{SEQ:000}'
+            $edit.FindName('RepeatBox').Text = '3'
+            Pump 300
+            Save-Shot $edit (Join-Path $Out "simulator-variables-$suffix.png") $Width $Height $Scale
+            $edit.FindName('SourceTabs').SelectedIndex = 0
+            $field.Value = 'LOT002'
+            $formats = New-Object 'System.Collections.Generic.List[NexaSimulator.Secs.LogFormat]'
+            $formats.Add([NexaSimulator.Secs.LogFormat]::Auto)
+            $wizard = [NexaSimulator.Desktop.LogFormatWindow]::new([IO.File]::ReadAllText((Join-Path $samples 'example-vendor.log')), $formats)
+            Set-CaptureWindow $wizard $Width $Height $Scale
+            $wizard.FindName('FormatName').Text = 'Line A'
+            $wizard.Show()
+            Pump 400
+            Save-Shot $wizard (Join-Path $Out "simulator-format-$suffix.png") $Width $Height $Scale
+            $wizard.Close()
+        }
         $edit.FindName('EditTabs').SelectedIndex = 1
         $edit.FindName('RepeatBox').Text = '3'
         $edit.FindName('DelayBox').Text = '1000'
@@ -149,6 +168,26 @@ try {
         $lines = @($live.Items | Where-Object { $_.Entry.Stream -eq 6 } | ForEach-Object { $_.Entry.ToText($null) })
         $edit.LoadText(($lines -join ''), 'S6F11.log')
         $edit.Rows[0].Fields[1].Value = '5001'
+        if ($Only -contains 'extras') {
+            $edit.FindName('RepeatBox').Text = '3'
+            $edit.Rows[0].Fields[0].Value = '{SEQ:000}'
+            # 실제 모달을 렌더링하고 취소한 뒤, 이력에 아무것도 남지 않았는지 확인한다.
+            $timer = New-Object System.Windows.Threading.DispatcherTimer
+            $timer.Interval = [TimeSpan]::FromMilliseconds(550)
+            $timer.add_Tick({
+                $dialog = [System.Windows.Application]::Current.Windows | Where-Object { $_ -is [NexaSimulator.Desktop.TransmissionWindow] } | Select-Object -First 1
+                if (!$dialog) { return }
+                $timer.Stop()
+                try {
+                    $dialog.FindName('GridRows').SelectedIndex = 1
+                    Save-Shot $dialog (Join-Path $Out "simulator-review-$suffix.png") $Width $Height $Scale
+                } finally { $dialog.Close() }
+            })
+            $w.AskOverride = $null
+            $timer.Start()
+            try { Wait-Task ($edit.SendPickedAsync()) } finally { $timer.Stop() }
+            if ($edit.History.Count -ne 0) { throw '확인 창에서 취소해도 송신했다.' }
+        }
         $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::Yes }
         try { Wait-Task ($edit.SendPickedAsync()) }
         finally { $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No } }
@@ -156,6 +195,16 @@ try {
         $edit.FindName('EditTabs').SelectedIndex = 2
         Pump 400
         Save-Shot $edit (Join-Path $Out "simulator-edit-result-$suffix.png") $Width $Height $Scale
+        if ($Only -contains 'extras') {
+            $history = [NexaSimulator.Desktop.TransmissionWindow]::new($edit.History, $null)
+            Set-CaptureWindow $history $Width $Height $Scale
+            $history.Show()
+            $history.FindName('GridRows').SelectedIndex = 2
+            Pump 300
+            Save-Shot $history (Join-Path $Out "simulator-history-$suffix.png") $Width $Height $Scale
+            [IO.File]::WriteAllText((Join-Path $Out 'example-report.html'), [NexaSimulator.Desktop.ViewModels.TransmissionRecord]::Report($edit.History))
+            $history.Close()
+        }
         $edit.Close()
     }
 
@@ -208,6 +257,20 @@ try {
     Shot 'viewer'
     [void]$w.OpenLog($brokenLog)
     Shot 'viewer-open-failed'
+    if ($Only -contains 'extras' -and $Only -contains 'edit-result') {
+        $scenarioEdit = $w.CreateSendLog($false)
+        Set-CaptureWindow $scenarioEdit $Width $Height $Scale
+        $scenarioEdit.Show()
+        $scenarioEdit.LoadText(($lines -join ''), 'S6F11.log')
+        $scenarioEdit.Rows[0].Fields[1].Value = '5001'
+        $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::Yes }
+        try { Send-Click $scenarioEdit.FindName('ScenarioButton') }
+        finally { $w.AskOverride = [Func[string, System.Windows.MessageBoxResult]] { param($m) [System.Windows.MessageBoxResult]::No } }
+        Pump 350
+        if ($tabs.SelectedItem -ne $w.FindName('ScenarioTab')) { throw '시나리오 만들기 실패' }
+        Save-Shot $w (Join-Path $Out "simulator-scenario-$suffix.png") $Width $Height $Scale
+        $scenarioEdit.Close()
+    }
 }
 finally {
     if ($peer) { $peer.DisposeAsync().AsTask().Wait(10000) | Out-Null }

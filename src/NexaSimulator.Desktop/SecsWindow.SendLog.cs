@@ -14,11 +14,23 @@ namespace NexaSimulator.Desktop
     {
         private SendLogWindow? _sendLog;
         private int _connectionVersion;
+        string? ISendLogHost.DraftFolder => AskOverride == null ? SimulatorProduct.DataFolder : null;
+        void ISendLogHost.AddFormat(LogFormat format)
+        {
+            _formats.Add(format);
+            FormatBox.Items.Refresh();
+        }
         int ISendLogHost.ConnectionVersion => _connectionVersion;
         string ISendLogHost.Endpoint => (_session?.Settings.Role ?? SelectedRole()) == EquipmentRole.Host
             ? "호스트 · " + AddressBox.Text + ":" + PortBox.Text
             : "장비 · " + AddressBox.Text + ":" + PortBox.Text;
         bool ISendLogHost.Confirm(string message) => AskYesNo(message, "전송 내용 확인");
+
+        bool ISendLogHost.Review(SendLogWindow owner, string summary, System.Collections.Generic.IReadOnlyList<ViewModels.TransmissionRecord> rows)
+        {
+            if (AskOverride != null) return AskOverride(summary) == MessageBoxResult.Yes;
+            return new TransmissionWindow(rows, summary) { Owner = owner }.ShowDialog() == true;
+        }
 
         SmdFile ISendLogHost.Smd => _smd;
 
@@ -90,16 +102,7 @@ namespace NexaSimulator.Desktop
                 var took = " · " + clock.ElapsedMilliseconds + "ms";
                 if (reply.Function == 0)
                     return new SendOutcome("S" + reply.Stream + "F0 받음" + took, "warning", "상대가 중단(F0)으로 답함", reply);
-                if (reply.Stream == 2 && reply.Function == 42)
-                {
-                    var ack = reply.Root?.Format == SecsFormat.List ? reply.Root.Items.FirstOrDefault() : null;
-                    if (ack?.Format != SecsFormat.Binary || ack.Count != 1)
-                        return new SendOutcome("S2F42 확인 필요", "warning", "HCACK 형식을 확인하세요.", reply);
-                    var code = ack.GetValue<byte>();
-                    if (code != 0 && code != 4)
-                        return new SendOutcome("HCACK " + code, "warning", "명령 처리 결과를 확인하세요.", reply);
-                }
-                return new SendOutcome("S" + reply.Stream + "F" + reply.Function + " 받음" + took, "success", null, reply);
+                return SendOutcome.FromReply(reply, took);
             }
             catch (InvalidOperationException ex)
             {

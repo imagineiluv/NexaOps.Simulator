@@ -25,6 +25,27 @@ namespace NexaSimulator.Desktop
             Reply = reply;
         }
 
+        public static SendOutcome FromReply(SecsMessage reply, string took)
+        {
+            var sf = "S" + reply.Stream + "F" + reply.Function;
+            var name = sf switch
+            {
+                "S1F14" => "COMMACK", "S1F16" => "OFLACK", "S1F18" => "ONLACK",
+                "S2F42" => "HCACK", "S5F2" => "ACKC5", "S6F12" => "ACKC6",
+                "S6F14" => "ACKC6", "S10F4" => "ACKC10", _ => null
+            };
+            if (name == null) return new SendOutcome(sf + " 받음" + took, "muted", "응답 수신 · 결과 코드 미판정", reply);
+            var ack = reply.Root;
+            if (sf == "S1F14" || sf == "S2F42")
+                ack = ack?.Format == SecsFormat.List ? ack.Items.FirstOrDefault() : null;
+            if (ack?.Format != SecsFormat.Binary || ack.Count != 1)
+                return new SendOutcome(sf + " 확인 필요", "warning", name + " 형식을 확인하세요.", reply);
+            var code = ack.GetValue<byte>();
+            if (code == 4 && sf == "S2F42") return new SendOutcome("HCACK 4 · 접수", "accent", "접수됨 · 완료 여부는 별도 확인", reply);
+            if (code != 0) return new SendOutcome(name + " " + code, "warning", sf + " 처리 결과 확인 필요", reply);
+            return new SendOutcome(sf + " 받음" + took, "success", name + " 0", reply);
+        }
+
         public string Text { get; }
 
         public string Tone { get; }
@@ -46,8 +67,12 @@ namespace NexaSimulator.Desktop
         bool IsConnected { get; }
 
         int ConnectionVersion { get; }
+        string? DraftFolder { get; }
+        void AddFormat(LogFormat format);
+        bool MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify = false);
         string Endpoint { get; }
         bool Confirm(string message);
+        bool Review(SendLogWindow owner, string summary, IReadOnlyList<TransmissionRecord> rows);
         bool StartSession();
 
         /// <summary>보내고, 답을 바란 요청이면 답까지 기다린다. 통신에서 생긴 일은 예외가 아니라 결과로 돌려준다.</summary>
@@ -59,12 +84,20 @@ namespace NexaSimulator.Desktop
     {
         private bool _isPicked;
         private bool _touched;
+        private bool _wanted;
+        public bool Blocked => (_touched ? _wanted : Changes > 0) && LeftOut == "형식 다름";
         private SecsLogRow _log;
         private string? _lost;
         private LogDraft? _draft;
         public LogEntry Original { get; }
         public IReadOnlyList<LogField> Fields => (_draft ??= new LogDraft(Original, _log.Definition?.Body, Edit)).Fields;
-        internal LogEntry WithValue(LogField field, string value) => _draft!.Snapshot(field, value);
+        internal LogEntry Resolve(int pass, LogField? replace = null, string? value = null)
+        {
+            if (_draft == null || (replace == null && !_draft.Fields.Any(f => f.Dynamic))) return Entry;
+            try { return _draft.Snapshot(replace, value, pass); }
+            catch (Exception ex) when (ex is OverflowException || ex is ArgumentException || ex is FormatException)
+            { throw new FormatException(SxFy + " " + pass + "회차 · 입력값의 형식 또는 범위를 확인하세요."); }
+        }
         public int Changes => _draft?.Fields.Count(f => f.Modified) ?? 0;
         public string? Error => _draft?.Fields.FirstOrDefault(f => f.Error != null)?.Error;
         internal event Action<SendLogRow>? Edited;
@@ -148,6 +181,7 @@ namespace NexaSimulator.Desktop
             set
             {
                 _touched = true;
+                _wanted = value;
                 Pick(value);
             }
         }
@@ -166,8 +200,7 @@ namespace NexaSimulator.Desktop
                 : sender != role ? "상대가 보낸 것"
                 : Entry.Function % 2 == 0 ? "응답"
                 : null;
-            if (!_touched) _isPicked = CanSend;
-            else if (!CanSend) _isPicked = false;
+            _isPicked = CanSend && (!_touched || _wanted);
             Tell();
         }
 
@@ -213,7 +246,16 @@ namespace NexaSimulator.Desktop
 
         private bool _bulk;
         private bool _stale;
+        private EquipmentRole _lastWriter;
+        private bool Blocked => _rows.Any(r => r.Error != null || r.Blocked);
         private Task? _pending;
+        private readonly List<TransmissionRecord> _history = new List<TransmissionRecord>();
+        public IReadOnlyList<TransmissionRecord> History => _history;
+
+        private void OnHistory(object sender, RoutedEventArgs e)
+        {
+            new TransmissionWindow(_history.ToArray()) { Owner = this }.ShowDialog();
+        }
         private SendLogRow? Current => RowGrid.SelectedItem as SendLogRow;
         private bool HasChanges => _rows.Any(r => r.Changes != 0);
 
@@ -222,6 +264,7 @@ namespace NexaSimulator.Desktop
             _host = host;
             InitializeComponent();
             Input.Setup(formats, writer);
+            InitDrafts();
             Input.Changed += Build;
             Input.Failed += text =>
             {
@@ -237,6 +280,7 @@ namespace NexaSimulator.Desktop
             Activated += (s, e) => Recheck();
             Closed += (s, e) =>
             {
+                SaveDraft();
                 Input.Stop();
                 StopSending();
             };
@@ -291,32 +335,43 @@ namespace NexaSimulator.Desktop
             var picked = _rows.Count(r => r.IsPicked);
             var connected = _host.IsConnected;
             SendButtonText.Text = picked == 0 ? "보내기" : "보내기 (" + picked + "건)";
-            SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null;
+            SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !Blocked;
             TargetText.Text = _host.Endpoint;
             ConnectButton.Visibility = _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
             StopButton.Visibility = IsSending ? Visibility.Visible : Visibility.Collapsed;
             StateDot.SetResourceReference(Shape.FillProperty, connected ? "Nx.Success" : _host.IsStarted ? "Nx.Warning" : "Nx.TextSubtle");
             StateText.Text = (connected ? "연결됨" : _host.IsStarted ? "연결 중 · 상대 기다림" : "연결 안 함") + (_summary is null ? string.Empty : " · " + _summary);
-            StateText.ToolTip = _summary;
+            if (Blocked) StateText.Text = "입력 오류 또는 선택한 요청의 형식 오류를 수정하거나 원복하세요.";
+            if (_pending != null) StateText.Text += " · 전송한 요청의 응답 대기 중";
+            StateText.ToolTip = StateText.Text;
         }
 
         private async Task SendAsync(IReadOnlyList<SendLogRow> rows)
         {
-            if (IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend)) return;
+            if (Blocked || IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend)) return;
             var version = _host.ConnectionVersion;
             LogPlayback plan;
-            try { plan = new LogPlayback(rows, RepeatBox.Text, DelayBox.Text, TimingBox.SelectedIndex, IncrementBox.IsChecked == true); }
+            _variables.Clock = DateTime.Now;
+            try
+            {
+                plan = new LogPlayback(rows, RepeatBox.Text, DelayBox.Text, TimingBox.SelectedIndex, IncrementBox.IsChecked == true);
+                foreach (var r in plan.Requests.Where(r => !ReferenceEquals(r.Entry, r.Row.Entry)))
+                {
+                    var checkedRow = new SendLogRow(r.Entry, _host.Smd, Input.Writer, _host.Role);
+                    if (!checkedRow.CanSend || checkedRow.Name != r.Name)
+                        throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않습니다.");
+                }
+            }
             catch (FormatException ex) { _summary = ex.Message; ShowState(); return; }
             int total = plan.Requests.Count;
-            var changes = rows.Where(r => r.Changes > 0).SelectMany(r => r.Fields.Where(f => f.Modified)
-                .Select(f => r.SxFy + "  " + f.Name + "  " + f.Original + " → " + f.Value)).ToList();
-            var title = _host.Endpoint + "\n" + plan.Summary + " · 값 변경 " + changes.Count + "개\n" +
-                string.Join(", ", rows.Take(8).Select(r => r.SxFy)) + (rows.Count > 8 ? " …" : "");
-            if (!_host.Confirm(title + "\n" + string.Join("\n", changes.Take(6).Select(t => t.Length > 100 ? t.Substring(0, 100) + "…" : t)) +
-                (changes.Count > 6 ? "\n외 " + (changes.Count - 6) + "개" : "") + "\n새 System Bytes로 전송합니다. 오류가 발생하면 중지합니다.\n전송하시겠습니까?")) return;
+            var target = _host.Endpoint;
+            var preview = plan.Requests.Select((r, i) => new TransmissionRecord(target, i / rows.Count + 1,
+                i + 1, r.Row, r.Entry)).ToList();
+            if (!_host.Review(this, target + "\n" + plan.Summary + " · 새 System Bytes 사용", preview)) return;
             if (!_host.IsConnected || version != _host.ConnectionVersion || _stale) return;
             var stop = _stop = new TaskCompletionSource<bool>();
             Input.IsLocked = true;
+            SourceTabs.IsEnabled = false;
             Playback.IsEnabled = EditorPanel.IsEnabled = RowGrid.IsEnabled = AllBox.IsEnabled = false;
             foreach (var row in _rows) row.Show(null);
             int done = 0, trouble = 0;
@@ -335,26 +390,44 @@ namespace NexaSimulator.Desktop
                     if (stop.Task.IsCompleted || !_host.IsConnected || version != _host.ConnectionVersion) break;
                     var row = request.Row;
                     _summary = total + "건 중 " + (done + 1) + "번째 보내는 중";
+                    SendProgress.Maximum = total;
+                    SendProgress.Value = done;
+                    SendProgress.Visibility = Visibility.Visible;
                     ShowState();
                     row.Show(new SendOutcome(row.Entry.Wait ? "답 기다림" : "보내는 중", "accent"));
                     RowGrid.ScrollIntoView(row);
+                    var started = DateTime.Now;
                     since.Restart();
                     var send = _host.SendAsync(request.Entry, request.Name);
                     await Task.WhenAny(send, stop.Task);
                     var outcome = send.IsCompleted ? await send : new SendOutcome("중지", "muted", "답을 기다리다 중지. 요청은 이미 나갔을 수 있음");
                     if (!send.IsCompleted) TrackPending(send);
+                    _history.Add(new TransmissionRecord(target, done / rows.Count + 1, _history.Count + 1,
+                        row, request.Entry, outcome, since.ElapsedMilliseconds, started));
+                    HistoryButton.Content = "이력 · " + _history.Count + "건";
+                    HistoryButton.IsEnabled = true;
                     row.Show(outcome);
                     RefreshDetail();
                     done++;
-                    if (outcome.Tone != "success") { trouble++; break; }
+                    SendProgress.Value = done;
+                    if (outcome.Tone == "warning" || outcome.Tone == "danger" || stop.Task.IsCompleted) { trouble++; break; }
                 }
             }
             finally
             {
                 _stop = null;
+                SendProgress.Visibility = Visibility.Collapsed;
                 Input.IsLocked = HasChanges;
+                SourceTabs.IsEnabled = true;
                 Playback.IsEnabled = EditorPanel.IsEnabled = RowGrid.IsEnabled = AllBox.IsEnabled = true;
                 _summary = (done == total ? done + "건 보내기 끝" : total + "건 중 " + done + "건에서 멈춤") + (trouble > 0 ? ", 확인 필요 " + trouble + "건" : string.Empty);
+                if (trouble > 0 && done > 0)
+                {
+                    var failed = plan.Requests[done - 1].Row;
+                    RowGrid.SelectedItem = failed;
+                    RowGrid.ScrollIntoView(failed);
+                    EditTabs.SelectedIndex = 2;
+                }
                 ShowState();
                 if (IsActive) Recheck();
             }
@@ -369,10 +442,26 @@ namespace NexaSimulator.Desktop
 
         private void Build()
         {
+            if (_rows.Count > 0 && _lastWriter != Input.Writer && _rows.Count == Input.Entries.Count &&
+                _rows.Select(r => r.Original).SequenceEqual(Input.Entries))
+            {
+                _lastWriter = Input.Writer;
+                SmdChanged();
+                Recheck();
+                return;
+            }
+            _dirty = false;
+            _autoSave.Stop();
+            SearchField.Clear();
+            OnlyEdited.IsChecked = false;
+            DraftStatus.Text = "";
+            _undo.Clear();
+            _redo.Clear();
             RepeatBox.Text = "1";
             DelayBox.Text = "0";
             TimingBox.SelectedIndex = 0;
             IncrementBox.IsChecked = false;
+            _lastWriter = Input.Writer;
             var requireSelection = Input.Reparsed && _rows.Count > 0;
             foreach (var row in _rows)
             {
@@ -393,6 +482,7 @@ namespace NexaSimulator.Desktop
                 row.Edited += OnEdited;
             }
             if (requireSelection) _summary = "원문이 바뀌었습니다. 보낼 요청을 다시 선택하세요.";
+            EditTabs.SelectedIndex = 0;
             RowGrid.ItemsSource = _rows;
             RowGrid.SelectedItem = _rows.FirstOrDefault(r => r.IsPicked) ?? _rows.FirstOrDefault();
             ShowEditor();
@@ -426,6 +516,25 @@ namespace NexaSimulator.Desktop
 
         private void OnWindowKeyDown(object sender, KeyEventArgs e)
         {
+            if (IsSending && (e.Key == Key.F5 || e.Key == Key.F2)) { e.Handled = true; return; }
+            if (FieldGrid.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                if (e.Key == Key.Z || e.Key == Key.Y)
+                {
+                    e.Handled = true;
+                    if (e.Key == Key.Z) OnUndo(this, e); else OnRedo(this, e);
+                    return;
+                }
+                if (e.Key == Key.V)
+                {
+                    try
+                    {
+                        var text = Clipboard.GetText();
+                        if (text.Contains("\n") || text.Contains("\t")) { e.Handled = true; PasteFields(text); return; }
+                    }
+                    catch (System.Runtime.InteropServices.ExternalException) { e.Handled = true; return; }
+                }
+            }
             if (e.Key == Key.F2 && Current?.Fields.Count > 0)
             {
                 e.Handled = true;
@@ -489,6 +598,7 @@ namespace NexaSimulator.Desktop
             row.Check(_host.Smd, Input.Writer, _host.Role);
             _summary = null;
             if (_bulk) return;
+            QueueDraft();
             Input.IsLocked = HasChanges;
             RefreshDetail();
             ShowPicked();
@@ -497,7 +607,8 @@ namespace NexaSimulator.Desktop
         private void ShowEditor()
         {
             if (FieldGrid is null) return;
-            FieldGrid.ItemsSource = Current?.Fields;
+            if (Current != null) Prepare(Current);
+            FilterFields();
             FieldGrid.SelectedIndex = FieldGrid.Items.Count > 0 ? 0 : -1;
             RefreshDetail();
         }
@@ -516,7 +627,7 @@ namespace NexaSimulator.Desktop
             var row = Current;
             EditTitle.Text = row == null ? "값 편집" : row.SxFy + "  ·  " + row.Title;
             BodyBox.Text = row?.Error ?? row?.BodyText ?? "";
-            NoValues.Text = row == null ? "메시지를 선택하세요." : "편집할 값이 없습니다.";
+            NoValues.Text = row == null ? "메시지를 선택하세요." : row.Fields.Count == 0 ? "편집할 값이 없습니다." : "조건에 맞는 값이 없습니다.";
             NoValues.Visibility = FieldGrid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ResetButton.IsEnabled = row?.Changes > 0;
             ApplyButton.IsEnabled = row?.CanSend == true && FieldGrid.SelectedItem is LogField f &&
@@ -545,27 +656,22 @@ namespace NexaSimulator.Desktop
             if (sender is TextBox box) FieldGrid.SelectedItem = box.DataContext;
         }
 
-        private void OnFieldSelected(object sender, SelectionChangedEventArgs e) => RefreshDetail();
+        private void OnFieldSelected(object sender, SelectionChangedEventArgs e) { Suggest(); RefreshDetail(); }
 
         private void OnResetAll(object sender, RoutedEventArgs e)
         {
             if (IsSending || !HasChanges || !_host.Confirm("모든 요청의 수정값을 원본으로 되돌릴까요?")) return;
-            _bulk = true;
-            try
+            MultiEdit(() =>
             {
                 foreach (var row in _rows.Where(r => r.Changes > 0))
                     foreach (var field in row.Fields.Where(f => f.Modified)) field.Value = field.Original;
-            }
-            finally { _bulk = false; }
-            Input.IsLocked = false;
-            ShowPicked();
-            RefreshDetail();
+            });
         }
 
         private void OnReset(object sender, RoutedEventArgs e)
         {
             if (Current == null || IsSending) return;
-            foreach (var field in Current.Fields.Where(f => f.Modified)) field.Value = field.Original;
+            MultiEdit(() => { foreach (var field in Current.Fields.Where(f => f.Modified)) field.Value = field.Original; });
         }
 
         private void OnApply(object sender, RoutedEventArgs e)
@@ -577,6 +683,7 @@ namespace NexaSimulator.Desktop
             var selected = _rows.Where(r => r != source && r.IsPicked).ToList();
             foreach (var row in selected.Where(r => r.SxFy == source.SxFy))
             {
+                Prepare(row);
                 var matches = row.Fields.Where(f => f.Key == field.Key).ToList();
                 if (matches.Count != 1 || matches[0].Type != field.Type) continue;
                 var target = matches[0];
@@ -587,17 +694,14 @@ namespace NexaSimulator.Desktop
             if (targets.Count == 0) { ChangeSummary.Text = "변경할 수 있는 동일 항목이 없습니다."; return; }
             if (!_host.Confirm(source.SxFy + "  " + field.Name + " → " + field.Value + "\n다른 요청 " +
                 targets.Count + "건에 적용합니다. 제외 " + (selected.Count - targets.Count) + "건.")) return;
-            _bulk = true;
-            try { foreach (var target in targets) target.Value = field.Value; }
-            finally { _bulk = false; }
-            ShowPicked();
-            RefreshDetail();
+            MultiEdit(() => { foreach (var target in targets) target.Value = field.Value; });
         }
 
         private void OnSaveTemplate(object sender, RoutedEventArgs e)
         {
             Input.Flush();
             Recheck();
+            if (Blocked) { ShowState(); return; }
             var rows = _rows.Where(r => r.IsPicked && r.CanSend).ToArray();
             if (rows.Length == 0) { ChangeSummary.Text = "저장할 요청을 체크하세요."; return; }
             var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "SECS 로그 (*.log)|*.log", FileName = "requests.log" };

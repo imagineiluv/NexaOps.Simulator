@@ -122,6 +122,9 @@ namespace NexaSimulator.Tests
                 _wpf.Run(() =>
                 {
                     Assert.Equal("HCACK 1", send.Rows[2].ResultText);
+                    Assert.Equal(2, send.History.Count);
+                    Assert.Contains("LOT008", send.History[1].Detail);
+                    Assert.Contains("HCACK 1", TransmissionRecord.Report(send.History));
                     Assert.Contains("응답이 다릅니다", Box(send, "ReplyBox").Text);
                     Assert.Equal("LOT007", send.Rows[2].Fields[1].Value);
                 });
@@ -150,6 +153,121 @@ namespace NexaSimulator.Tests
                 Assert.True(row.IsPicked);
                 Assert.Equal("S2F42", row.Recorded!.SxFy);
                 Assert.Contains("S2F42", Box(send, "ReplyBox").Text);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Writer_switch_preserves_choices() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S1F1 W\nSEND S1F3 W\nRECV S1F13 W");
+                send.Rows[1].IsPicked = false;
+                Box(send, "RepeatBox").Text = "5";
+                var writer = (ComboBox)send.Input.FindName("WriterBox");
+                writer.SelectedIndex = 1;
+                writer.SelectedIndex = 0;
+                Assert.Equal("S1F1 W", send.Rows.Single(r => r.IsPicked).SxFy);
+                Assert.Equal("5", Box(send, "RepeatBox").Text);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Batch_edits_are_undoable_and_recovery_requires_reselection() => _wpf.Run(() =>
+        {
+            var path = System.IO.Path.GetTempFileName();
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.DraftPath = path;
+                send.LoadText("SEND S6F11 W <L <U4 1> <U4 2> <L>>");
+                Box(send, "VariablesBox").Text = "EVENT=5023";
+                send.PasteFields("DATAID\t{SEQ:000}\r\nCEID\t{EVENT}");
+                Assert.Equal(5023u, send.Rows[0].Entry.Body!.Item.Items[1].GetValue<uint>());
+                Press(send, "UndoButton");
+                Assert.Equal(0, send.Rows[0].Changes);
+                Press(send, "RedoButton");
+                Assert.Equal(2, send.Rows[0].Changes);
+                send.Close();
+                var next = window.CreateSendLog(false);
+                next.DraftPath = path;
+                next.Recover();
+                Assert.Equal(5023u, next.Rows[0].Entry.Body!.Item.Items[1].GetValue<uint>());
+                Assert.False(next.Rows[0].IsPicked);
+                Assert.Equal("{SEQ:000}", next.Rows[0].Fields[0].Value);
+                next.Close();
+            }
+            finally { window.Close(); System.IO.File.Delete(path); }
+        });
+
+        [Theory]
+        [InlineData(6,12,"ACKC6")]
+        [InlineData(5,2,"ACKC5")]
+        [InlineData(10,4,"ACKC10")]
+        public void Negative_acknowledgements_are_warnings(byte stream, byte function, string name)
+        {
+            var result = SendOutcome.FromReply(new SecsMessage(stream, function, false, Item.B(1)), "");
+            Assert.Equal("warning", result.Tone);
+            Assert.Contains(name, result.Text);
+        }
+
+        [Fact]
+        public void New_format_can_be_previewed_and_round_tripped() => _wpf.Run(() =>
+        {
+            var sample = System.IO.File.ReadAllText(TestSupport.Sample("secs", "example-vendor.log"));
+            var wizard = new LogFormatWindow(sample, new[] { LogFormat.Auto });
+            try
+            {
+                Assert.Contains("인식 4건", TextOf(wizard, "Status"));
+                Assert.Contains("S2F41 W", Box(wizard, "PreviewText").Text);
+                var format = new LogFormat("test", Box(wizard, "HeaderRule").Text, Box(wizard, "Tx").Text,
+                    Box(wizard, "Rx").Text, Box(wizard, "Prefix").Text, false);
+                var parsed = SecsLog.Read(sample, LogFormat.Parse(format.ToJson()));
+                Assert.Equal(LogDirection.Received, parsed[2].Direction);
+                Assert.Equal(12u, parsed[2].SystemBytes);
+            }
+            finally { wizard.Close(); }
+        });
+
+        [Fact]
+        public void Scenario_checks_recorded_ack_and_does_not_pair_after_reconnect()
+        {
+            var entries = SecsLog.Read("SEND S6F11 W SB=5 <U4 1>\nRECV S6F12 SB=5 <B 0>\n" +
+                "SEND S6F11 W SB=6 <U4 2>\nDISCONNECTED\nRECV S6F12 SB=6 <B 1>");
+            var smd = SmdFromLog.Build(entries, EquipmentRole.Equipment, null).File;
+            var steps = NexaSimulator.Scenarios.ScenarioFromMessages.Build(entries.Take(3).ToArray(),
+                entries, EquipmentRole.Equipment, smd, _ => null, true);
+            Assert.Equal(2, steps.Count);
+            Assert.True(steps[0].Values);
+            Assert.NotNull(steps[0].Reply);
+            Assert.Null(steps[1].Reply);
+        }
+
+        [Fact]
+        public void Named_sequence_time_and_random_variables_expand_before_sending() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S2F41 W <L <A 'START'> <L <L <A 'LOTID'> <A 'LOT001'>>>>");
+                var row = send.Rows[0];
+                row.Fields[1].Value = "{PREFIX}{SEQ:0000}";
+                Assert.False(row.CanSend);
+                Box(send, "VariablesBox").Text = "PREFIX=ABC";
+                Assert.Equal("ABC0001", row.Entry.Body!.Item.Items[1].Items[0].Items[1].GetString());
+                Assert.True(row.CanSend);
+                row.Fields[1].Value = "{NOW:yyyyMMdd}";
+                Assert.Matches("^[0-9]{8}$", row.Entry.Body!.Item.Items[1].Items[0].Items[1].GetString());
+                row.Fields[1].Value = "{RAND:100}";
+                Assert.InRange(int.Parse(row.Entry.Body!.Item.Items[1].Items[0].Items[1].GetString()), 0, 99);
                 send.Close();
             }
             finally { window.Close(); }
@@ -278,6 +396,14 @@ namespace NexaSimulator.Tests
             {
                 host.Start();
                 await TestSupport.EventuallyAsync(() => On(() => ((Button)send.FindName("SendButton")).IsEnabled), "연결돼도 보내기가 켜지지 않는다", 15000);
+                _wpf.Run(() =>
+                {
+                    send.Rows[0].Fields[1].Value = "-1";
+                    Assert.False(((Button)send.FindName("SendButton")).IsEnabled);
+                    Assert.True(send.SendPickedAsync().IsCompleted);
+                    Assert.Empty(send.History);
+                    send.Rows[0].Fields[1].Value = "5001";
+                });
                 Task run = Task.CompletedTask;
                 _wpf.Run(() => run = send.SendPickedAsync());
                 await Within(run);

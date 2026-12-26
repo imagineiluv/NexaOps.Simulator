@@ -85,6 +85,13 @@ namespace NexaSimulator.Secs
         /// <summary>화면에 보일 SystemBytes.</summary>
         public string SystemBytesText => SystemBytes?.ToString("X8", CultureInfo.InvariantCulture) ?? string.Empty;
 
+        /// <summary>반대편에서 본 송수신 방향으로 바꾼 사본. 접속 식별 정보는 유지한다.</summary>
+        public LogEntry ReverseDirection() =>
+            new LogEntry(Time, Direction == LogDirection.Unknown ? LogDirection.Unknown :
+                Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent,
+                Stream, Function, Wait, SystemBytes, Body, Problem, Notes)
+            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded };
+
         /// <summary>본문만 바꾼 사본.</summary>
         public LogEntry WithBody(NamedItem? body, string? problem, IReadOnlyList<string>? notes = null) =>
             new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes)
@@ -165,6 +172,12 @@ namespace NexaSimulator.Secs
 
             return formats;
         }
+
+        /// <summary>로그 본문을 제외한 형식 규칙만 저장한다.</summary>
+        public string ToJson() => JsonSerializer.Serialize(new
+        {
+            name = Name, header = Header, sent = Sent, received = Received, bodyPrefix = BodyPrefix, systemBytesHex = SystemBytesHex
+        }, new JsonSerializerOptions { WriteIndented = true });
 
         /// <summary>JSON 글에서 읽고 정규식을 확인한다.</summary>
         public static LogFormat Parse(string json)
