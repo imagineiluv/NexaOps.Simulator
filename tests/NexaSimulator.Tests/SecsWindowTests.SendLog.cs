@@ -287,6 +287,7 @@ namespace NexaSimulator.Tests
                 var preview = send.CreatePreview()!;
                 Assert.NotNull(preview);
                 var rows = ((DataGrid)preview.FindName("GridRows")).Items.Cast<TransmissionRecord>().ToArray();
+                Assert.All(rows, row => Assert.Equal("미전송", row.Status));
                 Assert.Equal(3, rows.Length);
                 Assert.Contains("LOT012", rows[2].Detail);
                 Assert.Equal(Visibility.Collapsed, ((Button)preview.FindName("Proceed")).Visibility);

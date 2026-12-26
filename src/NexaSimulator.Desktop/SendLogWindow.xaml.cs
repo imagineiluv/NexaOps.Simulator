@@ -538,7 +538,7 @@ namespace NexaSimulator.Desktop
             var left = _rows.Where(r => !r.IsPicked).GroupBy(r => r.LeftOut ?? "직접 끔").Select(g => g.Key + " " + g.Count()).ToList();
             var notes = new List<string>();
             if (_rows.Count > 0) notes.Add("로그 " + _rows.Count + "건 중 " + picked + "건 선택" + (left.Count > 0 ? " (제외: " + string.Join(", ", left) + ")" : string.Empty));
-            if (_rows.Count > 0 && _host.Smd.Messages.Count == 0) notes.Add("SMD를 열면 정의와도 비교");
+            if (!Practice && _rows.Count > 0 && _host.Smd.Messages.Count == 0) notes.Add("SMD를 열면 정의와도 비교");
             NotesText.Text = string.Join(". ", notes);
             NotesText.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowState();
@@ -670,9 +670,11 @@ namespace NexaSimulator.Desktop
             EditHint.SetResourceReference(ForegroundProperty, issue == null ? "Nx.TextSubtle" : "Nx.Danger");
             EditHint.Text = issue == null ? "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
                 : "전송 제외 · " + issue;
+            if (Practice && issue == null && row?.CanSend == true)
+                EditHint.Text = row.Changes == 0
+                    ? "LOTID를 LOT010으로 바꾸고 ‘전송값 미리보기’를 눌러 3회차까지 확인하세요."
+                    : "‘전송값 미리보기’를 눌러 회차별 LOTID를 확인하세요.";
             EditHint.ToolTip = EditHint.Text;
-            if (Practice && row?.CanSend == true)
-                EditHint.Text = "LOTID를 LOT010으로 바꾸고 ‘전송값 미리보기’를 눌러 3회차까지 확인하세요.";
             ChangeSummary.Text = row == null ? "" : "현재 요청 변경 " + row.Changes + "개" +
                 (HasChanges ? "  ·  원문 보호 중" : "") + (row.IsPicked ? "  ·  전송 선택됨" : "");
             var old = row?.Recorded;

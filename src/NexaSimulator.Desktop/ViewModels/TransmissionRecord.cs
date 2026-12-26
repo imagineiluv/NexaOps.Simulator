@@ -31,7 +31,7 @@ namespace NexaSimulator.Desktop.ViewModels
             Message = sent.SxFy;
             Started = started?.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "";
             Duration = started == null ? "" : elapsed + " ms";
-            Status = result?.Text ?? "전송 예정";
+            Status = result?.Text ?? "미전송";
             var old = row.Recorded;
             var reply = result?.Reply;
             Comparison = reply == null ? "—" : old == null ? "기준 없음" : old.Problem != null ? "기준 읽기 실패" :
