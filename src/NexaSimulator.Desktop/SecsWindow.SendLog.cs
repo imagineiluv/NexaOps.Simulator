@@ -27,7 +27,10 @@ namespace NexaSimulator.Desktop
                 try
                 {
                     var pending = Replay.PendingAny();
-                    return pending == null ? null : "미확정 전송 " + pending.Id + " (" + pending.State + ") " + pending.Endpoint;
+                    var notice = pending == null ? null : "미확정 전송 " + pending.Id + " (" + pending.State + ") " + pending.Endpoint;
+                    if (_logWriter.Failure != null)
+                        notice = (notice == null ? "" : notice + " · ") + "SECS 원문 로그 누락: " + _logWriter.Failure;
+                    return notice;
                 }
                 catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
                 { return "전송 영수증 확인 실패: " + ex.Message; }
@@ -53,12 +56,22 @@ namespace NexaSimulator.Desktop
             }
         }
 
+        System.Collections.Generic.IReadOnlyList<ReplayReceipt> ISendLogHost.ReadReplayHistory() => Replay.ReadHistory();
+
         private void ObserveReplayResponse(LogEntry response)
         {
             if (_replay == null || response.Direction != LogDirection.Received || (response.Function % 2 != 0 && response.Stream != 9)) return;
-            try { _replay.ObserveReply(response); }
+            ReplayReceipt? changed = null;
+            try { changed = _replay.ObserveReply(response); }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
             { _replayStorageFault = ex.Message; }
+            if (changed != null || _replayStorageFault != null)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed || _sendLog == null) return;
+                    if (changed != null) _sendLog.ApplyDurableReceipt(changed);
+                    else _sendLog.ShowState();
+                }));
         }
 
         string? ISendLogHost.DraftFolder => AskOverride == null ? SimulatorProduct.DataFolder : null;
@@ -192,6 +205,10 @@ namespace NexaSimulator.Desktop
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
+                try { Replay.NoteTimeout(operationId, "T3 " + session.Settings.T3 + "s exceeded; initial response timeout."); }
+                catch (Exception storage) when (storage is System.IO.IOException || storage is UnauthorizedAccessException ||
+                                                storage is System.Text.Json.JsonException || storage is InvalidOperationException)
+                { _replayStorageFault = storage.Message; }
                 // 요청은 이미 나갔다. 보내지 못했다고 하면 같은 것을 다시 보내게 된다.
                 return new SendOutcome("답 없음", "warning", "요청은 보냄. T3 " + session.Settings.T3 + "초 안에 답 없음");
             }

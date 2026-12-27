@@ -88,6 +88,20 @@ namespace NexaEmulator.Tests
         }
 
         [Fact]
+        public void NexaGEM_bundle_has_one_exact_source_revision()
+        {
+            var root = TestSupport.RepoRoot();
+            var folder = Path.Combine(root, "lib", "NexaGEM");
+            var names = new[] { "NexaGEM.Abstractions.dll", "NexaGEM.SecsCore.dll" };
+            Assert.Equal(names, Directory.GetFiles(folder, "*.dll").Select(Path.GetFileName).OrderBy(n => n).ToArray());
+            var versions = names.Select(n => System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(folder, n)).ProductVersion).ToArray();
+            var version = Assert.Single(versions.Distinct())!;
+            Assert.Matches(@"^0\.1\.0\+[0-9a-f]{40}$", version);
+            var readme = File.ReadAllText(Path.Combine(root, "lib", "README.md"));
+            Assert.Contains("0.1.0, 커밋 " + (char)96 + version.Substring("0.1.0+".Length), readme);
+        }
+
+        [Fact]
         public void Lib_dlls_match_the_hashes_in_their_readme()
         {
             var root = TestSupport.RepoRoot();

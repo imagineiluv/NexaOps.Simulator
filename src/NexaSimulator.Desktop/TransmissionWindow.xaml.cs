@@ -31,7 +31,7 @@ namespace NexaSimulator.Desktop
             GridRows.SelectedIndex = 0;
             Proceed.Visibility = plan == null ? Visibility.Collapsed : Visibility.Visible;
             Export.Visibility = plan == null ? Visibility.Visible : Visibility.Collapsed;
-            Hint.Text = plan == null ? "보고서에 주소와 메시지 본문이 포함됩니다." : "각 행의 실제 전송값을 확인하세요. 오류가 발생하면 남은 요청을 중지합니다.";
+            Hint.Text = plan == null ? "현재 이력 스냅샷입니다. 다시 열면 영속 이력을 새로 확인합니다. 보고서에 주소와 메시지 본문이 포함될 수 있습니다." : "각 행의 실제 전송값을 확인하세요. 오류가 발생하면 남은 요청을 중지합니다.";
         }
 
         private void OnProceed(object sender, RoutedEventArgs e) => DialogResult = true;

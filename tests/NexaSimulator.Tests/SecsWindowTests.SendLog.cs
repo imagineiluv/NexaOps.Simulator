@@ -315,6 +315,78 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task Commercial_late_ack_after_t3_updates_original_history_without_rewriting_timeout()
+        {
+            var port = FreePort();
+            SecsWindow window = null!;
+            SendLogWindow sendWindow = null!;
+            var received = 0;
+            var observed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _wpf.Run(() =>
+            {
+                window = Open();
+                window.AskOverride = _ => MessageBoxResult.Yes;
+                ((ComboBox)window.FindName("RoleBox")).SelectedIndex = 1;
+                Box(window, "PortBox").Text = port.ToString();
+                Box(window, "DeviceIdBox").Text = "3";
+                Box(window, "T3Box").Text = "1";
+                sendWindow = window.CreateSendLog(false);
+                Assert.True(sendWindow.Input.LoadFile(TestSupport.Sample("secs", "example-vendor.log")));
+                Assert.Single(sendWindow.Rows.Where(r => r.IsPicked));
+                Press(sendWindow, "ConnectButton");
+            });
+            await using var equipment = new SecsSession(new SecsSessionSettings
+            {
+                Role = EquipmentRole.Equipment, Mode = ConnectionMode.Active, Port = port, DeviceId = 3, T3 = 5, T5 = 1
+            })
+            {
+                ReplyPicker = async request =>
+                {
+                    if (request.Stream != 2 || request.Function != 41) return null;
+                    System.Threading.Interlocked.Increment(ref received);
+                    observed.TrySetResult(true);
+                    await release.Task;
+                    return request.CreateReply(Item.L(Item.B(0), Item.L()));
+                }
+            };
+            try
+            {
+                equipment.Start();
+                await TestSupport.EventuallyAsync(() => On(() => window.IsConnected), "connect");
+                Task send = Task.CompletedTask;
+                _wpf.Run(() => send = sendWindow.SendPickedAsync());
+                await Within(observed.Task);
+                await Within(send);
+                Guid operation = Guid.Empty;
+                string duration = "";
+                _wpf.Run(() =>
+                {
+                    var timedOut = Assert.Single(sendWindow.History);
+                    Assert.Contains("답 없음", timedOut.Status);
+                    operation = timedOut.OperationId;
+                    duration = timedOut.Duration;
+                });
+                release.TrySetResult(true);
+                await TestSupport.EventuallyAsync(() => On(() => sendWindow.History.Single().Status.Contains("지연 응답")), "late durable receipt reflected", 4000);
+                _wpf.Run(() =>
+                {
+                    var late = Assert.Single(sendWindow.History);
+                    Assert.Equal(operation, late.OperationId);
+                    Assert.Equal(duration, late.Duration);
+                    Assert.Contains("답 없음", late.Status);
+                    Assert.Contains("지연 응답", late.Status);
+                });
+                Assert.Equal(1, received);
+            }
+            finally
+            {
+                release.TrySetResult(true);
+                _wpf.Run(() => { window.StopSession(); sendWindow.Close(); window.Close(); });
+            }
+        }
+
+        [Fact]
         public void New_format_can_be_previewed_and_round_tripped() => _wpf.Run(() =>
         {
             var sample = System.IO.File.ReadAllText(TestSupport.Sample("secs", "example-vendor.log"));

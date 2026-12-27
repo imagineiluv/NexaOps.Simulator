@@ -237,6 +237,7 @@ namespace NexaSimulator.Tests
             var entry = new LogEntry(null, LogDirection.Sent, 1, 1, true, 1);
             writer.Write(entry);
             writer.Write(entry);
+            Assert.NotNull(writer.Failure);
             Assert.Equal(1, told);
         });
 
@@ -602,6 +603,28 @@ namespace NexaSimulator.Tests
             Assert.False(File.Exists(path));
         });
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Commercial_truncated_existing_marker_never_blesses_missing_or_stale_snapshot(bool restoreStale) => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            using (var ledger = new ReplayLedger(path))
+            {
+                Assert.Null(ledger.PendingAny());
+                var id = Guid.NewGuid();
+                ledger.Begin(id, "synthetic", SecsLog.Read("SEND S6F11 W").Single());
+                ledger.MarkAttempt(id, SecsLog.Read("SEND S6F11 W SB=1 CONN=A SID=0").Single());
+                ledger.EndOperation(id);
+            }
+            if (restoreStale) File.WriteAllText(path, "[]");
+            else File.Delete(path);
+            File.WriteAllBytes(path + ".lock", Array.Empty<byte>());
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+            Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
         [Fact]
         public void Recovery_endpoint_alias_cannot_bypass_unresolved_receipt() => WithFolder(folder =>
         {
@@ -627,6 +650,192 @@ namespace NexaSimulator.Tests
             var valid = SecsLog.Read("RECV S9F7 SB=999 CONN=A SID=0 <B 0x00 0x00 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>").Single();
             Assert.Equal("ErrorReply", ledger.ObserveReply(valid)!.State);
         });
+
+        private static (Guid[] Resolved, Guid Pending) SeedReplayHistory(string path, int count)
+        {
+            var ids = Enumerable.Range(0, count).Select(_ => Guid.NewGuid()).ToArray();
+            var pending = Guid.NewGuid();
+            string Row(Guid id, string state, bool written) =>
+                "{\"Id\":\"" + id + "\",\"Endpoint\":\"synthetic\",\"CreatedUtc\":\"2026-01-01T00:00:00Z\",\"Stream\":6,\"Function\":11,\"Wait\":true,\"WireWritten\":" +
+                (written ? "true" : "false") + ",\"State\":\"" + state + "\"}";
+            File.WriteAllText(path, "[" + string.Join(",", ids.Select(id => Row(id, "Acknowledged", true)).Concat(new[] { Row(pending, "Unknown", false) })) + "]");
+            return (ids, pending);
+        }
+
+        [Fact]
+        public void Commercial_rotation_preserves_all_history_and_unresolved_receipt_after_reopen() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            var before = new FileInfo(path).Length;
+            using (var ledger = new ReplayLedger(path, stage =>
+            {
+                if (stage == "archive-published") throw new IOException("Synthetic stop after archive publication.");
+            }))
+                Assert.Throws<IOException>(() => ledger.MarkUnknown(seeded.Pending, "still unresolved"));
+            // Archive and manifest were flushed. The older active snapshot remains; exact duplicates are safe.
+            using var reopened = new ReplayLedger(path);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            reopened.MarkUnknown(seeded.Pending, "reopened");
+            Assert.True(new FileInfo(path).Length < before);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.All(seeded.Resolved, id => Assert.Equal(id, reopened.Find(id)!.Id));
+            var summary = reopened.Summary();
+            Assert.Equal(701, summary.Active + summary.Archived);
+            Assert.Equal(1, summary.Unresolved);
+            Assert.True(summary.Active <= 257);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            reopened.Reconcile(seeded.Pending, "synthetic confirmed");
+            Assert.Throws<InvalidOperationException>(() =>
+                reopened.Begin(seeded.Resolved[0], "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_interruption_after_active_trim_reopens_exact_new_pair() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"State\":\"Unknown\"", "\"State\":\"AcceptedPending\""));
+            using (var ledger = new ReplayLedger(path, stage =>
+            {
+                if (stage == "snapshot-published") throw new IOException("Synthetic stop after active snapshot publication.");
+            }))
+                Assert.Throws<IOException>(() => ledger.MarkUnknown(seeded.Pending, "still pending"));
+            using var reopened = new ReplayLedger(path);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.Equal("AcceptedPending", reopened.PendingAny()!.State);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            Assert.Equal(1, reopened.Summary().Unresolved);
+            Assert.Throws<InvalidOperationException>(() => reopened.Begin(Guid.NewGuid(), "alias", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_missing_initialized_archive_manifest_fails_closed() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using (var ledger = new ReplayLedger(path)) ledger.MarkUnknown(seeded.Pending, "still unresolved");
+            var manifest = path + ".archives.json";
+            Assert.True(File.Exists(manifest));
+            File.Delete(manifest);
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+            Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_conflicting_archive_duplicate_never_silently_wins() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            var original = File.ReadAllText(path);
+            using (var first = new ReplayLedger(path)) first.MarkUnknown(seeded.Pending, "pending");
+            File.WriteAllText(path, original.Replace("\"State\":\"Acknowledged\"", "\"State\":\"Rejected\""));
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_corrupt_archive_and_manifest_fail_closed_even_on_warm_index() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using var ledger = new ReplayLedger(path);
+            ledger.MarkUnknown(seeded.Pending, "pending");
+            Assert.NotNull(ledger.PendingAny());
+            var manifestPath = path + ".archives.json";
+            var original = File.ReadAllText(manifestPath);
+            File.WriteAllText(manifestPath, original.Replace("\"Count\":256", "\"Count\":255"));
+            Assert.Throws<IOException>(() => ledger.PendingAny());
+            File.WriteAllText(manifestPath, original);
+            var segment = Directory.GetFiles(path + ".archive", "*.json").First();
+            File.AppendAllText(segment, "corrupt");
+            Assert.Throws<IOException>(() => ledger.ReadHistory());
+            Assert.Throws<IOException>(() => ledger.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_rotation_keeps_accepted_pending_in_active_custody() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"State\":\"Unknown\"", "\"State\":\"AcceptedPending\""));
+            using var ledger = new ReplayLedger(path);
+            ledger.MarkUnknown(seeded.Pending, "completion not verified");
+            Assert.Equal("AcceptedPending", ledger.PendingAny()!.State);
+            Assert.Equal(seeded.Pending, ledger.PendingAny()!.Id);
+            Assert.Equal(1, ledger.Summary().Unresolved);
+            Assert.Throws<InvalidOperationException>(() =>
+                ledger.Begin(Guid.NewGuid(), "other-alias", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_stale_snapshot_cannot_erase_newer_pending_operation()
+        {
+            WithFolder(folder =>
+            {
+                var path = Path.Combine(folder, "receipts.json");
+                string old;
+                using (var ledger = new ReplayLedger(path))
+                {
+                    var completed = Guid.NewGuid();
+                    ledger.Begin(completed, "synthetic", SecsLog.Read("SEND S1F1").Single());
+                    ledger.MarkAttempt(completed, SecsLog.Read("SEND S1F1 SB=1 CONN=A SID=0").Single());
+                    ledger.MarkWritten(completed);
+                    ledger.EndOperation(completed);
+                    old = File.ReadAllText(path);
+                    var pending = Guid.NewGuid();
+                    ledger.Begin(pending, "synthetic", SecsLog.Read("SEND S2F41 W").Single());
+                    ledger.MarkUnknown(pending, "no result");
+                }
+                // A stale saved snapshot alone cannot silently roll back newer custody.
+                File.WriteAllText(path, old);
+                using var reopened = new ReplayLedger(path);
+                Assert.Throws<IOException>(() => reopened.PendingAny());
+                Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+            });
+        }
+
+        [Fact]
+        public void Commercial_stale_archive_manifest_is_not_silently_accepted() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using (var ledger = new ReplayLedger(path)) ledger.MarkUnknown(seeded.Pending, "pending");
+            var manifestPath = path + ".archives.json";
+            var old = File.ReadAllText(manifestPath);
+            // Remove one valid segment from the manifest alone: still valid JSON, but not current evidence.
+            var at = old.LastIndexOf(",{", StringComparison.Ordinal);
+            Assert.True(at > 0);
+            File.WriteAllText(manifestPath, old.Substring(0, at) + "]");
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_large_split_and_write_index_keeps_exact_identity_and_ambiguity()
+        {
+            var text = new StringBuilder();
+            const int count = 2000;
+            for (int i = 0; i < count; i++)
+                text.Append("SEND S6F11 W SB=").Append(i.ToString("X")).Append(" CONN=synthetic SID=0 WIRE=Attempted\n");
+            for (int i = count - 1; i >= 0; i--)
+            {
+                text.Append("SEND S6F11 W 본문 SB=").Append(i.ToString("X")).Append(" CONN=synthetic SID=0 <U4 ").Append(i).Append(">\n");
+                text.Append("WRITE-COMPLETE CONN=synthetic SID=0 SB=0x").Append(i.ToString("X")).Append(" STREAM=6 FUNCTION=11\n");
+            }
+            text.Append("SEND S6F11 W SB=FFF CONN=synthetic SID=0\nSEND S6F11 W SB=FFF CONN=synthetic SID=1\nSEND S6F11 W 본문 SB=FFF CONN=synthetic SID=0 <U4 3>\n");
+            var entries = SecsLog.Read(text.ToString());
+            Assert.Equal(count + 3, entries.Count);
+            for (int i = 0; i < count; i++)
+            {
+                Assert.Equal(Item.U4((uint)i), entries[i].Body!.Item);
+                Assert.Equal(WireObservation.LocalWriteCompleted, entries[i].WireState);
+                Assert.Null(entries[i].Problem);
+            }
+            Assert.All(entries.Skip(count), entry => Assert.NotNull(entry.Problem));
+        }
 
         private static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";
 
