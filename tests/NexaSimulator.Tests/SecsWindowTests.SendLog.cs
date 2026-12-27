@@ -17,6 +17,55 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Log_editor_separates_field_names_from_quoted_payloads() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S6F11 W\n< L 2\n<A 3 CEID ‘102’>\n<L 5\n" +
+                    "<A 1 ID 'X'>\n<A 1 LOT_ID \"Y\">\n<A 1 Z “Q”>\n<A 3 ABC>\n<A 3 ‘A'B’>\n>\n>");
+                var row = Assert.Single(send.Rows);
+                var field = row.Fields.Single(f => f.Name == "CEID");
+                Assert.Equal("102", field.Value);
+                Assert.Equal("102", row.Original.Body!.Item.Items[0].GetString());
+                Assert.Equal(new[] { "X", "Y", "Q", "3 ABC", "A'B" },
+                    row.Entry.Body!.Item.Items[1].Items.Select(i => i.GetString()));
+                field.Value = "103";
+                Assert.Equal("103", row.Entry.Body!.Item.Items[0].GetString());
+                Assert.True(row.CanSend);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Log_editor_reads_space_separated_counts_without_changing_values() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S2F41 W\n< L 2\n<A 1 \"X\">\n<L 5\n" +
+                    "<A 1>\n<U4 1 7>\n<A 3 'ABC'>\n<L 0>\n<A 1 X>\n>\n>");
+                var row = Assert.Single(send.Rows);
+                Assert.Null(row.Entry.Problem);
+                var items = row.Entry.Body!.Item.Items;
+                Assert.Equal("X", items[0].GetString());
+                var nested = items[1].Items;
+                Assert.Equal(5, nested.Count);
+                Assert.Equal("1", nested[0].GetString());
+                Assert.Equal("1 7", SmlText.ValueOf(nested[1]));
+                Assert.Equal("ABC", nested[2].GetString());
+                Assert.Empty(nested[3].Items);
+                Assert.Equal("1 X", nested[4].GetString());
+                Assert.True(row.CanSend);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
         public void Log_editor_keeps_original_and_matches_parameters_by_name() => _wpf.Run(() =>
         {
             var window = Open();

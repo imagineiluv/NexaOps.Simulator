@@ -281,6 +281,7 @@ namespace NexaSimulator.Secs
                 var format = FormatOf(_text.Substring(start, Position - start));
                 var declared = SkipCommaCount(format);
                 Skip();
+                if (declared == null) declared = SkipSpaceCount(format, ref name);
                 if (Now == '[')
                 {
                     var open = Position + 1;
@@ -352,6 +353,38 @@ namespace NexaSimulator.Secs
                 return dots >= 0 && last.Length > 0 && last.All(char.IsLetter) ? (min, int.MaxValue) : ((int, int)?)null;
             }
 
+            // <L 2 ...>와 <A 3 CEID ‘102’>처럼 명확한 경우만 개수로 해석한다. <A 1>과 숫자 배열의 첫 값은 보존한다.
+            private (int Min, int Max)? SkipSpaceCount(SecsFormat format, ref string name)
+            {
+                if (format != SecsFormat.List && format != SecsFormat.ASCII && format != SecsFormat.JIS8)
+                    return null;
+                var end = Position;
+                while (end < _text.Length && _text[end] >= '0' && _text[end] <= '9') end++;
+                if (end == Position || end == _text.Length ||
+                    !Small(_text.Substring(Position, end - Position), out var count)) return null;
+                var next = end;
+                while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
+                if (next == _text.Length) return null;
+                if (format == SecsFormat.List)
+                {
+                    if (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')) return null;
+                }
+                else if (!IsQuote(_text[next]))
+                {
+                    // 길이와 따옴표 사이의 식별자 한 개만 항목명으로 받는다.
+                    if (name.Length != 0 || next == end || !(char.IsLetter(_text[next]) || _text[next] == '_'))
+                        return null;
+                    var start = next++;
+                    while (next < _text.Length && (char.IsLetterOrDigit(_text[next]) || _text[next] == '_')) next++;
+                    var stop = next;
+                    while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
+                    if (next == stop || next == _text.Length || !IsQuote(_text[next])) return null;
+                    name = _text.Substring(start, stop - start);
+                }
+                Position = next;
+                return (count, count);
+            }
+
             private static bool Small(string digits, out int number)
             {
                 number = 0;
@@ -401,7 +434,7 @@ namespace NexaSimulator.Secs
                 if (format == SecsFormat.ASCII || format == SecsFormat.JIS8)
                 {
                     Skip();
-                    return Build(format, Now == '"' || Now == '\'' ? Quoted() : UntilClose().Trim());
+                    return Build(format, IsQuote(Now) ? Quoted() : UntilClose().Trim());
                 }
 
                 try
@@ -414,6 +447,8 @@ namespace NexaSimulator.Secs
                 }
             }
 
+            private static bool IsQuote(char ch) => ch == '"' || ch == '\'' || ch == '‘' || ch == '“';
+
             private string UntilClose()
             {
                 var start = Position;
@@ -424,7 +459,7 @@ namespace NexaSimulator.Secs
             /// <summary>따옴표를 이스케이프하지 않는 로그도 있어, 뒤에 &gt;가 오는 따옴표만 끝으로 본다.</summary>
             private string Quoted()
             {
-                var quote = Now;
+                var quote = Now == '‘' ? '’' : Now == '“' ? '”' : Now;
                 var value = new StringBuilder();
                 for (Position++; ; Position++)
                 {
