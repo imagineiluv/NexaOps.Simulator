@@ -281,6 +281,7 @@ namespace NexaSimulator.Secs
                 var format = FormatOf(_text.Substring(start, Position - start));
                 var declared = SkipCommaCount(format);
                 Skip();
+                if (declared == null) declared = SkipSpaceCount(format);
                 if (Now == '[')
                 {
                     var open = Position + 1;
@@ -350,6 +351,27 @@ namespace NexaSimulator.Secs
                 if (!Small(first, out var min)) return null;
                 if (Small(last, out var max)) return max < min ? ((int, int)?)null : (min, max);
                 return dots >= 0 && last.Length > 0 && last.All(char.IsLetter) ? (min, int.MaxValue) : ((int, int)?)null;
+            }
+
+            // <L 2 ...>와 <A 1 "X">만 개수로 해석한다. <A 1>과 숫자 배열의 첫 값은 보존한다.
+            private (int Min, int Max)? SkipSpaceCount(SecsFormat format)
+            {
+                if (format != SecsFormat.List && format != SecsFormat.ASCII && format != SecsFormat.JIS8)
+                    return null;
+                var end = Position;
+                while (end < _text.Length && _text[end] >= '0' && _text[end] <= '9') end++;
+                if (end == Position || end == _text.Length ||
+                    !Small(_text.Substring(Position, end - Position), out var count)) return null;
+                var next = end;
+                while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
+                if (next == _text.Length) return null;
+                if (format == SecsFormat.List)
+                {
+                    if (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')) return null;
+                }
+                else if (_text[next] != '"' && _text[next] != '\'') return null;
+                Position = next;
+                return (count, count);
             }
 
             private static bool Small(string digits, out int number)
