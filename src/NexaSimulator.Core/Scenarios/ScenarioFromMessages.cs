@@ -38,9 +38,9 @@ namespace NexaSimulator.Scenarios
             for (int i = 0; i < pairs.Count; i++)
             {
                 var pair = pairs[i];
-                if (pair.Kind != PairKind.Request && pair.Kind != PairKind.InferredRequest) continue;
+                if (pair.Kind != PairKind.Request) continue;
                 var found = all[pair.Partner];
-                if (found.Problem == null && found.Direction != LogDirection.Unknown && all[i].SystemBytes == found.SystemBytes)
+                if (found.Problem == null && found.Direction != LogDirection.Unknown && all[i].SystemBytes.HasValue && all[i].SystemBytes == found.SystemBytes)
                     replies[all[i]] = found;
             }
             string? before = null; // 앞 단계의 일이 끝난 시각

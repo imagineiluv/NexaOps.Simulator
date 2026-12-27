@@ -201,6 +201,7 @@ namespace NexaSimulator.Tests
             Assert.Equal("CEID", read[0].Body!.Children[0].Name);
             Assert.Equal(Item.L(Item.U4(5000)), read[2].Body!.Item);
             Assert.Null(read[1].Body);
+            Assert.Equal(broken.Problem, read[1].Problem);
         });
 
         [Fact]
@@ -255,6 +256,7 @@ namespace NexaSimulator.Tests
             Assert.Equal(body, read[0].Body!.Item);
             Assert.Equal((LogDirection.Received, "S1F14"), (read[1].Direction, read[1].SxFy));
             Assert.Null(read[1].Body);
+
         });
 
         [Fact]
@@ -262,7 +264,7 @@ namespace NexaSimulator.Tests
         {
             var read = SecsLog.Read(Lines(
                 "2026-12-11 09:01:29.100 [DBG] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W SB=0x00000003",
-                "2026-12-11 09:01:29.101 [TRC] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W 본문 <L[2] DATAID=<U4[1] 1> CEID=<U4[1] 5000>>",
+                "2026-12-11 09:01:29.101 [TRC] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W 본문 SB=0x00000003 <L[2] DATAID=<U4[1] 1> CEID=<U4[1] 5000>>",
                 "2026-12-11 09:01:29.102 [DBG] NexaGEM.SecsCore.SecsConnection: 송신 S6F12 SB=0x00000003 (13B)"));
             Assert.Equal(2, read.Count);
             Assert.Equal(new[] { "DATAID", "CEID" }, read[0].Body!.Children.Select(c => c.Name));
@@ -457,6 +459,40 @@ namespace NexaSimulator.Tests
             Assert.Equal("S1F1", Assert.Single(result.File.Messages).Name);
             Assert.Equal("H<->E", result.File.Messages[0].Direction);
             Assert.Contains(result.Notes, n => n.Contains("S6F11"));
+        }
+
+        [Fact]
+        public void Recovery_log_preserves_decode_error_and_valid_header_only()
+        {
+            var input = SecsLog.Read(Lines("RECV S2F41 W SB=1 <L <A \"cut", "SEND S1F1 W SB=2"));
+            Assert.NotNull(input[0].Problem);
+            var reopened = SecsLog.Read(string.Concat(input.Select(x => x.ToText())));
+            Assert.Equal(input[0].Problem, reopened[0].Problem);
+            Assert.Null(reopened[0].Body);
+            Assert.Null(reopened[1].Problem);
+            Assert.Null(reopened[1].Body);
+        }
+
+        [Fact]
+        public void Recovery_split_body_matches_system_bytes_even_when_interleaved()
+        {
+            var input = SecsLog.Read(Lines(
+                "SEND S6F11 W SB=1 CONN=A",
+                "SEND S6F11 W SB=2 CONN=A",
+                "SEND S6F11 W 본문 SB=1 CONN=A <U4 111>",
+                "SEND S6F11 W 본문 SB=2 CONN=A <U4 222>"));
+            Assert.Equal(2, input.Count);
+            Assert.Equal(Item.U4(111), input[0].Body!.Item);
+            Assert.Equal(Item.U4(222), input[1].Body!.Item);
+        }
+
+        [Fact]
+        public void Recovery_roundtrip_preserves_connection_boundaries()
+        {
+            var input = SecsLog.Read(Lines("SEND S6F11 W SB=5 CONN=A",
+                "DISCONNECTED CONN=A", "CONNECTED CONN=A", "RECV S6F12 SB=5 CONN=A <B 0>"));
+            var reopened = SecsLog.Read(string.Concat(input.Select(x => x.ToText())));
+            Assert.Equal(new[] { PairKind.Disconnected, PairKind.NoRequest }, SecsPairs.Find(reopened).Select(x => x.Kind));
         }
 
         private static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";

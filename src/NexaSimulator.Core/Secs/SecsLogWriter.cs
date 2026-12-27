@@ -51,7 +51,7 @@ namespace NexaSimulator.Secs
         public void Write(LogEntry entry, SmdItem? names = null)
         {
             if (entry is null) throw new ArgumentNullException(nameof(entry));
-            Append(entry.ToText(names) + (entry.Problem is null ? string.Empty : "  # " + entry.Problem.Replace('\n', ' ') + "\n"), entry.ConnectionId);
+            Append(entry.ToText(names), entry.ConnectionId);
         }
 
         public void EndConnection(string id) =>

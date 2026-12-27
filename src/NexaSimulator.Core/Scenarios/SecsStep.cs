@@ -44,6 +44,9 @@ namespace NexaSimulator.Scenarios
         /// <summary>send의 답이 이것이어야 한다: SxFy(예: S6F12) 또는 SMD의 이름(그 정의와 형식이 맞아야 한다). 생략하면 답이 오기만 하면 된다.</summary>
         public string? Reply { get; set; }
 
+        /// <summary>Optional explicit protocol ACK code expectation; omitted means transport/format only.</summary>
+        public byte? AckCode { get; set; }
+
         /// <summary>
         /// 상대가 이 메시지를 보낼 때까지 기다린다: SxFy(예: S2F41) 또는 SMD의 이름(그 정의와 형식이 맞는 것만).
         /// 앞의 receive가 맞춘 메시지 뒤에 받은 것 가운데서 찾으므로, 이 단계가 시작하기 전에 이미 받은 것도 맞는다.
@@ -152,6 +155,7 @@ namespace NexaSimulator.Scenarios
                 throw new FormatException(where + ": wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나를 적는다. 되풀이는 repeat와 steps로 적는다.");
             if (IsWait && !string.Equals(Wait!.Trim(), "connected", StringComparison.OrdinalIgnoreCase))
                 throw new FormatException(where + ": wait에는 connected만 적는다(메시지를 기다리려면 receive).");
+            if (AckCode.HasValue && !IsSend) throw new FormatException(where + ": ackCode requires send.");
             if (!IsSend && !string.IsNullOrWhiteSpace(Reply)) throw new FormatException(where + ": reply는 send와 함께 쓴다.");
             if (!IsReceive && !string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": answer는 receive와 함께 쓴다(send의 답을 보려면 reply).");
             if (Set is { Count: > 0 } && !IsSend && string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": set은 send나 answer와 함께 쓴다.");

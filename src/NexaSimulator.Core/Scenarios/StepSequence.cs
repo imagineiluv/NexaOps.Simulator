@@ -308,6 +308,15 @@ namespace NexaSimulator.Scenarios
                 lock (_gate) _received = _received.With(link.Smd, step.Reply!, reply.Root);
             }
 
+            if (step.AckCode.HasValue)
+            {
+                if (reply == null || !AckReceipt.TryRead(reply, out var code))
+                    return (false, "ACK format could not be verified.", "ACK verification failed");
+                if (code != step.AckCode.Value)
+                    return (false, "Expected ACK " + step.AckCode.Value + ", received " + code, "ACK differs");
+                return (true, "Expected ACK " + code + " received; process completion not verified.", "ACK matched");
+            }
+
             return (true, "보냄: " + title + (reply is null ? string.Empty : " → 답 " + replyText), reply is null ? "보냄" : "보냄, 답 " + replyText);
         }
 
@@ -326,7 +335,7 @@ namespace NexaSimulator.Scenarios
                     {
                         var entry = message.Entry;
                         var (same, sameSxFy, differences) = Matches(link.Smd, step.Receive!, entry.Stream, entry.Function, entry.Body?.Item, step.Values);
-                        if (same)
+                        if (same && entry.Problem == null)
                         {
                             found = entry;
                             _cursors[link] = message.Number;
@@ -356,6 +365,17 @@ namespace NexaSimulator.Scenarios
                         catch (SmdException ex)
                         {
                             return (false, found.SxFy + "을 받았지만 답 " + answer.Name + "을 만들지 못했다. " + ex.Message, "답을 만들지 못함");
+                        }
+                    }
+
+                    if (answer != null)
+                    {
+                        if (!(link is IStepWireEvidence evidence))
+                            return (false, "Reply transport evidence unavailable.", "Reply not verified");
+                        while (!evidence.HasSentReply(found, answer.Function))
+                        {
+                            if (!await PauseAsync(step.WithinValue, started, stop))
+                                return (false, "Reply was constructed but no correlated transport write was observed.", "Reply not verified");
                         }
                     }
 

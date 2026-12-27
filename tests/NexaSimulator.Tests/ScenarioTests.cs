@@ -358,6 +358,15 @@ namespace NexaSimulator.Tests
             Assert.Equal(Ack(3), sequence.AnswerFor(link, new SecsMessage(2, 41, true, Start()))!.Root);
         }
 
+        [Fact]
+        public async Task Recovery_answer_without_wire_observation_is_not_completed()
+        {
+            await using var link = new SecsLink(new SecsLinkSettings { Name = "EQ01", Port = FreePort() }, Example());
+            link.Received.Add(SecsLog.Read("RECV S2F41 W SB=101 CONN=old <L <A 'START'> <L>>").Single());
+            var sequence = new StepSequence(Scenario.Parse("steps:\n  - receive: S2F41\n    answer: S2F42_HostCommandAck\n    within: 100ms\n").Steps, _ => link, _ => { });
+            Assert.False(await sequence.RunAsync(CancellationToken.None));
+        }
+
         // ── 콘솔 ────────────────────────────────────────────────
 
         [Theory]

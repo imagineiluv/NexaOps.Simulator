@@ -218,6 +218,26 @@ namespace NexaSimulator.Tests
             Assert.Contains(name, result.Text);
         }
 
+        [Theory]
+        [InlineData(1,14)]
+        [InlineData(2,42)]
+        public void Recovery_incomplete_ack_list_is_not_success(byte stream, byte function)
+        {
+            var result = SendOutcome.FromReply(new SecsMessage(stream, function, false, Item.L(Item.B(0))), "");
+            Assert.Equal("warning", result.Tone);
+        }
+
+        [Fact]
+        public void Recovery_inferred_response_is_not_verified()
+        {
+            var entries = SecsLog.Read("SEND S6F11 W <U4 1>\nRECV S6F12 <B 0>");
+            var smd = SmdFromLog.Build(entries, EquipmentRole.Equipment).File;
+            var step = Assert.Single(NexaSimulator.Scenarios.ScenarioFromMessages.Build(entries, entries,
+                EquipmentRole.Equipment, smd, _ => null, verify: true));
+            Assert.False(step.Values);
+            Assert.Null(step.Reply);
+        }
+
         [Fact]
         public void New_format_can_be_previewed_and_round_tripped() => _wpf.Run(() =>
         {

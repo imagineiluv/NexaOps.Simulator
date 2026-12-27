@@ -81,6 +81,7 @@
     <Compile Include="Scenarios\ReceivedValues.cs" />
     <Compile Include="Scenarios\StepValues.cs" />
     <Compile Include="Secs\SecsCommands.cs" />
+    <Compile Include="Secs\AckReceipt.cs" />
     <Compile Include="Secs\SecsLog.cs" />
     <Compile Include="Secs\SecsLogWriter.cs" />
     <Compile Include="Secs\SecsPairs.cs" />

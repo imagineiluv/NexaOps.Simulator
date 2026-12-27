@@ -28,19 +28,10 @@ namespace NexaSimulator.Desktop
         public static SendOutcome FromReply(SecsMessage reply, string took)
         {
             var sf = "S" + reply.Stream + "F" + reply.Function;
-            var name = sf switch
-            {
-                "S1F14" => "COMMACK", "S1F16" => "OFLACK", "S1F18" => "ONLACK",
-                "S2F42" => "HCACK", "S5F2" => "ACKC5", "S6F12" => "ACKC6",
-                "S6F14" => "ACKC6", "S10F4" => "ACKC10", _ => null
-            };
+            var name = AckReceipt.Name(reply.Stream, reply.Function);
             if (name == null) return new SendOutcome(sf + " 받음" + took, "muted", "응답 수신 · 결과 코드 미판정", reply);
-            var ack = reply.Root;
-            if (sf == "S1F14" || sf == "S2F42")
-                ack = ack?.Format == SecsFormat.List ? ack.Items.FirstOrDefault() : null;
-            if (ack?.Format != SecsFormat.Binary || ack.Count != 1)
+            if (!AckReceipt.TryRead(reply, out var code))
                 return new SendOutcome(sf + " 확인 필요", "warning", name + " 형식을 확인하세요.", reply);
-            var code = ack.GetValue<byte>();
             if (code == 4 && sf == "S2F42") return new SendOutcome("HCACK 4 · 접수", "accent", "접수됨 · 완료 여부는 별도 확인", reply);
             if (code != 0) return new SendOutcome(name + " " + code, "warning", sf + " 처리 결과 확인 필요", reply);
             return new SendOutcome(sf + " 받음" + took, "success", name + " 0", reply);
