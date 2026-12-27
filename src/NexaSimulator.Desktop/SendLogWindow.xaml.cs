@@ -70,6 +70,7 @@ namespace NexaSimulator.Desktop
         bool ReplayActive { get; }
         string? ReplayNotice { get; }
         bool EnsureReplayReady();
+        IReadOnlyList<ReplayReceipt> ReadReplayHistory();
         Task<SendOutcome> SendAsync(Guid operationId, LogEntry entry, string? name);
     }
 
@@ -244,12 +245,49 @@ namespace NexaSimulator.Desktop
         private bool Blocked => _rows.Any(r => r.Error != null || r.Blocked);
         private Task? _pending;
         private readonly List<TransmissionRecord> _history = new List<TransmissionRecord>();
+        private readonly Dictionary<SendLogRow, Guid> _lastOperation = new Dictionary<SendLogRow, Guid>();
         public IReadOnlyList<TransmissionRecord> History => _history;
 
         private void OnHistory(object sender, RoutedEventArgs e)
         {
-            new TransmissionWindow(_history.ToArray()) { Owner = this }.ShowDialog();
+            try
+            {
+                var receipts = _host.ReadReplayHistory();
+                var rows = _history.ToList();
+                var existing = rows.Where(r => r.OperationId != Guid.Empty).ToDictionary(r => r.OperationId);
+                foreach (var receipt in receipts)
+                {
+                    if (existing.TryGetValue(receipt.Id, out var row)) row.UpdateReceipt(receipt);
+                    else rows.Add(new TransmissionRecord(receipt, rows.Count + 1));
+                }
+                new TransmissionWindow(rows.ToArray()) { Owner = this }.ShowDialog();
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException ||
+                                       ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+            {
+                _summary = "영속 이력 조회 실패: " + ex.Message;
+                ShowState();
+            }
         }
+
+        internal void ApplyDurableReceipt(ReplayReceipt receipt)
+        {
+            var record = _history.LastOrDefault(r => r.OperationId == receipt.Id);
+            if (record != null)
+            {
+                record.UpdateReceipt(receipt);
+                if (receipt.InitialUncertainUtc.HasValue && receipt.PeerReplyObserved && receipt.Resolved)
+                {
+                    var row = _lastOperation.FirstOrDefault(p => p.Value == receipt.Id).Key;
+                    if (row != null)
+                        row.Show(new SendOutcome(record.Status, "accent", "초기 응답 제한시간 결과를 보존한 영속 응답 확인"));
+                    if (!IsSending && row != null) _summary = "기존 전송의 지연 응답 확인 · 초기 T3 결과 보존";
+                    RefreshDetail();
+                }
+            }
+            ShowState();
+        }
+
         private SendLogRow? Current => RowGrid.SelectedItem as SendLogRow;
         private bool HasChanges => _rows.Any(r => r.Changes != 0);
         private bool Practice => _host is PracticeHost;
@@ -346,6 +384,7 @@ namespace NexaSimulator.Desktop
                 PreviewButton.Style = (Style)FindResource("Nx.PrimaryButton");
                 PreviewButton.Content = "전송값 미리보기";
             }
+            HistoryButton.IsEnabled = !Practice;
             SendButtonText.Text = picked == 0 ? "보내기" : "보내기 (" + picked + "건)";
             SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !_host.ReplayActive && !Blocked;
             TargetText.Text = _host.Endpoint;
@@ -426,6 +465,7 @@ namespace NexaSimulator.Desktop
                     var started = DateTime.Now;
                     since.Restart();
                     var operationId = Guid.NewGuid();
+                    _lastOperation[row] = operationId;
                     var send = _host.SendAsync(operationId, request.Entry, request.Name);
                     await Task.WhenAny(send, stop.Task);
                     var outcome = send.IsCompleted ? await send : new SendOutcome("중지", "muted", "답을 기다리다 중지. 요청은 이미 나갔을 수 있음");
@@ -508,6 +548,7 @@ namespace NexaSimulator.Desktop
             }
             _stale = false;
             _summary = null;
+            _lastOperation.Clear();
             _rows = Input.Entries.Select(e => new SendLogRow(e, _host.Smd, Input.Writer, _host.Role)).ToList();
             var pairs = SecsPairs.Find(Input.Entries);
             for (int i = 0; i < pairs.Count; i++)

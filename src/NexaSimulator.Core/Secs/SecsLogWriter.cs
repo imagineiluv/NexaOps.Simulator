@@ -22,6 +22,7 @@ namespace NexaSimulator.Secs
         private StreamWriter? _writer;
         private DateTime _day;
         private bool _failed;
+        private string? _failure;
         private bool _disposed;
 
         /// <param name="folder">기록 폴더. 없으면 만든다. 비우면 사용자 폴더의 logs(%LOCALAPPDATA%\NexaSimulator\logs).</param>
@@ -39,6 +40,8 @@ namespace NexaSimulator.Secs
 
         /// <summary>기록 파일을 두는 날수. 0이면 지우지 않는다.</summary>
         public int KeepDays { get; }
+        /// <summary>Persistent diagnostic: after a write error, subsequent traffic is not logged.</summary>
+        public string? Failure { get { lock (_gate) return _failure; } }
 
         /// <summary>쓰지 못했을 때 한 번 알린다(까닭).</summary>
         public event Action<string>? Failed;
@@ -93,7 +96,7 @@ namespace NexaSimulator.Secs
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
                 {
                     _failed = true;
-                    problem = Folder + "에 SECS 기록을 쓰지 못한다: " + ex.Message;
+                    problem = _failure = Folder + "에 SECS 기록을 쓰지 못한다: " + ex.Message;
                 }
             }
 

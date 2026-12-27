@@ -333,6 +333,40 @@ namespace NexaSimulator.Secs
             var entries = new List<LogEntry>();
             var epochs = new Dictionary<string, int>(StringComparer.Ordinal);
             var lastByConnection = new Dictionary<string, LogEntry>(StringComparer.Ordinal);
+            // Index only unresolved body headers and attempted writes. Preserve the old ambiguity semantics:
+            // a body without SB sees every unresolved candidate in its exact connection/epoch/SF group,
+            // and a conflicting same-SB candidate remains unresolved even if SID differs.
+            var pendingGroups = new Dictionary<(string?, int, LogDirection, byte, byte), HashSet<int>>();
+            var pendingExact = new Dictionary<(string?, int, LogDirection, byte, byte, uint?), HashSet<int>>();
+            var writeAttempts = new Dictionary<(string?, int, ushort?, uint?, byte, byte), HashSet<int>>();
+
+            static (string?, int, LogDirection, byte, byte) Group(LogEntry e) =>
+                (e.ConnectionId, e.ConnectionEpoch, e.Direction, e.Stream, e.Function);
+            static (string?, int, LogDirection, byte, byte, uint?) Exact(LogEntry e) =>
+                (e.ConnectionId, e.ConnectionEpoch, e.Direction, e.Stream, e.Function, e.SystemBytes);
+            static (string?, int, ushort?, uint?, byte, byte) WriteKey(LogEntry e) =>
+                (e.ConnectionId, e.ConnectionEpoch, e.SessionId, e.SystemBytes, e.Stream, e.Function);
+            static void AddIndex<T>(Dictionary<T, HashSet<int>> map, T key, int index) where T : notnull
+            {
+                if (!map.TryGetValue(key, out var set)) map[key] = set = new HashSet<int>();
+                set.Add(index);
+            }
+            static void RemoveIndex<T>(Dictionary<T, HashSet<int>> map, T key, int index) where T : notnull
+            {
+                if (map.TryGetValue(key, out var set) && set.Remove(index) && set.Count == 0) map.Remove(key);
+            }
+            void AddPending(int index, LogEntry entry)
+            {
+                if (entry.Body != null || entry.Problem != null) return;
+                AddIndex(pendingGroups, Group(entry), index);
+                AddIndex(pendingExact, Exact(entry), index);
+            }
+            void RemovePending(int index, LogEntry entry)
+            {
+                RemoveIndex(pendingGroups, Group(entry), index);
+                RemoveIndex(pendingExact, Exact(entry), index);
+            }
+
             int generation = 0, defaultEpoch = 0;
             LogEntry? open = null;
             var separateBody = false;
@@ -357,16 +391,20 @@ namespace NexaSimulator.Secs
                 }
 
                 // NexaGEM 로거는 메시지 줄과 본문 줄을 따로 남긴다. 같은 메시지면 한 건으로 합친다.
-                var candidates = separateBody ? Enumerable.Range(0, entries.Count).Where(i =>
-                    entries[i].ConnectionId == entry.ConnectionId && entries[i].ConnectionEpoch == entry.ConnectionEpoch &&
-                    entries[i].Direction == entry.Direction && entries[i].Stream == entry.Stream &&
-                    entries[i].Function == entry.Function && entries[i].Body is null && entries[i].Problem is null &&
-                    (!entry.SystemBytes.HasValue || entries[i].SystemBytes == entry.SystemBytes)).ToList() : new List<int>();
+                HashSet<int>? indexed = null;
+                if (separateBody)
+                {
+                    if (entry.SystemBytes.HasValue) pendingExact.TryGetValue(Exact(entry), out indexed);
+                    else pendingGroups.TryGetValue(Group(entry), out indexed);
+                }
+                var candidates = indexed?.ToList() ?? new List<int>();
                 if (separateBody && entry.SystemBytes.HasValue && candidates.Count == 1 && entries[candidates[0]].SessionId == entry.SessionId)
                 {
                     var last = candidates[0];
                     var original = entries[last];
+                    RemovePending(last, original);
                     entries[last] = original.WithBody(entry.Body, entry.Problem, entry.Notes, entry.RawProblem);
+                    AddPending(last, entries[last]);
                     var key = entry.ConnectionId ?? string.Empty;
                     if (lastByConnection.TryGetValue(key, out var tail) && ReferenceEquals(tail, original)) lastByConnection[key] = entries[last];
                 }
@@ -378,6 +416,7 @@ namespace NexaSimulator.Secs
                         foreach (var i in candidates)
                         {
                             var original = entries[i];
+                            RemovePending(i, original);
                             entries[i] = original.WithBody(null, unresolved, rawProblem: body.ToString());
                             var key = original.ConnectionId ?? string.Empty;
                             if (lastByConnection.TryGetValue(key, out var tail) && ReferenceEquals(tail, original)) lastByConnection[key] = entries[i];
@@ -385,6 +424,9 @@ namespace NexaSimulator.Secs
                         entry = entry.WithBody(entry.Body, unresolved, entry.Notes, body.ToString());
                     }
                     entries.Add(entry);
+                    AddPending(entries.Count - 1, entry);
+                    if (entry.Direction == LogDirection.Sent && entry.WireState == WireObservation.Attempted)
+                        AddIndex(writeAttempts, WriteKey(entry), entries.Count - 1);
                     lastByConnection[entry.ConnectionId ?? string.Empty] = entry;
                 }
                 open = null;
@@ -406,10 +448,12 @@ namespace NexaSimulator.Secs
                         ushort.TryParse(Regex.Match(line, @"\bSID=(\d+)").Groups[1].Value, out var session) && id.Length != 0)
                     {
                         var epoch = epochs.TryGetValue(id, out var knownEpoch) ? knownEpoch : defaultEpoch;
-                        var possible = entries.Where(e => e.Direction == LogDirection.Sent && e.ConnectionId == id &&
-                            e.ConnectionEpoch == epoch && e.SessionId == session && e.SystemBytes == sb &&
-                            e.Stream == stream && e.Function == function && e.WireState == WireObservation.Attempted).ToArray();
-                        if (possible.Length == 1) possible[0].WireState = WireObservation.LocalWriteCompleted;
+                        var key = ((string?)id, epoch, (ushort?)session, (uint?)sb, stream, function);
+                        if (writeAttempts.TryGetValue(key, out var possible) && possible.Count == 1)
+                        {
+                            entries[possible.Single()].WireState = WireObservation.LocalWriteCompleted;
+                            writeAttempts.Remove(key);
+                        }
                     }
                     continue;
                 }
