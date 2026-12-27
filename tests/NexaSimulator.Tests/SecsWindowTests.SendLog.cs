@@ -17,6 +17,29 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Log_editor_separates_field_names_from_quoted_payloads() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S6F11 W\n< L 2\n<A 3 CEID ‘102’>\n<L 5\n" +
+                    "<A 1 ID 'X'>\n<A 1 LOT_ID \"Y\">\n<A 1 Z “Q”>\n<A 3 ABC>\n<A 3 ‘A'B’>\n>\n>");
+                var row = Assert.Single(send.Rows);
+                var field = row.Fields.Single(f => f.Name == "CEID");
+                Assert.Equal("102", field.Value);
+                Assert.Equal("102", row.Original.Body!.Item.Items[0].GetString());
+                Assert.Equal(new[] { "X", "Y", "Q", "3 ABC", "A'B" },
+                    row.Entry.Body!.Item.Items[1].Items.Select(i => i.GetString()));
+                field.Value = "103";
+                Assert.Equal("103", row.Entry.Body!.Item.Items[0].GetString());
+                Assert.True(row.CanSend);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
         public void Log_editor_reads_space_separated_counts_without_changing_values() => _wpf.Run(() =>
         {
             var window = Open();
