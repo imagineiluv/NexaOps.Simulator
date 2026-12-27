@@ -277,6 +277,151 @@ namespace NexaSimulator.Tests
             Assert.Null(new SecsSessionSettings().Problem());
         }
 
+        [Theory]
+        [InlineData("wrong-device")]
+        [InlineData("wrong-system-bytes")]
+        [InlineData("malformed-ack")]
+        [InlineData("valid")]
+        public async Task Raw_hsms_peer_does_not_verify_uncorrelated_or_malformed_ack(string variant)
+        {
+            // A second simulator would share both its encoder and correlation assumptions.
+            // This independent peer reads and writes network bytes without any NexaGEM codec.
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var host = new SecsSession(new SecsSessionSettings
+            {
+                Role = EquipmentRole.Host, Mode = ConnectionMode.Active, Port = port,
+                DeviceId = 3, T3 = 2, T5 = 1, LinkTest = 0,
+            });
+            var ledger = new ReplayLedger(null);
+            var id = Guid.NewGuid();
+            var endpoint = "127.0.0.1:" + port;
+            var received = new TaskCompletionSource<LogEntry>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ledger.Begin(id, endpoint, new LogEntry(null, LogDirection.Sent, 6, 11, true, null));
+            host.SendCompleted += entry =>
+            {
+                if (entry.Stream == 6 && entry.Function == 11) ledger.MarkWritten(id);
+            };
+            host.Message += entry =>
+            {
+                if (entry.Direction != LogDirection.Received || entry.Stream != 6 || entry.Function != 12) return;
+                ledger.ObserveReply(entry);
+                received.TrySetResult(entry);
+            };
+            try
+            {
+                var up = Connected(host);
+                host.Start();
+                using var peer = await Within(listener.AcceptTcpClientAsync());
+                using var wire = peer.GetStream();
+                await SelectRawPeerAsync(wire);
+                await Within(up);
+
+                var pending = host.SendTrackedAsync(6, 11, true, null, null, e => ledger.MarkAttempt(id, e));
+                var primary = await Within(ReadRawFrameAsync(wire));
+                Assert.Equal(10, primary.Length);
+                Assert.Equal(new byte[] { 0, 3, 0x86, 11, 0, 0 }, primary.Take(6).ToArray());
+                var sb = RawSystemBytes(primary);
+                var device = variant == "wrong-device" ? (ushort)99 : (ushort)3;
+                var responseSb = variant == "wrong-system-bytes" ? unchecked(sb + 1) : sb;
+                // B[1] 00 is valid ACKC6; U1[1] 00 is intentionally the wrong item type.
+                var body = variant == "malformed-ack" ? new byte[] { 0xA5, 1, 0 } : new byte[] { 0x21, 1, 0 };
+                await WriteRawFrameAsync(wire, device, 6, 12, 0, responseSb, body);
+                var observed = await Within(received.Task);
+                Assert.Equal(device, observed.SessionId);
+                Assert.Equal(responseSb, observed.SystemBytes);
+                Assert.Equal(WireObservation.PeerObserved, observed.WireState);
+                var receipt = ledger.Find(id)!;
+                Assert.Equal(sb, receipt.SystemBytes);
+                Assert.Equal((ushort)3, receipt.SessionId);
+                Assert.Equal(observed.ConnectionId, receipt.ConnectionId);
+                await TestSupport.EventuallyAsync(() => ledger.Find(id)!.WireWritten, "actual transport write must be observed");
+
+                if (variant == "valid")
+                {
+                    var reply = await Within(pending);
+                    Assert.NotNull(reply);
+                    Assert.Equal((ushort)3, reply!.DeviceId);
+                    Assert.Equal(sb, reply.SystemBytes);
+                    Assert.True(AckReceipt.TryRead(reply, out var ack));
+                    Assert.Equal((byte)0, ack);
+                    Assert.Equal("Acknowledged", ledger.Find(id)!.State);
+                    Assert.Null(ledger.Pending(endpoint));
+                }
+                else if (variant == "malformed-ack")
+                {
+                    var reply = await Within(pending);
+                    Assert.NotNull(reply);
+                    Assert.False(AckReceipt.TryRead(reply!, out _));
+                    Assert.Equal("MalformedReply", ledger.Find(id)!.State);
+                    Assert.NotNull(ledger.Pending(endpoint));
+                }
+                else
+                {
+                    // A wrong device or transaction must not release the request as a positive ACK.
+                    Assert.NotNull(ledger.Pending(endpoint));
+                    Assert.False(ledger.Find(id)!.Resolved);
+                    await Assert.ThrowsAsync<SecsTimeoutException>(() => pending);
+                }
+            }
+            finally
+            {
+                await Within(host.DisposeAsync().AsTask());
+                listener.Stop();
+            }
+        }
+
+        private static async Task SelectRawPeerAsync(NetworkStream wire)
+        {
+            var select = await Within(ReadRawFrameAsync(wire));
+            Assert.Equal(10, select.Length);
+            Assert.Equal((byte)1, select[5]);
+            Assert.Equal(new byte[] { 0, 0, 0 }, select.Skip(2).Take(3).ToArray());
+            var device = (ushort)((select[0] << 8) | select[1]);
+            // Echo the project's actual Select control session field and SystemBytes.
+            await WriteRawFrameAsync(wire, device, 0, 0, 2, RawSystemBytes(select), Array.Empty<byte>());
+        }
+
+        private static uint RawSystemBytes(byte[] frame) =>
+            ((uint)frame[6] << 24) | ((uint)frame[7] << 16) | ((uint)frame[8] << 8) | frame[9];
+
+        private static async Task<byte[]> ReadRawFrameAsync(NetworkStream wire)
+        {
+            var prefix = await ReadRawBytesAsync(wire, 4);
+            var size = ((uint)prefix[0] << 24) | ((uint)prefix[1] << 16) | ((uint)prefix[2] << 8) | prefix[3];
+            Assert.InRange(size, 10u, 4096u);
+            return await ReadRawBytesAsync(wire, (int)size);
+        }
+
+        private static async Task<byte[]> ReadRawBytesAsync(NetworkStream wire, int count)
+        {
+            var bytes = new byte[count];
+            var offset = 0;
+            while (offset < count)
+            {
+                var read = await wire.ReadAsync(bytes, offset, count - offset);
+                if (read == 0) throw new System.IO.EndOfStreamException("Raw HSMS peer disconnected.");
+                offset += read;
+            }
+            return bytes;
+        }
+
+        private static Task WriteRawFrameAsync(NetworkStream wire, ushort device, byte b2, byte b3,
+            byte sType, uint sb, byte[] body)
+        {
+            var size = (uint)(10 + body.Length);
+            var frame = new byte[4 + size];
+            frame[0] = (byte)(size >> 24); frame[1] = (byte)(size >> 16);
+            frame[2] = (byte)(size >> 8); frame[3] = (byte)size;
+            frame[4] = (byte)(device >> 8); frame[5] = (byte)device;
+            frame[6] = b2; frame[7] = b3; frame[8] = 0; frame[9] = sType;
+            frame[10] = (byte)(sb >> 24); frame[11] = (byte)(sb >> 16);
+            frame[12] = (byte)(sb >> 8); frame[13] = (byte)sb;
+            Array.Copy(body, 0, frame, 14, body.Length);
+            return wire.WriteAsync(frame, 0, frame.Length);
+        }
+
         private static SecsSession Host(int port, bool sendS1F13 = false) =>
             new SecsSession(new SecsSessionSettings
             {

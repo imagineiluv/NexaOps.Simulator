@@ -106,12 +106,13 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>화면의 연결. 연결을 멈췄다 다시 시작해도 시나리오에는 같은 연결로 보인다.</summary>
-        private sealed class WindowLink : IStepLink
+        private sealed class WindowLink : IStepLink, IStepWireEvidence
         {
             private readonly SecsWindow _window;
 
             public WindowLink(SecsWindow window) => _window = window;
 
+            public bool HasSentReply(LogEntry request, byte function, Item? expectedBody) => _window._session?.HasSentReply(request, function, expectedBody) == true;
             public string Name => string.Empty;
 
             public bool IsConnected => _window.IsConnected;

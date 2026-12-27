@@ -14,6 +14,53 @@ namespace NexaSimulator.Desktop
     {
         private SendLogWindow? _sendLog;
         private int _connectionVersion;
+        private ReplayLedger? _replay;
+        private volatile bool _replayActive;
+        private volatile string? _replayStorageFault;
+        private ReplayLedger Replay => _replay ??= new ReplayLedger(System.IO.Path.Combine(_logWriter.Folder, "replay-receipts.json"));
+        bool ISendLogHost.ReplayActive => _replayActive;
+        string? ISendLogHost.ReplayNotice
+        {
+            get
+            {
+                if (_replayStorageFault != null) return "전송 영수증 저장 실패: " + _replayStorageFault;
+                try
+                {
+                    var pending = Replay.PendingAny();
+                    return pending == null ? null : "미확정 전송 " + pending.Id + " (" + pending.State + ") " + pending.Endpoint;
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+                { return "전송 영수증 확인 실패: " + ex.Message; }
+            }
+        }
+
+        bool ISendLogHost.EnsureReplayReady()
+        {
+            if (_replayActive || _replayStorageFault != null) return false;
+            try
+            {
+                var pending = Replay.PendingAny();
+                if (pending == null) return true;
+                // Only explicit operator reconciliation can release an unresolved operation. No resend on startup.
+                if (!AskYesNo("기존 전송 " + pending.Id + " (" + pending.State + ") " + pending.Endpoint + " S" + pending.Stream + "F" + pending.Function + " SB=" + pending.SystemBytes + " UTC=" + pending.CreatedUtc.ToString("O") + " 의 처리 여부와 필요한 경우 실제 완료를 장비/호스트에서 확인했습니까? 확인한 경우에만 재전송을 선택하세요.", "미확정 전송 확인")) return false;
+                Replay.Reconcile(pending.Id, "Operator confirmed previous operation status before a new replay.");
+                return true;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+            {
+                _replayStorageFault = ex.Message;
+                return false;
+            }
+        }
+
+        private void ObserveReplayResponse(LogEntry response)
+        {
+            if (_replay == null || response.Direction != LogDirection.Received || (response.Function % 2 != 0 && response.Stream != 9)) return;
+            try { _replay.ObserveReply(response); }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+            { _replayStorageFault = ex.Message; }
+        }
+
         string? ISendLogHost.DraftFolder => AskOverride == null ? SimulatorProduct.DataFolder : null;
         void ISendLogHost.AddFormat(LogFormat format)
         {
@@ -90,14 +137,41 @@ namespace NexaSimulator.Desktop
             return window;
         }
 
-        async Task<SendOutcome> ISendLogHost.SendAsync(LogEntry entry, string? name)
+        async Task<SendOutcome> ISendLogHost.SendAsync(Guid operationId, LogEntry entry, string? name)
         {
             var session = _session;
             if (session is null || !_connected) return new SendOutcome("보내지 못함", "danger", "연결되어 있지 않음");
+            if (_replayActive || _replayStorageFault != null) return new SendOutcome("전송 확인 필요", "warning");
+            var settings = session.Settings;
+            var address = settings.Address.Trim();
+            if (string.Equals(address, "localhost", StringComparison.OrdinalIgnoreCase)) address = "127.0.0.1";
+            if (System.Net.IPAddress.TryParse(address, out var ip)) address = ip.ToString();
+            var endpoint = settings.Role + "/" + settings.Mode + " " + address.ToLowerInvariant() + ":" + settings.Port + " DeviceId=" + settings.DeviceId;
+            try { Replay.Begin(operationId, endpoint, entry); }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.Text.Json.JsonException)
+            { return new SendOutcome("전송 차단", "warning", ex.Message); }
+
+            _replayActive = true;
+            LogEntry? attempt = null;
+            void Written(LogEntry observed)
+            {
+                if (!ReferenceEquals(attempt, observed)) return;
+                try { Replay.MarkWritten(operationId); }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+                { _replayStorageFault = ex.Message; }
+            }
+            session.SendCompleted += Written;
             var clock = Stopwatch.StartNew();
             try
             {
-                var reply = await session.SendAsync(entry.Stream, entry.Function, entry.Wait, entry.Body?.Item, name);
+                var reply = await session.SendTrackedAsync(entry.Stream, entry.Function, entry.Wait, entry.Body?.Item, name, observed =>
+                {
+                    Replay.MarkAttempt(operationId, observed);
+                    attempt = observed;
+                });
+                var receipt = Replay.Find(operationId);
+                if (_replayStorageFault != null || receipt == null || (!receipt.Resolved && receipt.State != "AcceptedPending"))
+                    return new SendOutcome("전송 확인 필요", "warning", "전송/응답 증거를 확인할 수 없음", receipt?.PeerReplyObserved == true ? reply : null);
                 if (reply is null) return new SendOutcome("보냄", "success");
                 var took = " · " + clock.ElapsedMilliseconds + "ms";
                 if (reply.Function == 0)
@@ -110,7 +184,7 @@ namespace NexaSimulator.Desktop
             }
             catch (OperationCanceledException)
             {
-                return new SendOutcome("중지", "muted", "연결 중지. 요청은 이미 나갔을 수 있음");
+                return new SendOutcome("중지", "warning", "연결 중지. 요청은 이미 나갔을 수 있음");
             }
             catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
             {
@@ -121,9 +195,23 @@ namespace NexaSimulator.Desktop
                 // 요청은 이미 나갔다. 보내지 못했다고 하면 같은 것을 다시 보내게 된다.
                 return new SendOutcome("답 없음", "warning", "요청은 보냄. T3 " + session.Settings.T3 + "초 안에 답 없음");
             }
-            catch (Exception ex) when (ex is SecsException || ex is System.IO.IOException || ex is ObjectDisposedException)
+            catch (Exception ex) when (ex is SecsException || ex is System.IO.IOException || ex is ObjectDisposedException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException)
             {
                 return new SendOutcome("보내지 못함", "danger", SecsSession.Explain(ex));
+            }
+            finally
+            {
+                session.SendCompleted -= Written;
+                try
+                {
+                    if (Replay.Find(operationId)?.Resolved != true)
+                        Replay.MarkUnknown(operationId, "Transport outcome is incomplete; reconciliation required.");
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+                { _replayStorageFault = ex.Message; }
+                Replay.EndOperation(operationId);
+                _replayActive = false;
+                _sendLog?.ShowState();
             }
         }
     }

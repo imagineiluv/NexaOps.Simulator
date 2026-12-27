@@ -41,7 +41,7 @@ namespace NexaSimulator.Runtime
     /// 받은 요청에 SMD의 응답 정의로 답하고, 오간 메시지를 기록 파일에 남기고, 가장 최근 것을 기억한다.
     /// </summary>
     /// <remarks>이벤트는 통신 스레드에서 난다.</remarks>
-    public sealed class SecsLink : IStepLink, IAsyncDisposable
+    public sealed class SecsLink : IStepLink, IStepWireEvidence, IAsyncDisposable
     {
         /// <summary>기억하는 최근 메시지 수.</summary>
         public const int MaxRecent = 500;
@@ -70,7 +70,7 @@ namespace NexaSimulator.Runtime
             _role = session.Role;
             var mode = settings.ReplyMode();
             _session = new SecsSession(session);
-            if (_log != null) _session.ConnectionEnded += _log.EndConnection;
+            if (_log != null) { _session.ConnectionEnded += _log.EndConnection; _session.SendCompleted += _log.WriteCompletion; }
             Scenarios = new ScenarioEngine(this);
             _session.ReplyPicker = async request =>
             {
@@ -90,6 +90,7 @@ namespace NexaSimulator.Runtime
             _session.Message += OnMessage;
         }
 
+        public bool HasSentReply(LogEntry request, byte function, Item? expectedBody) => _session.HasSentReply(request, function, expectedBody);
         public SecsLinkSettings Settings { get; }
 
         public string Name => Settings.Name.Trim();

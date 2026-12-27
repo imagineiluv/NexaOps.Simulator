@@ -11,6 +11,7 @@ namespace NexaSimulator.Desktop.ViewModels
 {
     public sealed class TransmissionRecord
     {
+        public Guid OperationId { get; }
         public string Target { get; }
         public int Pass { get; }
         public int Number { get; }
@@ -23,8 +24,9 @@ namespace NexaSimulator.Desktop.ViewModels
         public string Detail { get; }
 
         internal TransmissionRecord(string target, int pass, int number, SendLogRow row, LogEntry sent,
-            SendOutcome? result = null, long elapsed = 0, DateTime? started = null)
+            SendOutcome? result = null, long elapsed = 0, DateTime? started = null, Guid operationId = default)
         {
+            OperationId = operationId;
             Target = target;
             Pass = pass;
             Number = number;
@@ -44,7 +46,7 @@ namespace NexaSimulator.Desktop.ViewModels
             var actual = reply == null ? result?.Tip ?? "" :
                 "S" + reply.Stream + "F" + reply.Function + "  SB=0x" + reply.SystemBytes.ToString("X8") +
                 "\n" + (reply.Root == null ? "(본문 없음)" : SmlText.Write(reply.Root));
-            Detail = target + "  ·  " + Message + "  ·  " + pass + "회차\n" +
+            Detail = (OperationId == Guid.Empty ? "" : "Receipt " + OperationId + "\n") + target + "  ·  " + Message + "  ·  " + pass + "회차\n" +
                 (Changes.Length == 0 ? "변경 없음" : Changes) + "\n\n전송 본문\n" + body +
                 "\n\n기록된 응답\n" + (old?.ToText() ?? "없음") +
                 (result == null ? "" : "\n\n이번 결과  " + Status + "  " + Comparison + "\n" + actual);

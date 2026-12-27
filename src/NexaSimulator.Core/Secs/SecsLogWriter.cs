@@ -51,7 +51,16 @@ namespace NexaSimulator.Secs
         public void Write(LogEntry entry, SmdItem? names = null)
         {
             if (entry is null) throw new ArgumentNullException(nameof(entry));
-            Append(entry.ToText(names) + (entry.Problem is null ? string.Empty : "  # " + entry.Problem.Replace('\n', ' ') + "\n"), entry.ConnectionId);
+            Append(entry.ToText(names), entry.ConnectionId);
+        }
+
+        public void WriteCompletion(LogEntry entry)
+        {
+            if (entry.Direction != LogDirection.Sent || !entry.SystemBytes.HasValue || !entry.SessionId.HasValue || entry.ConnectionId == null) return;
+            Append("WRITE-COMPLETE CONN=" + entry.ConnectionId +
+                " SID=" + entry.SessionId.Value.ToString(CultureInfo.InvariantCulture) +
+                " SB=0x" + entry.SystemBytesText + " STREAM=" + entry.Stream.ToString(CultureInfo.InvariantCulture) +
+                " FUNCTION=" + entry.Function.ToString(CultureInfo.InvariantCulture) + "\n", entry.ConnectionId);
         }
 
         public void EndConnection(string id) =>
