@@ -176,6 +176,11 @@ namespace NexaSimulator.Desktop
                 if (ReferenceEquals(_session, session)) OnSessionState(connected, text);
             }));
             // 오간 메시지는 멈춘 뒤에 도착해도 남긴다(실제로 오간 것이다). 창을 닫은 뒤에만 버린다.
+            session.SendCompleted += entry => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_closed) _logWriter.WriteCompletion(entry);
+            }));
+            session.Message += ObserveReplayResponse;
             session.Message += entry => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closed) return;

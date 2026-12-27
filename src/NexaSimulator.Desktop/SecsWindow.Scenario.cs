@@ -112,7 +112,7 @@ namespace NexaSimulator.Desktop
 
             public WindowLink(SecsWindow window) => _window = window;
 
-            public bool HasSentReply(LogEntry request, byte function) => _window._session?.HasSentReply(request, function) == true;
+            public bool HasSentReply(LogEntry request, byte function, Item? expectedBody) => _window._session?.HasSentReply(request, function, expectedBody) == true;
             public string Name => string.Empty;
 
             public bool IsConnected => _window.IsConnected;

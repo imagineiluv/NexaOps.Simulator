@@ -22,6 +22,7 @@ namespace NexaSimulator.Secs
         Received,
     }
 
+    public enum WireObservation { Unknown, Attempted, LocalWriteCompleted, PeerObserved }
     /// <summary>로그 한 건(메시지 하나). 어느 업체의 로그든 이 형식으로 바꿔서 쓴다.</summary>
     public sealed class LogEntry
     {
@@ -62,6 +63,8 @@ namespace NexaSimulator.Secs
 
         /// <summary>TCP 접속 회차 식별자. 과거 로그에는 없다.</summary>
         public string? ConnectionId { get; internal set; }
+        public ushort? SessionId { get; internal set; }
+        public WireObservation WireState { get; internal set; }
         internal int ConnectionEpoch { get; set; }
         internal bool ConnectionEnded { get; set; }
         internal byte? ErrorFunction { get; set; }
@@ -91,12 +94,12 @@ namespace NexaSimulator.Secs
             new LogEntry(Time, Direction == LogDirection.Unknown ? LogDirection.Unknown :
                 Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent,
                 Stream, Function, Wait, SystemBytes, Body, Problem, Notes, RawProblem)
-            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction };
+            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
 
         /// <summary>본문만 바꾼 사본.</summary>
         public LogEntry WithBody(NamedItem? body, string? problem, IReadOnlyList<string>? notes = null, string? rawProblem = null) =>
-            new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes, rawProblem ?? RawProblem)
-            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction };
+            new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes ?? Notes, rawProblem ?? RawProblem)
+            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
 
         /// <summary>파일에 남길 글. <see cref="SecsLog.Read"/>로 되돌릴 수 있다.</summary>
         public string ToText(SmdItem? names = null)
@@ -107,6 +110,9 @@ namespace NexaSimulator.Secs
             text.Append(SxFy);
             if (SystemBytes is not null) text.Append(" SB=0x").Append(SystemBytesText);
             if (ConnectionId is not null) text.Append(" CONN=").Append(ConnectionId);
+            if (WireState != WireObservation.Unknown) text.Append(" WIRE=").Append(WireState);
+            if (SessionId.HasValue) text.Append(" SID=").Append(SessionId.Value.ToString(CultureInfo.InvariantCulture));
+            if (Notes.Count > 0) text.Append(" NOTES64=").Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(Notes))));
             if (ConnectionEpoch != 0) text.Append(" EPOCH=").Append(ConnectionEpoch.ToString(CultureInfo.InvariantCulture));
             if (ConnectionEnded) text.Append(" ENDED=1");
             if (Problem != null) text.Append(" PROBLEM64=").Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(Problem)));
@@ -342,7 +348,7 @@ namespace NexaSimulator.Secs
                     {
                         var position = 0;
                         var notes = new List<string>();
-                        entry = entry.WithBody(SmlText.Read(body.ToString(), ref position, notes), entry.Problem, notes.Count == 0 ? null : notes);
+                        entry = entry.WithBody(SmlText.Read(body.ToString(), ref position, notes), entry.Problem, entry.Notes.Concat(notes).Distinct().ToArray());
                     }
                     catch (FormatException ex)
                     {
@@ -356,7 +362,7 @@ namespace NexaSimulator.Secs
                     entries[i].Direction == entry.Direction && entries[i].Stream == entry.Stream &&
                     entries[i].Function == entry.Function && entries[i].Body is null && entries[i].Problem is null &&
                     (!entry.SystemBytes.HasValue || entries[i].SystemBytes == entry.SystemBytes)).ToList() : new List<int>();
-                if (separateBody && entry.SystemBytes.HasValue && candidates.Count == 1)
+                if (separateBody && entry.SystemBytes.HasValue && candidates.Count == 1 && entries[candidates[0]].SessionId == entry.SessionId)
                 {
                     var last = candidates[0];
                     var original = entries[last];
@@ -388,6 +394,25 @@ namespace NexaSimulator.Secs
             foreach (var raw in (text ?? string.Empty).Split('\n'))
             {
                 var line = raw.TrimEnd('\r');
+                if (line.StartsWith("WRITE-COMPLETE ", StringComparison.Ordinal))
+                {
+                    Close();
+                    var id = ConnectionTag.Match(line).Groups["id"].Value;
+                    var sbText = SystemBytesPattern.Match(line).Groups["sb"].Value;
+                    if (sbText.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) sbText = sbText.Substring(2);
+                    if (uint.TryParse(sbText, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var sb) &&
+                        byte.TryParse(Regex.Match(line, @"\bSTREAM=(\d+)").Groups[1].Value, out var stream) &&
+                        byte.TryParse(Regex.Match(line, @"\bFUNCTION=(\d+)").Groups[1].Value, out var function) &&
+                        ushort.TryParse(Regex.Match(line, @"\bSID=(\d+)").Groups[1].Value, out var session) && id.Length != 0)
+                    {
+                        var epoch = epochs.TryGetValue(id, out var knownEpoch) ? knownEpoch : defaultEpoch;
+                        var possible = entries.Where(e => e.Direction == LogDirection.Sent && e.ConnectionId == id &&
+                            e.ConnectionEpoch == epoch && e.SessionId == session && e.SystemBytes == sb &&
+                            e.Stream == stream && e.Function == function && e.WireState == WireObservation.Attempted).ToArray();
+                        if (possible.Length == 1) possible[0].WireState = WireObservation.LocalWriteCompleted;
+                    }
+                    continue;
+                }
                 var boundary = Boundary.Match(line);
                 if (boundary.Success)
                 {
@@ -412,10 +437,10 @@ namespace NexaSimulator.Secs
                 var entry = match.Success ? ReadHeader(line, match, format, sent, received) : null;
                 if (entry is not null)
                 {
-                    if (open is not null && body.Length == 0 && IsSmlHeaderOf(open, entry))
+                    if (open is not null && body.Length == 0 && (line.TrimStart()[0] == (char)39 || line.TrimStart()[0] == (char)34) && IsSmlHeaderOf(open, entry))
                     {
-                        open = new LogEntry(open.Time, open.Direction, open.Stream, open.Function, open.Wait || entry.Wait, open.SystemBytes, problem: open.Problem, rawProblem: open.RawProblem)
-                        { ConnectionId = open.ConnectionId, ConnectionEpoch = open.ConnectionEpoch, ConnectionEnded = open.ConnectionEnded };
+                        open = new LogEntry(open.Time, open.Direction, open.Stream, open.Function, open.Wait || entry.Wait, open.SystemBytes, problem: open.Problem, notes: open.Notes, rawProblem: open.RawProblem)
+                        { ConnectionId = open.ConnectionId, ConnectionEpoch = open.ConnectionEpoch, ConnectionEnded = open.ConnectionEnded, SessionId = open.SessionId, WireState = open.WireState };
                     }
                     else
                     {
@@ -484,7 +509,7 @@ namespace NexaSimulator.Secs
                 if (found.Success) time = found.Value;
             }
 
-            var systemBytes = match.Groups["sb"].Success ? match.Groups["sb"].Value : SystemBytesPattern.Match(line).Groups["sb"].Value;
+            var systemBytes = match.Groups["sb"].Success ? match.Groups["sb"].Value : SystemBytesPattern.Match(end < 0 ? line : line.Substring(0, end)).Groups["sb"].Value;
             if (systemBytes.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) systemBytes = systemBytes.Substring(2);
             var known = uint.TryParse(
                 systemBytes, format.SystemBytesHex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out var number);
@@ -499,9 +524,20 @@ namespace NexaSimulator.Secs
                 catch (FormatException) { return "잘못된 로그 메타데이터: " + tag; }
             }
             int.TryParse(Regex.Match(metadata, @"\bEPOCH=(?<n>\d+)").Groups["n"].Value, out var savedEpoch);
+            var savedProblem = DecodeTag("PROBLEM64");
+            IReadOnlyList<string>? savedNotes = null;
+            try
+            {
+                if (DecodeTag("NOTES64") is string serializedNotes)
+                    savedNotes = JsonSerializer.Deserialize<string[]>(serializedNotes);
+            }
+            catch (JsonException) { savedProblem = "Invalid log note metadata"; }
+            var knownSession = ushort.TryParse(Regex.Match(metadata, @"\bSID=(?<n>\d+)").Groups["n"].Value, out var sessionId);
+            Enum.TryParse(Regex.Match(metadata, @"\bWIRE=(\w+)").Groups[1].Value, out WireObservation savedWire);
+            if (!Enum.IsDefined(typeof(WireObservation), savedWire)) savedWire = WireObservation.Unknown;
             return new LogEntry(time, direction, stream, function, match.Groups["w"].Success, known ? number : (uint?)null,
-                problem: DecodeTag("PROBLEM64"), rawProblem: DecodeTag("RAW64"))
-            { ConnectionId = id.Length == 0 ? null : id, ConnectionEpoch = savedEpoch, ConnectionEnded = metadata.Contains(" ENDED=1") };
+                problem: savedProblem, notes: savedNotes, rawProblem: DecodeTag("RAW64"))
+            { ConnectionId = id.Length == 0 ? null : id, ConnectionEpoch = savedEpoch, ConnectionEnded = metadata.Contains(" ENDED=1"), SessionId = knownSession ? sessionId : (ushort?)null, WireState = savedWire };
         }
 
         /// <summary>첫 줄에서 본문이 시작하는 자리. <c>이름=&lt;L</c>이면 이름부터.</summary>

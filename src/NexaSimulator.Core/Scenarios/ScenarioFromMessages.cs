@@ -40,13 +40,13 @@ namespace NexaSimulator.Scenarios
                 var pair = pairs[i];
                 if (pair.Kind != PairKind.Request) continue;
                 var found = all[pair.Partner];
-                if (found.Problem == null && found.Direction != LogDirection.Unknown && all[i].SystemBytes.HasValue && all[i].SystemBytes == found.SystemBytes)
+                if (found.Problem == null && found.Notes.Count == 0 && found.Direction != LogDirection.Unknown && all[i].SystemBytes.HasValue && all[i].SystemBytes == found.SystemBytes)
                     replies[all[i]] = found;
             }
             string? before = null; // 앞 단계의 일이 끝난 시각
             foreach (var entry in chosen)
             {
-                if (entry.Problem != null || entry.Stream == 9 || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
+                if (entry.Problem != null || entry.Notes.Count != 0 || entry.Stream == 9 || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
                 var reply = entry.Wait && replies.TryGetValue(entry, out var back) ? back : null;
                 SecsStep step;
                 if (entry.Direction == LogDirection.Sent)

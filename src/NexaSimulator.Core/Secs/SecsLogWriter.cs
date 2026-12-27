@@ -54,6 +54,15 @@ namespace NexaSimulator.Secs
             Append(entry.ToText(names), entry.ConnectionId);
         }
 
+        public void WriteCompletion(LogEntry entry)
+        {
+            if (entry.Direction != LogDirection.Sent || !entry.SystemBytes.HasValue || !entry.SessionId.HasValue || entry.ConnectionId == null) return;
+            Append("WRITE-COMPLETE CONN=" + entry.ConnectionId +
+                " SID=" + entry.SessionId.Value.ToString(CultureInfo.InvariantCulture) +
+                " SB=0x" + entry.SystemBytesText + " STREAM=" + entry.Stream.ToString(CultureInfo.InvariantCulture) +
+                " FUNCTION=" + entry.Function.ToString(CultureInfo.InvariantCulture) + "\n", entry.ConnectionId);
+        }
+
         public void EndConnection(string id) =>
             Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " DISCONNECTED CONN=" + id + "\n", id, ending: true);
 

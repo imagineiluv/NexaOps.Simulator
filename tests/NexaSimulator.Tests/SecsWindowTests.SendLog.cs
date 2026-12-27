@@ -239,6 +239,82 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public void Recovery_wrong_ack_parameters_and_reserved_ack_are_not_success()
+        {
+            Assert.Equal("warning", SendOutcome.FromReply(new SecsMessage(2, 42, false, Item.L(Item.B(0), Item.L(Item.L(Item.B(6), Item.B(1))))), "").Tone);
+            Assert.Equal("warning", SendOutcome.FromReply(new SecsMessage(6, 12, false, Item.B(255)), "").Tone);
+            Assert.Equal("warning", SendOutcome.FromReply(new SecsMessage(6, 12, true, Item.B(0)), "").Tone);
+        }
+
+        [Fact]
+        public async Task Recovery_closing_and_reopening_does_not_resend_an_active_request()
+        {
+            var port = FreePort();
+            SecsWindow window = null!;
+            SendLogWindow oldWindow = null!;
+            SendLogWindow nextWindow = null!;
+            var received = 0;
+            var observed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _wpf.Run(() =>
+            {
+                window = Open();
+                window.AskOverride = _ => MessageBoxResult.Yes;
+                ((ComboBox)window.FindName("RoleBox")).SelectedIndex = 1;
+                Box(window, "PortBox").Text = port.ToString();
+                Box(window, "DeviceIdBox").Text = "3";
+                oldWindow = window.CreateSendLog(false);
+                Assert.True(oldWindow.Input.LoadFile(TestSupport.Sample("secs", "example-vendor.log")));
+                Assert.Single(oldWindow.Rows.Where(r => r.IsPicked));
+                Press(oldWindow, "ConnectButton");
+            });
+            await using var equipment = new SecsSession(new SecsSessionSettings
+            {
+                Role = EquipmentRole.Equipment, Mode = ConnectionMode.Active, Port = port, DeviceId = 3, T3 = 5, T5 = 1
+            })
+            {
+                ReplyPicker = async request =>
+                {
+                    if (request.Stream != 2 || request.Function != 41) return null;
+                    System.Threading.Interlocked.Increment(ref received);
+                    observed.TrySetResult(true);
+                    await release.Task;
+                    return request.CreateReply(Item.L(Item.B(0), Item.L()));
+                }
+            };
+            try
+            {
+                equipment.Start();
+                await TestSupport.EventuallyAsync(() => On(() => window.IsConnected), "connect");
+                Task send = Task.CompletedTask;
+                _wpf.Run(() => send = oldWindow.SendPickedAsync());
+                await Within(observed.Task);
+                _wpf.Run(() => oldWindow.Close());
+                await Within(send);
+                Guid operation = Guid.Empty;
+                _wpf.Run(() =>
+                {
+                    operation = Assert.Single(oldWindow.History).OperationId;
+                    nextWindow = window.CreateSendLog(false);
+                    Assert.True(nextWindow.Input.LoadFile(TestSupport.Sample("secs", "example-vendor.log")));
+                    Assert.Single(nextWindow.Rows.Where(r => r.IsPicked));
+                    send = nextWindow.SendPickedAsync();
+                });
+                await Within(send);
+                Assert.Equal(1, received);
+                release.TrySetResult(true);
+                await TestSupport.EventuallyAsync(() => On(() => oldWindow.History.Single().Status.Contains("S2F42")), "late receipt");
+                _wpf.Run(() => Assert.Equal(operation, oldWindow.History.Single().OperationId));
+                Assert.Equal(1, received);
+            }
+            finally
+            {
+                release.TrySetResult(true);
+                _wpf.Run(() => { window.StopSession(); nextWindow?.Close(); window.Close(); });
+            }
+        }
+
+        [Fact]
         public void New_format_can_be_previewed_and_round_tripped() => _wpf.Run(() =>
         {
             var sample = System.IO.File.ReadAllText(TestSupport.Sample("secs", "example-vendor.log"));

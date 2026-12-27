@@ -367,6 +367,38 @@ namespace NexaSimulator.Tests
             Assert.False(await sequence.RunAsync(CancellationToken.None));
         }
 
+        [Fact]
+        public async Task Recovery_same_reply_identity_with_wrong_body_is_not_completed()
+        {
+            var port = FreePort();
+            await using var link = new SecsLink(new SecsLinkSettings { Name = "EQ01", Port = port, AutoReply = "all" }, Example());
+            link.Start();
+            using var host = new HostSide(port);
+            await TestSupport.EventuallyAsync(() => link.IsConnected && host.Session.IsConnected, "Loopback connect");
+            var reply = await Within(host.Session.SendAsync(2, 41, true, Start()));
+            Assert.NotNull(reply);
+            var code = reply!.Root!.Items[0].GetValue<byte>();
+            var wanted = code == 0 ? 2 : 0;
+            var sequence = new StepSequence(Scenario.Parse("steps:\n  - receive: S2F41\n    answer: S2F42_HostCommandAck\n    set: { HCACK: " + wanted + " }\n    within: 100ms\n").Steps, _ => link, _ => { });
+            Assert.False(await sequence.RunAsync(CancellationToken.None));
+        }
+
+        [Theory]
+        [InlineData(null, true)]
+        [InlineData(0, false)]
+        [InlineData(1, true)]
+        public async Task Recovery_transport_only_and_explicit_ack_expectations_differ(int? expected, bool pass)
+        {
+            var yaml = "steps:\n  - send: S6F11_LotEnded\n    reply: S6F12\n" + (expected.HasValue ? "    ackCode: " + expected.Value + "\n" : "");
+            await using var pair = new Pair("off", Scenario.Parse(yaml));
+            pair.Host.ReplyPicker = request => Task.FromResult<SecsMessage?>(request.CreateReply(Item.B(1)));
+            await pair.ConnectAsync();
+            var run = pair.Engine.Start(pair.Engine.Scenarios[0])!;
+            await Within(run.Completion);
+            Assert.Equal(pass ? ScenarioRunState.Done : ScenarioRunState.Failed, run.State);
+            if (expected == 1) Assert.Contains("process completion not verified", pair.Steps.Single());
+        }
+
         // ── 콘솔 ────────────────────────────────────────────────
 
         [Theory]

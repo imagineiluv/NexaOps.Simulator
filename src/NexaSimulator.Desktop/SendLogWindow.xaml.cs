@@ -67,7 +67,10 @@ namespace NexaSimulator.Desktop
         bool StartSession();
 
         /// <summary>보내고, 답을 바란 요청이면 답까지 기다린다. 통신에서 생긴 일은 예외가 아니라 결과로 돌려준다.</summary>
-        Task<SendOutcome> SendAsync(LogEntry entry, string? name);
+        bool ReplayActive { get; }
+        string? ReplayNotice { get; }
+        bool EnsureReplayReady();
+        Task<SendOutcome> SendAsync(Guid operationId, LogEntry entry, string? name);
     }
 
     /// <summary>보낼 메시지 한 줄(로그 한 건).</summary>
@@ -344,7 +347,7 @@ namespace NexaSimulator.Desktop
                 PreviewButton.Content = "전송값 미리보기";
             }
             SendButtonText.Text = picked == 0 ? "보내기" : "보내기 (" + picked + "건)";
-            SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !Blocked;
+            SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !_host.ReplayActive && !Blocked;
             TargetText.Text = _host.Endpoint;
             ConnectButton.Visibility = Practice || _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
             StopButton.Visibility = IsSending ? Visibility.Visible : Visibility.Collapsed;
@@ -354,6 +357,7 @@ namespace NexaSimulator.Desktop
             else if (_summary == null && !_host.IsStarted && picked > 0) StateText.Text = "연결 전에도 전송값을 미리 볼 수 있습니다.";
             if (Blocked) StateText.Text = "입력 오류 또는 선택한 요청의 형식 오류를 수정하거나 원복하세요.";
             if (_pending != null) StateText.Text += " · 전송한 요청의 응답 대기 중";
+            if (_host.ReplayNotice is string receiptNotice) StateText.Text += " · " + receiptNotice;
             StateText.ToolTip = StateText.Text;
         }
 
@@ -383,7 +387,7 @@ namespace NexaSimulator.Desktop
 
         private async Task SendAsync(IReadOnlyList<SendLogRow> rows)
         {
-            if (Blocked || IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend)) return;
+            if (Blocked || IsSending || rows.Count == 0 || !_host.IsConnected || _pending != null || rows.Any(r => !r.CanSend) || !_host.EnsureReplayReady()) return;
             var version = _host.ConnectionVersion;
             var plan = MakePlan(rows);
             if (plan == null) return;
@@ -421,19 +425,21 @@ namespace NexaSimulator.Desktop
                     RowGrid.ScrollIntoView(row);
                     var started = DateTime.Now;
                     since.Restart();
-                    var send = _host.SendAsync(request.Entry, request.Name);
+                    var operationId = Guid.NewGuid();
+                    var send = _host.SendAsync(operationId, request.Entry, request.Name);
                     await Task.WhenAny(send, stop.Task);
                     var outcome = send.IsCompleted ? await send : new SendOutcome("중지", "muted", "답을 기다리다 중지. 요청은 이미 나갔을 수 있음");
-                    if (!send.IsCompleted) TrackPending(send);
+
                     _history.Add(new TransmissionRecord(target, done / rows.Count + 1, _history.Count + 1,
-                        row, request.Entry, outcome, since.ElapsedMilliseconds, started));
+                        row, request.Entry, outcome, since.ElapsedMilliseconds, started, operationId));
+                    if (!send.IsCompleted) TrackPending(send, operationId, target, done / rows.Count + 1, _history.Count, row, request.Entry, started);
                     HistoryButton.Content = "이력 · " + _history.Count + "건";
                     HistoryButton.IsEnabled = true;
                     row.Show(outcome);
                     RefreshDetail();
                     done++;
                     SendProgress.Value = done;
-                    if (outcome.Tone == "warning" || outcome.Tone == "danger" || stop.Task.IsCompleted) { trouble++; break; }
+                    if (outcome.Tone == "warning" || outcome.Tone == "danger" || outcome.Tone == "accent" || _history.Last().Comparison == "다름" || stop.Task.IsCompleted) { trouble++; break; }
                 }
             }
             finally
@@ -456,10 +462,19 @@ namespace NexaSimulator.Desktop
             }
         }
 
-        private async void TrackPending(Task task)
+        private async void TrackPending(Task<SendOutcome> task, Guid id, string target, int pass, int number,
+            SendLogRow row, LogEntry sent, DateTime started)
         {
             _pending = task;
-            try { await task; }
+            try
+            {
+                var result = await task;
+                var at = _history.FindIndex(r => r.OperationId == id);
+                if (at >= 0)
+                    _history[at] = new TransmissionRecord(target, pass, number, row, sent, result,
+                        (long)(DateTime.Now - started).TotalMilliseconds, started, id);
+                row.Show(result);
+            }
             finally { _pending = null; ShowState(); }
         }
 

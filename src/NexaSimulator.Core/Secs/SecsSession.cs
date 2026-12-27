@@ -131,9 +131,9 @@ namespace NexaSimulator.Secs
 
         // An observed transport write is not equipment completion; it proves only the local write.
         public event Action<LogEntry>? SendCompleted;
-        public bool HasSentReply(LogEntry request, byte function)
+        public bool HasSentReply(LogEntry request, byte function, Item? expectedBody)
         {
-            lock (_gate) return _wireReplies.Any(r => ReferenceEquals(r.Request, request) && r.Reply.Function == function);
+            lock (_gate) return _wireReplies.Any(r => ReferenceEquals(r.Request, request) && r.Reply.Function == function && !r.Reply.Wait && r.Reply.SessionId == request.SessionId && Equals(r.Reply.Body?.Item, expectedBody));
         }
 
         private void OnWireCompleted(LogEntry entry)
@@ -148,9 +148,12 @@ namespace NexaSimulator.Secs
                     if (_wireReplies.Count > MaxWaiting) _wireReplies.RemoveAt(0);
                 }
             }
+            entry.WireState = WireObservation.LocalWriteCompleted;
             SendCompleted?.Invoke(entry);
         }
 
+        private readonly AsyncLocal<Action<LogEntry>?> _requestAttempt = new AsyncLocal<Action<LogEntry>?>();
+        private readonly AsyncLocal<Action<LogEntry>?> _replayAttempt = new AsyncLocal<Action<LogEntry>?>();
         private readonly List<LogEntry> _asked = new List<LogEntry>();
         private Task _work = Task.CompletedTask;
         private volatile SecsConnection? _open;
@@ -243,6 +246,20 @@ namespace NexaSimulator.Secs
         /// 보낸다. 요청(홀수 Function)은 새 SystemBytes로 보내고, W 비트가 있으면 답을 기다려 돌려준다.
         /// 응답(짝수 Function)은 상대가 보내고 아직 답을 받지 못한 요청 가운데 가장 최근 것의 SystemBytes로 보낸다.
         /// </summary>
+        public async Task<SecsMessage?> SendTrackedAsync(byte stream, byte function, bool wait, Item? body, string? name,
+            Action<LogEntry> observed)
+        {
+            var previous = _replayAttempt.Value;
+            _replayAttempt.Value = entry =>
+            {
+                if (entry.Stream == stream && entry.Function == function && entry.Wait == wait &&
+                    Equals(entry.Body?.Item, body))
+                    observed(entry);
+            };
+            try { return await SendAsync(stream, function, wait, body, name).ConfigureAwait(false); }
+            finally { _replayAttempt.Value = previous; }
+        }
+
         public async Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null)
         {
             var connection = _open ?? throw new InvalidOperationException("연결되어 있지 않다.");
@@ -277,20 +294,25 @@ namespace NexaSimulator.Secs
         /// <summary>요청을 보내고 답을 기다린다. T3이 지나면 어느 요청이었는지 알린다.</summary>
         private async Task<SecsMessage?> AskAsync(SecsConnection connection, SecsMessage message, CancellationToken stop)
         {
+            LogEntry? observed = null;
+            var prior = _requestAttempt.Value;
+            _requestAttempt.Value = entry =>
+            {
+                if (entry.Stream == message.Stream && entry.Function == message.Function &&
+                    entry.Wait == message.ReplyExpected && Equals(entry.Body?.Item, message.Root)) observed = entry;
+            };
             try
             {
                 return await connection.SendAsync(message, stop).ConfigureAwait(false);
             }
             catch (SecsTimeoutException ex) when (IsNoReply(ex))
             {
-                // 예외에는 SystemBytes가 없다. T3은 모두 같으므로 같은 SxFy 가운데 먼저 보낸 것이 먼저 지난다.
+                // Do not guess a pending request by S/F; capture its actual frame in this call.
                 LogEntry? late;
                 lock (_gate)
                 {
-                    late = ReferenceEquals(_open, connection)
-                        ? _asked.FirstOrDefault(e => e.Stream == message.Stream && e.Function == message.Function)
-                        : null;
-                    if (late is not null) _asked.Remove(late);
+                    late = observed != null && _asked.Contains(observed) ? observed : null;
+                    if (late != null) _asked.Remove(late);
                 }
 
                 if (late?.ErrorFunction is byte function)
@@ -302,11 +324,13 @@ namespace NexaSimulator.Secs
                 }
                 throw;
             }
+            finally { _requestAttempt.Value = prior; }
         }
 
         /// <summary>오간 메시지에서 답을 기다리는 요청을 적어 두고, 답이 오면 지운다.</summary>
         private void OnSeen(LogEntry entry)
         {
+            if (entry.Direction == LogDirection.Sent) { _requestAttempt.Value?.Invoke(entry); _replayAttempt.Value?.Invoke(entry); }
             lock (_gate)
             {
                 if (entry.Direction == LogDirection.Received && entry.Wait && entry.Function % 2 == 1 && entry.Problem == null)
@@ -317,7 +341,7 @@ namespace NexaSimulator.Secs
                 else if (entry.Direction == LogDirection.Sent && entry.Function % 2 == 0 && entry.Problem == null)
                 {
                     var candidates = _receivedRequests.Where(r => r.ConnectionId == entry.ConnectionId &&
-                        r.SystemBytes.HasValue && r.SystemBytes == entry.SystemBytes && r.Stream == entry.Stream &&
+                        r.SessionId == entry.SessionId && r.SystemBytes.HasValue && r.SystemBytes == entry.SystemBytes && r.Stream == entry.Stream &&
                         (entry.Function == 0 || r.Function + 1 == entry.Function)).ToArray();
                     if (candidates.Length == 1)
                     {
@@ -330,15 +354,15 @@ namespace NexaSimulator.Secs
                     if (_asked.Count >= MaxWaiting) _asked.RemoveAt(0);
                     _asked.Add(entry);
                 }
-                else if (entry.Direction == LogDirection.Received && SecsPairs.OriginalHeader(entry) is { } original)
+                else if (entry.Direction == LogDirection.Received && entry.Problem == null && SecsPairs.OriginalHeader(entry) is { } original && original.Wait && (!entry.SessionId.HasValue || entry.SessionId == original.SessionId))
                 {
                     var request = _asked.FirstOrDefault(e => e.ConnectionId == entry.ConnectionId && e.Stream == original.Stream &&
-                        e.Function == original.Function && e.SystemBytes == original.SystemBytes);
+                        e.Function == original.Function && e.SystemBytes == original.SystemBytes && e.SessionId == original.SessionId);
                     if (request is not null) request.ErrorFunction = entry.Function;
                 }
-                else if (entry.Direction == LogDirection.Received && entry.Function % 2 == 0)
+                else if (entry.Direction == LogDirection.Received && entry.Problem == null && entry.Function % 2 == 0)
                 {
-                    _asked.RemoveAll(e => e.ConnectionId == entry.ConnectionId && e.SystemBytes == entry.SystemBytes &&
+                    _asked.RemoveAll(e => e.ConnectionId == entry.ConnectionId && e.SessionId == entry.SessionId && e.SystemBytes == entry.SystemBytes &&
                         e.Stream == entry.Stream && (entry.Function == 0 || entry.Function == e.Function + 1));
                 }
             }
@@ -455,7 +479,7 @@ namespace NexaSimulator.Secs
                 T8 = TimeSpan.FromSeconds(Settings.T8),
                 LinktestInterval = TimeSpan.FromSeconds(Settings.LinkTest),
             }));
-            var tap = new TapTransport(hsms, OnSeen, OnWireCompleted);
+            var tap = new TapTransport(hsms, OnSeen, OnWireCompleted, Settings.DeviceId);
             await using var connection = new SecsConnection(
                 tap, new SecsIICodec(), SystemTimeProvider.Instance,
                 new SecsConnectionOptions { SessionId = Settings.DeviceId, T3 = TimeSpan.FromSeconds(Settings.T3), ReplyS9OnDecodeError = true });
@@ -627,11 +651,12 @@ namespace NexaSimulator.Secs
             private readonly ITransport _inner;
             private readonly Action<LogEntry> _seen;
             private readonly Action<LogEntry> _completed;
+            private readonly ushort _deviceId;
 
-            public TapTransport(ITransport inner, Action<LogEntry> seen, Action<LogEntry> completed)
+            public TapTransport(ITransport inner, Action<LogEntry> seen, Action<LogEntry> completed, ushort deviceId)
             {
                 _inner = inner;
-                _seen = seen; _completed = completed;
+                _seen = seen; _completed = completed; _deviceId = deviceId;
             }
 
             public event EventHandler<ConnectionStateChangedEventArgs>? StateChanged
@@ -661,20 +686,31 @@ namespace NexaSimulator.Secs
             {
                 await foreach (var frame in _inner.ReceiveFramesAsync(cancellationToken).ConfigureAwait(false))
                 {
+                    // The bundled SECS connection may correlate only on SystemBytes. Reject invalid secondary
+                    // identity before it can complete a primary transaction, while preserving the invalid frame in the log.
+                    if (InvalidSecondary(frame.Span))
+                    {
+                        Tell(LogDirection.Received, frame.Span, "Invalid secondary session or W bit.");
+                        continue;
+                    }
                     Tell(LogDirection.Received, frame.Span);
                     yield return frame;
                 }
             }
 
-            private LogEntry? Tell(LogDirection direction, ReadOnlySpan<byte> frame)
+            private bool InvalidSecondary(ReadOnlySpan<byte> frame) => frame.Length >= HeaderSize &&
+                frame[4] == 0 && frame[5] == 0 && (frame[3] & 1) == 0 &&
+                (BinaryPrimitives.ReadUInt16BigEndian(frame) != _deviceId || (frame[2] & 0x80) != 0);
+
+            private LogEntry? Tell(LogDirection direction, ReadOnlySpan<byte> frame, string? wireProblem = null)
             {
-                if (frame.Length < HeaderSize) return null;
+                if (frame.Length < HeaderSize || frame[4] != 0 || frame[5] != 0) return null;
                 var stream = (byte)(frame[2] & 0x7F);
                 var function = frame[3];
                 var wait = (frame[2] & 0x80) != 0;
                 var systemBytes = BinaryPrimitives.ReadUInt32BigEndian(frame.Slice(6));
                 NamedItem? body = null;
-                string? problem = null;
+                string? problem = wireProblem;
                 try
                 {
                     var root = _codec.DecodeBody(stream, function, wait, systemBytes, frame.Slice(HeaderSize)).Root;
@@ -688,7 +724,7 @@ namespace NexaSimulator.Secs
                 var entry = new LogEntry(
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), direction, stream, function, wait, systemBytes, body, problem,
                     rawProblem: problem == null ? null : BitConverter.ToString(frame.Slice(HeaderSize).ToArray()).Replace("-", string.Empty))
-                    { ConnectionId = ConnectionId };
+                    { ConnectionId = ConnectionId, SessionId = BinaryPrimitives.ReadUInt16BigEndian(frame), WireState = direction == LogDirection.Sent ? WireObservation.Attempted : WireObservation.PeerObserved };
                 _seen(entry);
                 return entry;
             }

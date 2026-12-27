@@ -115,7 +115,7 @@ namespace NexaSimulator.Secs
                     {
                         if (OriginalHeader(entry) is { } original &&
                             open.TryGetValue(original.Stream * 256 + original.Function, out var requests))
-                            PairReply(entries, pairs, requests, i, original.SystemBytes, error: true);
+                            PairReply(entries, pairs, requests, i, original.SystemBytes, error: true, original.SessionId);
                         pairs[i] ??= new SecsPair(PairKind.UnmatchedError, -1, null);
                     }
                     else if ((entry.Function & 1) != 0)
@@ -154,14 +154,14 @@ namespace NexaSimulator.Secs
             return pairs;
         }
 
-        internal static (int Stream, int Function, uint SystemBytes)? OriginalHeader(LogEntry entry)
+        internal static (int Stream, int Function, uint SystemBytes, ushort SessionId, bool Wait)? OriginalHeader(LogEntry entry)
         {
             var header = entry.Body?.Item;
             if (entry.Stream != 9 || entry.Function is not (1 or 3 or 5 or 7 or 9 or 11) ||
                 header?.Format != SecsFormat.Binary || header.RawData.Length != 10) return null;
             var bytes = header.RawData.Span;
             if (bytes[4] != 0 || bytes[5] != 0) return null;
-            return (bytes[2] & 0x7f, bytes[3], BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(6)));
+            return (bytes[2] & 0x7f, bytes[3], BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(6)), BinaryPrimitives.ReadUInt16BigEndian(bytes), (bytes[2] & 0x80) != 0);
         }
 
         /// <summary>걸린 시간을 짧게 적는다.</summary>
@@ -236,10 +236,11 @@ namespace NexaSimulator.Secs
         private static int Part(string digits, int start, int length) => int.Parse(digits.Substring(start, length), CultureInfo.InvariantCulture);
 
         private static void PairReply(IReadOnlyList<LogEntry> entries, SecsPair[] pairs, IEnumerable<int> candidates,
-            int replyIndex, uint? sb, bool error)
+            int replyIndex, uint? sb, bool error, ushort? originalSession = null)
         {
             var reply = entries[replyIndex];
             var possible = candidates.Where(i => Opposite(entries[i], reply) &&
+                (!entries[i].SessionId.HasValue || !(originalSession ?? reply.SessionId).HasValue || entries[i].SessionId == (originalSession ?? reply.SessionId)) &&
                 (entries[i].SystemBytes == sb || (!error && (sb is null || entries[i].SystemBytes is null)))).ToList();
             if (sb.HasValue && possible.Any(i => entries[i].SystemBytes == sb))
                 possible.RemoveAll(i => entries[i].SystemBytes != sb);

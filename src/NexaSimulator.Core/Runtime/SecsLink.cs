@@ -70,7 +70,7 @@ namespace NexaSimulator.Runtime
             _role = session.Role;
             var mode = settings.ReplyMode();
             _session = new SecsSession(session);
-            if (_log != null) _session.ConnectionEnded += _log.EndConnection;
+            if (_log != null) { _session.ConnectionEnded += _log.EndConnection; _session.SendCompleted += _log.WriteCompletion; }
             Scenarios = new ScenarioEngine(this);
             _session.ReplyPicker = async request =>
             {
@@ -90,7 +90,7 @@ namespace NexaSimulator.Runtime
             _session.Message += OnMessage;
         }
 
-        public bool HasSentReply(LogEntry request, byte function) => _session.HasSentReply(request, function);
+        public bool HasSentReply(LogEntry request, byte function, Item? expectedBody) => _session.HasSentReply(request, function, expectedBody);
         public SecsLinkSettings Settings { get; }
 
         public string Name => Settings.Name.Trim();

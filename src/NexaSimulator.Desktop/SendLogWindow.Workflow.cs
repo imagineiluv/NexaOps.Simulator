@@ -23,7 +23,10 @@ namespace NexaSimulator.Desktop
         public bool Review(SendLogWindow owner, string summary, IReadOnlyList<TransmissionRecord> rows) => false;
         public void AddFormat(LogFormat format) { }
         public bool MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify) => false;
-        public Task<SendOutcome> SendAsync(LogEntry entry, string? name) =>
+        public bool ReplayActive => false;
+        public string? ReplayNotice => null;
+        public bool EnsureReplayReady() => false;
+        public Task<SendOutcome> SendAsync(System.Guid operationId, LogEntry entry, string? name) =>
             Task.FromResult(new SendOutcome("연습 모드", "muted", "실제 전송 없음"));
     }
 
