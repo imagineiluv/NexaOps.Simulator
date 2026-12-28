@@ -124,7 +124,7 @@ namespace NexaEmulator.Testing
 
             foreach (var device in _trackers.Select(t => t.Device).Distinct())
             {
-                EventHandler<McDeviceWrittenEventArgs> handler = (s, e) => Evaluate(DateTimeOffset.Now, device);
+                EventHandler<McDeviceWrittenEventArgs> handler = (s, e) => Evaluate(device);
                 device.Written += handler;
                 _subscriptions.Add((device, handler));
             }
@@ -171,7 +171,7 @@ namespace NexaEmulator.Testing
             while (true)
             {
                 var now = DateTimeOffset.Now;
-                Evaluate(now, null);
+                Evaluate(null);
                 lock (_gate)
                 {
                     if (!waitsForEnd && (_clientTask is null || _clientTask.IsCompleted) && _trackers.All(t => t.Settled))
@@ -323,7 +323,8 @@ namespace NexaEmulator.Testing
                 {
                     var (result, text) = ConditionList.Evaluate(conditions, step.Match, device);
                     last = text;
-                    if (result) met.TrySetResult((text, DateTimeOffset.Now));
+                    var observed = DateTimeOffset.Now;
+                    if (result && observed <= deadline) met.TrySetResult((text, observed));
                 }
                 catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is ArgumentException)
                 {
@@ -410,14 +411,14 @@ namespace NexaEmulator.Testing
             _subscriptions.Clear();
         }
 
-        private void Evaluate(DateTimeOffset now, PlcDevice? only)
+        private void Evaluate(PlcDevice? only)
         {
             lock (_gate)
             {
                 foreach (var tracker in _trackers)
                 {
                     if (only != null && tracker.Device != only) continue;
-                    tracker.Evaluate(now);
+                    tracker.Evaluate(DateTimeOffset.Now);
                 }
             }
         }
@@ -523,7 +524,7 @@ namespace NexaEmulator.Testing
         private static string Seconds(TimeSpan value) => value.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture) + "초";
 
         /// <summary>기대 하나의 상태. 모든 메서드는 러너의 잠금 안에서 불린다.</summary>
-        private sealed class Tracker
+        internal sealed class Tracker
         {
             private readonly IReadOnlyList<TagCondition> _when;
             private readonly IReadOnlyList<TagCondition> _then;
@@ -617,18 +618,19 @@ namespace NexaEmulator.Testing
                 for (var i = 0; i < _pending.Count; i++)
                 {
                     var pending = _pending[i];
-                    if (Safe(pending.Then, now, out var thenText, expand: false))
+                    var matches = Safe(pending.Then, now, out var thenText, expand: false);
+                    if (now > pending.Deadline)
+                    {
+                        Fail(now, (Spec.Kind == ExpectationKind.Eventually ? "시작" : Clock(pending.Since) + "에 when이 참이 된") + " 뒤 " +
+                                  DurationText.Format(Spec.WithinValue) + " 안에 then이 참이 되지 않았다. 마지막 값: " + thenText);
+                        _pending.RemoveAt(i--);
+                    }
+                    else if (matches)
                     {
                         _passed++;
                         _log.Add(Clock(now) + " then 참, " + Seconds(now - pending.Since) + " 뒤: " + thenText);
                         _pending.RemoveAt(i--);
                         MaybeSettled(now);
-                    }
-                    else if (now > pending.Deadline)
-                    {
-                        Fail(now, (Spec.Kind == ExpectationKind.Eventually ? "시작" : Clock(pending.Since) + "에 when이 참이 된") + " 뒤 " +
-                                  DurationText.Format(Spec.WithinValue) + " 안에 then이 참이 되지 않았다. 마지막 값: " + thenText);
-                        _pending.RemoveAt(i--);
                     }
                 }
             }

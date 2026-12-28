@@ -332,7 +332,7 @@ namespace NexaSimulator.Runtime
             try
             {
                 if (options.RunName != null)
-                    return await RunHostAsync(settings, options, console, (host, failed) => RunScenarioAsync(options, console, stop, host)).ConfigureAwait(false);
+                    return await RunHostAsync(settings, options, console, (host, failed) => RunScenarioAsync(options, console, stop, host, failed)).ConfigureAwait(false);
                 if (expectations is null)
                     return await RunHostAsync(settings, options, console, (host, failed) => WaitAsync(options, console, failed, stop, host)).ConfigureAwait(false);
                 if (expectations.Count == 1)
@@ -425,7 +425,7 @@ namespace NexaSimulator.Runtime
         }
 
         /// <summary><c>--run</c>: 붙기를 기다려 시나리오를 한 번 돌리고 결과를 종료 코드로 낸다. 같은 이름이 여러 연결에 있으면 모두 돌린다.</summary>
-        private static async Task<int> RunScenarioAsync(HeadlessOptions options, ConsoleLines console, CancellationToken stop, SimulatorHost host)
+        private static async Task<int> RunScenarioAsync(HeadlessOptions options, ConsoleLines console, CancellationToken stop, SimulatorHost host, bool linkFailed)
         {
             var name = options.RunName!.Trim();
             bool Same(string text) => string.Equals(text, name, StringComparison.OrdinalIgnoreCase);
@@ -446,7 +446,7 @@ namespace NexaSimulator.Runtime
             var runs = await Task.WhenAll(chosen.Select(x => RunOnceAsync(x.Link, x.Scenario, limit.Token))).ConfigureAwait(false);
             console.Write(null, null, "닫는 중…");
             if (stop.IsCancellationRequested) return HeadlessExitCode.Stopped;
-            if (runs.All(r => r?.State == ScenarioRunState.Done)) return HeadlessExitCode.Ok;
+            if (runs.All(r => r?.State == ScenarioRunState.Done)) return linkFailed ? HeadlessExitCode.Link : HeadlessExitCode.Ok;
             if (limit.IsCancellationRequested) console.Write(null, "실패", options.Duration!.Value.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "초 안에 끝나지 않았다.");
             return HeadlessExitCode.ExpectationFailed;
         }
@@ -493,7 +493,9 @@ namespace NexaSimulator.Runtime
 
                 // 돌리지 못한 파일도 결과 파일에 오류로 남긴다(보고 도구가 통과로 읽지 않게).
                 var now = DateTimeOffset.Now;
-                reports.Add(report ?? new ExpectationReport(file.DisplayName, now, now, "돌리지 못했다(종료 코드 " + code + ")", Array.Empty<ExpectationResult>(), stopped: true) { Product = SimulatorProduct.Name });
+                var entry = report ?? new ExpectationReport(file.DisplayName, now, now, "돌리지 못했다(종료 코드 " + code + ")", Array.Empty<ExpectationResult>(), stopped: true) { Product = SimulatorProduct.Name };
+                entry.SourceKey = new Uri(Path.GetFullPath(options.SettingsPath)).MakeRelativeUri(new Uri(file.Path!)).ToString();
+                reports.Add(entry);
                 if (code == HeadlessExitCode.Stopped || stop.IsCancellationRequested) break;
             }
 

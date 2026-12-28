@@ -13,10 +13,19 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using NexaFramework.Design.Wpf;
+#if SECS_CANVAS
+using NodeModel = NexaSimulator.Desktop.Controls.ScenarioNode;
+using EdgeModel = NexaSimulator.Desktop.Controls.ScenarioEdge;
+using WorkflowModel = NexaSimulator.Desktop.Controls.ScenarioGraph;
+using TagProblem = NexaSimulator.Desktop.Controls.ScenarioWarning;
+
+namespace NexaSimulator.Desktop.Controls
+#else
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Workflows;
 
 namespace NexaEmulator.Desktop.Controls
+#endif
 {
     public enum NodeVisualState
     {
@@ -31,7 +40,7 @@ namespace NexaEmulator.Desktop.Controls
     /// 실행 중에는 노드 상태와 지나간 연결을 색으로, 기다리는 노드는 남은 시간을 막대로 보인다.
     /// 색은 화면 테마(Nx.* 리소스)에서 가져오므로 테마를 바꾸면 <see cref="Redraw"/>를 부른다.
     /// </summary>
-    public sealed class WorkflowCanvas : Canvas
+    public sealed partial class WorkflowCanvas : Canvas
     {
         public const double NodeWidth = 210;
 
@@ -293,7 +302,7 @@ namespace NexaEmulator.Desktop.Controls
             switch (state)
             {
                 case NodeVisualState.Running:
-                    icon.Data = EmulatorIcons.Of(IconGlyphs.OfNodeType(node.TypeId));
+                    icon.Data = NodeIcon(node.TypeId);
                     icon.Foreground = accent;
                     break;
                 case NodeVisualState.Succeeded:
@@ -305,7 +314,7 @@ namespace NexaEmulator.Desktop.Controls
                     icon.Foreground = Brush("Nx.Danger");
                     break;
                 default:
-                    icon.Data = EmulatorIcons.Of(IconGlyphs.OfNodeType(node.TypeId));
+                    icon.Data = NodeIcon(node.TypeId);
                     icon.Foreground = Brush("Nx.TextSubtle");
                     break;
             }
@@ -412,7 +421,7 @@ namespace NexaEmulator.Desktop.Controls
                 Margin = new Thickness(0, -padding.Top - size / 2 + 2, -padding.Right - size / 2 + 4, 0),
                 Child = new TextBlock
                 {
-                    Text = IconGlyphs.Warning,
+                    Text = "\uE7BA",
                     FontFamily = IconFont,
                     FontSize = FontOf("Nx.FontCaption"),
                     Foreground = Brush("Nx.Warning"),
@@ -472,11 +481,15 @@ namespace NexaEmulator.Desktop.Controls
             return double.TryParse(node.GetText(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : (double?)null;
         }
 
+#if !SECS_CANVAS
+        private static Geometry NodeIcon(string typeId) => EmulatorIcons.Of(IconGlyphs.OfNodeType(typeId));
+#endif
+
         private static (string Text, string Soft) BadgeColors(string? typeId) => typeId switch
         {
-            "plc.write" => ("Nx.Success", "Nx.SuccessSoft"),
-            "plc.check" => ("Nx.Purple", "Nx.PurpleSoft"),
-            "plc.wait" => ("Nx.Accent", "Nx.AccentSoft"),
+            "plc.write" or "secs.send" => ("Nx.Success", "Nx.SuccessSoft"),
+            "plc.check" or "secs.receive" => ("Nx.Purple", "Nx.PurpleSoft"),
+            "plc.wait" or "secs.wait" => ("Nx.Accent", "Nx.AccentSoft"),
             "plc.copy" => ("Nx.Success", "Nx.SuccessSoft"),
             "delay" => ("Nx.Warning", "Nx.WarningSoft"),
             "plc.read" or "var.set" or "var.random" or "var.check" or "flow.chance" => ("Nx.Purple", "Nx.PurpleSoft"),

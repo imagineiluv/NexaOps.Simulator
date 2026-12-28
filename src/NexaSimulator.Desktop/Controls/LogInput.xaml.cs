@@ -47,6 +47,11 @@ namespace NexaSimulator.Desktop.Controls
         /// <summary>로그를 남긴 쪽.</summary>
         public EquipmentRole Writer => WriterBox.SelectedIndex == 1 ? EquipmentRole.Host : EquipmentRole.Equipment;
 
+        internal void UseExternalWriterSelector() => WriterPanel.Visibility = Visibility.Collapsed;
+
+        internal void SelectWriter(EquipmentRole writer) =>
+            WriterBox.SelectedIndex = writer == EquipmentRole.Host ? 1 : 0;
+
         /// <summary>넣은 로그가 없는지.</summary>
         public bool IsEmpty => _text is null ? Entries.Count == 0 : _text.Trim().Length == 0;
 
@@ -143,10 +148,23 @@ namespace NexaSimulator.Desktop.Controls
             if (!_locked) LoadFile(files[0]);
         }
 
+        internal string? SourceTextValue => _text;
+        internal LogFormat? ActiveFormat => FormatBox.SelectedItem as LogFormat;
+        internal IReadOnlyList<LogFormat> Formats => _formats;
+        internal void SelectFormat(LogFormat format)
+        {
+            FormatBox.Items.Refresh();
+            FormatBox.SelectedItem = format;
+        }
+
+        public bool Reparsed { get; private set; }
+
         private void ReadTyped()
         {
             _typing.Stop();
-            LoadText(LogBox.Text);
+            Reparsed = true;
+            try { LoadText(LogBox.Text); }
+            finally { Reparsed = false; }
         }
 
         private void ShowSource(string text, string? title)
@@ -179,7 +197,9 @@ namespace NexaSimulator.Desktop.Controls
         {
             if (_loading || _text is null || !(FormatBox.SelectedItem is LogFormat format)) return;
             Entries = SecsLog.Read(_text, format);
-            Changed?.Invoke();
+            Reparsed = true;
+            try { Changed?.Invoke(); }
+            finally { Reparsed = false; }
         }
 
         private void OnWriterChanged(object sender, SelectionChangedEventArgs e)

@@ -20,20 +20,31 @@
     <DebugType>portable</DebugType>
     <Optimize>false</Optimize>
     <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DefineConstants>DEBUG;TRACE;SECS_CANVAS</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
     <DebugType>portable</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
+    <DefineConstants>TRACE;SECS_CANVAS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="NexaFramework.Design.Core">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaFramework.Design.Wpf">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Wpf.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaFramework.Workflow">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Workflow.dll</HintPath>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Xml.Linq" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="UIAutomationProvider" />
@@ -89,6 +100,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TransmissionWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Compile Include="TransmissionWindow.xaml.cs" />
+    <Compile Include="SendLogWindow.Editing.cs" />
+    <Compile Include="SendLogWindow.Drafts.cs" />
+    <Compile Include="SendLogWindow.Workflow.cs" />
+    <Page Include="LogFormatWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
+    <Compile Include="LogFormatWindow.xaml.cs" />
+    <Compile Include="ViewModels\TransmissionRecord.cs" />
     <Page Include="SendLogWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -107,6 +126,13 @@
     <Compile Include="ConvertWindow.xaml.cs">
       <DependentUpon>ConvertWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="..\NexaEmulator.Desktop\Controls\WorkflowCanvas.cs">
+      <Link>Controls\WorkflowCanvas.cs</Link>
+    </Compile>
+    <Compile Include="..\NexaEmulator.Core\Workflows\EdgeRoute.cs">
+      <Link>Controls\EdgeRoute.cs</Link>
+    </Compile>
+    <Compile Include="ScenarioPanel.Canvas.cs" />
     <Compile Include="ScenarioPanel.xaml.cs">
       <DependentUpon>ScenarioPanel.xaml</DependentUpon>
     </Compile>
@@ -141,6 +167,8 @@
     <Compile Include="StartupOptions.cs" />
     <Compile Include="ViewModels\ScenarioRows.cs" />
     <Compile Include="ViewModels\SecsRows.cs" />
+    <Compile Include="ViewModels\LogDraft.cs" />
+    <Compile Include="ViewModels\LogPlayback.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Help.txt" />

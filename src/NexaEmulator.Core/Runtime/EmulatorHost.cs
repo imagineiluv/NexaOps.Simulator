@@ -33,6 +33,8 @@ namespace NexaEmulator.Runtime
         public WorkflowEngine? Engine { get; }
 
         public string? Error { get; }
+        public string? DisplayError => PortInUse ? $"포트 {Settings.Port} 사용 중 · 설정 편집에서 포트 변경" : Error;
+        internal bool PortInUse { get; set; }
 
         /// <summary>띄울 때 쓴 IOConfig 초기값(<see cref="DeviceSettings.WriteInitValues"/>가 꺼져 있으면 비어 있다).</summary>
         public WriteReport InitValues { get; }
@@ -201,7 +203,10 @@ namespace NexaEmulator.Runtime
                     }
                 }
 
-                return new DeviceRuntime(settings, null, null, Describe(settings, ex));
+                return new DeviceRuntime(settings, null, null, Describe(settings, ex))
+                {
+                    PortInUse = ex is SocketException socket && socket.SocketErrorCode == SocketError.AddressAlreadyInUse,
+                };
             }
         }
 

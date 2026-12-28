@@ -17,10 +17,12 @@ namespace NexaSimulator.Secs
         private static readonly UTF8Encoding Utf8WithBom = new UTF8Encoding(true);
 
         private readonly object _gate = new object();
+        private readonly System.Collections.Generic.HashSet<string> _recorded = new System.Collections.Generic.HashSet<string>();
         private readonly string _prefix;
         private StreamWriter? _writer;
         private DateTime _day;
         private bool _failed;
+        private string? _failure;
         private bool _disposed;
 
         /// <param name="folder">기록 폴더. 없으면 만든다. 비우면 사용자 폴더의 logs(%LOCALAPPDATA%\NexaSimulator\logs).</param>
@@ -38,6 +40,8 @@ namespace NexaSimulator.Secs
 
         /// <summary>기록 파일을 두는 날수. 0이면 지우지 않는다.</summary>
         public int KeepDays { get; }
+        /// <summary>Persistent diagnostic: after a write error, subsequent traffic is not logged.</summary>
+        public string? Failure { get { lock (_gate) return _failure; } }
 
         /// <summary>쓰지 못했을 때 한 번 알린다(까닭).</summary>
         public event Action<string>? Failed;
@@ -50,10 +54,28 @@ namespace NexaSimulator.Secs
         public void Write(LogEntry entry, SmdItem? names = null)
         {
             if (entry is null) throw new ArgumentNullException(nameof(entry));
+            Append(entry.ToText(names), entry.ConnectionId);
+        }
+
+        public void WriteCompletion(LogEntry entry)
+        {
+            if (entry.Direction != LogDirection.Sent || !entry.SystemBytes.HasValue || !entry.SessionId.HasValue || entry.ConnectionId == null) return;
+            Append("WRITE-COMPLETE CONN=" + entry.ConnectionId +
+                " SID=" + entry.SessionId.Value.ToString(CultureInfo.InvariantCulture) +
+                " SB=0x" + entry.SystemBytesText + " STREAM=" + entry.Stream.ToString(CultureInfo.InvariantCulture) +
+                " FUNCTION=" + entry.Function.ToString(CultureInfo.InvariantCulture) + "\n", entry.ConnectionId);
+        }
+
+        public void EndConnection(string id) =>
+            Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " DISCONNECTED CONN=" + id + "\n", id, ending: true);
+
+        private void Append(string text, string? id, bool ending = false)
+        {
             string? problem = null;
             lock (_gate)
             {
                 if (_disposed || _failed) return;
+                if (ending && (id is null || !_recorded.Remove(id))) return;
                 try
                 {
                     var today = DateTime.Today;
@@ -67,14 +89,14 @@ namespace NexaSimulator.Secs
                         DeleteOld(today);
                     }
 
-                    _writer.Write(entry.ToText(names));
-                    if (entry.Problem is not null) _writer.Write("  # " + entry.Problem.Replace('\n', ' ') + "\n");
+                    _writer.Write(text);
                     _writer.Flush();
+                    if (!ending && id is not null) _recorded.Add(id);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
                 {
                     _failed = true;
-                    problem = Folder + "에 SECS 기록을 쓰지 못한다: " + ex.Message;
+                    problem = _failure = Folder + "에 SECS 기록을 쓰지 못한다: " + ex.Message;
                 }
             }
 

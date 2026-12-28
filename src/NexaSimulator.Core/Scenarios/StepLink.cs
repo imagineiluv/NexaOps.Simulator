@@ -7,6 +7,11 @@ using NexaSimulator.Secs;
 namespace NexaSimulator.Scenarios
 {
     /// <summary>단계를 돌릴 연결. 창 없는 연결(<see cref="Runtime.SecsLink"/>)과 화면의 연결이 이것으로 보인다.</summary>
+    public interface IStepWireEvidence
+    {
+        bool HasSentReply(LogEntry request, byte function, Item? expectedBody);
+    }
+
     public interface IStepLink
     {
         string Name { get; }

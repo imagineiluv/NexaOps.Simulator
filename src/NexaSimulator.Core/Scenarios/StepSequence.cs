@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaFramework.Workflow.Runtime;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
 using NexaOps.Common;
@@ -87,6 +88,7 @@ namespace NexaSimulator.Scenarios
         private readonly List<Frame> _frames = new List<Frame>();
 
         // receive가 맞춘 메시지와 그 단계. 답을 고를 때(AnswerFor) 단계가 이미 지나갔어도 찾을 수 있게 둔다.
+        private readonly Dictionary<(IStepLink, long), (SecsStep Step, long Round, Item? Body)> _preparedAnswers = new Dictionary<(IStepLink, long), (SecsStep, long, Item?)>();
         private readonly List<Claim> _claims = new List<Claim>();
 
         // 이름으로 받은 메시지의 본문. 보낼 값의 {received:메시지/항목}이 여기서 온다.
@@ -117,7 +119,8 @@ namespace NexaSimulator.Scenarios
         {
             try
             {
-                return await RunListAsync(_steps, 0, string.Empty, stop);
+                stop.ThrowIfCancellationRequested();
+                return _steps.Count == 0 || await RunGraphAsync(new SecsWorkflow(_steps), 0, stop);
             }
             finally
             {
@@ -134,12 +137,13 @@ namespace NexaSimulator.Scenarios
         /// </summary>
         public SecsMessage? AnswerFor(IStepLink link, SecsMessage request)
         {
+            long number = 0;
             SecsStep? step = null;
             long round = 0;
             ReceivedBodies received;
             lock (_gate)
             {
-                var number = link.Received.NumberOf(request);
+                number = link.Received.NumberOf(request);
                 var claim = _claims.LastOrDefault(c => ReferenceEquals(c.Link, link) && c.Number == number);
                 if (claim != null)
                 {
@@ -168,7 +172,16 @@ namespace NexaSimulator.Scenarios
                 }
             }
 
-            return step is null ? null : Answer(link, step, round, received, request);
+            var reply = step is null ? null : Answer(link, step, round, received, request);
+            if (step != null && reply != null && number > 0)
+            {
+                lock (_gate)
+                {
+                    if (_preparedAnswers.Count >= MaxClaims) _preparedAnswers.Remove(_preparedAnswers.Keys.First());
+                    _preparedAnswers[(link, number)] = (step, round, reply.Root);
+                }
+            }
+            return reply;
         }
 
         /// <summary>돌기 전에, 이 메시지는 첫 단계(receive)가 맞춘 것으로 적어 둔다. 메시지를 받아 시작하는 시나리오가 쓴다.</summary>
@@ -195,9 +208,11 @@ namespace NexaSimulator.Scenarios
             return definition.Function == 0 ? request.CreateAbort() : request.CreateReply(StepValues.Apply(definition, step.Set, round, received, true).Body?.ToItem(sending: true));
         }
 
-        private async Task<bool> RunListAsync(IReadOnlyList<SecsStep> steps, long rounds, string prefix, CancellationToken stop)
+        internal WorkflowRunResult? LastRun { get; private set; }
+
+        private async Task<bool> RunGraphAsync(SecsWorkflow graph, long rounds, CancellationToken cancellation)
         {
-            var frame = new Frame(steps, rounds);
+            var frame = new Frame(graph.Steps, rounds);
             lock (_gate)
             {
                 _frames.Add(frame);
@@ -206,53 +221,58 @@ namespace NexaSimulator.Scenarios
 
             try
             {
-                for (var i = 0; i < steps.Count; i++)
-                {
-                    lock (_gate) frame.Move(i);
-                    var started = DateTimeOffset.Now;
-                    var step = steps[i];
-                    var number = prefix + (i + 1).ToString(CultureInfo.InvariantCulture);
-                    var link = step.UsesLink ? _link(step) : null;
-                    void Tell(StepState state, string text, string shortText, long? round = null)
-                    {
-                        var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started);
-                        Current = progress;
-                        _tell(progress);
-                    }
-
-                    Tell(StepState.Running, string.Empty, string.Empty);
-                    var delay = step.DelayValue;
-                    if (delay > TimeSpan.Zero) await Task.Delay(delay, stop);
-                    stop.ThrowIfCancellationRequested();
-                    if (step.IsRepeat)
-                    {
-                        long total = step.Repeat ?? 0;
-                        for (long round = 1; total == 0 || round <= total; round++)
-                        {
-                            Tell(StepState.Running, string.Empty, string.Empty, round);
-                            if (!await RunListAsync(step.Steps!, round, number + "-", stop)) return false;
-                            // 안의 단계가 모두 기다림 없이 끝나도 다른 일이 끼어들 수 있게 한다.
-                            await Task.Yield();
-                            stop.ThrowIfCancellationRequested();
-                        }
-
-                        Tell(StepState.Done, total.ToString(CultureInfo.InvariantCulture) + "번 되풀이했다", total.ToString(CultureInfo.InvariantCulture) + "번 완료", total);
-                        continue;
-                    }
-
-                    var (ok, text, brief) = step.IsWait ? await ConnectedAsync(step, link!, stop)
-                        : step.IsSend ? await SendAsync(step, link!, rounds, stop)
-                        : step.IsReceive ? await ReceiveAsync(step, link!, frame, rounds, stop)
-                        : (true, "쉬었다: " + DurationText.Format(delay), "완료");
-                    Tell(ok ? StepState.Done : StepState.Failed, text, brief);
-                    if (!ok) return false;
-                }
-
-                return true;
+                var result = await graph.RunAsync(ExecuteStepAsync, cancellation);
+                if (rounds == 0) LastRun = result;
+                cancellation.ThrowIfCancellationRequested();
+                if (result.Status == WorkflowRunStatus.Succeeded) return true;
+                if (Current?.State == StepState.Failed) return false;
+                throw new InvalidOperationException(result.Fault?.Message ?? "워크플로우 실행 실패 · " + result.Status);
             }
             finally
             {
                 lock (_gate) _frames.Remove(frame);
+            }
+
+            async Task<WorkflowNodeResult> ExecuteStepAsync(int i, string number, CancellationToken stop)
+            {
+                lock (_gate) frame.Move(i);
+                var started = DateTimeOffset.Now;
+                var step = graph.Steps[i];
+                var link = step.UsesLink ? _link(step) : null;
+                void Tell(StepState state, string text, string shortText, long? round = null)
+                {
+                    var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started);
+                    Current = progress;
+                    _tell(progress);
+                }
+
+                Tell(StepState.Running, string.Empty, string.Empty);
+                var delay = step.DelayValue;
+                if (delay > TimeSpan.Zero) await Task.Delay(delay, stop);
+                stop.ThrowIfCancellationRequested();
+                if (step.IsRepeat)
+                {
+                    long total = step.Repeat ?? 0;
+                    for (long round = 1; total == 0 || round <= total; round++)
+                    {
+                        Tell(StepState.Running, string.Empty, string.Empty, round);
+                        if (!await RunGraphAsync(graph.Body(i), round, stop))
+                            return WorkflowNodeResult.Failed(Current!.Where + ": " + Current.Text);
+                        // 안의 단계가 모두 기다림 없이 끝나도 다른 일이 끼어들 수 있게 한다.
+                        await Task.Yield();
+                        stop.ThrowIfCancellationRequested();
+                    }
+
+                    Tell(StepState.Done, total.ToString(CultureInfo.InvariantCulture) + "번 되풀이했다", total.ToString(CultureInfo.InvariantCulture) + "번 완료", total);
+                    return new WorkflowNodeResult(WorkflowNodeStatus.Succeeded);
+                }
+
+                var (ok, text, brief) = step.IsWait ? await ConnectedAsync(step, link!, stop)
+                    : step.IsSend ? await SendAsync(step, link!, rounds, stop)
+                    : step.IsReceive ? await ReceiveAsync(step, link!, frame, rounds, stop)
+                    : (true, "쉬었다: " + DurationText.Format(delay), "완료");
+                Tell(ok ? StepState.Done : StepState.Failed, text, brief);
+                return ok ? new WorkflowNodeResult(WorkflowNodeStatus.Succeeded) : WorkflowNodeResult.Failed(text);
             }
         }
 
@@ -308,6 +328,22 @@ namespace NexaSimulator.Scenarios
                 lock (_gate) _received = _received.With(link.Smd, step.Reply!, reply.Root);
             }
 
+            if (reply != null && AckReceipt.Name(reply.Stream, reply.Function) is string knownAck &&
+                !AckReceipt.TryRead(reply, out _))
+                return (false, knownAck + " format/code cannot be verified.", "ACK verification failed");
+
+            if (step.AckCode.HasValue)
+            {
+                if (reply == null || !AckReceipt.TryRead(reply, out var code))
+                    return (false, "ACK format could not be verified.", "ACK verification failed");
+                if (code != step.AckCode.Value)
+                    return (false, "Expected ACK " + step.AckCode.Value + ", received " + code, "ACK differs");
+                return (true, "Expected ACK " + code + " received; process completion not verified.", "ACK matched");
+            }
+
+            if (reply != null && AckReceipt.TryRead(reply, out var transportCode) && transportCode != 0)
+                return (true, "보냄: " + title + " → 답 " + replyText + " (transport only, ACK " + transportCode + "; process completion not verified)", "Transport only, ACK " + transportCode);
+
             return (true, "보냄: " + title + (reply is null ? string.Empty : " → 답 " + replyText), reply is null ? "보냄" : "보냄, 답 " + replyText);
         }
 
@@ -317,6 +353,7 @@ namespace NexaSimulator.Scenarios
             string? near = null; // SxFy는 맞지만 정의와 달랐던 것
             while (true)
             {
+                long foundNumber = 0;
                 LogEntry? found = null;
                 var received = ReceivedBodies.None;
                 lock (_gate)
@@ -326,9 +363,9 @@ namespace NexaSimulator.Scenarios
                     {
                         var entry = message.Entry;
                         var (same, sameSxFy, differences) = Matches(link.Smd, step.Receive!, entry.Stream, entry.Function, entry.Body?.Item, step.Values);
-                        if (same)
+                        if (same && entry.Problem == null && entry.Notes.Count == 0)
                         {
-                            found = entry;
+                            found = entry; foundNumber = message.Number;
                             _cursors[link] = message.Number;
                             received = _received = _received.With(link.Smd, step.Receive!, entry.Body?.Item);
                             _claims.Add(new Claim(link, message.Number, step, round, received));
@@ -344,18 +381,42 @@ namespace NexaSimulator.Scenarios
                 if (found != null)
                 {
                     var other = link.Role == EquipmentRole.Host ? EquipmentRole.Equipment : EquipmentRole.Host;
-                    var name = SmdCheck.Find(link.Smd, found.Stream, found.Function, found.Body?.Item, other).Definition?.Name ?? string.Empty;
+                    var name = !SecsStep.TrySxFy(step.Receive, out _, out _) ? step.Receive!.Trim() :
+                        SmdCheck.Find(link.Smd, found.Stream, found.Function, found.Body?.Item, other).Definition?.Name ?? string.Empty;
                     var answer = found.Wait && !string.IsNullOrWhiteSpace(step.Answer) ? StepChecker.Find(link.Smd, step.Answer!) : null;
+                    if (!string.IsNullOrWhiteSpace(step.Answer) && answer == null)
+                        return (false, "Received request cannot be answered as specified (W bit or definition missing).", "Reply not verified");
+                    Item? expectedAnswer = null;
                     if (answer != null)
                     {
                         try
                         {
                             // 답은 연결이 따로 고른다(AnswerFor). 받은 값을 넣지 못해 답이 나가지 않았으면 여기서 알린다.
-                            _ = StepValues.Apply(answer, step.Set, round, received, false).Body?.ToItem();
+                            expectedAnswer = answer.Function == 0 ? null : StepValues.Apply(answer, step.Set, round, received, false).Body?.ToItem();
                         }
                         catch (SmdException ex)
                         {
                             return (false, found.SxFy + "을 받았지만 답 " + answer.Name + "을 만들지 못했다. " + ex.Message, "답을 만들지 못함");
+                        }
+                    }
+
+                    if (answer != null)
+                    {
+                        if (!(link is IStepWireEvidence evidence))
+                            return (false, "Reply transport evidence unavailable.", "Reply not verified");
+                        while (true)
+                        {
+                            // Dynamic placeholders are resolved exactly once when the answer is constructed;
+                            // compare the planned body, never a later timestamp/sequence preview.
+                            lock (_gate)
+                            {
+                                if (_preparedAnswers.TryGetValue((link, foundNumber), out var prepared) &&
+                                    ReferenceEquals(prepared.Step, step) && prepared.Round == round)
+                                    expectedAnswer = prepared.Body;
+                            }
+                            if (evidence.HasSentReply(found, answer.Function, expectedAnswer)) break;
+                            if (!link.IsConnected || !await PauseAsync(step.WithinValue, started, stop))
+                                return (false, "Reply was constructed but no correlated transport write was observed.", "Reply not verified");
                         }
                     }
 

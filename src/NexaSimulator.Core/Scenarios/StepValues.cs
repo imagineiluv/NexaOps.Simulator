@@ -44,6 +44,8 @@ namespace NexaSimulator.Scenarios
             var wanted = (key ?? string.Empty).Trim();
             var items = Leaves(message).ToList();
             var exact = items.Where(i => Same(i.Path, wanted)).ToList();
+            if (exact.Count == 0 && wanted.Contains("@"))
+                exact = items.Where(i => Same(i.Path + "@" + Position(i), wanted)).ToList();
             var found = exact.Count == 1 ? exact : items.Where(i => Same(i.Name, wanted) || i.Path.EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase)).ToList();
             if (wanted.Length > 0 && found.Count == 1) return found[0];
             problem = message.Name + (wanted.Length == 0 || found.Count == 0
@@ -53,8 +55,15 @@ namespace NexaSimulator.Scenarios
         }
 
         /// <summary><c>set</c>에 이 항목을 가리켜 적을 이름: 메시지에서 하나뿐이면 이름, 아니면 자리.</summary>
-        public static string KeyOf(SmdMessage message, SmdItem item) =>
-            item.Name.Length > 0 && ReferenceEquals(Find(message, item.Name, out _), item) ? item.Name : item.Path;
+        public static string KeyOf(SmdMessage message, SmdItem item)
+        {
+            if (item.Name.Length > 0 && ReferenceEquals(Find(message, item.Name, out _), item)) return item.Name;
+            return ReferenceEquals(Find(message, item.Path, out _), item) ? item.Path : item.Path + "@" + Position(item);
+        }
+
+        // 같은 이름의 CP 리스트가 반복되면 전체 경로까지 같으므로 원본 트리의 위치를 덧붙인다.
+        private static string Position(SmdItem item) => item.Parent == null ? "1" :
+            Position(item.Parent) + "." + (item.Parent.Children.IndexOf(item) + 1).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>값이 있는(리스트가 아닌) 항목을 앞에서부터.</summary>
         public static IEnumerable<SmdItem> Leaves(SmdMessage message) => message.Body is null ? Enumerable.Empty<SmdItem>() : Leaves(message.Body);

@@ -400,6 +400,48 @@ namespace NexaEmulator.Tests
             Assert.True(report.Results[2].Passed);
         }
 
+        [Theory]
+        [InlineData(9, true)]
+        [InlineData(10, true)]
+        [InlineData(11, false)]
+        public async Task Response_deadline_is_inclusive_even_without_a_poll(int elapsedMs, bool passed)
+        {
+            await using var host = await StartSampleAsync();
+            var device = host.Devices.Single().Device!;
+            var spec = ExpectationFile.Parse("expectations:\n  - when: EQ01_LOT_START_REQ.QTY = 11\n    then: EQ01_LOT_START_REQ.QTY = 12\n    within: 10ms\n").Expectations.Single();
+            var start = DateTimeOffset.UtcNow;
+            var tracker = new ExpectationRunner.Tracker(spec, device, start, strict: false, nobodyWrites: false);
+            tracker.Begin(start);
+            device.WriteItem("EQ01_LOT_START_REQ", "QTY", "11");
+            tracker.Evaluate(start);
+            device.WriteItem("EQ01_LOT_START_REQ", "QTY", "12");
+            var observed = start.AddMilliseconds(elapsedMs);
+            Assert.Equal(passed, tracker.Finish(observed).Passed);
+        }
+
+        [Fact]
+        public void Trx_separates_same_named_files_and_keeps_ids_when_order_changes()
+        {
+            var start = DateTimeOffset.UtcNow;
+            var step = new ExpectationResult("단계", "EQ", ExpectationKind.Secs, true, 1, 1, TimeSpan.Zero, Array.Empty<string>(), Array.Empty<string>());
+            var a = new ExpectationReport("같은 이름", start, start, "완료", new[] { step }) { SourceKey = "a/x.yaml" };
+            var b = new ExpectationReport("같은 이름", start, start, "완료", new[] { step }) { SourceKey = "b/x.yaml" };
+
+            string[] Ids(string attribute, params ExpectationReport[] reports)
+            {
+                var trx = XDocument.Parse(ExpectationReportWriter.ToTrx(reports));
+                XNamespace ns = trx.Root!.Name.Namespace;
+                return trx.Descendants(ns + "UnitTestResult").Select(r => (string)r.Attribute(attribute)!).ToArray();
+            }
+
+            foreach (var attribute in new[] { "testId", "executionId" })
+            {
+                var ids = Ids(attribute, a, b);
+                Assert.Equal(2, ids.Distinct().Count());
+                Assert.Equal(ids.Reverse(), Ids(attribute, b, a));
+            }
+        }
+
         [Fact]
         public async Task Placeholders_in_then_take_the_value_at_the_moment_when_became_true()
         {

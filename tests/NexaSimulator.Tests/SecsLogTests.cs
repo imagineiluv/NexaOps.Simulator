@@ -51,7 +51,7 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
-        public void Without_system_bytes_replies_go_to_the_oldest_waiting_request()
+        public void Ambiguous_requests_are_not_assigned_by_order()
         {
             var entries = new[]
             {
@@ -62,9 +62,36 @@ namespace NexaSimulator.Tests
                 Line("10:00:09", LogDirection.Unknown, 6, 12, false, null),
             };
             var pairs = SecsPairs.Find(entries);
-            Assert.Equal(new[] { 2, 3, 0, 1, -1 }, pairs.Select(p => p.Partner));
-            Assert.Equal(new[] { "1.00 s", "짝 있음", "1.00 s", "짝 있음", "요청 없음" }, pairs.Select(p => p.Text));
+            Assert.All(pairs, p => Assert.Equal(PairKind.Uncertain, p.Kind));
+            var single = SecsPairs.Find(new[] { entries[0], entries[2] });
+            Assert.Equal(PairKind.InferredRequest, single[0].Kind);
+            Assert.Equal(PairKind.InferredReply, single[1].Kind);
             Assert.Empty(SecsPairs.Find(new LogEntry[0]));
+        }
+
+        [Fact]
+        public void S9_uses_the_original_header_even_when_the_outer_number_differs()
+        {
+            var entries = SecsLog.Read("10:00:00 SEND S6F11 W SB=0x05 CONN=a\n" +
+                "10:00:01 RECV S9F7 SB=0x08 CONN=a\n<B [10] 0x00 0x01 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>\n" +
+                "10:00:02 RECV S9F7 SB=0x05 CONN=a\n<B [1] 0x05>");
+            var pairs = SecsPairs.Find(entries);
+            Assert.Equal((PairKind.ErrorRequest, 1), (pairs[0].Kind, pairs[0].Partner));
+            Assert.Equal((PairKind.ErrorReply, 0), (pairs[1].Kind, pairs[1].Partner));
+            Assert.Equal(PairKind.UnmatchedError, pairs[2].Kind);
+            Assert.Equal("a", SecsLog.Read(entries[1].ToText()).Single().ConnectionId);
+        }
+
+        [Fact]
+        public void Reconnect_and_interleaved_connections_isolate_identical_numbers()
+        {
+            var entries = SecsLog.Read("10:00:00 SEND S6F11 W SB=5\n10:00:01 DISCONNECTED\n10:00:02 CONNECTED\n" +
+                "10:00:03 RECV S6F12 SB=5\n10:00:04 SEND S6F11 W SB=5 CONN=A\n10:00:05 SEND S6F11 W SB=5 CONN=B\n" +
+                "10:00:06 DISCONNECTED CONN=B\n10:00:07 RECV S6F12 SB=5 CONN=A\n10:00:08 RECV S6F12 SB=5 CONN=B");
+            var pairs = SecsPairs.Find(entries);
+            Assert.Equal(new[] { PairKind.Disconnected, PairKind.NoRequest, PairKind.Request, PairKind.Disconnected, PairKind.Reply, PairKind.NoRequest },
+                pairs.Select(p => p.Kind));
+            Assert.Equal(4, pairs[2].Partner);
         }
 
         [Theory]
@@ -139,6 +166,18 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public void Writer_ends_only_recorded_connections() => WithFolder(folder =>
+        {
+            using var writer = new SecsLogWriter(folder);
+            writer.EndConnection("silent");
+            var path = writer.PathFor(DateTime.Today);
+            Assert.False(File.Exists(path));
+            writer.Write(SecsLog.Read("10:00:00 SEND S6F11 W SB=5 CONN=cell7").Single());
+            writer.EndConnection("cell7");
+            Assert.Equal(PairKind.Disconnected, SecsPairs.Find(SecsLog.Open(path).Entries).Single().Kind);
+        });
+
+        [Fact]
         public void The_log_file_writer_makes_a_file_the_viewer_reads() => WithFolder(folder =>
         {
             var names = SmdFile.Create().Add("S6F11", 6, 11, true, "H<-E").SetBody("L")!;
@@ -162,6 +201,7 @@ namespace NexaSimulator.Tests
             Assert.Equal("CEID", read[0].Body!.Children[0].Name);
             Assert.Equal(Item.L(Item.U4(5000)), read[2].Body!.Item);
             Assert.Null(read[1].Body);
+            Assert.Equal(broken.Problem, read[1].Problem);
         });
 
         [Fact]
@@ -197,6 +237,7 @@ namespace NexaSimulator.Tests
             var entry = new LogEntry(null, LogDirection.Sent, 1, 1, true, 1);
             writer.Write(entry);
             writer.Write(entry);
+            Assert.NotNull(writer.Failure);
             Assert.Equal(1, told);
         });
 
@@ -216,6 +257,7 @@ namespace NexaSimulator.Tests
             Assert.Equal(body, read[0].Body!.Item);
             Assert.Equal((LogDirection.Received, "S1F14"), (read[1].Direction, read[1].SxFy));
             Assert.Null(read[1].Body);
+
         });
 
         [Fact]
@@ -223,7 +265,7 @@ namespace NexaSimulator.Tests
         {
             var read = SecsLog.Read(Lines(
                 "2026-12-11 09:01:29.100 [DBG] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W SB=0x00000003",
-                "2026-12-11 09:01:29.101 [TRC] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W 본문 <L[2] DATAID=<U4[1] 1> CEID=<U4[1] 5000>>",
+                "2026-12-11 09:01:29.101 [TRC] NexaGEM.SecsCore.SecsConnection: 수신 S6F11 W 본문 SB=0x00000003 <L[2] DATAID=<U4[1] 1> CEID=<U4[1] 5000>>",
                 "2026-12-11 09:01:29.102 [DBG] NexaGEM.SecsCore.SecsConnection: 송신 S6F12 SB=0x00000003 (13B)"));
             Assert.Equal(2, read.Count);
             Assert.Equal(new[] { "DATAID", "CEID" }, read[0].Body!.Children.Select(c => c.Name));
@@ -418,6 +460,381 @@ namespace NexaSimulator.Tests
             Assert.Equal("S1F1", Assert.Single(result.File.Messages).Name);
             Assert.Equal("H<->E", result.File.Messages[0].Direction);
             Assert.Contains(result.Notes, n => n.Contains("S6F11"));
+        }
+
+        [Fact]
+        public void Recovery_log_preserves_decode_error_and_valid_header_only()
+        {
+            var input = SecsLog.Read(Lines("RECV S2F41 W SB=1 <L <A \"cut", "SEND S1F1 W SB=2"));
+            Assert.NotNull(input[0].Problem);
+            var reopened = SecsLog.Read(string.Concat(input.Select(x => x.ToText())));
+            Assert.Equal(input[0].Problem, reopened[0].Problem);
+            Assert.Null(reopened[0].Body);
+            Assert.Null(reopened[1].Problem);
+            Assert.Null(reopened[1].Body);
+        }
+
+        [Fact]
+        public void Recovery_split_body_matches_system_bytes_even_when_interleaved()
+        {
+            var input = SecsLog.Read(Lines(
+                "SEND S6F11 W SB=1 CONN=A",
+                "SEND S6F11 W SB=2 CONN=A",
+                "SEND S6F11 W 본문 SB=1 CONN=A <U4 111>",
+                "SEND S6F11 W 본문 SB=2 CONN=A <U4 222>"));
+            Assert.Equal(2, input.Count);
+            Assert.Equal(Item.U4(111), input[0].Body!.Item);
+            Assert.Equal(Item.U4(222), input[1].Body!.Item);
+        }
+
+        [Fact]
+        public void Recovery_roundtrip_preserves_connection_boundaries()
+        {
+            var input = SecsLog.Read(Lines("SEND S6F11 W SB=5 CONN=A",
+                "DISCONNECTED CONN=A", "CONNECTED CONN=A", "RECV S6F12 SB=5 CONN=A <B 0>"));
+            var reopened = SecsLog.Read(string.Concat(input.Select(x => x.ToText())));
+            Assert.Equal(new[] { PairKind.Disconnected, PairKind.NoRequest }, SecsPairs.Find(reopened).Select(x => x.Kind));
+        }
+
+        [Fact]
+        public void Recovery_restarts_with_pending_receipt_and_late_response_updates_original_id() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "replay.json");
+            using var first = new ReplayLedger(path);
+            var id = Guid.NewGuid();
+            first.Begin(id, "endpoint", SecsLog.Read("SEND S6F11 W <U4 1>").Single());
+            first.MarkAttempt(id, SecsLog.Read("SEND S6F11 W SB=0x777 CONN=old <U4 1>").Single());
+            first.MarkWritten(id);
+            Assert.Throws<InvalidOperationException>(() => new ReplayLedger(path).Reconcile(id, "still active"));
+            first.Dispose();
+            var restarted = new ReplayLedger(path);
+            Assert.Equal(id, restarted.Pending("endpoint")!.Id);
+            Assert.Throws<InvalidOperationException>(() => restarted.Begin(Guid.NewGuid(), "endpoint", SecsLog.Read("SEND S6F11 W").Single()));
+            Assert.Null(restarted.ObserveReply(SecsLog.Read("RECV S6F12 SB=0x777 CONN=new <B 0>").Single()));
+            Assert.Equal(id, restarted.Pending("endpoint")!.Id);
+            Assert.False(restarted.ObserveReply(SecsLog.Read("RECV S6F12 SB=0x777 CONN=old <L <B 0>>").Single())?.Resolved ?? false);
+            Assert.Equal(id, restarted.Pending("endpoint")!.Id);
+            var receipt = restarted.ObserveReply(SecsLog.Read("RECV S6F12 SB=0x777 CONN=old <B 1>").Single());
+            Assert.Equal(id, receipt!.Id);
+            Assert.Equal("Rejected", receipt.State);
+            Assert.Null(restarted.Pending("endpoint"));
+        });
+
+        [Fact]
+        public void Recovery_crash_before_observation_never_resends_and_requires_reconciliation() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "replay.json");
+            var id = Guid.NewGuid();
+            using (var crashed = new ReplayLedger(path)) crashed.Begin(id, "endpoint", SecsLog.Read("SEND S1F1 W").Single());
+            var restarted = new ReplayLedger(path);
+            Assert.Equal(id, restarted.Pending("endpoint")!.Id);
+            restarted.Reconcile(id, "Operator checked prior request");
+            Assert.Null(new ReplayLedger(path).Pending("endpoint"));
+        });
+
+        [Fact]
+        public void Recovery_count_warning_survives_export_and_import()
+        {
+            var input = SecsLog.Read("SEND S6F11 W SB=1 <L [2] <U4 1>>").Single();
+            Assert.NotEmpty(input.Notes);
+            var reopened = SecsLog.Read(input.ToText()).Single();
+            Assert.Equal(input.Notes, reopened.Notes);
+        }
+
+        [Fact]
+        public void Recovery_bare_ambiguous_header_is_not_silently_merged()
+        {
+            var input = SecsLog.Read("10:00:00 SEND S1F1 W SB=1\nS1F1 W");
+            Assert.Equal(2, input.Count);
+        }
+
+        [Fact]
+        public void Recovery_wire_attempt_is_distinct_from_local_write_and_legacy()
+        {
+            var input = SecsLog.Read(Lines(
+                "SEND S6F11 W SB=1 CONN=cell SID=3 WIRE=Attempted",
+                "SEND S6F11 W SB=2 CONN=cell SID=3 WIRE=Attempted",
+                "WRITE-COMPLETE CONN=cell SID=3 SB=0x2 STREAM=6 FUNCTION=11",
+                "SEND S1F1 W SB=3 CONN=cell SID=3"));
+            Assert.Contains("WIRE=Attempted", input[0].ToText());
+            Assert.Contains("WIRE=LocalWriteCompleted", input[1].ToText());
+            Assert.DoesNotContain("WIRE=LocalWriteCompleted", input[2].ToText());
+        }
+
+        [Fact]
+        public void Recovery_split_body_without_system_bytes_stays_unresolved()
+        {
+            var entries = SecsLog.Read(Lines("SEND S6F11 W SB=1 CONN=A", "SEND S6F11 W SB=2 CONN=A",
+                "SEND S6F11 W 본문 CONN=A <U4 9>", "SEND S1F1 W SB=3 CONN=A"));
+            Assert.All(entries.Take(3), e => Assert.NotNull(e.Problem));
+            Assert.Null(entries.Last().Problem);
+            Assert.Null(entries.Last().Body);
+            Assert.All(SecsLog.Read(string.Concat(entries.Take(3).Select(e => e.ToText()))), e => Assert.NotNull(e.Problem));
+        }
+
+        [Fact]
+        public void Recovery_hcack4_requires_reconciliation_before_same_endpoint_replay() => WithFolder(folder =>
+        {
+            using var ledger = new ReplayLedger(Path.Combine(folder, "receipts.json"));
+            var id = Guid.NewGuid();
+            ledger.Begin(id, "endpoint", SecsLog.Read("SEND S2F41 W <L <A 'START'> <L>>").Single());
+            ledger.MarkAttempt(id, SecsLog.Read("SEND S2F41 W SB=5 CONN=A SID=0 <L <A 'START'> <L>>").Single());
+            ledger.MarkWritten(id);
+            var accepted = ledger.ObserveReply(SecsLog.Read("RECV S2F42 SB=5 CONN=A SID=0 <L <B 4> <L>>").Single());
+            Assert.Equal("AcceptedPending", accepted!.State);
+            Assert.NotNull(ledger.Pending("endpoint"));
+            Assert.Equal(id, ledger.Pending("endpoint")!.Id);
+            ledger.EndOperation(id);
+            Assert.Throws<InvalidOperationException>(() => ledger.Begin(Guid.NewGuid(), "endpoint", SecsLog.Read("SEND S2F41 W").Single()));
+            ledger.Reconcile(id, "Operator verified actual completion");
+            Assert.Null(ledger.Pending("endpoint"));
+        });
+
+        [Fact]
+        public void Recovery_initialized_ledger_missing_snapshot_fails_closed() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            using (var first = new ReplayLedger(path))
+                first.Begin(Guid.NewGuid(), "endpoint", SecsLog.Read("SEND S1F1 W").Single());
+            File.Delete(path);
+            using var restarted = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => restarted.Pending("endpoint"));
+            Assert.Throws<IOException>(() => restarted.Begin(Guid.NewGuid(), "endpoint", SecsLog.Read("SEND S1F1 W").Single()));
+            Assert.False(File.Exists(path));
+        });
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Commercial_truncated_existing_marker_never_blesses_missing_or_stale_snapshot(bool restoreStale) => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            using (var ledger = new ReplayLedger(path))
+            {
+                Assert.Null(ledger.PendingAny());
+                var id = Guid.NewGuid();
+                ledger.Begin(id, "synthetic", SecsLog.Read("SEND S6F11 W").Single());
+                ledger.MarkAttempt(id, SecsLog.Read("SEND S6F11 W SB=1 CONN=A SID=0").Single());
+                ledger.EndOperation(id);
+            }
+            if (restoreStale) File.WriteAllText(path, "[]");
+            else File.Delete(path);
+            File.WriteAllBytes(path + ".lock", Array.Empty<byte>());
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+            Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Recovery_endpoint_alias_cannot_bypass_unresolved_receipt() => WithFolder(folder =>
+        {
+            using var ledger = new ReplayLedger(Path.Combine(folder, "receipts.json"));
+            var id = Guid.NewGuid();
+            ledger.Begin(id, "127.0.0.1:5000", SecsLog.Read("SEND S1F1 W").Single());
+            ledger.EndOperation(id);
+            Assert.Throws<InvalidOperationException>(() =>
+                ledger.Begin(Guid.NewGuid(), "localhost:05000", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Recovery_s9_contradictory_mhead_wait_bit_cannot_release_custody() => WithFolder(folder =>
+        {
+            using var ledger = new ReplayLedger(Path.Combine(folder, "receipts.json"));
+            var id = Guid.NewGuid();
+            ledger.Begin(id, "endpoint", SecsLog.Read("SEND S6F11 W <U4 1>").Single());
+            ledger.MarkAttempt(id, SecsLog.Read("SEND S6F11 W SB=5 CONN=A SID=0 <U4 1>").Single());
+            ledger.MarkWritten(id);
+            var wrong = SecsLog.Read("RECV S9F7 SB=999 CONN=A SID=0 <B 0x00 0x00 0x06 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>").Single();
+            Assert.Null(ledger.ObserveReply(wrong));
+            Assert.NotNull(ledger.Pending("endpoint"));
+            var valid = SecsLog.Read("RECV S9F7 SB=999 CONN=A SID=0 <B 0x00 0x00 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>").Single();
+            Assert.Equal("ErrorReply", ledger.ObserveReply(valid)!.State);
+        });
+
+        private static (Guid[] Resolved, Guid Pending) SeedReplayHistory(string path, int count)
+        {
+            var ids = Enumerable.Range(0, count).Select(_ => Guid.NewGuid()).ToArray();
+            var pending = Guid.NewGuid();
+            string Row(Guid id, string state, bool written) =>
+                "{\"Id\":\"" + id + "\",\"Endpoint\":\"synthetic\",\"CreatedUtc\":\"2026-01-01T00:00:00Z\",\"Stream\":6,\"Function\":11,\"Wait\":true,\"WireWritten\":" +
+                (written ? "true" : "false") + ",\"State\":\"" + state + "\"}";
+            File.WriteAllText(path, "[" + string.Join(",", ids.Select(id => Row(id, "Acknowledged", true)).Concat(new[] { Row(pending, "Unknown", false) })) + "]");
+            return (ids, pending);
+        }
+
+        [Fact]
+        public void Commercial_rotation_preserves_all_history_and_unresolved_receipt_after_reopen() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            var before = new FileInfo(path).Length;
+            using (var ledger = new ReplayLedger(path, stage =>
+            {
+                if (stage == "archive-published") throw new IOException("Synthetic stop after archive publication.");
+            }))
+                Assert.Throws<IOException>(() => ledger.MarkUnknown(seeded.Pending, "still unresolved"));
+            // Archive and manifest were flushed. The older active snapshot remains; exact duplicates are safe.
+            using var reopened = new ReplayLedger(path);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            reopened.MarkUnknown(seeded.Pending, "reopened");
+            Assert.True(new FileInfo(path).Length < before);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.All(seeded.Resolved, id => Assert.Equal(id, reopened.Find(id)!.Id));
+            var summary = reopened.Summary();
+            Assert.Equal(701, summary.Active + summary.Archived);
+            Assert.Equal(1, summary.Unresolved);
+            Assert.True(summary.Active <= 257);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            reopened.Reconcile(seeded.Pending, "synthetic confirmed");
+            Assert.Throws<InvalidOperationException>(() =>
+                reopened.Begin(seeded.Resolved[0], "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_interruption_after_active_trim_reopens_exact_new_pair() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"State\":\"Unknown\"", "\"State\":\"AcceptedPending\""));
+            using (var ledger = new ReplayLedger(path, stage =>
+            {
+                if (stage == "snapshot-published") throw new IOException("Synthetic stop after active snapshot publication.");
+            }))
+                Assert.Throws<IOException>(() => ledger.MarkUnknown(seeded.Pending, "still pending"));
+            using var reopened = new ReplayLedger(path);
+            Assert.Equal(seeded.Pending, reopened.PendingAny()!.Id);
+            Assert.Equal("AcceptedPending", reopened.PendingAny()!.State);
+            Assert.Equal(701, reopened.ReadHistory().Select(r => r.Id).Distinct().Count());
+            Assert.Equal(1, reopened.Summary().Unresolved);
+            Assert.Throws<InvalidOperationException>(() => reopened.Begin(Guid.NewGuid(), "alias", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_missing_initialized_archive_manifest_fails_closed() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using (var ledger = new ReplayLedger(path)) ledger.MarkUnknown(seeded.Pending, "still unresolved");
+            var manifest = path + ".archives.json";
+            Assert.True(File.Exists(manifest));
+            File.Delete(manifest);
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+            Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_conflicting_archive_duplicate_never_silently_wins() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            var original = File.ReadAllText(path);
+            using (var first = new ReplayLedger(path)) first.MarkUnknown(seeded.Pending, "pending");
+            File.WriteAllText(path, original.Replace("\"State\":\"Acknowledged\"", "\"State\":\"Rejected\""));
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_corrupt_archive_and_manifest_fail_closed_even_on_warm_index() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using var ledger = new ReplayLedger(path);
+            ledger.MarkUnknown(seeded.Pending, "pending");
+            Assert.NotNull(ledger.PendingAny());
+            var manifestPath = path + ".archives.json";
+            var original = File.ReadAllText(manifestPath);
+            File.WriteAllText(manifestPath, original.Replace("\"Count\":256", "\"Count\":255"));
+            Assert.Throws<IOException>(() => ledger.PendingAny());
+            File.WriteAllText(manifestPath, original);
+            var segment = Directory.GetFiles(path + ".archive", "*.json").First();
+            File.AppendAllText(segment, "corrupt");
+            Assert.Throws<IOException>(() => ledger.ReadHistory());
+            Assert.Throws<IOException>(() => ledger.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_rotation_keeps_accepted_pending_in_active_custody() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"State\":\"Unknown\"", "\"State\":\"AcceptedPending\""));
+            using var ledger = new ReplayLedger(path);
+            ledger.MarkUnknown(seeded.Pending, "completion not verified");
+            Assert.Equal("AcceptedPending", ledger.PendingAny()!.State);
+            Assert.Equal(seeded.Pending, ledger.PendingAny()!.Id);
+            Assert.Equal(1, ledger.Summary().Unresolved);
+            Assert.Throws<InvalidOperationException>(() =>
+                ledger.Begin(Guid.NewGuid(), "other-alias", SecsLog.Read("SEND S1F1 W").Single()));
+        });
+
+        [Fact]
+        public void Commercial_stale_snapshot_cannot_erase_newer_pending_operation()
+        {
+            WithFolder(folder =>
+            {
+                var path = Path.Combine(folder, "receipts.json");
+                string old;
+                using (var ledger = new ReplayLedger(path))
+                {
+                    var completed = Guid.NewGuid();
+                    ledger.Begin(completed, "synthetic", SecsLog.Read("SEND S1F1").Single());
+                    ledger.MarkAttempt(completed, SecsLog.Read("SEND S1F1 SB=1 CONN=A SID=0").Single());
+                    ledger.MarkWritten(completed);
+                    ledger.EndOperation(completed);
+                    old = File.ReadAllText(path);
+                    var pending = Guid.NewGuid();
+                    ledger.Begin(pending, "synthetic", SecsLog.Read("SEND S2F41 W").Single());
+                    ledger.MarkUnknown(pending, "no result");
+                }
+                // A stale saved snapshot alone cannot silently roll back newer custody.
+                File.WriteAllText(path, old);
+                using var reopened = new ReplayLedger(path);
+                Assert.Throws<IOException>(() => reopened.PendingAny());
+                Assert.Throws<IOException>(() => reopened.Begin(Guid.NewGuid(), "synthetic", SecsLog.Read("SEND S1F1 W").Single()));
+            });
+        }
+
+        [Fact]
+        public void Commercial_stale_archive_manifest_is_not_silently_accepted() => WithFolder(folder =>
+        {
+            var path = Path.Combine(folder, "receipts.json");
+            var seeded = SeedReplayHistory(path, 700);
+            using (var ledger = new ReplayLedger(path)) ledger.MarkUnknown(seeded.Pending, "pending");
+            var manifestPath = path + ".archives.json";
+            var old = File.ReadAllText(manifestPath);
+            // Remove one valid segment from the manifest alone: still valid JSON, but not current evidence.
+            var at = old.LastIndexOf(",{", StringComparison.Ordinal);
+            Assert.True(at > 0);
+            File.WriteAllText(manifestPath, old.Substring(0, at) + "]");
+            using var reopened = new ReplayLedger(path);
+            Assert.Throws<IOException>(() => reopened.PendingAny());
+        });
+
+        [Fact]
+        public void Commercial_large_split_and_write_index_keeps_exact_identity_and_ambiguity()
+        {
+            var text = new StringBuilder();
+            const int count = 2000;
+            for (int i = 0; i < count; i++)
+                text.Append("SEND S6F11 W SB=").Append(i.ToString("X")).Append(" CONN=synthetic SID=0 WIRE=Attempted\n");
+            for (int i = count - 1; i >= 0; i--)
+            {
+                text.Append("SEND S6F11 W 본문 SB=").Append(i.ToString("X")).Append(" CONN=synthetic SID=0 <U4 ").Append(i).Append(">\n");
+                text.Append("WRITE-COMPLETE CONN=synthetic SID=0 SB=0x").Append(i.ToString("X")).Append(" STREAM=6 FUNCTION=11\n");
+            }
+            text.Append("SEND S6F11 W SB=FFF CONN=synthetic SID=0\nSEND S6F11 W SB=FFF CONN=synthetic SID=1\nSEND S6F11 W 본문 SB=FFF CONN=synthetic SID=0 <U4 3>\n");
+            var entries = SecsLog.Read(text.ToString());
+            Assert.Equal(count + 3, entries.Count);
+            for (int i = 0; i < count; i++)
+            {
+                Assert.Equal(Item.U4((uint)i), entries[i].Body!.Item);
+                Assert.Equal(WireObservation.LocalWriteCompleted, entries[i].WireState);
+                Assert.Null(entries[i].Problem);
+            }
+            Assert.All(entries.Skip(count), entry => Assert.NotNull(entry.Problem));
         }
 
         private static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";

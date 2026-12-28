@@ -157,11 +157,20 @@ namespace NexaOps.Common
             var runName = RunName(reports);
             var runId = StableGuid("run:" + runName + ":" + first.StartedAt.UtcTicks.ToString(CultureInfo.InvariantCulture));
             var cases = new List<TrxCase>();
+            var nameCounts = reports.ToLookup(r => r.Name, StringComparer.Ordinal);
+            var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var report in reports)
             {
                 // 하나일 때의 id는 예전과 같게 둔다(실행마다 같은 시험으로 이어 보이게).
                 var prefix = several ? report.Name + ": " : string.Empty;
                 var key = several ? report.Name + ":" : string.Empty;
+                if (nameCounts[report.Name].Count() > 1)
+                {
+                    var source = report.Name + "\0" + report.SourceKey;
+                    occurrences.TryGetValue(source, out var occurrence);
+                    occurrences[source] = occurrence + 1;
+                    key = source + "\0" + occurrence.ToString(CultureInfo.InvariantCulture) + "\0";
+                }
                 foreach (var r in report.Results)
                 {
                     cases.Add(new TrxCase

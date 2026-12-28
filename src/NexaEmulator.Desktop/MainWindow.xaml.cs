@@ -261,6 +261,7 @@ namespace NexaEmulator.Desktop
             OpenSettingsButton.IsEnabled = enabled;
             EditSettingsButton.IsEnabled = enabled;
             RestartButton.IsEnabled = enabled;
+            FirstStartPanel.IsEnabled = enabled;
         }
 
         private void ShowSettingsName(string? path)
@@ -268,6 +269,8 @@ namespace NexaEmulator.Desktop
             var name = path is null ? null : SettingsWindow.ShortName(path);
             SettingsPathText.Text = name ?? "설정 파일 없음. 설정 편집으로 만들거나 설정 열기로 선택";
             SettingsChip.ToolTip = path;
+            FirstStartPanel.Visibility = path is null ? Visibility.Visible : Visibility.Collapsed;
+            EmptyEditorText.Visibility = path != null && _editing is null ? Visibility.Visible : Visibility.Collapsed;
             Title = "NexaEmulator " + BuildInfo.Version + " — " + (name ?? "설비 PLC");
         }
 
@@ -344,7 +347,7 @@ namespace NexaEmulator.Desktop
             var failed = _host.Devices.Where(d => d.Error != null).ToList();
             if (failed.Count > 0)
                 Notify(NoticeLevel.Error, _host.Devices.Count + "개 장치 가운데 " + failed.Count + "개 시작 실패(장치 카드에 사유)",
-                    string.Join(Environment.NewLine, failed.Select(d => d.Name + ": " + d.Error)));
+                    string.Join(Environment.NewLine, failed.Select(d => d.Name + ": " + d.DisplayError)));
             else SetStatus(_host.Devices.Count + "개 장치 시작");
 
             // 띄울 때 쓰지 못한 IOConfig 초기값·메모리 상태(태그 탭 아래에도 보인다).
@@ -474,6 +477,13 @@ namespace NexaEmulator.Desktop
         /// 돌고, 닫는 중인 창에서 Close()를 부르면 InvalidOperationException이 난다.
         /// </summary>
         private void CloseLater() => Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Close));
+
+        private async void OnStartSample(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _settingsPath != null) return;
+            var sample = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "samples", "emulator.yaml");
+            await RestartAsync(sample);
+        }
 
         private async void OnOpenSettings(object sender, RoutedEventArgs e)
         {

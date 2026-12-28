@@ -147,6 +147,13 @@ namespace NexaSimulator.Scenarios
                 throw new FormatException("start: received는 첫 단계의 메시지를 받으면 시작한다. 첫 단계를 delay 없는 receive로 적는다.");
         }
 
+        /// <summary>송신하지 않고 실행 때와 같은 그래프를 컴파일한다.</summary>
+        public void ValidateWorkflow()
+        {
+            Validate();
+            _ = new SecsWorkflow(Steps);
+        }
+
         /// <summary>SMD에 맞지 않는 곳. 없으면 빈 목록.</summary>
         public IReadOnlyList<StepProblem> Problems(SmdFile smd)
         {

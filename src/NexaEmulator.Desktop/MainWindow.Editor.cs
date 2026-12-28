@@ -36,7 +36,7 @@ namespace NexaEmulator.Desktop
                     element.IsEnabled = open;
                 CanvasToolbar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
                 UpdateWorkflowPauseButton();
-                EmptyEditorText.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+                EmptyEditorText.Visibility = !open && _settingsPath != null ? Visibility.Visible : Visibility.Collapsed;
                 FlowCanvas.Model = model;
                 WorkflowNameBox.Text = model?.Name ?? string.Empty;
                 ShowTrigger();
@@ -53,7 +53,9 @@ namespace NexaEmulator.Desktop
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                 {
+                    if (!ReferenceEquals(model, _editing)) return;
                     FlowCanvas.Zoom = 1.0;
+                    if (model.Nodes.Count <= 5) FlowCanvas.FitToViewport(1.0, 0.75);
                     CanvasScroll.ScrollToHome();
                 }));
             }
