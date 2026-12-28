@@ -472,7 +472,8 @@
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="SideColumn" Width="264" MinWidth="220" MaxWidth="440" />
-        <ColumnDefinition Width="*" MinWidth="640" />
+        <!-- 워크플로우 편집 칸(384)과 속성 칸(280)이 가장 좁을 때 들어가는 너비. -->
+        <ColumnDefinition Width="*" MinWidth="664" />
       </Grid.ColumnDefinitions>
 
       <!-- ───────── 옆 칸 ───────── -->
@@ -635,7 +636,8 @@
         <TabItem Header="워크플로우">
           <Grid x:Name="EditorPanel">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" MinWidth="370" />
+              <!-- 검사, 저장, 정지, 실행이 한 줄에 다 들어가는 너비(Windows 글꼴에서 379). -->
+              <ColumnDefinition Width="*" MinWidth="384" />
               <ColumnDefinition x:Name="InspectorColumn" Width="320" MinWidth="280" MaxWidth="560" />
             </Grid.ColumnDefinitions>
 
