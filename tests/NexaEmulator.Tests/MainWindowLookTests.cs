@@ -77,6 +77,20 @@ namespace NexaEmulator.Tests
             Assert.True(bare.Count == 0, string.Join("\n", bare));
         }
 
+        /// <summary>바깥 칸이 두 칸의 가장 좁은 너비보다 좁으면 "실행" 단추의 오른쪽이 속성 칸 밑으로 잘린다.</summary>
+        [Fact]
+        public void 가장_좁은_편집_칸과_속성_칸이_바깥_칸에_들어간다()
+        {
+            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", "MainWindow.xaml"));
+            var name = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+            double Star(string neighbor) => window.Descendants().Single(e => (string?)e.Attribute(name) == neighbor).Parent!.Elements()
+                .Where(e => (string?)e.Attribute("Width") == "*").Select(e => (double)e.Attribute("MinWidth")!).Single();
+            var inspector = (double)window.Descendants().Single(e => (string?)e.Attribute(name) == "InspectorColumn").Attribute("MinWidth")!;
+
+            Assert.True(Star("InspectorColumn") >= 380, "편집 칸: " + Star("InspectorColumn"));
+            Assert.True(Star("SideColumn") >= Star("InspectorColumn") + inspector, "바깥 칸: " + Star("SideColumn"));
+        }
+
         /// <summary>표는 칸이 모자라면 너비를 정한 열부터 줄인다. 가장 좁은 너비가 없으면 시각이 "11…"만 남는다.</summary>
         [Fact]
         public void 너비를_정한_열에는_가장_좁은_너비가_있다()
