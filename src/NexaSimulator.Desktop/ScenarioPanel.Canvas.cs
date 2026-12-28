@@ -29,8 +29,7 @@ namespace NexaSimulator.Desktop.Controls
         public string Label => Id + "  " + Row.What;
         public double X { get; set; }
         public double Y { get; set; }
-        public string TypeId => Row.Step.IsSend ? "secs.send" : Row.Step.IsReceive ? "secs.receive"
-            : Row.Step.IsRepeat ? "flow.repeat" : Row.Step.IsWait ? "secs.wait" : "delay";
+        public string TypeId => Row.Step.WorkflowTypeId;
         public ScenarioNode Type => this;
         public string DisplayName => Row.KindText;
         public string Description => Row.Tip;
@@ -239,7 +238,21 @@ namespace NexaSimulator.Desktop
                 StepGrid.SelectedItem = _steps.FirstOrDefault(s => s.Step == problem.Step);
                 InspectorTabs.SelectedIndex = 0;
             }
-            RunHint.Text = problem?.Text ?? (HasFieldProblem ? "입력값을 확인하세요." : "검사 통과");
+            if (problem != null || HasFieldProblem || Row?.Scenario == null)
+            {
+                RunHint.Text = problem?.Text ?? "입력값을 확인하세요.";
+                return;
+            }
+            try
+            {
+                Row.Scenario.ValidateWorkflow();
+                RunHint.Text = "워크플로우 컴파일 통과 · 노드 " + _steps.Count + "개";
+            }
+            catch (FormatException ex)
+            {
+                RunHint.Text = ex.Message;
+                RunButton.IsEnabled = false;
+            }
         }
 
         private void OnViewport(object sender, SizeChangedEventArgs e)

@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaFramework.Workflow.Runtime;
 using NexaSimulator.Configuration;
 using NexaSimulator.Runtime;
 using NexaSimulator.Scenarios;
@@ -273,6 +274,23 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task Workflow_runner_executes_individual_nodes_and_reuses_the_compiled_repeat_body()
+        {
+            var scenario = Scenario.Parse("steps:\n  - delay: 1ms\n  - repeat: 2\n    steps:\n      - delay: 1ms\n  - delay: 1ms\n");
+            var done = new List<string>();
+            var sequence = new StepSequence(scenario.Steps, _ => throw new InvalidOperationException(), progress =>
+            {
+                if (progress.State == StepState.Done) done.Add(progress.Number);
+            });
+            Assert.True(await sequence.RunAsync(CancellationToken.None));
+            Assert.Equal(new[] { "1", "2-1", "2-1", "2", "3" }, done);
+            var result = Assert.IsType<WorkflowRunResult>(sequence.LastRun);
+            Assert.Equal(WorkflowRunStatus.Succeeded, result.Status);
+            Assert.Equal(new[] { "1", "2", "3" }, result.NodeResults.Keys.OrderBy(k => k));
+            Assert.All(result.NodeResults.Values, node => Assert.Equal(WorkflowNodeStatus.Succeeded, node.Status));
+        }
+
+        [Fact]
         public async Task A_failed_step_ends_the_run_and_says_where()
         {
             await using var pair = new Pair("all", Scenario.Parse(
@@ -282,6 +300,11 @@ namespace NexaSimulator.Tests
             await Within(run.Completion);
             Assert.Equal(ScenarioRunState.Failed, run.State);
             Assert.Equal("1-1번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다르다.", run.Problem);
+            var result = Assert.IsType<WorkflowRunResult>(run.Sequence.LastRun);
+            Assert.Equal(WorkflowRunStatus.Faulted, result.Status);
+            Assert.Equal(WorkflowNodeStatus.Failed, result.NodeResults["1"].Status);
+            Assert.Contains("1-1", result.NodeResults["1"].Error);
+            Assert.Equal(WorkflowNodeStatus.Skipped, result.NodeResults["2"].Status);
             Assert.Empty(pair.HostReceived(5, 1));
             Assert.Empty(pair.Engine.Running);
         }

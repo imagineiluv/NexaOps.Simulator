@@ -36,6 +36,9 @@
     <Reference Include="NexaFramework.Design.Wpf">
       <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Wpf.dll</HintPath>
     </Reference>
+    <Reference Include="NexaFramework.Workflow">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Workflow.dll</HintPath>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xaml" />

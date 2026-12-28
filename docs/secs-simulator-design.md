@@ -115,21 +115,21 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
 - 메시지 이름과 항목 이름은 로그에 없다. 이미 있는 SMD를 주면 구조가 맞는 정의에서 이름을 가져온다. 없으면 메시지 이름은 `S6F11`처럼 적고 항목 이름은 비워 둔다.
 - 값은 로그에서 처음 본 것을 기본값으로 적는다.
 
-## 시나리오의 NexaFramework.Workflow 전환 검토
+## 시나리오 실행과 NexaFramework.Workflow
 
-2026-12-28에 확인한 구현 기준은 `af155e7`이다. SECS 시나리오도 PLC와 같은 NexaFramework.Workflow 컴파일러와 실행기를 사용해야 한다. 현재 이 요구사항은 미구현 상태다.
+PLC와 SECS가 NexaFramework.Workflow의 컴파일러와 실행기를 함께 사용한다. SECS의 YAML 단계와 캔버스 카드는 같은 노드 형식을 사용한다. 캔버스의 검사 단추는 메시지를 보내지 않고 그래프를 컴파일한다.
 
 | 확인 지점 | NexaEmulator | NexaSimulator |
 |---|---|---|
 | 저장과 편집 | `*.workflow`와 `WorkflowCanvas` | `*.scenario.yaml`과 같은 `WorkflowCanvas` 소스, SECS 전용 `ScenarioGraph` |
-| 실행 | `WorkflowModel.Compile`에서 `WorkflowCompiler`를 호출하고 `WorkflowEngine`에서 `WorkflowRunner`를 실행 | `ScenarioEngine`에서 `StepSequence.RunAsync`를 호출하고 `RunListAsync`가 순서와 반복을 제어 |
+| 실행 | `WorkflowModel.Compile`에서 `WorkflowCompiler`를 호출하고 `WorkflowEngine`에서 `WorkflowRunner`를 실행 | `SecsWorkflow`가 단계별 그래프를 `WorkflowCompiler`로 컴파일하고 `WorkflowRunner`가 노드와 다음 연결을 실행 |
 | 로그에서 생성 | 해당 없음 | `SecsWindow.Scenario.cs`의 `ScenarioFromMessages.Build`가 SECS 단계를 생성 |
 
-### 구현 시 확인할 항목
+시작할 때 단계를 복제하고 모든 반복 본문을 먼저 컴파일한다. 반복은 하위 그래프의 실행 범위를 회차마다 새로 만든다. 예를 들어 2번 반복의 첫 자식은 2-1로 표시하며 실패하면 상위 실행도 실패하고 다음 노드는 건너뛴다. `StepSequence`가 연결별 수신 위치, 선행 답변과 회차별 값을 담당한다. 화면에서 시작한 실행은 링크 접근과 진행 알림을 원래 실행 맥락에 전달한다.
 
-- [ ] 제품 간 참조를 추가하지 않고 SECS 전용 노드 카탈로그를 만든다. 연결 대기, 지연, 송신·응답 검증, 수신·답변을 개별 노드로 매핑하고 반복 순서와 회차 값도 검증한다. 실행 추적에서 각 노드의 시작과 결과를 확인한다.
-- [ ] 시나리오 시작 조건과 세션 수명은 `ScenarioEngine`에서 관리한다. 데스크톱과 콘솔의 `SecsLink`, `StepSequence`를 직접 생성하는 `ExpectationRunner`까지 같은 실행 경로를 사용한다.
-- [ ] `StepSequence.AnswerFor`의 선행 수신 처리와 시나리오 답변 우선순위를 보존한다. 대기 중 취소, 연결 종료와 재접속, 중복 시작 방지, 반복 중 수신값 참조를 회귀 시험한다.
+- [x] 제품 간 참조를 추가하지 않고 SECS 전용 노드 카탈로그를 만든다. 연결 대기, 지연, 송신·응답 검증, 수신·답변을 개별 노드로 매핑하고 반복 순서와 회차 값도 검증한다. 실행 추적에서 각 노드의 시작과 결과를 확인한다.
+- [x] 시나리오 시작 조건과 세션 수명은 `ScenarioEngine`에서 관리한다. 데스크톱과 콘솔의 `SecsLink`, `StepSequence`를 직접 생성하는 `ExpectationRunner`까지 같은 실행 경로를 사용한다.
+- [x] `StepSequence.AnswerFor`의 선행 수신 처리와 시나리오 답변 우선순위를 보존한다. 대기 중 취소, 연결 종료와 재접속, 중복 시작 방지, 반복 중 수신값 참조를 회귀 시험한다.
 - [ ] 기존 YAML과 로그에서 만든 시나리오를 같은 정의로 변환한다. `samples/secs/scenarios`의 예제와 로그에서 만든 S2F41 요청을 대상으로 기존 실행과 송수신 순서, 검증 결과, 실패 위치를 비교한다.
 - [x] 두 데스크톱 프로젝트가 `WorkflowCanvas.cs`와 `EdgeRoute.cs`를 같이 컴파일한다. SECS는 `SECS_CANVAS` 빌드 기호로 `ScenarioPanel.Canvas.cs`의 모델을 사용한다. PLC 어셈블리를 참조하지 않는다.
 - [ ] 임의 분기와 연결 편집은 실행기와 파일 형식에서 먼저 지원해야 한다. 현재 연결선은 순차 실행과 중첩 반복을 나타낸다.
@@ -154,7 +154,7 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
 
 화면에서 정한 것:
 
-- 현재 시나리오 편집기는 캔버스와 연결 탭에 순서와 결과를 보여 준다. 실행기 전환 범위는 위의 전환 검토에 정리했다.
+- 현재 시나리오 편집기는 캔버스와 연결 탭에 순서와 결과를 보여 준다. 실행 방식은 위의 시나리오 실행 절에 정리했다.
 - 도는 시나리오는 시작할 때의 단계를 베껴 쓴다. 도는 동안 고쳐도 그 실행은 바뀌지 않는다.
 - 시나리오의 답은 자동 응답보다 먼저다. 시나리오가 기다리지 않는 요청은 평소처럼 자동 응답이 답한다.
 - 트리 부품을 쓰지 않고 표에 들여쓰기로 본문을 보인다. 프로그램의 다른 표와 같은 모양을 쓰고, 메시지 목록과 두 로그 표는 열(너비, 순서, 숨김)을 기억한다.

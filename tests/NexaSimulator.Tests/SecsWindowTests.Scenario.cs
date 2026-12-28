@@ -50,6 +50,8 @@ namespace NexaSimulator.Tests
                 Press(pane, "GroupButton");
                 Assert.Contains(canvas.Model.Edges, e => e.FromPort == "반복" && e.ToNode == "1");
                 Assert.Equal(4, canvas.Model.Nodes.Count);
+                Press(pane, "CheckWorkflowButton");
+                Assert.Contains("컴파일 통과", Part<TextBlock>(pane, "RunHint").Text);
                 Assert.Equal(Visibility.Collapsed, ((FrameworkElement)window.FindName("ConnectionSidebar")).Visibility);
             }
             finally { window.Close(); }

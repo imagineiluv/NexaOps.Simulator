@@ -87,6 +87,11 @@ namespace NexaSimulator.Scenarios
         [YamlIgnore]
         public bool IsRepeat => Repeat != null || Steps != null;
 
+        /// <summary>컴파일러와 캔버스가 같이 쓰는 노드 형식.</summary>
+        [YamlIgnore]
+        public string WorkflowTypeId => IsRepeat ? "flow.repeat" : IsWait ? "secs.wait" :
+            IsSend ? "secs.send" : IsReceive ? "secs.receive" : "delay";
+
         /// <summary>쉬기만 하는 단계인지.</summary>
         [YamlIgnore]
         public bool IsDelay => !IsWait && !IsSend && !IsReceive && !IsRepeat;

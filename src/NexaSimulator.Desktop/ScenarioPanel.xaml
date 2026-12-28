@@ -149,7 +149,7 @@
             </DockPanel>
             <DockPanel Margin="0,6,0,0">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="검사" Click="OnCheckGraph" Margin="0,0,6,0"/>
+                <Button x:Name="CheckWorkflowButton" Content="검사" Click="OnCheckGraph" ToolTip="단계와 SMD를 검사하고 실행 없이 워크플로우를 컴파일합니다." Margin="0,0,6,0"/>
             <Button x:Name="SaveButton" Style="{StaticResource Nx.GhostButton}" Click="OnSave" AutomationProperties.Name="시나리오 저장"
                     ToolTip="수정한 시나리오 모두 저장 (Ctrl+S)">
               <StackPanel Orientation="Horizontal">
