@@ -124,7 +124,7 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>새 시나리오를 목록에 넣고 고른다. 파일은 저장할 때 생긴다.</summary>
-        public void AddNew(IEnumerable<SecsStep> steps) => Add(new Scenario { Name = UniqueName("새 시나리오"), Steps = steps.ToList() });
+        public void AddNew(IEnumerable<SecsStep> steps, string name = "새 시나리오") => Add(new Scenario { Name = UniqueName(name), Steps = steps.ToList() });
 
         private void Add(Scenario scenario)
         {
@@ -736,7 +736,11 @@ namespace NexaSimulator.Desktop
                 foreach (var item in StepValues.Leaves(message).ToList())
                 {
                     var key = left.Keys.FirstOrDefault(k => ReferenceEquals(StepValues.Find(message, k, out _), item));
-                    rows.Add(new ScenarioValueRow(key ?? StepValues.KeyOf(message, item), item, key is null ? string.Empty : left[key], OnValueChanged));
+                    var pair = item.Parent;
+                    var parameter = message.Stream == 2 && message.Function == 41 && message.Body?.Children.Count == 2 &&
+                        pair != null && pair.Parent == message.Body.Children[1] && pair.Children.Count == 2 &&
+                        pair.Children[1] == item && pair.Children[0].Format == "A" ? pair.Children[0].Value : null;
+                    rows.Add(new ScenarioValueRow(key ?? StepValues.KeyOf(message, item), item, key is null ? string.Empty : left[key], OnValueChanged, parameter));
                     if (key != null) left.Remove(key);
                 }
 

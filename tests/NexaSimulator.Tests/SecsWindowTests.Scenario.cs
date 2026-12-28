@@ -20,6 +20,33 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Scenario_from_vendor_log_requires_confirmation_and_stays_offline() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var original = window.Smd;
+                var convert = window.CreateConvert(false);
+                Assert.True(convert.LoadFile(TestSupport.Sample("secs", "example-vendor.log")));
+                var button = (Button)convert.FindName("BuildSimulation");
+                window.AskOverride = _ => MessageBoxResult.No;
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+                Assert.Same(original, window.Smd);
+                window.AskOverride = _ => MessageBoxResult.Yes;
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+                Assert.Equal(4, window.Smd.Messages.Count);
+                Assert.True(window.IsSmdDirty);
+                Assert.False(window.IsStarted);
+                Assert.Equal(2, Steps(ShowScenarios(window)).Count);
+            }
+            finally
+            {
+                window.AskOverride = _ => MessageBoxResult.No;
+                window.Close();
+            }
+        });
+
+        [Fact]
         public void Workflow_canvas_and_inspector_edit_the_same_scenario() => _wpf.Run(() =>
         {
             var window = Open();
