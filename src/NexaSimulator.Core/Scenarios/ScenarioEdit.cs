@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace NexaSimulator.Scenarios
 {
-    /// <summary>화면의 단계 표에서 하는 일: 펴 보기, 넣기, 옮기기, 되풀이로 묶기와 풀기, 지우기. 단계 목록을 그 자리에서 고친다.</summary>
+    /// <summary>화면의 단계 표에서 하는 일: 펴 보기, 넣기, 옮기기, 묶기(되풀이, 조건)와 풀기, 지우기. 단계 목록을 그 자리에서 고친다.</summary>
     public static class ScenarioEdit
     {
         /// <summary>표의 한 줄: 단계, 번호("3-2"), 깊이(맨 바깥이 0).</summary>
@@ -26,7 +26,7 @@ namespace NexaSimulator.Scenarios
             return rows;
         }
 
-        /// <summary>단계를 넣는다: <paramref name="at"/>이 되풀이면 그 안의 끝에, 아니면 바로 뒤에. 고른 것이 없으면 맨 뒤에.</summary>
+        /// <summary>단계를 넣는다: <paramref name="at"/>이 묶음이면 그 안의 끝에, 아니면 바로 뒤에. 고른 것이 없으면 맨 뒤에.</summary>
         public static void Insert(List<SecsStep> steps, SecsStep? at, SecsStep added)
         {
             if (at?.Steps != null)
@@ -40,7 +40,7 @@ namespace NexaSimulator.Scenarios
             else place.List.Insert(place.Index + 1, added);
         }
 
-        /// <summary>표에서 보이는 순서로 한 칸 옮긴다. 되풀이를 만나면 그 안으로 들어가고, 되풀이의 끝에서는 밖으로 나온다. 옮길 곳이 없으면 거짓.</summary>
+        /// <summary>표에서 보이는 순서로 한 칸 옮긴다. 묶음을 만나면 그 안으로 들어가고, 묶음의 끝에서는 밖으로 나온다. 옮길 곳이 없으면 거짓.</summary>
         public static bool Move(List<SecsStep> steps, SecsStep step, bool down)
         {
             var place = Find(steps, step, null);
@@ -63,7 +63,12 @@ namespace NexaSimulator.Scenarios
         }
 
         /// <summary>고른 단계를 되풀이 하나로 묶는다. 한 목록에서 이어져 있어야 한다. 묶지 못하면 null.</summary>
-        public static SecsStep? Group(List<SecsStep> steps, IEnumerable<SecsStep> chosen, int repeat)
+        public static SecsStep? Group(List<SecsStep> steps, IEnumerable<SecsStep> chosen, int repeat) => Wrap(steps, chosen, new SecsStep { Repeat = repeat });
+
+        /// <summary>고른 단계를 조건 하나로 묶는다. 한 목록에서 이어져 있어야 한다. 묶지 못하면 null.</summary>
+        public static SecsStep? GroupIf(List<SecsStep> steps, IEnumerable<SecsStep> chosen, string condition) => Wrap(steps, chosen, new SecsStep { If = condition });
+
+        private static SecsStep? Wrap(List<SecsStep> steps, IEnumerable<SecsStep> chosen, SecsStep group)
         {
             var tops = Tops(steps, chosen);
             if (tops.Count == 0 || tops.Any(p => !ReferenceEquals(p.List, tops[0].List))) return null;
@@ -73,13 +78,13 @@ namespace NexaSimulator.Scenarios
             var inside = list.GetRange(first, tops.Count);
             var depth = tops[0].Owner is null ? 0 : DepthOf(steps, tops[0].Owner!) + 1;
             if (depth + 1 + inside.Max(Depth) > SecsStep.MaxDepth) return null;
-            var group = new SecsStep { Repeat = repeat, Steps = inside };
+            group.Steps = inside;
             list.RemoveRange(first, inside.Count);
             list.Insert(first, group);
             return group;
         }
 
-        /// <summary>되풀이를 풀어 안의 단계를 그 자리에 놓는다. 되풀이가 아니면 거짓.</summary>
+        /// <summary>묶음을 풀어 안의 단계를 그 자리에 놓는다. 묶음이 아니면 거짓.</summary>
         public static bool Ungroup(List<SecsStep> steps, SecsStep group)
         {
             if (group.Steps is null || !(Find(steps, group, null) is { } place)) return false;
@@ -88,7 +93,7 @@ namespace NexaSimulator.Scenarios
             return true;
         }
 
-        /// <summary>단계를 지운다. 되풀이를 지우면 안의 단계도 지워진다.</summary>
+        /// <summary>단계를 지운다. 묶음을 지우면 안의 단계도 지워진다.</summary>
         public static void Remove(List<SecsStep> steps, IEnumerable<SecsStep> chosen)
         {
             foreach (var step in chosen.ToList())
@@ -104,7 +109,7 @@ namespace NexaSimulator.Scenarios
             return copy;
         }
 
-        /// <summary>고른 것 가운데 다른 고른 되풀이 안에 든 것을 뺀 자리(앞에서부터).</summary>
+        /// <summary>고른 것 가운데 다른 고른 묶음 안에 든 것을 뺀 자리(앞에서부터).</summary>
         private static List<Place> Tops(List<SecsStep> steps, IEnumerable<SecsStep> chosen)
         {
             var set = new HashSet<SecsStep>(chosen);
@@ -133,10 +138,10 @@ namespace NexaSimulator.Scenarios
             return null;
         }
 
-        /// <summary>이 단계 안에 되풀이가 몇 겹 있는지(되풀이가 아니면 0).</summary>
+        /// <summary>이 단계 안에 묶음이 몇 겹 있는지(묶음이 아니면 0).</summary>
         private static int Depth(SecsStep step) => step.Steps is null ? 0 : 1 + (step.Steps.Count == 0 ? 0 : step.Steps.Max(Depth));
 
-        /// <summary>이 단계가 되풀이 몇 겹 안에 있는지.</summary>
+        /// <summary>이 단계가 묶음 몇 겹 안에 있는지.</summary>
         private static int DepthOf(List<SecsStep> steps, SecsStep step) => Flatten(steps).First(r => ReferenceEquals(r.Step, step)).Depth;
 
         private sealed class Place
@@ -152,7 +157,7 @@ namespace NexaSimulator.Scenarios
 
             public int Index { get; }
 
-            /// <summary>이 목록을 가진 되풀이. 맨 바깥이면 null.</summary>
+            /// <summary>이 목록을 가진 묶음. 맨 바깥이면 null.</summary>
             public SecsStep? Owner { get; }
         }
     }

@@ -46,20 +46,33 @@ namespace NexaSimulator.Scenarios
         public static IReadOnlyList<SmdMessage> ReceivedBefore(IReadOnlyList<SecsStep> steps, SecsStep step, SmdFile smd)
         {
             var found = new List<SmdMessage>();
-            foreach (var (at, _, _) in ScenarioEdit.Flatten(steps))
+            Visit(steps);
+            return found;
+
+            bool Visit(IReadOnlyList<SecsStep> list)
             {
-                var last = ReferenceEquals(at, step);
-                var name = at.IsReceive ? at.Receive : last ? null : at.Reply;
-                if (!string.IsNullOrWhiteSpace(name) && !SecsStep.TrySxFy(name, out _, out _) && Find(smd, name!) is { } message)
+                foreach (var at in list)
                 {
-                    found.Remove(message);
-                    found.Insert(0, message);
+                    var last = ReferenceEquals(at, step);
+                    var name = at.IsReceive ? at.Receive : last ? null : at.Reply;
+                    if (!string.IsNullOrWhiteSpace(name) && !SecsStep.TrySxFy(name, out _, out _) && Find(smd, name!) is { } message)
+                    {
+                        found.Remove(message);
+                        found.Insert(0, message);
+                    }
+
+                    if (last) return true;
+                    if (at.Steps is null) continue;
+                    var before = found.ToArray();
+                    if (Visit(at.Steps)) return true;
+                    if (!at.IsIf) continue;
+                    // 조건 안에서 받는 것은 받지 않았을 수도 있다.
+                    found.Clear();
+                    found.AddRange(before);
                 }
 
-                if (last) break;
+                return false;
             }
-
-            return found;
         }
 
         private static void Check(IReadOnlyList<SecsStep> steps, string what, Func<SecsStep, string, (SmdFile Smd, string Owner)?> smd, Action<StepProblem> report, string prefix, Dictionary<string, SmdMessage> known)
@@ -74,8 +87,16 @@ namespace NexaSimulator.Scenarios
                     continue;
                 }
 
-                if (!step.UsesLink) continue;
                 var where = number + "번째 " + what + "(" + step.DisplayName + ")";
+                if (step.IsIf)
+                {
+                    if (StepCondition.Parse(step.If!).Check(known) is { } wrong) report(new StepProblem(step, where, wrong.Text, wrong.ShortText));
+                    // 조건 안에서 받는 것은 받지 않았을 수도 있으므로 그 뒤에서는 쓰지 못한다.
+                    Check(step.Steps!, what, smd, report, number + "-", new Dictionary<string, SmdMessage>(known, StringComparer.OrdinalIgnoreCase));
+                    continue;
+                }
+
+                if (!step.UsesLink) continue;
                 if (!(smd(step, where) is { } found)) continue;
                 void Tell(string text, string shortText) => report(new StepProblem(step, where, text, shortText));
                 SmdMessage? Need(string? name)

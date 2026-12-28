@@ -175,7 +175,146 @@ namespace NexaSimulator.Tests
             Assert.Equal("{now}{n}/03", sent.Items[2].Items[0].Items[1].Items[0].GetString());
         }
 
+        [Theory]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} == START'\n", "1번째 단계: if에는 맞을 때 할 steps를 적는다")]
+        [InlineData("steps:\n  - if: 'RCMD == START'\n    steps:\n      - delay: 1s\n", "1번째 단계: if는 \"{received:메시지/항목} == 값\"으로 적는다")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} = START'\n    steps:\n      - delay: 1s\n", "if는 \"{received:메시지/항목} == 값\"으로 적는다")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} === START'\n    steps:\n      - delay: 1s\n", "if의 견주는 표시는")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} > START'\n    steps:\n      - delay: 1s\n", "크기를 견주려면 오른쪽에 수를 적는다")]
+        [InlineData("steps:\n  - if: '{received:A/B} == {received:C/D}'\n    steps:\n      - delay: 1s\n", "오른쪽에는 정한 값만 적는다")]
+        [InlineData("steps:\n  - if: '{received:A/B} == 1'\n    repeat: 2\n    steps:\n      - delay: 1s\n", "repeat와 if도 마찬가지다")]
+        [InlineData("steps:\n  - repeat: 0\n    steps:\n      - if: '{received:A/B} == 1'\n        steps:\n          - delay: 1s\n", "send, receive, delay 중 하나가 있어야 한다(if 안의 것은 빼고)")]
+        public void A_wrong_condition_is_refused(string yaml, string expected)
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => Scenario.Parse(yaml, "시험.yaml"));
+            Assert.Contains(expected, ex.Message);
+        }
+
+        [Fact]
+        public void A_condition_is_saved_and_checked_against_the_smd()
+        {
+            var smd = Example();
+            var scenario = Scenario.Parse("steps:\n  - receive: S2F41_Start\n  - if: \"{received:S2F41_Start/RCMD} == START\"\n    steps:\n      - send: S6F11_LotStarted\n");
+            Assert.Equal(scenario.ToYaml(), Scenario.Parse(scenario.ToYaml()).ToYaml());
+            Assert.True(scenario.Steps[1].IsIf);
+            Assert.False(scenario.Steps[1].IsRepeat);
+            Assert.Equal("{received:S2F41_Start/RCMD} == START", scenario.Steps[1].If);
+            Assert.DoesNotContain("repeat:", scenario.ToYaml());
+            Assert.Empty(scenario.Problems(smd));
+
+            IReadOnlyList<string> Problems(string steps) => Scenario.Parse("steps:\n" + steps).Problems(smd).Select(p => p.ToString()).ToList();
+            string If(string condition, string inside = "      - delay: 1s\n") => "  - if: '" + condition + "'\n    steps:\n" + inside;
+            const string Receive = "  - receive: S2F41_Start\n";
+            const string Report = "  - send: S6F11_LotStarted\n    reply: S6F12_EventReportAck\n";
+
+            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않는다", Assert.Single(Problems(If("{received:S2F41_Start/RCMD} == START"))));
+            Assert.Contains("항목 'NOPE'가 없다", Assert.Single(Problems(Receive + If("{received:S2F41_Start/NOPE} == START"))));
+            // 숫자 항목은 수와 견준다. 십육진수도 수다.
+            Assert.Empty(Problems(Report + If("{received:S6F12_EventReportAck/ACKC6} == 0x00")));
+            Assert.Contains("'OK'과 견줄 수 없다", Assert.Single(Problems(Report + If("{received:S6F12_EventReportAck/ACKC6} == OK"))));
+            // 안의 단계도 확인한다. 안에서 받은 것은 안에서만 쓴다.
+            Assert.Contains("2-1번째 단계(send NOPE)", Assert.Single(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - send: NOPE\n"))));
+            const string Use = "send: S6F11_LotStarted\n";
+            const string Set = "set: { LOTID: '{received:S2F41_Stop/RCMD}' }\n";
+            Assert.Empty(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - receive: S2F41_Stop\n      - " + Use + "        " + Set)));
+            Assert.Contains("앞 단계에서 'S2F41_Stop'을 이름으로 받지 않는다",
+                Assert.Single(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - receive: S2F41_Stop\n") + "  - " + Use + "    " + Set)));
+        }
+
+        [Fact]
+        public void A_condition_compares_text_as_written_and_numbers_by_value()
+        {
+            var smd = Example();
+            bool Holds(string message, string item, string comparison, string value, Item body) =>
+                StepCondition.Parse(StepCondition.Format(message, item, comparison, value)).Holds(ReceivedBodies.None.With(smd, message, body), out _);
+            bool Lot(string lot, string comparison, string value) => Holds("S2F41_Start", "LOTID", comparison, value, Start("R", lot));
+            bool Code(byte code, string comparison, string value) => Holds("S6F12_EventReportAck", "ACKC6", comparison, value, Item.B(code));
+
+            Assert.True(Lot("LOT001", "==", "LOT001"));
+            Assert.False(Lot("LOT001", "==", "lot001"));
+            Assert.True(Lot("LOT001  ", "==", "LOT001")); // 길이를 맞춘 빈칸
+            Assert.False(Lot("007", "==", "7"));          // 글은 적힌 대로
+            Assert.True(Lot("007", ">=", "7"));           // 크기는 수로
+            Assert.True(Lot("", "==", ""));
+            Assert.True(Lot("LOT001", "!=", ""));
+            Assert.True(Code(4, "==", "4"));
+            Assert.True(Code(4, "==", "0x04"));
+            Assert.True(Code(4, "!=", "0"));
+            Assert.True(Code(4, ">", "3.5"));
+            Assert.False(Code(4, "<", "4"));
+            Assert.True(Code(4, "<=", "4"));
+            Assert.Contains("크기를 견줄 수 없다", Assert.Throws<SmdException>(() => Lot("LOT001", ">", "1")).Message);
+            Assert.Contains("앞에서 받은 'S2F41_Start'이 없다",
+                Assert.Throws<SmdException>(() => StepCondition.Parse("{received:S2F41_Start/LOTID} == 1").Holds(ReceivedBodies.None, out _)).Message);
+            // 참/거짓은 어느 쪽으로 적어도 되고, 큰 수는 뭉개지지 않는다.
+            Assert.True(Holds("S6F12_EventReportAck", "ACKC6", "==", "1", Item.Boolean(true)));
+            Assert.True(Holds("S6F12_EventReportAck", "ACKC6", "==", "true", Item.Boolean(true)));
+            Assert.False(Holds("S6F12_EventReportAck", "ACKC6", "==", "18446744073709551614", Item.U8(ulong.MaxValue)));
+        }
+
         // ── 돌리기 ──────────────────────────────────────────────
+
+        [Fact]
+        public async Task A_received_value_picks_the_steps_to_run()
+        {
+            await using var pair = new Pair("off", Scenario.Parse(
+                "start: received\nsteps:\n  - receive: S2F41_Start\n" +
+                "  - if: '{received:S2F41_Start/RECIPE} == A'\n    steps:\n      - send: S6F11_LotStarted\n        set: { LOTID: '{received:S2F41_Start/LOTID}' }\n" +
+                "  - if: '{received:S2F41_Start/RECIPE} != A'\n    steps:\n      - send: S6F11_LotEnded\n        set: { LOTID: 'OTHER' }\n" +
+                "  - send: S5F1_AlarmReport\n    reply: S5F2\n"));
+            await pair.ConnectAsync();
+
+            await Within(pair.Host.SendAsync(2, 41, false, Start("A", "LOT777")));
+            var run = await pair.EndedAsync();
+            Assert.True(run.State == ScenarioRunState.Done, run.Problem);
+            Assert.Equal(new[] { "LOT777" }, pair.HostReceived(6, 11).Select(LotOf));
+            Assert.Contains("2. 조건이 맞아 안의 단계를 했다: RECIPE = A", pair.Steps);
+            Assert.Contains("3. 조건이 맞지 않아 건너뛰었다: RECIPE = A", pair.Steps);
+            Assert.DoesNotContain(pair.Steps, s => s.StartsWith("3-1.", StringComparison.Ordinal));
+
+            await Within(pair.Host.SendAsync(2, 41, false, Start("B", "LOT778")));
+            run = await pair.EndedAsync();
+            Assert.True(run.State == ScenarioRunState.Done, run.Problem);
+            Assert.Equal(new[] { "LOT777", "OTHER" }, pair.HostReceived(6, 11).Select(LotOf));
+            Assert.Equal(2, pair.HostReceived(5, 1).Count); // 갈라진 뒤에는 이어서 한다
+        }
+
+        [Fact]
+        public async Task A_condition_in_a_repeat_keeps_the_round_and_a_failure_inside_it_ends_the_run()
+        {
+            await using var pair = new Pair("off", Scenario.Parse(
+                "steps:\n  - receive: S2F41_Start\n  - repeat: 2\n    steps:\n" +
+                "      - if: '{received:S2F41_Start/RECIPE} >= 5'\n        steps:\n          - send: S6F11_LotStarted\n            set: { LOTID: 'LOT{n:000}' }\n            reply: S6F12\n" +
+                "  - if: '{received:S2F41_Start/LOTID} > 1'\n    steps:\n      - send: S5F1_AlarmReport\n"));
+            await pair.ConnectAsync();
+            var run = pair.Engine.Start(pair.Engine.Scenarios[0])!;
+            await Within(pair.Host.SendAsync(2, 41, false, Start("7", "LOT001")));
+            await Within(run.Completion);
+            Assert.Equal(new[] { "LOT001", "LOT002" }, pair.HostReceived(6, 11).Select(LotOf));
+            Assert.Equal(ScenarioRunState.Failed, run.State);
+            Assert.Contains("3번째 단계(if {received:S2F41_Start/LOTID} > 1): 조건을 보지 못했다.", run.Problem);
+            Assert.Empty(pair.HostReceived(5, 1));
+        }
+
+        [Theory]
+        [InlineData("A", 5)]
+        [InlineData("B", 6)]
+        public async Task A_request_that_comes_early_gets_the_answer_of_the_branch_it_will_take(string recipe, byte code)
+        {
+            // 두 번째 요청이 아직 쉬는 동안 온다. 이미 받은 값으로 갈 길을 알 수 있으므로 그 길의 답을 보낸다.
+            await using var pair = new Pair("off", Scenario.Parse(
+                "steps:\n  - receive: S2F41_Start\n  - delay: 700ms\n" +
+                "  - if: '{received:S2F41_Start/RECIPE} == A'\n    steps:\n      - receive: S1F13\n        answer: S1F14_EstablishCommAck\n        set: { COMMACK: 5 }\n" +
+                "  - if: '{received:S2F41_Start/RECIPE} != A'\n    steps:\n      - receive: S1F13\n        answer: S1F14_EstablishCommAck\n        set: { COMMACK: 6 }\n"));
+            await pair.ConnectAsync();
+            var run = pair.Engine.Start(pair.Engine.Scenarios[0])!;
+            await Within(pair.Host.SendAsync(2, 41, false, Start(recipe, "L")));
+            await TestSupport.EventuallyAsync(() => pair.Steps.Any(s => s.StartsWith("1.", StringComparison.Ordinal)), "첫 단계가 끝나야 한다.");
+            var answer = await Within(pair.Host.SendAsync(1, 13, true, Item.L()));
+            Assert.Equal(Ack(code), answer!.Root);
+            await Within(run.Completion);
+            Assert.True(run.State == ScenarioRunState.Done, run.Problem);
+        }
 
         [Fact]
         public async Task Received_values_go_into_the_answer_and_the_next_messages()

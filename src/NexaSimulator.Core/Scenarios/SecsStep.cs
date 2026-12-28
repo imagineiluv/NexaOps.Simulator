@@ -11,7 +11,7 @@ namespace NexaSimulator.Scenarios
     /// <summary>
     /// SECS 단계 하나. 기대 파일의 <c>secs:</c>와 시나리오의 <c>steps:</c>가 같은 말을 쓴다.
     /// <see cref="Wait"/>(붙을 때까지), <see cref="Send"/>(보내고 답 보기), <see cref="Receive"/>(받을 때까지, 필요하면 답하기),
-    /// <see cref="Repeat"/>(안의 단계 되풀이), 또는 <see cref="Delay"/>만(쉬기).
+    /// <see cref="Repeat"/>(안의 단계 되풀이), <see cref="If"/>(조건에 맞을 때만 안의 단계 하기), 또는 <see cref="Delay"/>만(쉬기).
     /// </summary>
     public sealed class SecsStep
     {
@@ -24,7 +24,7 @@ namespace NexaSimulator.Scenarios
         /// <summary>되풀이 횟수로 적을 수 있는 가장 큰 수.</summary>
         public const int MaxRepeat = 1000000;
 
-        /// <summary>되풀이를 겹칠 수 있는 깊이.</summary>
+        /// <summary>묶음(되풀이와 조건)을 겹칠 수 있는 깊이.</summary>
         public const int MaxDepth = 5;
 
         private static readonly Regex SxFyPattern = new Regex(@"^S(\d{1,3})F(\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -72,7 +72,13 @@ namespace NexaSimulator.Scenarios
         /// <summary><see cref="Steps"/>를 되풀이하는 횟수. 0이면 멈출 때까지.</summary>
         public int? Repeat { get; set; }
 
-        /// <summary>되풀이할 단계.</summary>
+        /// <summary>
+        /// 앞에서 받은 값이 맞을 때만 <see cref="Steps"/>를 한다(<see cref="StepCondition"/>). 예: <c>{received:S2F41_Start/RCMD} == START</c>.
+        /// 맞지 않으면 건너뛰고 다음 단계로 간다.
+        /// </summary>
+        public string? If { get; set; }
+
+        /// <summary>되풀이하거나, 조건에 맞을 때 할 단계.</summary>
         public List<SecsStep>? Steps { get; set; }
 
         [YamlIgnore]
@@ -85,16 +91,23 @@ namespace NexaSimulator.Scenarios
         public bool IsReceive => !string.IsNullOrWhiteSpace(Receive);
 
         [YamlIgnore]
-        public bool IsRepeat => Repeat != null || Steps != null;
+        public bool IsRepeat => Repeat != null || (Steps != null && !IsIf);
+
+        [YamlIgnore]
+        public bool IsIf => !string.IsNullOrWhiteSpace(If);
+
+        /// <summary>안에 다른 단계를 넣는 단계(되풀이나 조건)인지.</summary>
+        [YamlIgnore]
+        public bool IsGroup => IsRepeat || IsIf;
 
         /// <summary>컴파일러와 캔버스가 같이 쓰는 노드 형식.</summary>
         [YamlIgnore]
-        public string WorkflowTypeId => IsRepeat ? "flow.repeat" : IsWait ? "secs.wait" :
+        public string WorkflowTypeId => IsRepeat ? "flow.repeat" : IsIf ? "flow.if" : IsWait ? "secs.wait" :
             IsSend ? "secs.send" : IsReceive ? "secs.receive" : "delay";
 
         /// <summary>쉬기만 하는 단계인지.</summary>
         [YamlIgnore]
-        public bool IsDelay => !IsWait && !IsSend && !IsReceive && !IsRepeat;
+        public bool IsDelay => !IsWait && !IsSend && !IsReceive && !IsGroup;
 
         /// <summary>연결을 쓰는 단계인지.</summary>
         [YamlIgnore]
@@ -111,6 +124,7 @@ namespace NexaSimulator.Scenarios
             : IsSend ? "send " + Send!.Trim()
             : IsReceive ? "receive " + Receive!.Trim()
             : IsRepeat ? "repeat " + (Repeat ?? 0).ToString(CultureInfo.InvariantCulture)
+            : IsIf ? "if " + If!.Trim()
             : "delay " + DurationText.Format(DelayValue);
 
         /// <summary>글이 SxFy(S6F12) 꼴이면 Stream과 Function을 준다. 아니면(SMD의 이름) false.</summary>
@@ -143,21 +157,21 @@ namespace NexaSimulator.Scenarios
                 var where = number + "번째 " + what;
                 if (steps[i] is null) throw new FormatException(where + "가 비어 있다(- 만 있는 줄).");
                 steps[i].Validate(where);
-                if (!steps[i].IsRepeat) continue;
-                if (depth >= MaxDepth) throw new FormatException(where + ": 되풀이는 " + MaxDepth + "겹까지 넣는다.");
+                if (!steps[i].IsGroup) continue;
+                if (depth >= MaxDepth) throw new FormatException(where + ": repeat와 if는 " + MaxDepth + "겹까지 넣는다.");
                 ValidateAll(steps[i].Steps!, what, number + "-", depth + 1);
             }
         }
 
-        /// <summary>이 단계를 하는 데 시간이 드는지. 멈출 때까지 되풀이하는 묶음에는 이런 단계가 있어야 한다.</summary>
-        private bool TakesTime() => IsReceive || IsSend || DelayValue > TimeSpan.Zero || Steps?.Any(s => s.TakesTime()) == true;
+        /// <summary>이 단계를 하는 데 늘 시간이 드는지. 멈출 때까지 되풀이하는 묶음에는 이런 단계가 있어야 한다. 조건 안의 단계는 하지 않을 수도 있다.</summary>
+        private bool TakesTime() => IsReceive || IsSend || DelayValue > TimeSpan.Zero || (!IsIf && Steps?.Any(s => s.TakesTime()) == true);
 
         private void Validate(string where)
         {
-            var kinds = (IsWait ? 1 : 0) + (IsSend ? 1 : 0) + (IsReceive ? 1 : 0) + (IsRepeat ? 1 : 0);
-            if (kinds > 1) throw new FormatException(where + ": wait, send, receive는 한 단계에 하나만 적는다(repeat도 마찬가지다. 단계를 나눈다).");
+            var kinds = (IsWait ? 1 : 0) + (IsSend ? 1 : 0) + (IsReceive ? 1 : 0) + (IsRepeat ? 1 : 0) + (IsIf ? 1 : 0);
+            if (kinds > 1) throw new FormatException(where + ": wait, send, receive는 한 단계에 하나만 적는다(repeat와 if도 마찬가지다. 단계를 나눈다).");
             if (kinds == 0 && string.IsNullOrWhiteSpace(Delay))
-                throw new FormatException(where + ": wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나를 적는다. 되풀이는 repeat와 steps로 적는다.");
+                throw new FormatException(where + ": wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나를 적는다. 되풀이는 repeat와 steps로, 조건은 if와 steps로 적는다.");
             if (IsWait && !string.Equals(Wait!.Trim(), "connected", StringComparison.OrdinalIgnoreCase))
                 throw new FormatException(where + ": wait에는 connected만 적는다(메시지를 기다리려면 receive).");
             if (AckCode.HasValue && !IsSend) throw new FormatException(where + ": ackCode requires send.");
@@ -173,18 +187,20 @@ namespace NexaSimulator.Scenarios
             {
                 _ = WithinValue;
                 _ = DelayValue;
+                if (IsIf) _ = StepCondition.Parse(If!);
             }
             catch (FormatException ex)
             {
                 throw new FormatException(where + ": " + ex.Message, ex);
             }
 
+            if (IsIf && (Steps is null || Steps.Count == 0)) throw new FormatException(where + ": if에는 맞을 때 할 steps를 적는다.");
             if (!IsRepeat) return;
-            if (Repeat is null) throw new FormatException(where + ": steps는 repeat(횟수)와 함께 쓴다.");
+            if (Repeat is null) throw new FormatException(where + ": steps는 repeat(횟수)와 함께 쓴다(조건이면 if).");
             if (Repeat < 0 || Repeat > MaxRepeat) throw new FormatException(where + ": repeat는 0~" + MaxRepeat + " 사이다(0이면 멈출 때까지).");
             if (Steps is null || Steps.Count == 0) throw new FormatException(where + ": repeat에는 되풀이할 steps를 적는다.");
             if (Repeat == 0 && !Steps.Any(s => s?.TakesTime() == true))
-                throw new FormatException(where + ": 멈출 때까지 되풀이하는 묶음(repeat: 0)에는 send, receive, delay 중 하나가 있어야 한다.");
+                throw new FormatException(where + ": 멈출 때까지 되풀이하는 묶음(repeat: 0)에는 send, receive, delay 중 하나가 있어야 한다(if 안의 것은 빼고).");
         }
     }
 }

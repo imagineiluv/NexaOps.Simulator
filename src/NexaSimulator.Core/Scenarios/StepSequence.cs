@@ -22,8 +22,9 @@ namespace NexaSimulator.Scenarios
     /// <summary>단계 하나가 시작했거나 끝났다.</summary>
     public sealed class StepProgress
     {
-        internal StepProgress(SecsStep step, string number, long round, StepState state, string text, string shortText, string? link, TimeSpan elapsed)
+        internal StepProgress(SecsStep step, string number, long round, StepState state, string text, string shortText, string? link, TimeSpan elapsed, bool? matched = null)
         {
+            Matched = matched;
             Step = step;
             Number = number;
             Round = round;
@@ -36,10 +37,13 @@ namespace NexaSimulator.Scenarios
 
         public SecsStep Step { get; }
 
-        /// <summary>단계 번호. 되풀이 안의 단계는 "3-2".</summary>
+        /// <summary>끝난 조건 단계가 맞았는지. 다른 단계면 null.</summary>
+        public bool? Matched { get; }
+
+        /// <summary>단계 번호. 되풀이나 조건 안의 단계는 "3-2".</summary>
         public string Number { get; }
 
-        /// <summary>맨 바깥 단계인지(되풀이 안이 아닌지).</summary>
+        /// <summary>맨 바깥 단계인지(되풀이나 조건 안이 아닌지).</summary>
         public bool IsOutermost => Number.IndexOf('-') < 0;
 
         /// <summary>몇 번째 되풀이인지. 되풀이 안이 아니면 0. 되풀이 단계 자신은 지금 도는 번호.</summary>
@@ -84,7 +88,7 @@ namespace NexaSimulator.Scenarios
         // 연결마다, 앞의 receive가 맞춘 메시지의 번호. 그 뒤에 받은 것 가운데서 다음 receive를 찾는다.
         private readonly Dictionary<IStepLink, long> _cursors = new Dictionary<IStepLink, long>();
 
-        // 도는 자리. 뒤로 갈수록 안쪽 되풀이다.
+        // 도는 자리. 뒤로 갈수록 안쪽 묶음이다.
         private readonly List<Frame> _frames = new List<Frame>();
 
         // receive가 맞춘 메시지와 그 단계. 답을 고를 때(AnswerFor) 단계가 이미 지나갔어도 찾을 수 있게 둔다.
@@ -152,10 +156,15 @@ namespace NexaSimulator.Scenarios
                 else
                 {
                     received = _received;
+                    // 조건을 미리 볼 때 쓰는 값. 앞으로 새로 받을 메시지의 옛 값으로는 보지 않는다.
+                    var sure = _received;
                     _cursors.TryGetValue(link, out var cursor);
-                    foreach (var (next, at) in Upcoming())
+                    foreach (var (next, at) in Upcoming(group => Holds(group, sure)))
                     {
-                        if (!next.IsReceive || !ReferenceEquals(_link(next), link)) continue;
+                        if (next.IsSend) sure = sure.Without(next.Reply);
+                        if (!next.IsReceive) continue;
+                        sure = sure.Without(next.Receive);
+                        if (!ReferenceEquals(_link(next), link)) continue;
                         if (Matches(link.Smd, next.Receive!, request.Stream, request.Function, request.Root, next.Values).Same)
                         {
                             (step, round) = (next, at);
@@ -168,6 +177,7 @@ namespace NexaSimulator.Scenarios
                         if (earlier is null) continue;
                         cursor = earlier.Number;
                         received = received.With(link.Smd, next.Receive!, earlier.Entry.Body?.Item);
+                        sure = sure.With(link.Smd, next.Receive!, earlier.Entry.Body?.Item);
                     }
                 }
             }
@@ -213,8 +223,10 @@ namespace NexaSimulator.Scenarios
         private async Task<bool> RunGraphAsync(SecsWorkflow graph, long rounds, CancellationToken cancellation)
         {
             var frame = new Frame(graph.Steps, rounds);
+            bool outermost;
             lock (_gate)
             {
+                outermost = _frames.Count == 0;
                 _frames.Add(frame);
                 _entered = true;
             }
@@ -222,7 +234,7 @@ namespace NexaSimulator.Scenarios
             try
             {
                 var result = await graph.RunAsync(ExecuteStepAsync, cancellation);
-                if (rounds == 0) LastRun = result;
+                if (outermost) LastRun = result;
                 cancellation.ThrowIfCancellationRequested();
                 if (result.Status == WorkflowRunStatus.Succeeded) return true;
                 if (Current?.State == StepState.Failed) return false;
@@ -239,9 +251,9 @@ namespace NexaSimulator.Scenarios
                 var started = DateTimeOffset.Now;
                 var step = graph.Steps[i];
                 var link = step.UsesLink ? _link(step) : null;
-                void Tell(StepState state, string text, string shortText, long? round = null)
+                void Tell(StepState state, string text, string shortText, long? round = null, bool? matched = null)
                 {
-                    var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started);
+                    var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started, matched);
                     Current = progress;
                     _tell(progress);
                 }
@@ -250,6 +262,31 @@ namespace NexaSimulator.Scenarios
                 var delay = step.DelayValue;
                 if (delay > TimeSpan.Zero) await Task.Delay(delay, stop);
                 stop.ThrowIfCancellationRequested();
+                if (step.IsIf)
+                {
+                    ReceivedBodies received;
+                    lock (_gate) received = _received;
+                    var condition = StepCondition.Parse(step.If!);
+                    bool holds;
+                    string actual;
+                    try
+                    {
+                        holds = condition.Holds(received, out actual);
+                    }
+                    catch (SmdException ex)
+                    {
+                        Tell(StepState.Failed, "조건을 보지 못했다. " + ex.Message, "조건 확인 못함");
+                        return WorkflowNodeResult.Failed(ex.Message);
+                    }
+
+                    // 되풀이 번호는 바깥 것을 이어 쓴다.
+                    if (holds && !await RunGraphAsync(graph.Body(i), rounds, stop))
+                        return WorkflowNodeResult.Failed(Current!.Where + ": " + Current.Text);
+                    var value = condition.Item + " = " + (actual.Trim().Length == 0 ? "빈 값" : actual.Trim());
+                    Tell(StepState.Done, (holds ? "조건이 맞아 안의 단계를 했다: " : "조건이 맞지 않아 건너뛰었다: ") + value, (holds ? "맞음: " : "건너뜀: ") + value, matched: holds);
+                    return new WorkflowNodeResult(WorkflowNodeStatus.Succeeded);
+                }
+
                 if (step.IsRepeat)
                 {
                     long total = step.Repeat ?? 0;
@@ -461,40 +498,55 @@ namespace NexaSimulator.Scenarios
             return await send;
         }
 
+        /// <summary>조건이 맞는 것을 지금 알 수 있는지. 아직 받지 않은 값이면 거짓이다.</summary>
+        private static bool Holds(SecsStep group, ReceivedBodies received)
+        {
+            try
+            {
+                return StepCondition.Parse(group.If!).Holds(received, out _);
+            }
+            catch (SmdException)
+            {
+                return false;
+            }
+        }
+
         /// <summary>앞으로 할 단계와 그때의 되풀이 번호. 되풀이는 한 바퀴만 더 본다(그 뒤는 같은 단계다).</summary>
-        private IEnumerable<(SecsStep Step, long Round)> Upcoming()
+        /// <param name="enter">조건 안의 단계도 볼지. 그 조건에 이르렀을 때 부른다.</param>
+        private IEnumerable<(SecsStep Step, long Round)> Upcoming(Func<SecsStep, bool> enter)
         {
             if (!_entered)
             {
                 // 시작했지만 아직 첫 단계에 들어가지 않았다.
-                foreach (var next in Flat(_steps, 0)) yield return next;
+                foreach (var next in Flat(_steps, 0, enter)) yield return next;
             }
 
             for (var depth = _frames.Count - 1; depth >= 0; depth--)
             {
                 var frame = _frames[depth];
-                // 안쪽을 도는 되풀이 단계와, 이미 맞춘 receive는 지나간 것으로 본다.
+                // 안쪽을 도는 묶음 단계와, 이미 맞춘 receive는 지나간 것으로 본다.
                 var from = depth < _frames.Count - 1 || frame.Passed ? frame.Index + 1 : frame.Index;
-                foreach (var next in Flat(frame.Steps.Skip(from), frame.Round)) yield return next;
+                foreach (var next in Flat(frame.Steps.Skip(from), frame.Round, enter)) yield return next;
                 if (depth == 0) yield break;
 
                 var owner = _frames[depth - 1].Steps[_frames[depth - 1].Index];
                 if (owner.Repeat == 0 || frame.Round < owner.Repeat)
-                    foreach (var next in Flat(frame.Steps, frame.Round + 1)) yield return next;
+                    foreach (var next in Flat(frame.Steps, frame.Round + 1, enter)) yield return next;
             }
         }
 
-        private static IEnumerable<(SecsStep Step, long Round)> Flat(IEnumerable<SecsStep> steps, long round)
+        private static IEnumerable<(SecsStep Step, long Round)> Flat(IEnumerable<SecsStep> steps, long round, Func<SecsStep, bool> enter)
         {
             foreach (var step in steps)
             {
-                if (!step.IsRepeat)
+                if (!step.IsGroup)
                 {
                     yield return (step, round);
                     continue;
                 }
 
-                foreach (var inner in Flat(step.Steps!, 1)) yield return inner;
+                if (step.IsIf && !enter(step)) continue;
+                foreach (var inner in Flat(step.Steps!, step.IsIf ? round : 1, enter)) yield return inner;
             }
         }
 
