@@ -17,6 +17,56 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Log_editor_keeps_named_parameter_list_and_edits_the_first_pair() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText(@"SEND S2F41 W
+< L 2
+  <A 5 RCMD 'START'>
+  <L 5 CPCOUNT
+    < L 2
+      <A 5 CPNAME 'LOTID'>
+      <A 6 CPVAL 'LOT001'>
+    >
+    <L 2 <A 4 'PPID'> <A 2 'P1'>>
+    <L 2 <A 4 'MODE'> <A 4 'AUTO'>>
+    <L 2 <A 4 'PORT'> <A 1 '1'>>
+    <L 2 <A 4 'SLOT'> <A 1 '2'>>
+  >
+>");
+                var row = Assert.Single(send.Rows);
+                Assert.True(row.CanSend);
+                Assert.Empty(row.Entry.Notes);
+                row.Fields.Single(f => f.Name == "LOTID").Value = "LOT002";
+                var parameters = row.Entry.Body!.Children[1];
+                Assert.Equal("CPCOUNT", parameters.Name);
+                Assert.Equal(5, parameters.Children.Count);
+                Assert.Equal("LOT002", parameters.Children[0].Children[1].Item.GetString());
+                Assert.Equal("LOT001", row.Original.Body!.Children[1].Children[0].Children[1].Item.GetString());
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Named_lists_preserve_child_names_and_validate_declared_counts()
+        {
+            var notes = new List<string>();
+            var list = SmlText.Read("<L 2 CPCOUNT\n< L 0 EMPTY>>", notes);
+            Assert.Equal("EMPTY", Assert.Single(list.Children).Name);
+            Assert.Contains("CPCOUNT", Assert.Single(notes));
+            var unnamed = SmlText.Read("<L 1 LOTID=<A 'X'>>");
+            Assert.Empty(unnamed.Name);
+            Assert.Equal("LOTID", Assert.Single(unnamed.Children).Name);
+            var hyphenated = SmlText.Read("<L 1 LOT-ID=<A 'X'>>");
+            Assert.Empty(hyphenated.Name);
+            Assert.Equal("LOT-ID", Assert.Single(hyphenated.Children).Name);
+        }
+
+        [Fact]
         public void Log_editor_separates_field_names_from_quoted_payloads() => _wpf.Run(() =>
         {
             var window = Open();
