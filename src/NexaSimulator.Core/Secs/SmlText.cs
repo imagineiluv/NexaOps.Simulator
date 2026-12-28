@@ -268,8 +268,9 @@ namespace NexaSimulator.Secs
 
             /// <param name="depth">리스트 깊이.</param>
             /// <param name="parent">이 항목이 든 리스트의 자리. 맨 위면 null.</param>
+            /// <param name="taggedParent">상위 리스트가 별도 닫는 태그를 쓰는지.</param>
             /// <param name="index">리스트 안에서 몇 번째인지(1부터).</param>
-            public NamedItem Item(int depth, string? parent, int index)
+            public NamedItem Item(int depth, string? parent, int index, bool taggedParent = false)
             {
                 if (depth > MaxDepth) throw new FormatException("리스트가 너무 깊다.");
                 Skip();
@@ -296,7 +297,15 @@ namespace NexaSimulator.Secs
                 if (format == SecsFormat.List)
                 {
                     var children = new List<NamedItem>();
-                    for (Skip(); Now != '>'; Skip()) children.Add(Item(depth + 1, path, children.Count + 1));
+                    Skip();
+                    // <L 2> ... </> 형식에서는 첫 >가 여는 태그의 끝이다. 일반 SML의 <L 0>은 그대로 둔다.
+                    var tagged = Now == '>' && declared.HasValue && OpensTaggedList(taggedParent || declared.Value.Min > 0);
+                    while (tagged ? !AtListEnd : Now != '>' && !AtSelfClose)
+                    {
+                        children.Add(Item(depth + 1, path, children.Count + 1, tagged));
+                        Skip();
+                    }
+                    if (tagged) Position += 2;
                     result = new NamedItem(NexaGEM.Abstractions.Item.L(children.Select(c => c.Item)), name, children);
                     if (declared is not null && (children.Count < declared.Value.Min || children.Count > declared.Value.Max))
                         _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 항목이 " + children.Count + "개다.");
@@ -321,8 +330,21 @@ namespace NexaSimulator.Secs
                 }
 
                 Skip();
+                if (AtSelfClose) Position++;
                 Expect('>');
                 return result;
+            }
+
+            private bool AtListEnd => string.CompareOrdinal(_text, Position, "</>", 0, 3) == 0;
+            private bool AtSelfClose => Position + 1 < _text.Length && _text[Position] == '/' && _text[Position + 1] == '>';
+
+            private bool OpensTaggedList(bool allowChildren)
+            {
+                var close = Position++;
+                Skip();
+                if (!AtEnd && Now == '<' && (allowChildren || AtListEnd)) return true;
+                Position = close;
+                return false;
             }
 
             private bool IsAscii(int from, int to)
@@ -371,6 +393,18 @@ namespace NexaSimulator.Secs
 
                 // <L 5 CPCOUNT ...>의 이름과 첫 자식의 이름(예: LOTID=<A ...>)을 구분한다.
                 var hasName = name.Length == 0 && next > end && (char.IsLetter(_text[next]) || _text[next] == '_');
+                if (!list && name.Length == 0 && next > end && _text[next] == '[')
+                {
+                    var close = _text.IndexOf(']', next + 1);
+                    if (close < 0) return null;
+                    var label = _text.Substring(next + 1, close - next - 1).Trim();
+                    next = close + 1;
+                    while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
+                    if (label.Length == 0 || next == _text.Length || !IsQuote(_text[next])) return null;
+                    name = label;
+                    Position = next;
+                    return (count, count);
+                }
                 if (!list && !hasName && !IsQuote(_text[next])) return null;
                 if (hasName)
                 {
@@ -459,7 +493,7 @@ namespace NexaSimulator.Secs
             private string UntilClose()
             {
                 var start = Position;
-                while (Now != '>') Position++;
+                while (Now != '>' && !(AtSelfClose && (Position == start || char.IsWhiteSpace(_text[Position - 1])))) Position++;
                 return StripComments(_text.Substring(start, Position - start));
             }
 
@@ -502,7 +536,7 @@ namespace NexaSimulator.Secs
             {
                 while (index < _text.Length && char.IsWhiteSpace(_text[index])) index++;
                 return index >= _text.Length || _text[index] == '>' ||
-                       (_text[index] == '/' && index + 1 < _text.Length && _text[index + 1] == '*');
+                       (_text[index] == '/' && index + 1 < _text.Length && (_text[index + 1] == '*' || _text[index + 1] == '>'));
             }
 
             private string Name()

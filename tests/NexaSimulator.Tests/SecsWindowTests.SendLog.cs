@@ -86,6 +86,44 @@ namespace NexaSimulator.Tests
         });
 
         [Fact]
+        public void Tagged_list_preserves_both_TID_fields_in_log_editor() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S1F3 W\n<L 2>\n<A 1 [TID] ‘1’ />\n<A 1 [TID] ‘1’ />\n</>");
+                var row = Assert.Single(send.Rows);
+                Assert.Null(row.Entry.Problem);
+                Assert.Empty(row.Entry.Notes);
+                Assert.True(row.CanSend);
+                var children = row.Entry.Body!.Children;
+                Assert.Equal(2, children.Count);
+                Assert.All(children, item =>
+                {
+                    Assert.Equal("TID", item.Name);
+                    Assert.Equal("1", item.Item.GetString());
+                });
+                row.Fields.Last().Value = "2";
+                Assert.Equal(new[] { "1", "2" }, row.Entry.Body!.Children.Select(c => c.Item.GetString()));
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Tagged_lists_validate_nested_counts_and_require_a_close()
+        {
+            var notes = new List<string>();
+            var root = SmlText.Read("< L 2><L 2 CPCOUNT><A 2 [ID] 'X/' /></><L 0></></>", notes);
+            Assert.Equal(2, root.Children.Count);
+            Assert.Equal("X/", root.Children[0].Children.Single().Item.GetString());
+            Assert.Contains("CPCOUNT", Assert.Single(notes));
+            Assert.Throws<FormatException>(() => SmlText.Read("<L 2><A 1 [TID] ‘1’ />"));
+            Assert.Equal(2, SmlText.Read("<L 2 <L 0> <A 'Y'>>").Children.Count);
+        }
+
+        [Fact]
         public void Named_lists_preserve_child_names_and_validate_declared_counts()
         {
             var notes = new List<string>();
