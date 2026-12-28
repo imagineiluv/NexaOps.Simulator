@@ -152,12 +152,22 @@ namespace NexaEmulator.Tests
                 engine.Reload();
                 engine.Start();
 
-                // 화면이 저장할 때처럼 쓰고 바로 다시 읽는다.
-                Model("a", "고침").Save(path);
-                engine.Reload();
-                await Task.Delay(WorkflowEngine.WatchDelay + WorkflowEngine.WatchDelay + TimeSpan.FromMilliseconds(300));
-                Assert.Equal(0, System.Threading.Volatile.Read(ref changes));
-                Assert.Equal("고침", engine.Workflows.Single().Name);
+                // 화면이 저장할 때처럼 쓰고 바로 다시 읽는다. 시험 기계가 그 사이에 WatchDelay보다 오래 멈추면
+                // 폴더 보기가 먼저 읽는 것이 맞으므로, 그런 회차는 세지 않고 다시 해 본다.
+                for (var attempt = 1; ; attempt++)
+                {
+                    var name = "고침 " + attempt;
+                    System.Threading.Interlocked.Exchange(ref changes, 0);
+                    var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                    Model("a", name).Save(path);
+                    engine.Reload();
+                    elapsed.Stop();
+                    await Task.Delay(WorkflowEngine.WatchDelay + WorkflowEngine.WatchDelay + TimeSpan.FromMilliseconds(300));
+                    if (elapsed.Elapsed >= WorkflowEngine.WatchDelay && attempt < 5) continue;
+                    Assert.Equal(0, System.Threading.Volatile.Read(ref changes));
+                    Assert.Equal(name, engine.Workflows.Single().Name);
+                    break;
+                }
             }
             finally
             {
