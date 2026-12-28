@@ -8,8 +8,8 @@
 | `NexaFramework/NexaFramework.Workflow.dll` | NexaFramework `NexaFramework.Workflow` (net48) | 2.0.0-preview.1, 커밋 `48ad2df9bdaf1ff26f48d68352a0e13b617e2802` | `806b2ed869aba0fe1ee67f6c8cdda9d55ce98f2f34cba915d768899b834ea9d0` |
 | `NexaFramework/NexaFramework.Design.Core.dll` | NexaFramework `src/NexaFramework.Design.Core` (netstandard2.0) | 0.1.0-preview.1, 커밋 `02c729ad690d1c1c8bc7be93d01ea8ea3a98700b`(PR #1118) | `c0bc0ccd614534d0a42889da431da67a4545aa432f427a8d01e4b8f678ec17d2` |
 | `NexaFramework/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net48) | 위와 같다 | `5971ece71b624e99133a335ef77587a8a320994f375cf7bfca7d5f340786015b` |
-| `NexaGEM/NexaGEM.Abstractions.dll` | NexaGEM `src/NexaGEM.Abstractions` (netstandard2.0) | 0.1.0, 커밋 `0f58af3d18129f08562ad15b7856d2fca1f0ddd7`(PR #16의 병합 커밋) | `d56f87bf46571ee0fc192c3423894fa68cec0d33f6281495dc6bd4211b97310a` |
-| `NexaGEM/NexaGEM.SecsCore.dll` | NexaGEM `src/NexaGEM.SecsCore` (netstandard2.0) | 위와 같다 | `fc8027fae3c0cd90bd6be4eb5d9d7c7f7c2a0e3440e45f7ad1b11786987b2c83` |
+| `NexaGEM/NexaGEM.Abstractions.dll` | NexaGEM `src/NexaGEM.Abstractions` (netstandard2.0) | 0.1.0, 커밋 `995181f111060cef06b53e68654c7874ce4ef395`(PR #18) | `687d38b524e92129ef2ede1b70a87d1462a3ef58f706d2a6ca03ad1697c5db4b` |
+| `NexaGEM/NexaGEM.SecsCore.dll` | NexaGEM `src/NexaGEM.SecsCore` (netstandard2.0) | 위와 같다 | `edf42819315f655ed1bf8241ef7c28ba8791afcfa71cfbf518704d8371daab21` |
 
 `ProjectFileTests.Lib_dlls_match_the_hashes_in_their_readme`가 이 표의 해시와 파일을 비교한다. DLL을 바꾸면 이 표도 같이 고친다.
 
@@ -66,7 +66,8 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
 
 - SECS 시뮬레이터가 쓴다: HSMS 연결(Active/Passive, T3·T5·T6·T7·T8, 링크 테스트), SECS-II 본문 읽기·쓰기, 요청과 응답 짝짓기. GEM 절차(E30)는 쓰지 않는다.
 - NexaGEM 이슈 #11(PR #12)의 고침이 들어 있다: net48에서 접속을 기다리는 중에 멈추면 바로 멈춘다(그전에는 T5가 지나거나 상대가 붙을 때까지 걸렸다).
-- 이번 두 DLL은 PR #16 병합 소스의 동일한 깨끗한 체크아웃에서 .NET SDK 8.0.101로 아래 명령을 실행해 만든 netstandard2.0 산출물이다. ProductVersion은 둘 다 0.1.0+0f58af3d18129f08562ad15b7856d2fca1f0ddd7이다. GEM 동작 Core는 이 제품의 번들에 추가하지 않는다.
+- NexaGEM PR #18의 고침이 들어 있다: 상대가 제어 응답(Select.rsp, Linktest.rsp)의 Session ID를 HSMS-SS 표준값 0xFFFF로 보내도 받는다(PR #16의 DLL은 이 응답을 무시하고 T6 뒤에 연결을 끊었다). `SecsCore`에서 PR #16과 다른 것은 이 고침뿐이다.
+- 이번 두 DLL은 PR #18 커밋의 동일한 깨끗한 체크아웃에서 .NET SDK 8.0.101로 아래 명령을 실행해 만든 netstandard2.0 산출물이다. ProductVersion은 둘 다 0.1.0+995181f111060cef06b53e68654c7874ce4ef395이다. GEM 동작 Core는 이 제품의 번들에 추가하지 않는다.
 - 다시 만들기(.NET SDK 8.0.4xx, NexaGEM 작업 폴더에서):
 
   ```

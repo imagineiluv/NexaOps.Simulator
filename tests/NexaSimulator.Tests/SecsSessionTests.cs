@@ -372,6 +372,57 @@ namespace NexaSimulator.Tests
             }
         }
 
+        /// <summary>HSMS-SS 표준대로 제어 메시지의 Session ID를 늘 0xFFFF로 보내는 상대와 붙어 있어야 한다.</summary>
+        [Theory]
+        [InlineData(ConnectionMode.Active)]
+        [InlineData(ConnectionMode.Passive)]
+        public async Task Raw_hsms_peer_with_the_standard_control_session_id_stays_connected(ConnectionMode mode)
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            if (mode == ConnectionMode.Passive) listener.Stop();
+            var session = new SecsSession(new SecsSessionSettings
+            {
+                Role = mode == ConnectionMode.Active ? EquipmentRole.Host : EquipmentRole.Equipment,
+                Mode = mode, Port = port, DeviceId = 3, T5 = 1, T6 = 1, LinkTest = 1,
+            });
+            try
+            {
+                var up = Connected(session);
+                session.Start();
+                using var peer = mode == ConnectionMode.Active ? await Within(listener.AcceptTcpClientAsync()) : await Within(DialAsync(port));
+                using var wire = peer.GetStream();
+                if (mode == ConnectionMode.Active)
+                {
+                    var select = await Within(ReadRawFrameAsync(wire));
+                    Assert.Equal(1, select[5]);
+                    await WriteRawFrameAsync(wire, 0xFFFF, 0, 0, 2, RawSystemBytes(select), Array.Empty<byte>());
+                }
+                else
+                {
+                    await WriteRawFrameAsync(wire, 0xFFFF, 0, 0, 1, 900, Array.Empty<byte>());
+                    Assert.Equal(2, (await Within(ReadRawFrameAsync(wire)))[5]);
+                }
+
+                await Within(up);
+                // 답을 무시하면 T6 뒤에 링크 테스트를 그만두고 연결을 끊는다. 다음 링크 테스트가 오면 앞의 답을 받은 것이다.
+                for (var i = 0; i < 3; i++)
+                {
+                    var linktest = await Within(ReadRawFrameAsync(wire));
+                    Assert.Equal(5, linktest[5]);
+                    await WriteRawFrameAsync(wire, 0xFFFF, 0, 0, 6, RawSystemBytes(linktest), Array.Empty<byte>());
+                }
+
+                Assert.True(session.IsConnected);
+            }
+            finally
+            {
+                listener.Stop();
+                await session.DisposeAsync();
+            }
+        }
+
         private static async Task SelectRawPeerAsync(NetworkStream wire)
         {
             var select = await Within(ReadRawFrameAsync(wire));
@@ -381,6 +432,24 @@ namespace NexaSimulator.Tests
             var device = (ushort)((select[0] << 8) | select[1]);
             // Echo the project's actual Select control session field and SystemBytes.
             await WriteRawFrameAsync(wire, device, 0, 0, 2, RawSystemBytes(select), Array.Empty<byte>());
+        }
+
+        private static async Task<TcpClient> DialAsync(int port)
+        {
+            while (true)
+            {
+                var client = new TcpClient();
+                try
+                {
+                    await client.ConnectAsync(IPAddress.Loopback, port);
+                    return client;
+                }
+                catch (SocketException)
+                {
+                    client.Close();
+                    await Task.Delay(20);
+                }
+            }
         }
 
         private static uint RawSystemBytes(byte[] frame) =>
