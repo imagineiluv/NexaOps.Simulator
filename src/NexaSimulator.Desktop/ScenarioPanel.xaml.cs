@@ -62,7 +62,7 @@ namespace NexaSimulator.Desktop
         private SecsStep? Step => StepGrid.SelectedItems.Count == 1 ? ((ScenarioStepRow)StepGrid.SelectedItems[0]!).Step : null;
 
         /// <summary>고칠 수 없는 글이 칸에 남아 있는지. 단계에는 앞의 값이 그대로 있다.</summary>
-        private bool HasFieldProblem => new[] { StartProblem, RepeatProblem, WithinProblem, DelayProblem }.Any(t => t.Tag != null);
+        private bool HasFieldProblem => new[] { StartProblem, RepeatProblem, ConditionProblem, WithinProblem, DelayProblem }.Any(t => t.Tag != null);
 
         internal void Init(IScenarioHost host, ScenarioEngine engine, IStepLink link, string folder, LayoutStore layout)
         {
@@ -451,7 +451,7 @@ namespace NexaSimulator.Desktop
             }
 
             foreach (var row in ScenarioEdit.Flatten(scenario.Steps))
-                if (row.Step.Steps?.Count == 0) problems.Add(new ScenarioProblem(row.Step, "되풀이할 단계 없음"));
+                if (row.Step.Steps?.Count == 0) problems.Add(new ScenarioProblem(row.Step, row.Step.IsIf ? "조건 안에 단계 없음" : "되풀이할 단계 없음"));
             if (scenario.StartKind == ScenarioStart.Received)
             {
                 var first = scenario.Steps[0];
@@ -572,7 +572,7 @@ namespace NexaSimulator.Desktop
             if (!(Row?.Scenario is { } scenario) || chosen.Count == 0) return;
             if (!(ScenarioEdit.Group(scenario.Steps, chosen, 2) is { } group))
             {
-                _host!.Notify(NoticeLevel.Warning, "되풀이로 묶지 못함.", "같은 묶음 안에서 이어진 단계만 선택. 되풀이는 " + SecsStep.MaxDepth.ToString(CultureInfo.InvariantCulture) + "겹까지.");
+                _host!.Notify(NoticeLevel.Warning, "되풀이로 묶지 못함.", GroupRule);
                 return;
             }
 
@@ -582,9 +582,35 @@ namespace NexaSimulator.Desktop
             RepeatBox.SelectAll();
         }
 
+        private static string GroupRule => "같은 묶음 안에서 이어진 단계만 선택. 묶음은 " + SecsStep.MaxDepth.ToString(CultureInfo.InvariantCulture) + "겹까지.";
+
+        /// <summary>고른 단계를 조건으로 묶는다. 처음에는 바로 앞에서 받은 메시지의 첫 항목이 SMD의 값과 같을 때로 둔다.</summary>
+        private void OnGroupIf(object sender, RoutedEventArgs e)
+        {
+            var chosen = ChosenSteps();
+            if (!(Row?.Scenario is { } scenario) || chosen.Count == 0) return;
+            var known = StepChecker.ReceivedBefore(scenario.Steps, chosen[0], _link.Smd, itself: false).FirstOrDefault(m => ReceivedValues.Choices(m).Count > 0);
+            if (known is null)
+            {
+                _host!.Notify(NoticeLevel.Warning, "조건으로 묶지 못함.", "앞에 메시지 이름으로 받는 단계 필요. 번호(S2F41)로만 받으면 항목을 알 수 없음.");
+                return;
+            }
+
+            var (key, item) = ReceivedValues.Choices(known)[0];
+            if (!(ScenarioEdit.GroupIf(scenario.Steps, chosen, StepCondition.Format(known.Name, key, "==", item.Value)) is { } group))
+            {
+                _host!.Notify(NoticeLevel.Warning, "조건으로 묶지 못함.", GroupRule);
+                return;
+            }
+
+            ShowSteps(new[] { group });
+            Edited(steps: true);
+            ConditionItemBox.Focus();
+        }
+
         private void OnUngroup(object sender, RoutedEventArgs e)
         {
-            if (!(Row?.Scenario is { } scenario) || !(Step is { IsRepeat: true } group)) return;
+            if (!(Row?.Scenario is { } scenario) || !(Step is { IsGroup: true } group)) return;
             var inside = group.Steps!.ToList();
             ScenarioEdit.Ungroup(scenario.Steps, group);
             ShowSteps(inside);
@@ -635,8 +661,8 @@ namespace NexaSimulator.Desktop
 
         private void OnStepMenuOpened(object sender, RoutedEventArgs e)
         {
-            GroupMenuItem.IsEnabled = GroupButton.IsEnabled;
-            UngroupMenuItem.IsEnabled = Step?.IsRepeat == true;
+            GroupMenuItem.IsEnabled = GroupIfMenuItem.IsEnabled = GroupButton.IsEnabled;
+            UngroupMenuItem.IsEnabled = Step?.IsGroup == true;
             DuplicateStepMenuItem.IsEnabled = DuplicateStepButton.IsEnabled;
             MoveUpMenuItem.IsEnabled = MoveUpButton.IsEnabled;
             MoveDownMenuItem.IsEnabled = MoveDownButton.IsEnabled;
@@ -651,7 +677,7 @@ namespace NexaSimulator.Desktop
             var count = StepGrid.SelectedItems.Count;
             var step = Step;
             GraphHelp.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            GroupButton.IsEnabled = DeleteStepButton.IsEnabled = count > 0;
+            GroupButton.IsEnabled = GroupIfButton.IsEnabled = DeleteStepButton.IsEnabled = count > 0;
             DuplicateStepButton.IsEnabled = MoveUpButton.IsEnabled = MoveDownButton.IsEnabled = step != null;
             StepTitle.Text = step != null ? ((ScenarioStepRow)StepGrid.SelectedItems[0]!).Number + "번 " + ScenarioStepRow.KindOf(step)
                 : count > 1 ? "단계 " + count.ToString(CultureInfo.InvariantCulture) + "개 선택" : string.Empty;
@@ -659,11 +685,12 @@ namespace NexaSimulator.Desktop
             void Show(UIElement field, bool visible) => field.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             Show(MessageField, step?.UsesLink == true && !step.IsWait);
             Show(RepeatField, step?.IsRepeat == true);
-            Show(UngroupButton, step?.IsRepeat == true);
+            Show(ConditionField, step?.IsIf == true);
+            Show(UngroupButton, step?.IsGroup == true);
             Show(WithinField, step != null && (step.IsReceive || step.IsWait));
-            // 되풀이에는 쉬는 시간을 거의 쓰지 않는다. 파일에 적혀 있을 때만 보인다.
-            Show(DelayField, step != null && (!step.IsRepeat || step.DelayValue > TimeSpan.Zero));
-            foreach (var problem in new[] { RepeatProblem, WithinProblem, DelayProblem }) ShowFieldProblem(problem, null);
+            // 묶음에는 쉬는 시간을 거의 쓰지 않는다. 파일에 적혀 있을 때만 보인다.
+            Show(DelayField, step != null && (!step.IsGroup || step.DelayValue > TimeSpan.Zero));
+            foreach (var problem in new[] { RepeatProblem, ConditionProblem, WithinProblem, DelayProblem }) ShowFieldProblem(problem, null);
 
             _loading = true;
             try
@@ -674,6 +701,7 @@ namespace NexaSimulator.Desktop
                     if (step.IsSend) Fill(MessageBox, Sendable(_link.Role).Select(ChoiceOf), step.Send);
                     if (step.IsReceive) Fill(MessageBox, ReceiveChoices(), step.Receive);
                     RepeatBox.Text = (step.Repeat ?? 0).ToString(CultureInfo.InvariantCulture);
+                    if (step.IsIf) ShowCondition(step);
                     WithinBox.Text = DurationText.Format(step.WithinValue);
                     DelayBox.Text = step.IsDelay || step.DelayValue > TimeSpan.Zero ? DurationText.Format(step.DelayValue) : string.Empty;
                     DelayCaption.Text = step.IsDelay ? "쉬는 시간" : "시작 전 쉬는 시간";
@@ -685,6 +713,77 @@ namespace NexaSimulator.Desktop
             }
 
             ShowAnswers();
+        }
+
+        /// <summary>조건의 칸: 앞에서 받은 항목, 비교, 비교할 값.</summary>
+        private void ShowCondition(SecsStep step)
+        {
+            var condition = StepCondition.Parse(step.If!);
+            var before = StepChecker.ReceivedBefore(Row!.Scenario!.Steps, step, _link.Smd);
+            var items = before.SelectMany(m => ReceivedValues.Choices(m).Select(c => ConditionChoice(m.Name, c.Key, string.Empty))).ToList();
+            var wanted = ConditionChoice(condition.Message, condition.Item,
+                before.Any(m => string.Equals(m.Name, condition.Message, StringComparison.OrdinalIgnoreCase)) ? string.Empty : " (앞에서 받지 않음)");
+            var chosen = items.FirstOrDefault(c => string.Equals(c.Value, wanted.Value, StringComparison.OrdinalIgnoreCase));
+            if (chosen is null) items.Insert(0, chosen = wanted);
+            ConditionItemBox.ItemsSource = items;
+            ConditionItemBox.SelectedItem = chosen;
+            ConditionOperatorBox.ItemsSource = Comparisons;
+            ConditionOperatorBox.SelectedItem = Comparisons.First(c => c.Value == condition.Operator);
+            ConditionValueBox.Text = condition.Value;
+        }
+
+        private static readonly ScenarioChoice[] Comparisons =
+        {
+            new ScenarioChoice("==", "같음 (=)"),
+            new ScenarioChoice("!=", "다름 (≠)"),
+            new ScenarioChoice(">", "큼 (>)"),
+            new ScenarioChoice(">=", "크거나 같음 (≥)"),
+            new ScenarioChoice("<", "작음 (<)"),
+            new ScenarioChoice("<=", "작거나 같음 (≤)"),
+        };
+
+        private static ScenarioChoice ConditionChoice(string message, string key, string note) =>
+            new ScenarioChoice(ReceivedValues.Reference(message, key), message + " / " + key + note);
+
+        /// <summary>받은 값을 다른 항목으로 바꾸면 비교할 값도 그 항목의 SMD 값으로 바꾼다.</summary>
+        private void OnConditionItemChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || !(ConditionItemBox.SelectedItem is ScenarioChoice { Value: { } reference })) return;
+            var picked = StepCondition.Parse(reference + " == ");
+            var example = Find(picked.Message) is { } message
+                ? ReceivedValues.Choices(message).Where(c => string.Equals(c.Key, picked.Item, StringComparison.OrdinalIgnoreCase)).Select(c => c.Item.Value).FirstOrDefault()
+                : null;
+            if (example != null)
+            {
+                _loading = true;
+                ConditionValueBox.Text = example;
+                _loading = false;
+            }
+
+            ReadCondition();
+        }
+
+        private void OnConditionOperatorChanged(object sender, SelectionChangedEventArgs e) => ReadCondition();
+
+        private void OnConditionValueChanged(object sender, TextChangedEventArgs e) => ReadCondition();
+
+        private void ReadCondition()
+        {
+            if (_loading || !(Step is { IsIf: true } step) || !(ConditionItemBox.SelectedItem is ScenarioChoice { Value: { } reference })
+                || !(ConditionOperatorBox.SelectedItem is ScenarioChoice { Value: { } comparison })) return;
+            try
+            {
+                step.If = StepCondition.Parse(reference + " " + comparison + " " + ConditionValueBox.Text).ToString();
+                ShowFieldProblem(ConditionProblem, null);
+            }
+            catch (FormatException)
+            {
+                ShowFieldProblem(ConditionProblem, comparison == "==" || comparison == "!=" ? "받은 값이나 =로 시작하는 값은 사용 불가" : "크기 비교에는 수 필요. 예: 10");
+                ShowRun();
+                return;
+            }
+
+            Edited(steps: true);
         }
 
         /// <summary>메시지에 따라 달라지는 칸: 답, 값까지 비교, 보낼 값.</summary>

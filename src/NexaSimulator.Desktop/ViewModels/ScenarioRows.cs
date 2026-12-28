@@ -227,14 +227,18 @@ namespace NexaSimulator.Desktop.ViewModels
 
         public Thickness Indent { get; }
 
+        /// <summary>마지막 실행에서 조건이 맞았는지. 보지 않았거나 조건이 아니면 null.</summary>
+        public bool? Matched { get; private set; }
+
         public string KindText => KindOf(Step);
 
-        public string KindGlyph => Step.IsSend ? "\uE74A" : Step.IsReceive ? "\uE74B" : Step.IsRepeat ? "\uE8EE" : Step.IsWait ? "\uE71B" : "\uE823";
+        public string KindGlyph => Step.IsSend ? "\uE74A" : Step.IsReceive ? "\uE74B" : Step.IsRepeat ? "\uE8EE" : Step.IsIf ? "\uE71C" : Step.IsWait ? "\uE71B" : "\uE823";
 
-        /// <summary>내용 칸의 앞: 메시지, 시간, 횟수.</summary>
+        /// <summary>내용 칸의 앞: 메시지, 시간, 횟수, 조건.</summary>
         public string What => Step.IsSend ? Step.Send!
             : Step.IsReceive ? Step.Receive!
             : Step.IsRepeat ? Step.Repeat == 0 ? "중지할 때까지" : (Step.Repeat ?? 0).ToString(CultureInfo.InvariantCulture) + "번"
+            : Step.IsIf ? StepCondition.Parse(Step.If!).Brief
             : Step.IsWait ? "상대가 연결할 때까지"
             : DurationText.Words(Step.DelayValue);
 
@@ -244,6 +248,7 @@ namespace NexaSimulator.Desktop.ViewModels
             get
             {
                 var parts = new List<string>();
+                if (Step.IsIf) parts.Add("받은 " + StepCondition.Parse(Step.If!).Message);
                 if (Step.IsSend && !string.IsNullOrWhiteSpace(Step.Reply)) parts.Add("답 " + Step.Reply);
                 if (Step.IsReceive && !string.IsNullOrWhiteSpace(Step.Answer)) parts.Add("답 " + Step.Answer);
                 if (Step.Set is { Count: > 0 } set) parts.Add(set.Count == 1 ? set.Keys.First() + "=" + ReceivedValues.Brief(set.Values.First() ?? string.Empty) : "값 " + set.Count + "개 변경");
@@ -256,7 +261,7 @@ namespace NexaSimulator.Desktop.ViewModels
         /// <summary>칸이 좁아 잘린 글을 모두 보인다.</summary>
         public string Tip => (What + "\n" + More.Trim().Replace(" · ", "\n")).Trim();
 
-        public static string KindOf(SecsStep step) => step.IsSend ? "보내기" : step.IsReceive ? "받기" : step.IsRepeat ? "되풀이" : step.IsWait ? "연결 대기" : "쉬기";
+        public static string KindOf(SecsStep step) => step.IsSend ? "보내기" : step.IsReceive ? "받기" : step.IsRepeat ? "되풀이" : step.IsIf ? "조건" : step.IsWait ? "연결 대기" : "쉬기";
 
         public void Refresh() => Changed(nameof(What), nameof(More), nameof(Tip));
 
@@ -264,6 +269,7 @@ namespace NexaSimulator.Desktop.ViewModels
         /// <param name="running">그 실행이 아직 도는지. 끝났는데 도는 단계로 남은 것은 거기서 멈춘 것이다.</param>
         public void ShowResult(StepProgress? result, bool running)
         {
+            Matched = result?.Matched;
             if (result is null)
             {
                 ShowState(string.Empty, string.Empty);

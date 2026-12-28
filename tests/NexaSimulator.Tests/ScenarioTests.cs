@@ -316,6 +316,22 @@ namespace NexaSimulator.Tests
             Assert.True(run.State == ScenarioRunState.Done, run.Problem);
         }
 
+        [Theory]
+        [InlineData(0, 5)]
+        [InlineData(1, 1)]
+        public async Task A_request_right_behind_a_reply_is_answered_by_that_replys_branch(byte ack, byte code)
+        {
+            // 상대가 답(S6F12)에 바로 이어 요청을 보낸다. 보내기 단계가 답을 돌려받기 전에 요청이 먼저 처리된다.
+            var link = new ReplyThenRequestLink(ack);
+            var sequence = new StepSequence(Scenario.Parse(
+                "steps:\n  - repeat: 2\n    steps:\n      - send: S6F11_LotStarted\n        reply: S6F12_EventReportAck\n" +
+                "      - if: '{received:S6F12_EventReportAck/ACKC6} == 0'\n        steps:\n          - receive: S1F13\n            answer: S1F14_EstablishCommAck\n            set: { COMMACK: 5 }\n" +
+                "      - if: '{received:S6F12_EventReportAck/ACKC6} != 0'\n        steps:\n          - receive: S1F13\n            answer: S1F14_EstablishCommAck\n            set: { COMMACK: '{received:S6F12_EventReportAck/ACKC6}' }\n").Steps, _ => link, _ => { });
+            link.Pick = request => sequence.AnswerFor(link, request);
+            Assert.True(await Within(sequence.RunAsync(CancellationToken.None)), sequence.Current?.Text);
+            Assert.Equal(new Item?[] { Ack(code), Ack(code) }, link.Answers.Select(a => a?.Root));
+        }
+
         [Fact]
         public async Task Received_values_go_into_the_answer_and_the_next_messages()
         {
@@ -700,7 +716,7 @@ namespace NexaSimulator.Tests
         {
             var scenarios = new List<Scenario>();
             Assert.Empty(ScenarioSet.Load(TestSupport.Sample("secs", "scenarios"), Example(), scenarios));
-            Assert.Equal(new[] { "LOT 진행", "연결 확인" }, scenarios.Select(s => s.DisplayName).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.Equal(new[] { "LOT 진행", "LOT 확인", "연결 확인" }, scenarios.Select(s => s.DisplayName).OrderBy(n => n, StringComparer.Ordinal));
         }
 
         [Fact]
@@ -799,6 +815,42 @@ namespace NexaSimulator.Tests
             var run = await pair.EndedAsync();
             Assert.Equal(ScenarioRunState.Done, run.State);
             Assert.Single(pair.HostReceived(6, 11));
+        }
+
+        /// <summary>보내면 답과 다음 요청이 붙어서 오는 연결. 답을 돌려주기 전에 그 요청의 답을 고른다.</summary>
+        private sealed class ReplyThenRequestLink : IStepLink, IStepWireEvidence
+        {
+            private readonly byte _ack;
+            private uint _bytes = 100;
+
+            public ReplyThenRequestLink(byte ack) => _ack = ack;
+
+            public Func<SecsMessage, SecsMessage?> Pick { get; set; } = _ => null;
+
+            public List<SecsMessage?> Answers { get; } = new List<SecsMessage?>();
+
+            public string Name => "EQ01";
+
+            public bool IsConnected => true;
+
+            public string StateText => string.Empty;
+
+            public EquipmentRole Role => EquipmentRole.Equipment;
+
+            public SmdFile Smd { get; } = Example();
+
+            public ReceivedMessages Received { get; } = new ReceivedMessages();
+
+            public Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null)
+            {
+                Received.Add(SecsLog.Read("RECV S6F12 SB=1 <B 0x0" + _ack + ">").Single());
+                var asked = Received.Add(SecsLog.Read("RECV S1F13 W SB=" + ++_bytes + " <L>").Single());
+                var request = new SecsMessage(1, 13, true, asked.Entry.SystemBytes!.Value, asked.Entry.Body!.Item);
+                Answers.Add(Pick(request));
+                return Task.FromResult<SecsMessage?>(new SecsMessage(6, 12, false, 1, Item.B(_ack)));
+            }
+
+            public bool HasSentReply(LogEntry request, byte function, Item? expectedBody) => Answers.LastOrDefault()?.Root?.Equals(expectedBody) == true;
         }
 
         private sealed class HostSide : IDisposable

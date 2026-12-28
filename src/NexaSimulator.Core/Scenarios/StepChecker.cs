@@ -43,7 +43,7 @@ namespace NexaSimulator.Scenarios
         /// <summary>
         /// 이 단계가 보낼 값에 옮겨 적을 수 있는 메시지: 앞 단계가 이름으로 받는 것과, 이 단계가 받기면 지금 받는 것. 가까운 것부터.
         /// </summary>
-        public static IReadOnlyList<SmdMessage> ReceivedBefore(IReadOnlyList<SecsStep> steps, SecsStep step, SmdFile smd)
+        public static IReadOnlyList<SmdMessage> ReceivedBefore(IReadOnlyList<SecsStep> steps, SecsStep step, SmdFile smd, bool itself = true)
         {
             var found = new List<SmdMessage>();
             Visit(steps);
@@ -54,7 +54,7 @@ namespace NexaSimulator.Scenarios
                 foreach (var at in list)
                 {
                     var last = ReferenceEquals(at, step);
-                    var name = at.IsReceive ? at.Receive : last ? null : at.Reply;
+                    var name = last && !itself ? null : at.IsReceive ? at.Receive : last ? null : at.Reply;
                     if (!string.IsNullOrWhiteSpace(name) && !SecsStep.TrySxFy(name, out _, out _) && Find(smd, name!) is { } message)
                     {
                         found.Remove(message);

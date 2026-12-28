@@ -187,6 +187,83 @@ namespace NexaSimulator.Tests
         });
 
         [Fact]
+        public void Steps_are_run_only_when_a_received_value_fits() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                Assert.True(window.OpenSmd(SampleSmd()));
+                var pane = ShowScenarios(window);
+                var grid = Part<DataGrid>(pane, "StepGrid");
+                var canvas = Part<NexaSimulator.Desktop.Controls.WorkflowCanvas>(pane, "FlowCanvas");
+                Press(pane, "NewButton");
+                Press(pane, "AddReceiveButton");
+                Pick(pane, "MessageBox", "S2F41");
+                Press(pane, "AddSendButton");
+                Pick(pane, "MessageBox", "S6F11_LotStarted");
+
+                // 번호로만 받으면 견줄 항목을 알 수 없어 묶지 않는다.
+                Press(pane, "GroupIfButton");
+                Assert.Equal(2, Steps(pane).Count);
+                grid.SelectedIndex = 0;
+                Pick(pane, "MessageBox", "S2F41_Start");
+                grid.SelectedIndex = 1;
+                Press(pane, "GroupIfButton");
+                var step = pane.Rows[0].Scenario!.Steps[1];
+                Assert.Equal("{received:S2F41_Start/RCMD} == START", step.If);
+                Assert.Equal(new[] { "받기", "조건", "보내기" }, Steps(pane).Select(s => s.KindText));
+                Assert.Equal("RCMD = START", Steps(pane)[1].What);
+                Assert.Equal(Visibility.Visible, Part<FrameworkElement>(pane, "ConditionField").Visibility);
+                Assert.Equal(Visibility.Collapsed, Part<FrameworkElement>(pane, "RepeatField").Visibility);
+                Assert.Equal(Visibility.Collapsed, Part<FrameworkElement>(pane, "DelayField").Visibility);
+
+                // 항목을 바꾸면 비교할 값도 그 항목의 값이 된다.
+                Pick(pane, "ConditionItemBox", "{received:S2F41_Start/LOTID}");
+                Assert.Equal("{received:S2F41_Start/LOTID} == LOT001", step.If);
+                Pick(pane, "ConditionOperatorBox", "!=");
+                Part<TextBox>(pane, "ConditionValueBox").Text = "LOT777";
+                Assert.Equal("{received:S2F41_Start/LOTID} != LOT777", step.If);
+                Assert.Equal("LOTID ≠ LOT777", Steps(pane)[1].What);
+
+                // 크기는 수일 때만 견준다. 고칠 때까지 앞의 조건을 둔다.
+                Pick(pane, "ConditionOperatorBox", ">");
+                Assert.Equal(Visibility.Visible, Part<FrameworkElement>(pane, "ConditionProblem").Visibility);
+                Assert.Equal("{received:S2F41_Start/LOTID} != LOT777", step.If);
+                Assert.False(Part<Button>(pane, "RunButton").IsEnabled);
+                Part<TextBox>(pane, "ConditionValueBox").Text = "10";
+                Assert.Equal("{received:S2F41_Start/LOTID} > 10", step.If);
+                Assert.Equal(Visibility.Collapsed, Part<FrameworkElement>(pane, "ConditionProblem").Visibility);
+                Assert.Empty(pane.Rows[0].Problems);
+
+                // 다음 단계로 가는 길은 둘이다: 안의 단계를 하고, 건너뛰고.
+                grid.SelectedItems.Clear();
+                Press(pane, "AddDelayButton");
+                Assert.Equal(new[] { "1>2 out", "2>2-1 맞으면", "2-1>3 out", "2>3 아니면" }, canvas.Model!.Edges.Select(x => x.FromNode + ">" + x.ToNode + " " + x.FromPort));
+                Assert.Equal(new[] { "맞으면", "아니면" }, canvas.Model.FindNode("2")!.OutputPorts);
+
+                // 되풀이 안의 조건은 두 길 모두 되풀이로 돌아간다.
+                grid.SelectedIndex = 1;
+                Press(pane, "GroupButton");
+                Assert.Equal(new[] { "1>2 out", "2>2-1 실행", "2-1>2-1-1 맞으면", "2-1-1>2 반복", "2-1>2 아니면", "2>3 완료" },
+                    canvas.Model.Edges.Select(x => x.FromNode + ">" + x.ToNode + " " + x.FromPort));
+                Press(pane, "UndoButton");
+
+                // 앞의 받기를 지우면 조건에 표시되고, 묶음을 풀면 안의 단계만 남는다.
+                grid.SelectedIndex = 0;
+                Press(pane, "DeleteStepButton");
+                Assert.Equal("앞 단계에서 받지 않는 메시지: S2F41_Start", Assert.Single(pane.Rows[0].Problems).Text);
+                grid.SelectedIndex = 0;
+                Assert.EndsWith("(앞에서 받지 않음)", ((ScenarioChoice)Part<ComboBox>(pane, "ConditionItemBox").SelectedItem).Label);
+                Press(pane, "UngroupButton");
+                Assert.Equal(new[] { "보내기", "쉬기" }, Steps(pane).Select(s => s.KindText));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        [Fact]
         public void What_is_wrong_is_shown_on_the_step_and_stops_the_run() => _wpf.Run(() =>
         {
             Write("wrong", "name: 틀린 것\nsteps:\n  - delay: 1s\n  - send: S9F99_None\n");

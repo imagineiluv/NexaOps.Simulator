@@ -237,6 +237,27 @@
                   <TextBox x:Name="RepeatBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="되풀이 횟수" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnRepeatChanged" />
                   <TextBlock x:Name="RepeatProblem" Style="{StaticResource FieldProblem}" />
                 </StackPanel>
+                <StackPanel x:Name="ConditionField" Margin="0,0,0,8">
+                  <TextBlock Style="{StaticResource Caption}" Text="앞에서 받은 값" />
+                  <ComboBox x:Name="ConditionItemBox" AutomationProperties.Name="앞에서 받은 값" DisplayMemberPath="Label" SelectionChanged="OnConditionItemChanged" MaxDropDownHeight="360" Margin="0,0,0,8" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="136" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,8,0">
+                      <TextBlock Style="{StaticResource Caption}" Text="비교" />
+                      <ComboBox x:Name="ConditionOperatorBox" AutomationProperties.Name="비교" DisplayMemberPath="Label" SelectionChanged="OnConditionOperatorChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Style="{StaticResource Caption}" Text="비교할 값" />
+                      <TextBox x:Name="ConditionValueBox" AutomationProperties.Name="비교할 값" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnConditionValueChanged" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock x:Name="ConditionProblem" Style="{StaticResource FieldProblem}" />
+                  <TextBlock Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="맞으면 안의 단계 실행, 아니면 건너뜀. 반대 경우의 단계는 비교가 '다름'인 조건으로 따로 묶기." />
+                </StackPanel>
                 <StackPanel x:Name="WithinField" Margin="0,0,0,8">
                   <TextBlock Style="{StaticResource Caption}" Text="기다리는 시간(0이면 제한 없음)" />
                   <TextBox x:Name="WithinBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="기다리는 시간" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnWithinChanged"
@@ -249,7 +270,7 @@
                            ToolTip="예: 500ms, 10s, 1m" />
                   <TextBlock x:Name="DelayProblem" Style="{StaticResource FieldProblem}" />
                 </StackPanel>
-                <Button x:Name="UngroupButton" Content="되풀이 풀기" HorizontalAlignment="Left" Click="OnUngroup" ToolTip="안의 단계는 그대로 두고 묶음만 없애기" />
+                <Button x:Name="UngroupButton" Content="묶음 풀기" HorizontalAlignment="Left" Click="OnUngroup" ToolTip="안의 단계는 그대로 두고 묶음만 없애기" />
                 <StackPanel x:Name="SetField">
                   <TextBlock Style="{StaticResource Caption}" Text="보낼 값(빈 칸이면 SMD 값)" />
                   <ItemsControl x:Name="ValueList" AutomationProperties.Name="보낼 값" Focusable="False">
@@ -313,7 +334,7 @@
             <TabItem Header="연결">
               <DockPanel Margin="8,10">
                 <TextBlock Style="{StaticResource Nx.Muted}" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="4,0,4,8"
-                           Text="위에서 아래 순서로 실행합니다. 여러 단계를 선택해 되풀이로 묶을 수 있습니다."/>
+                           Text="위에서 아래 순서로 실행합니다. 여러 단계를 선택해 되풀이나 조건으로 묶을 수 있습니다."/>
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                   <Button Content="위로" Click="OnMoveUp" IsEnabled="{Binding IsEnabled, ElementName=MoveUpButton}" Margin="0,0,6,0"/>
                   <Button Content="아래로" Click="OnMoveDown" IsEnabled="{Binding IsEnabled, ElementName=MoveDownButton}" Margin="0,0,6,0"/>
@@ -345,6 +366,13 @@
                   <TextBlock Text="되풀이로 묶기" />
                 </StackPanel>
               </Button>
+              <Button x:Name="GroupIfButton" Style="{StaticResource Nx.GhostButton}" Click="OnGroupIf" AutomationProperties.Name="조건으로 묶기"
+                      ToolTip="고른 단계를 묶어 앞에서 받은 값이 맞을 때만 실행. Ctrl·Shift로 여러 줄 선택">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Style="{StaticResource Nx.ButtonIcon}" Text="&#xE71C;" />
+                  <TextBlock Text="조건으로 묶기" />
+                </StackPanel>
+              </Button>
                 </WrapPanel>
                 <DataGrid x:Name="StepGrid" AutomationProperties.Name="단계 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="48" SelectionMode="Extended" HorizontalScrollBarVisibility="Disabled"
                           CanUserSortColumns="False" SelectionChanged="OnStepSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
@@ -356,7 +384,8 @@
                       <MenuItem Header="연결 대기 추가" Click="OnAddWait" />
                       <Separator />
                       <MenuItem x:Name="GroupMenuItem" Header="되풀이로 묶기" Click="OnGroup" />
-                      <MenuItem x:Name="UngroupMenuItem" Header="되풀이 풀기" Click="OnUngroup" />
+                      <MenuItem x:Name="GroupIfMenuItem" Header="조건으로 묶기" Click="OnGroupIf" />
+                      <MenuItem x:Name="UngroupMenuItem" Header="묶음 풀기" Click="OnUngroup" />
                       <Separator />
                       <MenuItem x:Name="DuplicateStepMenuItem" Header="복제" InputGestureText="Ctrl+D" Click="OnDuplicateStep" />
                       <MenuItem x:Name="MoveUpMenuItem" Header="위로" InputGestureText="Alt+↑" Click="OnMoveUp" />

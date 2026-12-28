@@ -37,7 +37,7 @@ namespace NexaSimulator.Scenarios
 
         public SecsStep Step { get; }
 
-        /// <summary>끝난 조건 단계가 맞았는지. 다른 단계면 null.</summary>
+        /// <summary>조건 단계가 맞았는지. 아직 보지 않았거나 다른 단계면 null.</summary>
         public bool? Matched { get; }
 
         /// <summary>단계 번호. 되풀이나 조건 안의 단계는 "3-2".</summary>
@@ -158,10 +158,23 @@ namespace NexaSimulator.Scenarios
                     received = _received;
                     // 조건을 미리 볼 때 쓰는 값. 앞으로 새로 받을 메시지의 옛 값으로는 보지 않는다.
                     var sure = _received;
+                    var sending = _frames.LastOrDefault()?.Sending;
                     _cursors.TryGetValue(link, out var cursor);
                     foreach (var (next, at) in Upcoming(group => Holds(group, sure)))
                     {
-                        if (next.IsSend) sure = sure.Without(next.Reply);
+                        if (next.IsSend)
+                        {
+                            sure = sure.Without(next.Reply);
+                            // 답을 받자마자 온 요청이다. 보내기 단계가 그 답을 아직 적지 않았어도 값으로 쓴다.
+                            if (sending is { } sent && ReferenceEquals(sent.Step, next) && ReplyTo(sent, link, number) is { } arrived)
+                            {
+                                sure = sure.With(sent.Link.Smd, next.Reply!, arrived.Entry.Body?.Item);
+                                received = received.With(sent.Link.Smd, next.Reply!, arrived.Entry.Body?.Item);
+                            }
+
+                            sending = null;
+                        }
+
                         if (!next.IsReceive) continue;
                         sure = sure.Without(next.Receive);
                         if (!ReferenceEquals(_link(next), link)) continue;
@@ -279,10 +292,15 @@ namespace NexaSimulator.Scenarios
                         return WorkflowNodeResult.Failed(ex.Message);
                     }
 
-                    // 되풀이 번호는 바깥 것을 이어 쓴다.
-                    if (holds && !await RunGraphAsync(graph.Body(i), rounds, stop))
-                        return WorkflowNodeResult.Failed(Current!.Where + ": " + Current.Text);
                     var value = condition.Item + " = " + (actual.Trim().Length == 0 ? "빈 값" : actual.Trim());
+                    if (holds)
+                    {
+                        // 되풀이 번호는 바깥 것을 이어 쓴다.
+                        Tell(StepState.Running, "조건이 맞아 안의 단계를 한다: " + value, "맞음: " + value, matched: true);
+                        if (!await RunGraphAsync(graph.Body(i), rounds, stop))
+                            return WorkflowNodeResult.Failed(Current!.Where + ": " + Current.Text);
+                    }
+
                     Tell(StepState.Done, (holds ? "조건이 맞아 안의 단계를 했다: " : "조건이 맞지 않아 건너뛰었다: ") + value, (holds ? "맞음: " : "건너뜀: ") + value, matched: holds);
                     return new WorkflowNodeResult(WorkflowNodeStatus.Succeeded);
                 }
@@ -305,7 +323,7 @@ namespace NexaSimulator.Scenarios
                 }
 
                 var (ok, text, brief) = step.IsWait ? await ConnectedAsync(step, link!, stop)
-                    : step.IsSend ? await SendAsync(step, link!, rounds, stop)
+                    : step.IsSend ? await SendAsync(step, link!, frame, rounds, stop)
                     : step.IsReceive ? await ReceiveAsync(step, link!, frame, rounds, stop)
                     : (true, "쉬었다: " + DurationText.Format(delay), "완료");
                 Tell(ok ? StepState.Done : StepState.Failed, text, brief);
@@ -325,7 +343,7 @@ namespace NexaSimulator.Scenarios
             return (true, "붙었다(" + (DateTimeOffset.Now - started).TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture) + "초)", "연결됨");
         }
 
-        private async Task<(bool Ok, string Text, string Brief)> SendAsync(SecsStep step, IStepLink link, long round, CancellationToken stop)
+        private async Task<(bool Ok, string Text, string Brief)> SendAsync(SecsStep step, IStepLink link, Frame frame, long round, CancellationToken stop)
         {
             var definition = StepChecker.Find(link.Smd, step.Send!);
             if (definition is null) return (false, "SMD에 메시지 '" + step.Send!.Trim() + "'가 없다.", "SMD에 메시지 없음");
@@ -334,7 +352,12 @@ namespace NexaSimulator.Scenarios
             try
             {
                 ReceivedBodies received;
-                lock (_gate) received = _received;
+                lock (_gate)
+                {
+                    received = _received;
+                    frame.Sending = (step, link, link.Received.LastNumber);
+                }
+
                 var body = StepValues.Apply(definition, step.Set, round, received, true).Body?.ToItem(sending: true);
                 reply = await StoppableAsync(link.SendAsync(definition.Stream, definition.Function, definition.Wait, body, definition.Name), stop);
             }
@@ -498,6 +521,12 @@ namespace NexaSimulator.Scenarios
             return await send;
         }
 
+        /// <summary>보내는 중인 단계의 답이 이미 와 있으면 그것.</summary>
+        /// <param name="before">같은 연결로 온 요청의 번호. 그보다 먼저 온 것만 본다.</param>
+        private static ReceivedMessage? ReplyTo((SecsStep Step, IStepLink Link, long After) sent, IStepLink link, long before) =>
+            string.IsNullOrWhiteSpace(sent.Step.Reply) || !ReferenceEquals(sent.Link, link) ? null
+                : link.Received.After(sent.After).FirstOrDefault(m => m.Number < before && Matches(link.Smd, sent.Step.Reply!, m.Entry.Stream, m.Entry.Function, m.Entry.Body?.Item, sent.Step.Values).Same);
+
         /// <summary>조건이 맞는 것을 지금 알 수 있는지. 아직 받지 않은 값이면 거짓이다.</summary>
         private static bool Holds(SecsStep group, ReceivedBodies received)
         {
@@ -567,10 +596,14 @@ namespace NexaSimulator.Scenarios
             /// <summary>지금 단계(receive)가 메시지를 맞췄는지.</summary>
             public bool Passed { get; set; }
 
+            /// <summary>지금 단계(send)가 보내기 시작했으면 그 연결과, 그때까지 받은 것의 번호.</summary>
+            public (SecsStep Step, IStepLink Link, long After)? Sending { get; set; }
+
             public void Move(int index)
             {
                 Index = index;
                 Passed = false;
+                Sending = null;
             }
         }
 
