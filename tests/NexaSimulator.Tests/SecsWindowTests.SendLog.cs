@@ -17,6 +17,40 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Sender_buttons_switch_both_directions_without_losing_edits() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                ((ComboBox)window.FindName("RoleBox")).SelectedIndex = 1;
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S2F41 W <L 2 <A 5 'START'> <L 0 CPCOUNT>>\nRECV S1F1 W\nS1F3 W");
+                var row = send.Rows[0];
+                row.Fields[0].Value = "STOP";
+                var host = (RadioButton)send.FindName("HostSender");
+                Assert.True(host.IsEnabled);
+                host.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, host));
+                Assert.True(host.IsChecked);
+                Assert.Equal("호스트", row.Sender);
+                Assert.True(row.CanSend);
+                Assert.Equal("장비", send.Rows[1].Sender);
+                Assert.False(send.Rows[1].CanSend);
+                Assert.False(send.Rows[2].CanSend);
+                Assert.Equal("STOP", row.Fields[0].Value);
+                var equipment = (RadioButton)send.FindName("EquipmentSender");
+                equipment.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, equipment));
+                Assert.True(equipment.IsChecked);
+                Assert.False(row.CanSend);
+                Assert.Equal("호스트", send.Rows[1].Sender);
+                Assert.True(send.Rows[1].CanSend);
+                Assert.Equal("STOP", send.Rows[0].Fields[0].Value);
+                Press(send, "ResetButton");
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
         public void Log_editor_keeps_named_parameter_list_and_edits_the_first_pair() => _wpf.Run(() =>
         {
             var window = Open();

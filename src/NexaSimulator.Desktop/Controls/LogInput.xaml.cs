@@ -47,6 +47,11 @@ namespace NexaSimulator.Desktop.Controls
         /// <summary>로그를 남긴 쪽.</summary>
         public EquipmentRole Writer => WriterBox.SelectedIndex == 1 ? EquipmentRole.Host : EquipmentRole.Equipment;
 
+        internal void UseExternalWriterSelector() => WriterPanel.Visibility = Visibility.Collapsed;
+
+        internal void SelectWriter(EquipmentRole writer) =>
+            WriterBox.SelectedIndex = writer == EquipmentRole.Host ? 1 : 0;
+
         /// <summary>넣은 로그가 없는지.</summary>
         public bool IsEmpty => _text is null ? Entries.Count == 0 : _text.Trim().Length == 0;
 
