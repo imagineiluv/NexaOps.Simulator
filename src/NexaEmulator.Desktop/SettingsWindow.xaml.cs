@@ -13,6 +13,7 @@ using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Runtime;
 using NexaEmulator.Tags;
 using NexaFramework.Design;
+using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
 
@@ -54,12 +55,16 @@ namespace NexaEmulator.Desktop
                 _checkTimer.Stop();
                 RunCheck();
             };
+            Dialogs = new WindowDialogs(this);
             DesignTheme.Follow(this);
             PreviewKeyDown += OnPreviewKey;
             Closing += OnClosing;
 
             if (path is null || !TryLoad(path)) NewSettings();
         }
+
+        /// <summary>이 창 위에 묻는 길. 시험은 답을 대신 정한다.</summary>
+        public IDialogs Dialogs { get; set; }
 
         /// <summary>이 창에서 마지막으로 저장한 파일. 저장하지 않았으면 null.</summary>
         public string? SavedPath { get; private set; }
@@ -459,20 +464,11 @@ namespace NexaEmulator.Desktop
             var errors = SettingsChecker.Check(settings).Where(f => f.Level == CheckLevel.Error).ToList();
             if (errors.Count > 0)
             {
-                var lines = errors.Take(6).Select(f => "• " + (f.Device != null ? f.Device.Name + ": " : string.Empty) + f.Message);
-                var answer = MessageBox.Show(this,
-                    "오류 " + errors.Count + "개.\n\n" + string.Join("\n", lines) + (errors.Count > 6 ? "\n…" : string.Empty) +
-                    "\n\n그래도 저장? 오류가 있는 장치는 시작 안 됨.",
-                    "설정 저장", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (answer != MessageBoxResult.Yes) return false;
+                var lines = errors.Select(f => (f.Device != null ? f.Device.Name + ": " : string.Empty) + f.Message).ToList();
+                if (Dialogs.Ask(Questions.SaveWithErrors(lines)) != DialogAnswer.Accept) return false;
             }
 
-            if (_hasComments)
-            {
-                var answer = MessageBox.Show(this, "저장하면 이 파일의 주석(#)이 없어짐. 저장?", "설정 저장",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
-                if (answer != MessageBoxResult.Yes) return false;
-            }
+            if (_hasComments && Dialogs.Ask(Questions.SaveWithoutComments()) != DialogAnswer.Accept) return false;
 
             foreach (var device in settings.Devices)
             {
@@ -560,10 +556,9 @@ namespace NexaEmulator.Desktop
         private bool ConfirmDiscard()
         {
             if (!_dirty) return true;
-            var answer = MessageBox.Show(this, "저장 안 한 변경 있음. 저장?", "에뮬레이터 설정",
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-            if (answer == MessageBoxResult.Cancel) return false;
-            if (answer == MessageBoxResult.Yes) return Save();
+            var answer = Dialogs.Ask(Questions.SaveSettings());
+            if (answer == DialogAnswer.Cancel) return false;
+            if (answer == DialogAnswer.Accept) return Save();
             MarkClean();
             return true;
         }

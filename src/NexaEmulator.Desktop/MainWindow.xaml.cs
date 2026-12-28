@@ -18,6 +18,7 @@ using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Runtime;
 using NexaEmulator.Workflows;
 using NexaFramework.Design.ViewModels;
+using NexaFramework.Design.Wpf;
 using NexaFramework.Workflow.Definitions;
 using NexaLogic.Plc.Simulator;
 using NexaOps.Common;
@@ -94,9 +95,13 @@ namespace NexaEmulator.Desktop
         // Windows를 끄거나 로그아웃하는 중. 물음이 끄기를 막지 않게 한다.
         private bool _sessionEnding;
 
+        /// <summary>이 창 위에 묻는 길. 시험은 답을 대신 정한다.</summary>
+        public IDialogs Dialogs { get; set; }
+
         public MainWindow()
         {
             InitializeComponent();
+            Dialogs = new WindowDialogs(this);
             DesignTheme.Follow(this);
             ShowSettingsName(null);
             VersionText.Text = BuildInfo.Display;

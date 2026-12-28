@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaEmulator.Desktop.Controls;
 using NexaEmulator.Desktop.ViewModels;
@@ -82,9 +83,9 @@ namespace NexaEmulator.Desktop
         private bool ConfirmDiscard()
         {
             if (!_dirty || _editing is null || _editingPath is null) return true;
-            var answer = MessageBox.Show(this, "'" + _editing.Name + "'의 변경을 저장할까?", "저장 안 한 변경", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Cancel) return false;
-            if (answer == MessageBoxResult.Yes) return SaveEditing();
+            var answer = Dialogs.Ask(Questions.SaveWorkflow(_editing.Name));
+            if (answer == DialogAnswer.Cancel) return false;
+            if (answer == DialogAnswer.Accept) return SaveEditing();
             _dirty = false;
             return true;
         }
@@ -146,9 +147,9 @@ namespace NexaEmulator.Desktop
             CommitPendingEdits();
             if (_dirty)
             {
-                var answer = MessageBox.Show(this, "저장하지 않은 변경 있음. 저장하고 실행?", "실행", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Cancel) return;
-                if (answer == MessageBoxResult.Yes && !SaveEditing()) return;
+                var answer = Dialogs.Ask(Questions.SaveAndRun());
+                if (answer == DialogAnswer.Cancel) return;
+                if (answer == DialogAnswer.Accept && !SaveEditing()) return;
             }
 
             var entry = engine.Workflows.FirstOrDefault(w => PathEquals(w.FilePath, _editingPath));

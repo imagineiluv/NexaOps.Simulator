@@ -4,15 +4,14 @@ using System.Windows;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common;
-using NexaOps.Common.Wpf;
 
-namespace NexaEmulator.Desktop
+namespace NexaOps.Common.Wpf
 {
     /// <summary>
     /// NexaFramework.Design.Wpf를 쓰는 창과 NexaOps.Common.Wpf를 쓰는 창이 함께 있는 동안, 앞의 것을 제품의 밝게/어둡게에 맞춘다.
     /// 고대비는 테마가 스스로 따라간다. nexa-default가 이 제품의 파란색과 가장 가깝다.
     /// </summary>
-    internal static class DesignTheme
+    public static class DesignTheme
     {
         /// <summary>알림의 무게마다 라이브러리의 색과 그림.</summary>
         public static VisualTone ToneOf(NoticeLevel level) => level switch
