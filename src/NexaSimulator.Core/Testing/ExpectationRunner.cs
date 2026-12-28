@@ -182,7 +182,7 @@ namespace NexaSimulator.Testing
             return found?.Link;
         }
 
-        private static IEnumerable<SecsStep> Flat(IEnumerable<SecsStep> steps) => steps.SelectMany(s => s.IsRepeat ? Flat(s.Steps!) : new[] { s });
+        private static IEnumerable<SecsStep> Flat(IEnumerable<SecsStep> steps) => steps.SelectMany(s => s.IsGroup ? Flat(s.Steps!) : new[] { s });
 
         private static string Clock(DateTimeOffset at) => at.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
     }

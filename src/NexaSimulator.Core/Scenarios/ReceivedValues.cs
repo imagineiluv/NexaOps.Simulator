@@ -8,7 +8,7 @@ using NexaSimulator.Secs;
 namespace NexaSimulator.Scenarios
 {
     /// <summary>
-    /// <c>set</c>의 값에 적는 <c>{received:메시지/항목}</c>: 같은 실행에서 앞서 받은 메시지의 값. 메시지는 앞 단계의 receive나 reply에 적은 SMD의 이름이다.
+    /// <c>set</c>의 값과 <c>if</c>에 적는 <c>{received:메시지/항목}</c>: 같은 실행에서 앞서 받은 메시지의 값. 메시지는 앞 단계의 receive나 reply에 적은 SMD의 이름이다.
     /// 항목은 <c>set</c>과 같이 이름이나 자리로 적는다. S2F41의 CPNAME·CPVAL처럼 이름과 값이 짝인 것은 그 이름(예: LOTID)으로 적으면 차례가 달라도 찾는다.
     /// </summary>
     public static class ReceivedValues
@@ -78,16 +78,26 @@ namespace NexaSimulator.Scenarios
         /// <param name="target">넣을 항목의 형식.</param>
         internal static string Read(SmdMessage definition, Item? body, string key, string target)
         {
-            var item = Find(definition, key, out var problem);
-            var paired = item is null ? TakesAnyPair(definition) : Pairs(definition).Any(p => ReferenceEquals(p.Value, item) && Same(p.Head.Value.Trim(), key));
-            if (item is null && !paired) throw new SmdException(problem);
-            var found = paired ? PairIn(body, key) : At(body, item!);
-            if (found is null || found.Format == SecsFormat.List) throw new SmdException("받은 " + definition.Name + "에 '" + key + "'의 값이 없다.");
+            var found = Locate(definition, body, key);
             // 바이너리와 참/거짓은 0x04, True로 적힌다. 숫자 항목에 넣을 때는 숫자로 적는다.
             var number = target[0] == 'U' || target[0] == 'I' || target[0] == 'F';
             if (number && found.Format == SecsFormat.Binary) return string.Join(" ", found.RawData.ToArray());
             if (number && found.Format == SecsFormat.Boolean) return string.Join(" ", found.GetValues<bool>().Select(b => b ? "1" : "0"));
             return SmlText.ValueOf(found);
+        }
+
+        /// <summary>정의에 적힌 그 항목의 형식. 어떤 짝이 올지 정의로 알 수 없으면 null.</summary>
+        internal static string? FormatOf(SmdMessage definition, string key) => Find(definition, key, out _)?.Format;
+
+        /// <summary>받은 본문에서 값 항목을 찾는다. 없으면 <see cref="SmdException"/>.</summary>
+        internal static Item Locate(SmdMessage definition, Item? body, string key)
+        {
+            var item = Find(definition, key, out var problem);
+            var paired = item is null ? TakesAnyPair(definition) : Pairs(definition).Any(p => ReferenceEquals(p.Value, item) && Same(p.Head.Value.Trim(), key));
+            if (item is null && !paired) throw new SmdException(problem);
+            var found = paired ? PairIn(body, key) : At(body, item!);
+            if (found is null || found.Format == SecsFormat.List) throw new SmdException("받은 " + definition.Name + "에 '" + key + "'의 값이 없다.");
+            return found;
         }
 
         /// <summary>항목 이름이나 자리로 찾고, 없으면 짝의 이름으로 찾는다.</summary>
@@ -141,7 +151,28 @@ namespace NexaSimulator.Scenarios
             return new ReceivedBodies(new Dictionary<string, (SmdMessage, Item?)>(_bodies, StringComparer.OrdinalIgnoreCase) { [definition.Name] = (definition, body) });
         }
 
-        public string Read(string message, string key, string target) =>
-            _bodies.TryGetValue(message, out var found) ? ReceivedValues.Read(found.Definition, found.Body, key, target) : throw new SmdException("앞에서 받은 '" + message + "'이 없다.");
+        /// <summary>이 메시지를 아직 받지 않은 것으로 친 것.</summary>
+        public ReceivedBodies Without(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || !_bodies.ContainsKey(name!.Trim())) return this;
+            var left = new Dictionary<string, (SmdMessage, Item?)>(_bodies, StringComparer.OrdinalIgnoreCase);
+            left.Remove(name.Trim());
+            return new ReceivedBodies(left);
+        }
+
+        public string Read(string message, string key, string target)
+        {
+            var (definition, body) = Of(message);
+            return ReceivedValues.Read(definition, body, key, target);
+        }
+
+        public Item Find(string message, string key)
+        {
+            var (definition, body) = Of(message);
+            return ReceivedValues.Locate(definition, body, key);
+        }
+
+        private (SmdMessage Definition, Item? Body) Of(string message) =>
+            _bodies.TryGetValue(message, out var found) ? found : throw new SmdException("앞에서 받은 '" + message + "'이 없다.");
     }
 }

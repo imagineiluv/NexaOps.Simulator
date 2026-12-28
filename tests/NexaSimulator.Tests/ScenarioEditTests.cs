@@ -14,6 +14,24 @@ namespace NexaSimulator.Tests
         // ── 단계 고치기 ─────────────────────────────────────────
 
         [Fact]
+        public void Steps_are_wrapped_in_a_condition_and_taken_out_again()
+        {
+            var steps = new List<SecsStep> { new SecsStep { Receive = "A" }, new SecsStep { Send = "B" }, new SecsStep { Send = "C" } };
+            const string Condition = "{received:A/X} == 1";
+            Assert.Null(ScenarioEdit.GroupIf(steps, new[] { steps[0], steps[2] }, Condition));
+            var group = ScenarioEdit.GroupIf(steps, new[] { steps[1], steps[2] }, Condition)!;
+            Assert.Equal(Condition, group.If);
+            Assert.Null(group.Repeat);
+            Assert.Equal(new[] { "1", "2", "2-1", "2-2" }, ScenarioEdit.Flatten(steps).Select(s => s.Number));
+            // 되풀이 안팎으로 겹칠 수 있고, 묶음 안으로 옮겨 넣을 수 있다.
+            var repeat = ScenarioEdit.Group(steps, new[] { group }, 2)!;
+            Assert.Equal("2-1-1", ScenarioEdit.Flatten(steps).Single(s => ReferenceEquals(s.Step, group.Steps![0])).Number);
+            Assert.True(ScenarioEdit.Ungroup(steps, repeat));
+            Assert.True(ScenarioEdit.Ungroup(steps, group));
+            Assert.Equal(new[] { "A", "B", "C" }, steps.Select(s => s.Receive ?? s.Send));
+        }
+
+        [Fact]
         public void A_new_step_goes_after_the_picked_one_or_into_the_picked_repeat()
         {
             var steps = List(Delay("1s"), Repeat(Delay("2s")), Delay("3s"));

@@ -17,6 +17,11 @@ namespace NexaSimulator.Desktop.Controls
     // The canvas edits layout only. Sequence order always comes from the SECS steps.
     public sealed class ScenarioNode
     {
+        internal const string Met = "맞으면";
+        internal const string Unmet = "아니면";
+        private static readonly string[] Single = { "out" };
+        private static readonly string[] Branches = { Met, Unmet };
+
         internal ScenarioNode(ScenarioStepRow row, int index, int columns)
         {
             Row = row;
@@ -35,7 +40,7 @@ namespace NexaSimulator.Desktop.Controls
         public string Description => Row.Tip;
         public string Summary() => Row.StateText.Length > 0 ? Row.StateText : Row.More.Trim();
         public string GetText(string key) => Row.Step.DelayValue.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
-        public IReadOnlyList<string> OutputPorts { get; } = new[] { "out" };
+        public IReadOnlyList<string> OutputPorts => Row.Step.IsIf ? Branches : Single;
     }
 
     public sealed class ScenarioEdge
@@ -75,28 +80,34 @@ namespace NexaSimulator.Desktop.Controls
             _index = Nodes.ToDictionary(n => n.Id);
             var edges = new List<ScenarioEdge>();
             var groups = new Stack<ScenarioNode>();
-            ScenarioNode? previous = null;
+            // Ends that still need a next card. A condition leaves two: the last card inside it and the skipped way.
+            var ends = new List<(ScenarioNode Node, string Port)>();
             foreach (var node in Nodes)
             {
-                while (groups.Count > 0 && !node.Id.StartsWith(groups.Peek().Id + "-", StringComparison.Ordinal))
-                {
-                    var group = groups.Pop();
-                    if (previous != group) edges.Add(new ScenarioEdge(previous!.Id, group.Id, "반복"));
-                    previous = group;
-                }
-                if (previous != null)
-                    edges.Add(new ScenarioEdge(previous.Id, node.Id, previous.Row.Step.IsRepeat
-                        ? (node.Id.StartsWith(previous.Id + "-", StringComparison.Ordinal) ? "실행" : "완료") : "out"));
-                if (node.Row.Step.IsRepeat) groups.Push(node);
-                previous = node;
+                while (groups.Count > 0 && !node.Id.StartsWith(groups.Peek().Id + "-", StringComparison.Ordinal)) Close();
+                edges.AddRange(ends.Select(end => new ScenarioEdge(end.Node.Id, node.Id, end.Port)));
+                ends.Clear();
+                var step = node.Row.Step;
+                ends.Add((node, step.IsRepeat ? "실행" : step.IsIf ? ScenarioNode.Met : "out"));
+                if (step.IsGroup) groups.Push(node);
             }
-            while (groups.Count > 0)
+            while (groups.Count > 0) Close();
+            Edges = edges;
+
+            void Close()
             {
                 var group = groups.Pop();
-                if (previous != group) edges.Add(new ScenarioEdge(previous!.Id, group.Id, "반복"));
-                previous = group;
+                ends.RemoveAll(end => end.Node == group);
+                if (group.Row.Step.IsIf)
+                {
+                    ends.Add((group, ScenarioNode.Unmet));
+                    return;
+                }
+
+                edges.AddRange(ends.Select(end => new ScenarioEdge(end.Node.Id, group.Id, end.Port == "out" ? "반복" : end.Port)));
+                ends.Clear();
+                ends.Add((group, "완료"));
             }
-            Edges = edges;
         }
     }
 
@@ -116,7 +127,8 @@ namespace NexaSimulator.Desktop.Controls
                 _states[n.Id] = state;
                 if (state != NodeVisualState.Running) _startedAt.Remove(n.Id);
                 else if (!_startedAt.ContainsKey(n.Id)) _startedAt[n.Id] = DateTimeOffset.Now;
-                if (state == NodeVisualState.Succeeded) _ports[n.Id] = "out";
+                if (n.Row.Matched is bool matched) _ports[n.Id] = matched ? ScenarioNode.Met : ScenarioNode.Unmet;
+                else if (state == NodeVisualState.Succeeded) _ports[n.Id] = "out";
                 else _ports.Remove(n.Id);
             }
             SetWarnings(_model.Nodes.Where(n => n.Row.Tone == "warning").Select(n => new ScenarioWarning(n.Row)));

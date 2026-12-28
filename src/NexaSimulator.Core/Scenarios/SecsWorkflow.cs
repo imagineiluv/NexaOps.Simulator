@@ -12,7 +12,7 @@ using NexaFramework.Workflow.Runtime;
 
 namespace NexaSimulator.Scenarios
 {
-    /// <summary>단계마다 실행 노드 하나를 만든다. 반복 본문은 한 번 컴파일해 회차마다 새 실행 범위에서 돌린다.</summary>
+    /// <summary>단계마다 실행 노드 하나를 만든다. 반복 본문은 한 번 컴파일해 회차마다 새 실행 범위에서 돌린다. 조건의 본문은 맞을 때만 돌린다.</summary>
     internal sealed class SecsWorkflow
     {
         private static readonly Lazy<INodeCatalog> Catalog = new Lazy<INodeCatalog>(CreateCatalog);
@@ -38,7 +38,7 @@ namespace NexaSimulator.Scenarios
                 var step = steps[i];
                 var id = prefix + (i + 1).ToString(CultureInfo.InvariantCulture);
                 _indices.Add(id, i);
-                if (step.IsRepeat) _bodies.Add(i, new SecsWorkflow(step.Steps!, id + "-"));
+                if (step.IsGroup) _bodies.Add(i, new SecsWorkflow(step.Steps!, id + "-"));
                 if (i > 0)
                     edges.Add(new WorkflowEdgeDefinition("edge-" + id,
                         new WorkflowEndpoint(nodes[i - 1].Id, "out"), new WorkflowEndpoint(id, "in")));
@@ -63,7 +63,7 @@ namespace NexaSimulator.Scenarios
             };
             // 실제 메시지, 연결, 받은 값은 그래프 속성으로 직렬화하지 않고 실행 범위에서 가져온다.
             using var schema = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{}}");
-            foreach (var type in new[] { "secs.send", "secs.receive", "secs.wait", "delay", "flow.repeat" })
+            foreach (var type in new[] { "secs.send", "secs.receive", "secs.wait", "delay", "flow.repeat", "flow.if" })
                 builder.Add(new NodeDescriptor(type, typeof(StepNode), ports, schema.RootElement.Clone()));
             return builder.Build();
         }
