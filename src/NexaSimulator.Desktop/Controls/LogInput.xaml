@@ -22,7 +22,7 @@
         <ComboBox x:Name="FormatBox" Width="190" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
                   ToolTip="가장 잘 읽히는 형식을 스스로 선택. 다르게 읽으려면 여기서 변경" />
       </StackPanel>
-      <StackPanel Style="{StaticResource Field}" Margin="0">
+      <StackPanel x:Name="WriterPanel" Style="{StaticResource Field}" Margin="0">
         <TextBlock Style="{StaticResource Caption}" Text="로그를 남긴 쪽" />
         <ComboBox x:Name="WriterBox" Width="110" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnWriterChanged"
                   ToolTip="로그의 보냄·받음이 누구 기준인지. 메시지를 보낸 쪽(장비, 호스트)을 정할 때 사용">

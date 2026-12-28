@@ -293,10 +293,10 @@ namespace NexaSimulator.Desktop.ViewModels
         private string _value;
 
         /// <param name="key">set에 적힌 이름. 아직 없으면 새로 적을 이름.</param>
-        public ScenarioValueRow(string key, SmdItem item, string value, Action<string, string> changed)
+        public ScenarioValueRow(string key, SmdItem item, string value, Action<string, string> changed, string? parameter = null)
         {
             Key = key;
-            Label = item.Name.Length > 0 ? item.Name : item.Path.Split('/').Last();
+            Label = string.IsNullOrWhiteSpace(parameter) ? (item.Name.Length > 0 ? item.Name : item.Path.Split('/').Last()) : parameter!;
             Path = item.Path + " (" + item.Format + ")";
             Default = item.Value.Length == 0 ? "(빈 값)" : item.Value;
             _value = value;

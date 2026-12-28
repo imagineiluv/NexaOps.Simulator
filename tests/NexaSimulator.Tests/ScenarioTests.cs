@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaFramework.Workflow.Runtime;
 using NexaSimulator.Configuration;
 using NexaSimulator.Runtime;
 using NexaSimulator.Scenarios;
@@ -273,6 +274,69 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task Log_simulation_preserves_repeated_parameters_and_replies_over_hsms()
+        {
+            var entries = SecsLog.Read("SEND S2F41 W SB=1\n< L 2\n<A 5 RCMD 'START'>\n<L 2 CPCOUNT\n" +
+                "<L 2 CP <A 5 CPNAME 'LOTID'> <A 6 CPVAL 'LOT001'>>\n" +
+                "<L 2 CP <A 6 CPNAME 'RECIPE'> <A 5 CPVAL 'RCP-A'>>>>\nRECV S2F42 SB=1 <L 2 <B 0x00> <L 0>>");
+            var host = LogSimulation.Build(entries, EquipmentRole.Host, EquipmentRole.Host);
+            Assert.Empty(host.Excluded);
+            var send = Assert.Single(Assert.Single(host.Scenarios).Steps);
+            var definition = host.File.Messages.First();
+            Assert.Equal(definition.Name, send.Send);
+            Assert.NotNull(send.Reply);
+            var parameters = StepValues.Leaves(definition).Where(i => i.Name == "CPVAL").ToArray();
+            Assert.Equal(2, parameters.Length);
+            var key = StepValues.KeyOf(definition, parameters[0]);
+            Assert.NotEqual(key, StepValues.KeyOf(definition, parameters[1]));
+            var copy = StepValues.Apply(definition, new Dictionary<string, string> { [key] = "LOT002" }, 0);
+            Assert.Equal(new[] { "LOT002", "RCP-A" }, StepValues.Leaves(copy).Where(i => i.Name == "CPVAL").Select(i => i.Value));
+            Assert.Equal("LOT001", parameters[0].Value);
+
+            var equipment = LogSimulation.Build(entries, EquipmentRole.Host, EquipmentRole.Equipment);
+            var scenario = Assert.Single(equipment.Scenarios);
+            Assert.Equal(1, equipment.AnswerCount);
+            await using var pair = new Pair(equipment.File, "off", scenario);
+            await pair.ConnectAsync();
+            Assert.NotNull(pair.Engine.Start(scenario));
+            var response = await Within(pair.Host.SendAsync(2, 41, true, entries[0].Body!.Item));
+            Assert.Equal(entries[1].Body!.Item, response!.Root);
+            var run = await pair.EndedAsync();
+            Assert.True(run.State == ScenarioRunState.Done, run.Problem);
+        }
+
+        [Fact]
+        public void Log_simulation_separates_sessions_and_omits_unverified_transactions()
+        {
+            var entries = SecsLog.Read("SEND S1F1 W SB=7\nSEND S6F11 SB=2 <U4 1>\nDISCONNECTED\nCONNECTED\n" +
+                "RECV S1F2 SB=7\nSEND S6F11 SB=3 <U4 2>\nSEND S6F11 SB=4 <U4 2>\n" +
+                "SEND S6F11 W SB=5\nRECV S9F7 SB=8 <B 0x00 0x01 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>");
+            var plan = LogSimulation.Build(entries, EquipmentRole.Equipment, EquipmentRole.Equipment);
+            Assert.Equal(4, plan.Excluded.Count);
+            Assert.Equal(2, plan.File.Messages.Count);
+            Assert.Equal(new[] { 1, 2 }, plan.Scenarios.Select(s => s.Steps.Count));
+            Assert.Equal(3, plan.SendCount);
+            Assert.Equal(0, plan.AnswerCount);
+        }
+
+        [Fact]
+        public async Task Workflow_runner_executes_individual_nodes_and_reuses_the_compiled_repeat_body()
+        {
+            var scenario = Scenario.Parse("steps:\n  - delay: 1ms\n  - repeat: 2\n    steps:\n      - delay: 1ms\n  - delay: 1ms\n");
+            var done = new List<string>();
+            var sequence = new StepSequence(scenario.Steps, _ => throw new InvalidOperationException(), progress =>
+            {
+                if (progress.State == StepState.Done) done.Add(progress.Number);
+            });
+            Assert.True(await sequence.RunAsync(CancellationToken.None));
+            Assert.Equal(new[] { "1", "2-1", "2-1", "2", "3" }, done);
+            var result = Assert.IsType<WorkflowRunResult>(sequence.LastRun);
+            Assert.Equal(WorkflowRunStatus.Succeeded, result.Status);
+            Assert.Equal(new[] { "1", "2", "3" }, result.NodeResults.Keys.OrderBy(k => k));
+            Assert.All(result.NodeResults.Values, node => Assert.Equal(WorkflowNodeStatus.Succeeded, node.Status));
+        }
+
+        [Fact]
         public async Task A_failed_step_ends_the_run_and_says_where()
         {
             await using var pair = new Pair("all", Scenario.Parse(
@@ -282,6 +346,11 @@ namespace NexaSimulator.Tests
             await Within(run.Completion);
             Assert.Equal(ScenarioRunState.Failed, run.State);
             Assert.Equal("1-1번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다르다.", run.Problem);
+            var result = Assert.IsType<WorkflowRunResult>(run.Sequence.LastRun);
+            Assert.Equal(WorkflowRunStatus.Faulted, result.Status);
+            Assert.Equal(WorkflowNodeStatus.Failed, result.NodeResults["1"].Status);
+            Assert.Contains("1-1", result.NodeResults["1"].Error);
+            Assert.Equal(WorkflowNodeStatus.Skipped, result.NodeResults["2"].Status);
             Assert.Empty(pair.HostReceived(5, 1));
             Assert.Empty(pair.Engine.Running);
         }
@@ -625,9 +694,11 @@ namespace NexaSimulator.Tests
             private HostSide? _host;
             private Func<SecsMessage, Task<SecsMessage?>>? _picker;
 
-            public Pair(string autoReply, params Scenario[] scenarios)
+            public Pair(string autoReply, params Scenario[] scenarios) : this(Example(), autoReply, scenarios) { }
+
+            public Pair(SmdFile file, string autoReply, params Scenario[] scenarios)
             {
-                _link = new SecsLink(new SecsLinkSettings { Name = "EQ01", Port = _port, AutoReply = autoReply }, Example());
+                _link = new SecsLink(new SecsLinkSettings { Name = "EQ01", Port = _port, AutoReply = autoReply }, file);
                 Engine.Use(scenarios);
                 Engine.Ended += run => _ended.Add(run);
                 Engine.Skipped += (scenario, reason) => Skipped.Enqueue(scenario.DisplayName + ": " + reason);

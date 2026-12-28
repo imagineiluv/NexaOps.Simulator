@@ -14,7 +14,7 @@ namespace NexaSimulator.Scenarios
     public static class ScenarioFromMessages
     {
         /// <summary>이보다 짧은 사이는 적지 않는다.</summary>
-        private static readonly TimeSpan ShortestDelay = TimeSpan.FromMilliseconds(100);
+        internal static readonly TimeSpan ShortestDelay = TimeSpan.FromMilliseconds(100);
 
         /// <summary>만든 receive가 기다리는 시간. 사람이 상대를 다루는 동안 기다릴 수 있게 기본값보다 길게 둔다.</summary>
         public const string ReceiveWithin = "30s";

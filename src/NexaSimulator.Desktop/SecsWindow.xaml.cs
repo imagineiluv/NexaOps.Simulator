@@ -84,7 +84,11 @@ namespace NexaSimulator.Desktop
         /// <summary>밝은 화면과 어두운 화면을 바꾼다. 고른 것은 다음에 띄울 때도 쓴다(사용자 폴더의 theme.txt).</summary>
         private void OnThemeChecked(object sender, RoutedEventArgs e)
         {
-            if (!_loading) ThemeManager.Apply(sender == DarkThemeButton);
+            if (!_loading)
+            {
+                ThemeManager.Apply(sender == DarkThemeButton);
+                ScenarioPane.FlowCanvas.Redraw();
+            }
         }
 
         /// <summary>저장 안 한 변경을 물을 때 대신 답한다(시험용). 없으면 메시지 상자로 묻는다.</summary>
@@ -120,9 +124,10 @@ namespace NexaSimulator.Desktop
             // 탭 안의 표·목록이 일으킨 선택 사건도 여기로 올라온다.
             if (!ReferenceEquals(e.OriginalSource, Tabs)) return;
             bool viewer = ReferenceEquals(Tabs.SelectedItem, ViewerTab);
-            ConnectionSidebar.Visibility = SidebarSplitter.Visibility = viewer ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetColumn(Tabs, viewer ? 0 : 1);
-            Grid.SetColumnSpan(Tabs, viewer ? 2 : 1);
+            bool wide = viewer || ReferenceEquals(Tabs.SelectedItem, ScenarioTab);
+            ConnectionSidebar.Visibility = SidebarSplitter.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(Tabs, wide ? 0 : 1);
+            Grid.SetColumnSpan(Tabs, wide ? 2 : 1);
             if (viewer) RefreshViewerIfStale();
         }
 

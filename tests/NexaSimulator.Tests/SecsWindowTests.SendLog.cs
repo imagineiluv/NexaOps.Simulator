@@ -17,6 +17,90 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Sender_buttons_switch_both_directions_without_losing_edits() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                ((ComboBox)window.FindName("RoleBox")).SelectedIndex = 1;
+                var send = window.CreateSendLog(false);
+                send.LoadText("SEND S2F41 W <L 2 <A 5 'START'> <L 0 CPCOUNT>>\nRECV S1F1 W\nS1F3 W");
+                var row = send.Rows[0];
+                row.Fields[0].Value = "STOP";
+                var host = (RadioButton)send.FindName("HostSender");
+                Assert.True(host.IsEnabled);
+                host.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, host));
+                Assert.True(host.IsChecked);
+                Assert.Equal("호스트", row.Sender);
+                Assert.True(row.CanSend);
+                Assert.Equal("장비", send.Rows[1].Sender);
+                Assert.False(send.Rows[1].CanSend);
+                Assert.False(send.Rows[2].CanSend);
+                Assert.Equal("STOP", row.Fields[0].Value);
+                var equipment = (RadioButton)send.FindName("EquipmentSender");
+                equipment.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, equipment));
+                Assert.True(equipment.IsChecked);
+                Assert.False(row.CanSend);
+                Assert.Equal("호스트", send.Rows[1].Sender);
+                Assert.True(send.Rows[1].CanSend);
+                Assert.Equal("STOP", send.Rows[0].Fields[0].Value);
+                Press(send, "ResetButton");
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Log_editor_keeps_named_parameter_list_and_edits_the_first_pair() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var send = window.CreateSendLog(false);
+                send.LoadText(@"SEND S2F41 W
+< L 2
+  <A 5 RCMD 'START'>
+  <L 5 CPCOUNT
+    < L 2
+      <A 5 CPNAME 'LOTID'>
+      <A 6 CPVAL 'LOT001'>
+    >
+    <L 2 <A 4 'PPID'> <A 2 'P1'>>
+    <L 2 <A 4 'MODE'> <A 4 'AUTO'>>
+    <L 2 <A 4 'PORT'> <A 1 '1'>>
+    <L 2 <A 4 'SLOT'> <A 1 '2'>>
+  >
+>");
+                var row = Assert.Single(send.Rows);
+                Assert.True(row.CanSend);
+                Assert.Empty(row.Entry.Notes);
+                row.Fields.Single(f => f.Name == "LOTID").Value = "LOT002";
+                var parameters = row.Entry.Body!.Children[1];
+                Assert.Equal("CPCOUNT", parameters.Name);
+                Assert.Equal(5, parameters.Children.Count);
+                Assert.Equal("LOT002", parameters.Children[0].Children[1].Item.GetString());
+                Assert.Equal("LOT001", row.Original.Body!.Children[1].Children[0].Children[1].Item.GetString());
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
+        public void Named_lists_preserve_child_names_and_validate_declared_counts()
+        {
+            var notes = new List<string>();
+            var list = SmlText.Read("<L 2 CPCOUNT\n< L 0 EMPTY>>", notes);
+            Assert.Equal("EMPTY", Assert.Single(list.Children).Name);
+            Assert.Contains("CPCOUNT", Assert.Single(notes));
+            var unnamed = SmlText.Read("<L 1 LOTID=<A 'X'>>");
+            Assert.Empty(unnamed.Name);
+            Assert.Equal("LOTID", Assert.Single(unnamed.Children).Name);
+            var hyphenated = SmlText.Read("<L 1 LOT-ID=<A 'X'>>");
+            Assert.Empty(hyphenated.Name);
+            Assert.Equal("LOT-ID", Assert.Single(hyphenated.Children).Name);
+        }
+
+        [Fact]
         public void Log_editor_separates_field_names_from_quoted_payloads() => _wpf.Run(() =>
         {
             var window = Open();

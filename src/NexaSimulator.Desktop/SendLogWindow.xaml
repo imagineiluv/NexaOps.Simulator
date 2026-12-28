@@ -55,6 +55,24 @@
       <Button Click="OnScenario" Margin="0,8,6,8" Content="시나리오 만들기…" x:Name="ScenarioButton"/>
       <Button x:Name="UndoButton" Click="OnUndo" Margin="0,8,4,8" Content="↶ 실행 취소" ToolTip="Ctrl+Z"/>
       <Button x:Name="RedoButton" Click="OnRedo" Margin="0,8,6,8" Content="↷ 다시 실행" ToolTip="Ctrl+Y"/>
+      <StackPanel x:Name="SenderPicker" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,20,0" VerticalAlignment="Center"
+                  ToolTip="로그 전체에 적용됩니다. SEND는 선택한 쪽, RECV는 반대쪽이 보냈습니다. 시뮬레이터 역할은 메인 화면에서 설정합니다.">
+        <TextBlock Text="SEND 보낸 쪽" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <Border Background="{DynamicResource Nx.Window}" CornerRadius="6" Padding="3">
+          <StackPanel Orientation="Horizontal">
+            <StackPanel.Resources>
+              <Style TargetType="RadioButton" BasedOn="{StaticResource Nx.Segment}">
+                <Setter Property="FontFamily" Value="Segoe UI, Malgun Gothic"/>
+                <Setter Property="FontSize" Value="{StaticResource Nx.FontSmall}"/>
+                <Setter Property="Width" Value="62"/>
+                <Setter Property="Height" Value="28"/>
+              </Style>
+            </StackPanel.Resources>
+            <RadioButton x:Name="HostSender" GroupName="Sender" Content="호스트" Click="OnSenderClick"/>
+            <RadioButton x:Name="EquipmentSender" GroupName="Sender" Content="장비" Click="OnSenderClick"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
       <TextBlock x:Name="DraftStatus" DockPanel.Dock="Right" Margin="8,0,20,0" Style="{StaticResource Nx.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <Grid Margin="20,10,20,10">

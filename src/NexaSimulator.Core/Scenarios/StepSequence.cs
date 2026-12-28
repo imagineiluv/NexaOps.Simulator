@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaFramework.Workflow.Runtime;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
 using NexaOps.Common;
@@ -118,7 +119,8 @@ namespace NexaSimulator.Scenarios
         {
             try
             {
-                return await RunListAsync(_steps, 0, string.Empty, stop);
+                stop.ThrowIfCancellationRequested();
+                return _steps.Count == 0 || await RunGraphAsync(new SecsWorkflow(_steps), 0, stop);
             }
             finally
             {
@@ -206,9 +208,11 @@ namespace NexaSimulator.Scenarios
             return definition.Function == 0 ? request.CreateAbort() : request.CreateReply(StepValues.Apply(definition, step.Set, round, received, true).Body?.ToItem(sending: true));
         }
 
-        private async Task<bool> RunListAsync(IReadOnlyList<SecsStep> steps, long rounds, string prefix, CancellationToken stop)
+        internal WorkflowRunResult? LastRun { get; private set; }
+
+        private async Task<bool> RunGraphAsync(SecsWorkflow graph, long rounds, CancellationToken cancellation)
         {
-            var frame = new Frame(steps, rounds);
+            var frame = new Frame(graph.Steps, rounds);
             lock (_gate)
             {
                 _frames.Add(frame);
@@ -217,53 +221,58 @@ namespace NexaSimulator.Scenarios
 
             try
             {
-                for (var i = 0; i < steps.Count; i++)
-                {
-                    lock (_gate) frame.Move(i);
-                    var started = DateTimeOffset.Now;
-                    var step = steps[i];
-                    var number = prefix + (i + 1).ToString(CultureInfo.InvariantCulture);
-                    var link = step.UsesLink ? _link(step) : null;
-                    void Tell(StepState state, string text, string shortText, long? round = null)
-                    {
-                        var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started);
-                        Current = progress;
-                        _tell(progress);
-                    }
-
-                    Tell(StepState.Running, string.Empty, string.Empty);
-                    var delay = step.DelayValue;
-                    if (delay > TimeSpan.Zero) await Task.Delay(delay, stop);
-                    stop.ThrowIfCancellationRequested();
-                    if (step.IsRepeat)
-                    {
-                        long total = step.Repeat ?? 0;
-                        for (long round = 1; total == 0 || round <= total; round++)
-                        {
-                            Tell(StepState.Running, string.Empty, string.Empty, round);
-                            if (!await RunListAsync(step.Steps!, round, number + "-", stop)) return false;
-                            // 안의 단계가 모두 기다림 없이 끝나도 다른 일이 끼어들 수 있게 한다.
-                            await Task.Yield();
-                            stop.ThrowIfCancellationRequested();
-                        }
-
-                        Tell(StepState.Done, total.ToString(CultureInfo.InvariantCulture) + "번 되풀이했다", total.ToString(CultureInfo.InvariantCulture) + "번 완료", total);
-                        continue;
-                    }
-
-                    var (ok, text, brief) = step.IsWait ? await ConnectedAsync(step, link!, stop)
-                        : step.IsSend ? await SendAsync(step, link!, rounds, stop)
-                        : step.IsReceive ? await ReceiveAsync(step, link!, frame, rounds, stop)
-                        : (true, "쉬었다: " + DurationText.Format(delay), "완료");
-                    Tell(ok ? StepState.Done : StepState.Failed, text, brief);
-                    if (!ok) return false;
-                }
-
-                return true;
+                var result = await graph.RunAsync(ExecuteStepAsync, cancellation);
+                if (rounds == 0) LastRun = result;
+                cancellation.ThrowIfCancellationRequested();
+                if (result.Status == WorkflowRunStatus.Succeeded) return true;
+                if (Current?.State == StepState.Failed) return false;
+                throw new InvalidOperationException(result.Fault?.Message ?? "워크플로우 실행 실패 · " + result.Status);
             }
             finally
             {
                 lock (_gate) _frames.Remove(frame);
+            }
+
+            async Task<WorkflowNodeResult> ExecuteStepAsync(int i, string number, CancellationToken stop)
+            {
+                lock (_gate) frame.Move(i);
+                var started = DateTimeOffset.Now;
+                var step = graph.Steps[i];
+                var link = step.UsesLink ? _link(step) : null;
+                void Tell(StepState state, string text, string shortText, long? round = null)
+                {
+                    var progress = new StepProgress(step, number, round ?? rounds, state, text, shortText, link?.Name, DateTimeOffset.Now - started);
+                    Current = progress;
+                    _tell(progress);
+                }
+
+                Tell(StepState.Running, string.Empty, string.Empty);
+                var delay = step.DelayValue;
+                if (delay > TimeSpan.Zero) await Task.Delay(delay, stop);
+                stop.ThrowIfCancellationRequested();
+                if (step.IsRepeat)
+                {
+                    long total = step.Repeat ?? 0;
+                    for (long round = 1; total == 0 || round <= total; round++)
+                    {
+                        Tell(StepState.Running, string.Empty, string.Empty, round);
+                        if (!await RunGraphAsync(graph.Body(i), round, stop))
+                            return WorkflowNodeResult.Failed(Current!.Where + ": " + Current.Text);
+                        // 안의 단계가 모두 기다림 없이 끝나도 다른 일이 끼어들 수 있게 한다.
+                        await Task.Yield();
+                        stop.ThrowIfCancellationRequested();
+                    }
+
+                    Tell(StepState.Done, total.ToString(CultureInfo.InvariantCulture) + "번 되풀이했다", total.ToString(CultureInfo.InvariantCulture) + "번 완료", total);
+                    return new WorkflowNodeResult(WorkflowNodeStatus.Succeeded);
+                }
+
+                var (ok, text, brief) = step.IsWait ? await ConnectedAsync(step, link!, stop)
+                    : step.IsSend ? await SendAsync(step, link!, rounds, stop)
+                    : step.IsReceive ? await ReceiveAsync(step, link!, frame, rounds, stop)
+                    : (true, "쉬었다: " + DurationText.Format(delay), "완료");
+                Tell(ok ? StepState.Done : StepState.Failed, text, brief);
+                return ok ? new WorkflowNodeResult(WorkflowNodeStatus.Succeeded) : WorkflowNodeResult.Failed(text);
             }
         }
 

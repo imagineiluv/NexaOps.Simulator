@@ -365,21 +365,28 @@ namespace NexaSimulator.Secs
                 var next = end;
                 while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
                 if (next == _text.Length) return null;
-                if (format == SecsFormat.List)
+                var list = format == SecsFormat.List;
+                if (list && (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')))
+                    return null;
+
+                // <L 5 CPCOUNT ...>의 이름과 첫 자식의 이름(예: LOTID=<A ...>)을 구분한다.
+                var hasName = name.Length == 0 && next > end && (char.IsLetter(_text[next]) || _text[next] == '_');
+                if (!list && !hasName && !IsQuote(_text[next])) return null;
+                if (hasName)
                 {
-                    if (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')) return null;
-                }
-                else if (!IsQuote(_text[next]))
-                {
-                    // 길이와 따옴표 사이의 식별자 한 개만 항목명으로 받는다.
-                    if (name.Length != 0 || next == end || !(char.IsLetter(_text[next]) || _text[next] == '_'))
-                        return null;
                     var start = next++;
                     while (next < _text.Length && (char.IsLetterOrDigit(_text[next]) || _text[next] == '_')) next++;
                     var stop = next;
                     while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
-                    if (next == stop || next == _text.Length || !IsQuote(_text[next])) return null;
-                    name = _text.Substring(start, stop - start);
+                    if (next == _text.Length) return null;
+                    if (list && _text[next] != '<' && _text[next] != '>' &&
+                        !(_text[next] == '/' && next + 1 < _text.Length && _text[next + 1] == '*'))
+                        next = start;
+                    else
+                    {
+                        if (!list && (next == stop || !IsQuote(_text[next]))) return null;
+                        name = _text.Substring(start, stop - start);
+                    }
                 }
                 Position = next;
                 return (count, count);

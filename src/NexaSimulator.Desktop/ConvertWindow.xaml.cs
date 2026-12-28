@@ -8,6 +8,7 @@ using System.Windows.Input;
 using NexaGEM.Abstractions;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Secs;
+using NexaSimulator.Scenarios;
 
 namespace NexaSimulator.Desktop
 {
@@ -109,6 +110,29 @@ namespace NexaSimulator.Desktop
         /// <summary>고른 메시지를 넣는 일. 둘째 값이 참이면 새 SMD로 연다. 거짓을 돌려주면 창을 닫지 않는다.</summary>
         public Func<IReadOnlyList<SmdMessage>, bool, bool>? Accept { get; set; }
 
+        internal Func<LogSimulation, bool>? AcceptSimulation { get; set; }
+
+        private void OnSimulation(object sender, RoutedEventArgs e)
+        {
+            Input.Flush();
+            try
+            {
+                var role = SimulationRole.SelectedIndex == 1 ? EquipmentRole.Host : EquipmentRole.Equipment;
+                var plan = LogSimulation.Build(Input.Entries, Input.Writer, role);
+                if (plan.Scenarios.Count == 0)
+                {
+                    SimulationHint.Text = "재현 가능한 요청이 없습니다. " + plan.Excluded.FirstOrDefault();
+                    SimulationHint.ToolTip = string.Join("\n", plan.Excluded.Take(20));
+                    return;
+                }
+                if (AcceptSimulation?.Invoke(plan) == true) Close();
+            }
+            catch (Exception ex) when (ex is FormatException || ex is SmdException || ex is ArgumentException || ex is InvalidOperationException)
+            {
+                SimulationHint.Text = "변환 실패 · " + ex.Message;
+            }
+        }
+
         public IReadOnlyList<ConvertRow> Rows => _rows;
 
         /// <summary>글을 읽는다. 형식은 가장 잘 읽히는 것을 고른다.</summary>
@@ -129,6 +153,9 @@ namespace NexaSimulator.Desktop
 
         private void Build()
         {
+            BuildSimulation.IsEnabled = Input.Entries.Count > 0;
+            SimulationHint.Text = "아래 체크와 관계없이 원문 전체에서 새 SMD와 수동 시나리오를 만듭니다.";
+            SimulationHint.ToolTip = null;
             var result = SmdFromLog.Build(Input.Entries, Input.Writer, _current.Messages.Count > 0 ? _current : null);
             foreach (var row in _rows) row.PropertyChanged -= OnRowChanged;
             _rows = result.File.Messages.Select(m => new ConvertRow(m, result.CountOf(m), _current)).ToList();

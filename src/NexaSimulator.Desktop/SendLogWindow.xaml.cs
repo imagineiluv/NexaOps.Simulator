@@ -296,6 +296,7 @@ namespace NexaSimulator.Desktop
         {
             _host = host;
             InitializeComponent();
+            Input.UseExternalWriterSelector();
             Input.Setup(formats, writer);
             InitDrafts();
             Input.Changed += Build;
@@ -388,6 +389,10 @@ namespace NexaSimulator.Desktop
             SendButtonText.Text = picked == 0 ? "보내기" : "보내기 (" + picked + "건)";
             SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !_host.ReplayActive && !Blocked;
             TargetText.Text = _host.Endpoint;
+            SenderPicker.Visibility = Practice ? Visibility.Collapsed : Visibility.Visible;
+            SenderPicker.IsEnabled = !IsSending && _pending == null;
+            HostSender.IsChecked = Input.Writer == EquipmentRole.Host;
+            EquipmentSender.IsChecked = Input.Writer == EquipmentRole.Equipment;
             ConnectButton.Visibility = Practice || _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
             StopButton.Visibility = IsSending ? Visibility.Visible : Visibility.Collapsed;
             StateDot.SetResourceReference(Shape.FillProperty, connected ? "Nx.Success" : _host.IsStarted ? "Nx.Warning" : "Nx.TextSubtle");
@@ -516,6 +521,15 @@ namespace NexaSimulator.Desktop
                 row.Show(result);
             }
             finally { _pending = null; ShowState(); }
+        }
+
+        private void OnSenderClick(object sender, RoutedEventArgs e)
+        {
+            if (Practice || IsSending || _pending != null) return;
+            var writer = sender == HostSender ? EquipmentRole.Host : EquipmentRole.Equipment;
+            if (writer == Input.Writer) return;
+            Input.SelectWriter(writer);
+            if (HasChanges) QueueDraft();
         }
 
         private void Build()

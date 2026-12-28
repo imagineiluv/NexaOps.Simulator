@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+#if SECS_CANVAS
+namespace NexaSimulator.Desktop.Controls
+#else
 namespace NexaEmulator.Workflows
+#endif
 {
     /// <summary>캔버스 위의 점.</summary>
     public readonly struct RoutePoint

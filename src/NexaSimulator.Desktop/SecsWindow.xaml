@@ -351,7 +351,7 @@
             <ComboBox x:Name="PresetBox" AutomationProperties.Name="표준 메시지 넣기" DisplayMemberPath="Label" SelectionChanged="OnPresetPicked"
                       MaxDropDownHeight="420" ToolTip="자주 쓰는 표준 메시지(S1F13, S2F41, S6F11 등)를 SMD에 넣는다. 본문 값은 예시다" />
             <TextBlock Text="표준 메시지 넣기…" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
-            <Button x:Name="ConvertButton" Grid.Column="1" Margin="8,0,0,0" Click="OnConvert" ToolTip="로그 글이나 파일을 메시지로 변환 (Ctrl+M)">
+            <Button x:Name="ConvertButton" Grid.Column="1" Margin="8,0,0,0" Click="OnConvert" ToolTip="로그로 시뮬레이터 또는 SMD 만들기 (Ctrl+M)">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Style="{StaticResource Nx.ButtonIcon}" Text="&#xE8AB;" />
                 <TextBlock Text="로그 변환…" />
@@ -485,6 +485,7 @@
                         </StackPanel>
                       </Button>
                     </StackPanel>
+                    <Button Content="로그로 시뮬레이터 만들기 · Ctrl+M" HorizontalAlignment="Center" Margin="0,0,0,12" Click="OnConvert"/>
                     <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap"
                                Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’를 사용하세요."/>
                   </StackPanel>
