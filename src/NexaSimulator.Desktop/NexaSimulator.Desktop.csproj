@@ -20,16 +20,22 @@
     <DebugType>portable</DebugType>
     <Optimize>false</Optimize>
     <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DefineConstants>DEBUG;TRACE;SECS_CANVAS</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
     <DebugType>portable</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
+    <DefineConstants>TRACE;SECS_CANVAS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="NexaFramework.Design.Core">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaFramework.Design.Wpf">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Wpf.dll</HintPath>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xaml" />
@@ -117,6 +123,13 @@
     <Compile Include="ConvertWindow.xaml.cs">
       <DependentUpon>ConvertWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="..\NexaEmulator.Desktop\Controls\WorkflowCanvas.cs">
+      <Link>Controls\WorkflowCanvas.cs</Link>
+    </Compile>
+    <Compile Include="..\NexaEmulator.Core\Workflows\EdgeRoute.cs">
+      <Link>Controls\EdgeRoute.cs</Link>
+    </Compile>
+    <Compile Include="ScenarioPanel.Canvas.cs" />
     <Compile Include="ScenarioPanel.xaml.cs">
       <DependentUpon>ScenarioPanel.xaml</DependentUpon>
     </Compile>

@@ -20,6 +20,42 @@ namespace NexaSimulator.Tests
     public sealed partial class SecsWindowTests
     {
         [Fact]
+        public void Workflow_canvas_and_inspector_edit_the_same_scenario() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                var pane = ShowScenarios(window);
+                Press(pane, "NewButton");
+                Press(pane, "AddDelayButton");
+                Press(pane, "AddDelayButton");
+                var canvas = Part<NexaSimulator.Desktop.Controls.WorkflowCanvas>(pane, "FlowCanvas");
+                Assert.Equal(2, canvas.Model!.Nodes.Count);
+                Assert.Equal("2", Assert.Single(canvas.Model.Edges).ToNode);
+                var tabs = Part<TabControl>(pane, "InspectorTabs");
+                tabs.SelectedIndex = 1;
+                canvas.Select("1");
+                Assert.Equal(0, tabs.SelectedIndex);
+                Assert.Equal(0, Part<DataGrid>(pane, "StepGrid").SelectedIndex);
+                Part<TextBox>(pane, "DelayBox").Text = "5s";
+                Assert.Equal("5s", canvas.Model.Nodes[0].Row.Step.Delay);
+                Press(pane, "DuplicateStepButton");
+                Assert.Equal(3, canvas.Model.Nodes.Count);
+                Press(pane, "UndoButton");
+                Assert.Equal(2, canvas.Model.Nodes.Count);
+                Press(pane, "RedoButton");
+                Assert.Equal(3, canvas.Model.Nodes.Count);
+                var grid = Part<DataGrid>(pane, "StepGrid");
+                grid.SelectAll();
+                Press(pane, "GroupButton");
+                Assert.Contains(canvas.Model.Edges, e => e.FromPort == "반복" && e.ToNode == "1");
+                Assert.Equal(4, canvas.Model.Nodes.Count);
+                Assert.Equal(Visibility.Collapsed, ((FrameworkElement)window.FindName("ConnectionSidebar")).Visibility);
+            }
+            finally { window.Close(); }
+        });
+
+        [Fact]
         public void A_scenario_is_built_by_hand_saved_and_read_back() => _wpf.Run(() =>
         {
             var window = Open();
@@ -191,7 +227,14 @@ namespace NexaSimulator.Tests
                 var run = Part<FrameworkElement>(pane, "RunButton");
                 Assert.True(run.ActualHeight > 20);
                 Assert.True(run.TranslatePoint(new Point(run.ActualWidth, run.ActualHeight), pane).Y <= pane.ActualHeight - 16, "실행 단추가 잘린다");
-                Assert.True(editor.TranslatePoint(new Point(0, editor.ActualHeight), pane).Y <= pane.ActualHeight - 16, "편집 칸이 잘린다");
+                // The canvas now fills the panel. The floating toolbar needs the bottom clearance.
+                var corner = editor.TranslatePoint(new Point(editor.ActualWidth, editor.ActualHeight), pane);
+                Assert.True(corner.Y <= pane.ActualHeight && corner.X <= pane.ActualWidth, "편집 칸이 잘린다");
+                var add = Part<Button>(pane, "AddNodeButton");
+                var viewport = Part<ScrollViewer>(pane, "CanvasScroll");
+                var buttonEnd = add.TranslatePoint(new Point(add.ActualWidth, add.ActualHeight), viewport);
+                Assert.True(add.ActualHeight > 20 && buttonEnd.X <= viewport.ActualWidth);
+                Assert.True(buttonEnd.Y <= viewport.ActualHeight - 16, "노드 추가 단추가 잘린다");
             }
             finally
             {

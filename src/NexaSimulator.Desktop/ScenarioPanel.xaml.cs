@@ -41,7 +41,11 @@ namespace NexaSimulator.Desktop
         /// <summary>SMD가 바뀌어 다시 볼 차례를 잡아 두었는지.</summary>
         private bool _checkQueued;
 
-        public ScenarioPanel() => InitializeComponent();
+        public ScenarioPanel()
+        {
+            InitializeComponent();
+            InitGraph();
+        }
 
         /// <summary>시나리오 폴더.</summary>
         public string Folder => _folder;
@@ -76,11 +80,9 @@ namespace NexaSimulator.Desktop
             _engine.Stepped += OnStepped;
             _engine.Ended += OnEnded;
             _engine.Skipped += (scenario, reason) => _host.Notify(NoticeLevel.Info, "시나리오 건너뜀: " + scenario.DisplayName + ". 앞의 실행이 아직 끝나지 않음(" + reason + ").");
-            if (double.TryParse(layout["secs.scenarioshare"], NumberStyles.Float, CultureInfo.InvariantCulture, out var share) && share > 0.05 && share < 0.95)
-            {
-                ListRow.Height = new GridLength(share, GridUnitType.Star);
-                EditorRow.Height = new GridLength(1 - share, GridUnitType.Star);
-            }
+            if (double.TryParse(layout["secs.scenarioWidth"], NumberStyles.Float, CultureInfo.InvariantCulture, out var width)
+                && width >= ListColumn.MinWidth && width <= ListColumn.MaxWidth)
+                ListColumn.Width = new GridLength(width);
 
             var last = layout["secs.scenarios"];
             OpenFolder(!string.IsNullOrEmpty(last) && Directory.Exists(last) ? last! : folder);
@@ -89,8 +91,7 @@ namespace NexaSimulator.Desktop
         internal void SaveLayout(LayoutStore layout)
         {
             layout["secs.scenarios"] = _folder;
-            var rows = ListRow.ActualHeight + EditorRow.ActualHeight;
-            if (rows > 0) layout["secs.scenarioshare"] = Math.Round(ListRow.ActualHeight / rows, 3).ToString(CultureInfo.InvariantCulture);
+            if (ListColumn.ActualWidth > 0) layout["secs.scenarioWidth"] = ListColumn.ActualWidth.ToString(CultureInfo.InvariantCulture);
         }
 
         // ───── 목록과 파일 ─────
@@ -136,6 +137,7 @@ namespace NexaSimulator.Desktop
         private void Select(ScenarioRow? row)
         {
             _loading = true;
+            FlowSearch.Clear();
             ScenarioGrid.SelectedItem = row;
             if (row != null) ScenarioGrid.ScrollIntoView(row);
             _loading = false;
@@ -322,7 +324,7 @@ namespace NexaSimulator.Desktop
             EditorPanel.Visibility = scenario is null ? Visibility.Collapsed : Visibility.Visible;
             EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             EditorEmptyText.Visibility = scenario is null && _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            EditorEmptyText.Text = row?.Error is { } error ? "시나리오를 읽지 못함.\n" + error : "위에서 시나리오 선택.";
+            EditorEmptyText.Text = row?.Error is { } error ? "시나리오를 읽지 못함.\n" + error : "왼쪽에서 시나리오를 선택하세요.";
             CopyButton.IsEnabled = scenario != null;
             DeleteButton.IsEnabled = row != null;
             _loading = true;
@@ -338,7 +340,10 @@ namespace NexaSimulator.Desktop
                 _loading = false;
             }
 
+            InspectorTabs.SelectedIndex = 0;
             ShowSteps(scenario?.Steps.Take(1) ?? new SecsStep[0]);
+            ResetHistory();
+            FlowCanvas.FitToViewport(1);
             Check();
         }
 
@@ -355,6 +360,7 @@ namespace NexaSimulator.Desktop
         private void Edited(bool steps)
         {
             Row!.MarkChanged(steps);
+            if (steps) RememberSteps();
             foreach (var step in _steps) step.Refresh();
             Check();
         }
@@ -524,6 +530,7 @@ namespace NexaSimulator.Desktop
                 _loading = false;
             }
 
+            FlowCanvas.Model = new Controls.ScenarioGraph(_steps, CanvasScroll.ActualWidth, CanvasScroll.ActualHeight);
             StepEmptyText.Visibility = _steps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowStep();
         }
@@ -640,8 +647,10 @@ namespace NexaSimulator.Desktop
 
         private void ShowStep()
         {
+            SyncSelection();
             var count = StepGrid.SelectedItems.Count;
             var step = Step;
+            GraphHelp.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             GroupButton.IsEnabled = DeleteStepButton.IsEnabled = count > 0;
             DuplicateStepButton.IsEnabled = MoveUpButton.IsEnabled = MoveDownButton.IsEnabled = step != null;
             StepTitle.Text = step != null ? ((ScenarioStepRow)StepGrid.SelectedItems[0]!).Number + "번 " + ScenarioStepRow.KindOf(step)
@@ -946,7 +955,7 @@ namespace NexaSimulator.Desktop
                 return (number is null ? string.Empty : number + "번 단계: ") + first.Text + (row.Problems.Count > 1 ? " (외 " + (row.Problems.Count - 1).ToString(CultureInfo.InvariantCulture) + "곳)" : string.Empty);
             }
 
-            return _link.IsConnected || row.Scenario!.Steps[0].IsWait ? null : "연결 안 됨. 왼쪽의 '연결 시작' 필요.";
+            return _link.IsConnected || row.Scenario!.Steps[0].IsWait ? null : "연결 안 됨. 시뮬레이터 탭에서 연결하세요.";
         }
 
         /// <summary>실행 단추와 그 옆의 글. 연결 상태가 바뀌어도 부른다.</summary>
@@ -996,7 +1005,11 @@ namespace NexaSimulator.Desktop
                 }
             }
 
-            if (shown) _steps.FirstOrDefault(s => s.Number == progress.Number)?.ShowResult(progress, true);
+            if (shown)
+            {
+                _steps.FirstOrDefault(s => s.Number == progress.Number)?.ShowResult(progress, true);
+                FlowCanvas.SyncResults();
+            }
         }
 
         private void OnEnded(ScenarioRun run)
@@ -1024,6 +1037,7 @@ namespace NexaSimulator.Desktop
                 else step.ShowResult(row.Results.TryGetValue(step.Number, out var result) ? result : null, row.IsRunning);
             }
 
+            FlowCanvas.SyncResults();
             var chosen = Step;
             var wrong = chosen is null ? null : row.Problems.FirstOrDefault(p => ReferenceEquals(p.Step, chosen));
             ShowFieldProblem(StepProblem, wrong?.Text);
@@ -1035,7 +1049,7 @@ namespace NexaSimulator.Desktop
         internal bool HandleKey(Key key, ModifierKeys modifiers, DependencyObject? focus)
         {
             var click = new RoutedEventArgs();
-            var inSteps = SecsWindow.IsWithin(focus, StepGrid);
+            var inSteps = SecsWindow.IsWithin(focus, StepGrid) || SecsWindow.IsWithin(focus, FlowCanvas);
             var inList = SecsWindow.IsWithin(focus, ScenarioGrid);
             switch (modifiers)
             {
@@ -1047,6 +1061,18 @@ namespace NexaSimulator.Desktop
                     return true;
                 case ModifierKeys.None when key == Key.Delete && inList:
                     DeleteSelected();
+                    return true;
+                case ModifierKeys.Control when key == Key.Z && !(focus is TextBoxBase):
+                    OnUndo(this, click);
+                    return true;
+                case ModifierKeys.Control when key == Key.Y && !(focus is TextBoxBase):
+                    OnRedo(this, click);
+                    return true;
+                case ModifierKeys.Control when key == Key.C && inSteps && Step != null:
+                    _clipboard = Step.Clone();
+                    return true;
+                case ModifierKeys.Control when key == Key.V && inSteps && _clipboard != null:
+                    AddStep(_clipboard.Clone());
                     return true;
                 case ModifierKeys.Control when key == Key.S:
                     Save();

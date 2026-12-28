@@ -121,7 +121,7 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
 
 | 확인 지점 | NexaEmulator | NexaSimulator |
 |---|---|---|
-| 저장과 편집 | `*.workflow`와 `WorkflowCanvas` | `*.scenario.yaml`과 `ScenarioPanel` 단계 표 |
+| 저장과 편집 | `*.workflow`와 `WorkflowCanvas` | `*.scenario.yaml`과 같은 `WorkflowCanvas` 소스, SECS 전용 `ScenarioGraph` |
 | 실행 | `WorkflowModel.Compile`에서 `WorkflowCompiler`를 호출하고 `WorkflowEngine`에서 `WorkflowRunner`를 실행 | `ScenarioEngine`에서 `StepSequence.RunAsync`를 호출하고 `RunListAsync`가 순서와 반복을 제어 |
 | 로그에서 생성 | 해당 없음 | `SecsWindow.Scenario.cs`의 `ScenarioFromMessages.Build`가 SECS 단계를 생성 |
 
@@ -131,7 +131,8 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
 - [ ] 시나리오 시작 조건과 세션 수명은 `ScenarioEngine`에서 관리한다. 데스크톱과 콘솔의 `SecsLink`, `StepSequence`를 직접 생성하는 `ExpectationRunner`까지 같은 실행 경로를 사용한다.
 - [ ] `StepSequence.AnswerFor`의 선행 수신 처리와 시나리오 답변 우선순위를 보존한다. 대기 중 취소, 연결 종료와 재접속, 중복 시작 방지, 반복 중 수신값 참조를 회귀 시험한다.
 - [ ] 기존 YAML과 로그에서 만든 시나리오를 같은 정의로 변환한다. `samples/secs/scenarios`의 예제와 로그에서 만든 S2F41 요청을 대상으로 기존 실행과 송수신 순서, 검증 결과, 실패 위치를 비교한다.
-- [ ] 노드 편집 화면을 공용화할 때는 `WorkflowCanvas`의 PLC 전용 모델 의존성을 먼저 분리한다. 기존 단계 표와 YAML 저장 방식을 유지할지, 그래프 편집과 파일 형식까지 통일할지는 실행기 전환과 별도로 결정한다.
+- [x] 두 데스크톱 프로젝트가 `WorkflowCanvas.cs`와 `EdgeRoute.cs`를 같이 컴파일한다. SECS는 `SECS_CANVAS` 빌드 기호로 `ScenarioPanel.Canvas.cs`의 모델을 사용한다. PLC 어셈블리를 참조하지 않는다.
+- [ ] 임의 분기와 연결 편집은 실행기와 파일 형식에서 먼저 지원해야 한다. 현재 연결선은 순차 실행과 중첩 반복을 나타낸다.
 
 ## 화면
 
@@ -143,7 +144,7 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
   - 오른쪽 위: 고른 메시지의 머리(이름, Stream, Function, 방향, 설명, W, 자동 응답, 기록 안 함)와 본문. 본문은 "항목"(트리와 고른 항목의 형식·개수·고정·이름·값)과 "글"을 바꿔 가며 고친다. 아래에 보내기 단추와 지금 보내면 어떻게 되는지.
   - 오른쪽 아래: 주고받은 메시지 목록과 고른 메시지의 본문.
 - **시나리오**
-  - 위: 폴더 하나의 시나리오 목록(이름, 시작, 상태). 아래: 고른 시나리오의 이름, 시작, 단계 표와 고른 단계의 칸, 실행 단추.
+  - 왼쪽에서 시나리오를 찾아 선택하고 가운데 캔버스에서 단계를 편집한다. 오른쪽에 속성, 트리거, 연결 탭이 있다.
   - 단계 표에 번호, 단계, 내용, 결과가 한 줄씩 나온다. 되풀이 안의 단계는 들여 쓰고 번호를 `4-1`처럼 적는다.
   - 화면 부품은 `ScenarioPanel`, 줄은 `ViewModels/ScenarioRows.cs`, 연결과 잇는 일은 `SecsWindow.Scenario.cs`에 있다. 단계를 넣고 옮기고 묶는 일(`ScenarioEdit`)과 주고받은 메시지로 단계를 만드는 일(`ScenarioFromMessages`)은 Core에 있어 화면 없이 시험한다.
 - **로그 뷰어**
@@ -153,7 +154,7 @@ SMD 파일 ──▶ SmdFile ──▶ 보낼 메시지(SecsMessage) ──▶ S
 
 화면에서 정한 것:
 
-- 현재 시나리오 편집기는 단계 표로 순서와 결과를 보여 준다. 실행기 전환 범위는 위의 전환 검토에 정리했다.
+- 현재 시나리오 편집기는 캔버스와 연결 탭에 순서와 결과를 보여 준다. 실행기 전환 범위는 위의 전환 검토에 정리했다.
 - 도는 시나리오는 시작할 때의 단계를 베껴 쓴다. 도는 동안 고쳐도 그 실행은 바뀌지 않는다.
 - 시나리오의 답은 자동 응답보다 먼저다. 시나리오가 기다리지 않는 요청은 평소처럼 자동 응답이 답한다.
 - 트리 부품을 쓰지 않고 표에 들여쓰기로 본문을 보인다. 프로그램의 다른 표와 같은 모양을 쓰고, 메시지 목록과 두 로그 표는 열(너비, 순서, 숨김)을 기억한다.
