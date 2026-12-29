@@ -31,7 +31,7 @@ namespace NexaSimulator.Runtime
                 self.Address = "127.0.0.1";
                 self.Port = ports.Dequeue();
                 var partner = self.Clone();
-                partner.IsPartner = true;
+                partner.PartnerOf = link.Name.Trim();
                 partner.Name = link.Name.Trim() + Suffix;
                 for (var i = 2; !names.Add(partner.Name); i++) partner.Name = link.Name.Trim() + Suffix + i;
                 partner.Role = link.IsHost ? "equipment" : "host";

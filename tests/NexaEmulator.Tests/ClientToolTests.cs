@@ -249,6 +249,29 @@ namespace NexaEmulator.Tests
             Assert.InRange(timed.Elapsed.TotalMilliseconds, 350, 3000);
         }
 
+        /// <summary>시간이 다 됐을 때 응답을 기다리던 읽기는 버리고 끝낸다. 오류로 끝나지 않는다.</summary>
+        [Fact]
+        public async Task Bench_ends_normally_when_the_time_is_up_while_reads_wait_for_an_answer()
+        {
+            var mute = new TcpListener(IPAddress.Loopback, 0);
+            mute.Start();
+            try
+            {
+                for (var i = 0; i < 5; i++)
+                {
+                    var report = await McBench.RunAsync(
+                        new BenchOptions { Port = ((IPEndPoint)mute.LocalEndpoint).Port, Duration = TimeSpan.FromMilliseconds(150), Connections = 4, Timeout = TimeSpan.FromSeconds(10) },
+                        _ => { }, CancellationToken.None);
+                    Assert.Equal((0, false, false), (report.Total, report.Cancelled, report.Halted));
+                    Assert.InRange(report.Elapsed.TotalMilliseconds, 100, 5000);
+                }
+            }
+            finally
+            {
+                mute.Stop();
+            }
+        }
+
         [Fact]
         public async Task Bench_console_counts_rejections_with_exit_code_5()
         {

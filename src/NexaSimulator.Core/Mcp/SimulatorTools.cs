@@ -801,7 +801,7 @@ namespace NexaSimulator.Mcp
         {
             var waiting = links.ToList();
             var until = DateTime.UtcNow + limit;
-            while (waiting.Any(l => !l.IsConnected) && DateTime.UtcNow < until) await Task.Delay(50, cancel).ConfigureAwait(false);
+            while (waiting.Any(l => !l.IsReady) && DateTime.UtcNow < until) await Task.Delay(50, cancel).ConfigureAwait(false);
         }
 
         // ── 도움 ──

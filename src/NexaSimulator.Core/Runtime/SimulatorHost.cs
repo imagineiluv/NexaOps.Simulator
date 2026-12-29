@@ -68,6 +68,14 @@ namespace NexaSimulator.Runtime
         {
             if (settings is null) throw new ArgumentNullException(nameof(settings));
             var host = new SimulatorHost(settings, settings.Secs.Select(s => StartLink(settings, s, beforeStart)).ToList());
+            foreach (var partner in host.Secs.Where(s => s.Settings.IsPartner && s.Link != null))
+            {
+                var link = host.Secs.FirstOrDefault(s => string.Equals(s.Name, partner.Settings.PartnerOf, StringComparison.OrdinalIgnoreCase))?.Link;
+                if (link is null) continue;
+                link.Opposite = partner.Link;
+                partner.Link!.Opposite = link;
+            }
+
             if (settings.Remote is RemoteSettings remote && remote.Enabled)
             {
                 try

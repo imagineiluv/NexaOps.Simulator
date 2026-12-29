@@ -111,6 +111,12 @@ namespace NexaSimulator.Runtime
         /// <summary>HSMS Selected 상태인지.</summary>
         public bool IsConnected => _session.IsConnected;
 
+        /// <summary>같이 띄운 상대 쪽 연결(<see cref="PartnerLinks"/>). 없으면 null.</summary>
+        internal SecsLink? Opposite { get; set; }
+
+        /// <summary>같이 띄운 상대가 있으면 그쪽도 붙었는지. 포트를 연 쪽이 접속한 쪽보다 조금 먼저 붙는다.</summary>
+        public bool IsReady => IsConnected && Opposite?.IsConnected != false;
+
         /// <summary>마지막 상태 글(기다린다, 연결되었다, 끊겼다 …).</summary>
         public string StateText => _state;
 

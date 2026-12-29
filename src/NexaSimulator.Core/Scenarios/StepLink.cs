@@ -19,6 +19,9 @@ namespace NexaSimulator.Scenarios
         /// <summary>HSMS Selected 상태인지.</summary>
         bool IsConnected { get; }
 
+        /// <summary><c>wait: connected</c>가 기다리는 것. 상대 쪽 연결도 같이 띄웠으면 둘 다 붙어야 참이다.</summary>
+        bool IsReady { get; }
+
         /// <summary>마지막 상태 글.</summary>
         string StateText { get; }
 
