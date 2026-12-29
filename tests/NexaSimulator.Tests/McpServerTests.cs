@@ -233,6 +233,25 @@ namespace NexaSimulator.Tests
             Assert.False(paired.Logs!.Enabled);
         }
 
+        /// <summary>포트를 연 쪽은 접속한 쪽보다 조금 먼저 붙는다. 한쪽만 보고 넘어가면 상대가 바로 보낼 때 "연결 안 됨"이 된다.</summary>
+        [Fact]
+        public async Task A_link_with_a_partner_is_ready_only_when_both_sides_are_connected()
+        {
+            var settings = SimulatorSettings.Parse(
+                "secs:\n  - name: EQ01\n    role: equipment\n    mode: passive\n    port: 5000\n  - name: HOST\n    role: host\n    mode: active\n    port: 5001\n");
+            for (var i = 0; i < 15; i++)
+            {
+                await using var host = SimulatorHost.Start(PartnerLinks.Add(settings));
+                var links = host.Secs.ToDictionary(s => s.Name, s => s.Link!);
+                foreach (var name in new[] { "EQ01", "HOST" })
+                {
+                    var (link, partner) = (links[name], links[name + PartnerLinks.Suffix]);
+                    Assert.True(SpinWait.SpinUntil(() => link.IsReady, TimeSpan.FromSeconds(10)), name + ": " + link.StateText);
+                    Assert.True(link.IsConnected && partner.IsConnected && partner.IsReady, name + ": " + link.StateText + " / " + partner.StateText);
+                }
+            }
+        }
+
         /// <summary>콘솔에서도 클라이언트 없이 끝까지 돈다. link를 적지 않은 단계는 상대가 아니라 설정의 연결이다.</summary>
         [Fact]
         public async Task The_console_tests_and_runs_a_scenario_without_a_client()

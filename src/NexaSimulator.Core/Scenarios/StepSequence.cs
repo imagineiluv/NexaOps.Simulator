@@ -334,7 +334,7 @@ namespace NexaSimulator.Scenarios
         private static async Task<(bool Ok, string Text, string Brief)> ConnectedAsync(SecsStep step, IStepLink link, CancellationToken stop)
         {
             var started = DateTimeOffset.Now;
-            while (!link.IsConnected)
+            while (!link.IsReady)
             {
                 if (!await PauseAsync(step.WithinValue, started, stop))
                     return (false, DurationText.Format(step.WithinValue) + " 안에 연결 안 됨. 상태: " + link.StateText, DurationText.Words(step.WithinValue) + " 안에 연결 안 됨");

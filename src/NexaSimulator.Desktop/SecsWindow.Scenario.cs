@@ -117,6 +117,8 @@ namespace NexaSimulator.Desktop
 
             public bool IsConnected => _window.IsConnected;
 
+            public bool IsReady => IsConnected;
+
             public string StateText => _window._stateText.Length > 0 ? _window._stateText : _window.StateText.Text;
 
             public EquipmentRole Role => _window._session?.Settings.Role ?? _window.SelectedRole();

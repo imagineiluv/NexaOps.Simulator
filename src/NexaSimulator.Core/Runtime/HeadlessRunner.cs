@@ -490,7 +490,7 @@ namespace NexaSimulator.Runtime
         {
             try
             {
-                while (!link.IsConnected) await Task.Delay(StepSequence.PollInterval, stop).ConfigureAwait(false);
+                while (!link.IsReady) await Task.Delay(StepSequence.PollInterval, stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

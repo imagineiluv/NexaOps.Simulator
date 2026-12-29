@@ -443,8 +443,8 @@ namespace NexaSimulator.Tests
                 Assert.Contains("[EQ01] 통과: SECS 단계 (5/5)", passed.Text);
                 Assert.Contains("기대 1개 중 1개 통과", passed.Text);
 
-                // 답이 적은 것과 다르면 그 단계에서 멈춘다.
-                var wrongReply = await Run("timeout: 20s\nsecs:\n  - wait: connected\n  - send: S6F11_LotStarted\n    reply: S5F2\n  - receive: S1F1\n", SendBoth);
+                // 답이 적은 것과 다르면 그 단계에서 멈춘다. 장비가 바로 끝내므로 호스트는 붙기만 한다(보내면 끊긴 뒤일 수 있다).
+                var wrongReply = await Run("timeout: 20s\nsecs:\n  - wait: connected\n  - send: S6F11_LotStarted\n    reply: S5F2\n  - receive: S1F1\n", _ => Task.CompletedTask);
                 Assert.Equal(HeadlessExitCode.ExpectationFailed, wrongReply.Code);
                 Assert.Contains("단계 실패: 2번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다름.", wrongReply.Text);
                 Assert.Contains("실패: SECS 단계 (1/3)", wrongReply.Text);

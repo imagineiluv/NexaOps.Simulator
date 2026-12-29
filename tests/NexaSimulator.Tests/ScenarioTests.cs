@@ -879,6 +879,8 @@ namespace NexaSimulator.Tests
 
             public bool IsConnected => true;
 
+            public bool IsReady => true;
+
             public string StateText => string.Empty;
 
             public EquipmentRole Role => EquipmentRole.Equipment;

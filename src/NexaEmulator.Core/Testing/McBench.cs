@@ -181,9 +181,10 @@ namespace NexaEmulator.Testing
                                 firstError = false;
                             }
                         }
-                        catch (OperationCanceledException) when (halt.IsCancellationRequested)
+                        catch (OperationCanceledException) when (halt.IsCancellationRequested || stopAt.IsCancellationRequested)
                         {
                             // 시간이 다 됐다(또는 멈췄다). 보내지 않은 쓰기와 응답을 기다리던 읽기는 세지 않는다.
+                            // 읽기는 stopAt을 바로 보므로 halt가 이어서 취소되기 조금 전에 여기로 올 수 있다.
                             break;
                         }
                         catch (Exception ex) when (ex is IOException || ex is TimeoutException || ex is System.Net.Sockets.SocketException || ex is ObjectDisposedException || ex is InvalidDataException)
