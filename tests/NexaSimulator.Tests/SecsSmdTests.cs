@@ -217,19 +217,47 @@ namespace NexaSimulator.Tests
             Assert.Contains("S1F4", Assert.Single(Of("Ask", true)));
             Assert.Contains("S6F11 Event", found[0].ToString());
 
-            // 같은 이름이 둘이면 둘 다 짚는다.
-            var twice = SmdFile.Create();
-            twice.Add("Same", 1, 1, false, "H<->E");
-            twice.Add("same", 1, 13, false, "H<->E");
-            Assert.All(SmdLint.Check(twice), p => Assert.Contains("같은 이름", p.Text));
-            Assert.Equal(2, SmdLint.Check(twice).Count);
-
             // 고치면 사라진다.
             var body = file.Messages[0].Body!;
             body.Children[0].Count = 6;
             body.Children[1].Value = "7 8";
             body.Add("U1").Value = "1";
             Assert.DoesNotContain(SmdLint.Check(file), p => p.Message.Name == "Event");
+        }
+
+        /// <summary>같은 메시지 이름이 그룹, 방향, 번호, 본문만 다르게 되풀이되는 SMD가 있다. 정의 전체가 똑같은 사본만 한 번 알린다.</summary>
+        [Fact]
+        public void Lint_reports_only_exact_copies_not_repeated_names()
+        {
+            string Message(string group, string name, int function, string direction, string body, string description = "") =>
+                "<" + name + "><Header><MessageName>" + name + "</MessageName><Description PairName=\"" + group + "\">" + description + "</Description>" +
+                "<Stream>2</Stream><Function>" + function + "</Function><Direction>" + direction.Replace("<", "&lt;").Replace(">", "&gt;") + "</Direction>" +
+                "<Wait>False</Wait></Header><DataItem>" + body + "</DataItem></" + name + ">";
+            const string Start = "<A Count='5' Fixed='True' ItemName='RCMD'>START</A>";
+            var messages = new[]
+            {
+                Message("LOADER", "Command", 41, "H->E", Start),
+                Message("UNLOADER", "Command", 41, "H->E", Start),           // 그룹만 다르다
+                Message("LOADER", "Command", 41, "H<-E", Start),             // 방향만 다르다
+                Message("LOADER", "Command", 49, "H->E", Start),             // 번호만 다르다
+                Message("LOADER", "Command", 41, "H->E", Start, "재시작"),    // 설명만 다르다
+                Message("LOADER", "Command", 41, "H->E", Start.Replace("START", "ABORT")), // 본문만 다르다
+            };
+            var file = SmdFile.Parse("<SECSMessage>" + string.Concat(messages) + "</SECSMessage>");
+            Assert.Equal(new[] { "LOADER", "UNLOADER" }, file.Messages.Take(2).Select(m => m.Group));
+            Assert.Empty(SmdLint.Check(file));
+
+            // 사본은 고칠 곳이 아니라 알아 둘 것이고, 몇 개든 첫 것에 한 번만 적는다.
+            file = SmdFile.Parse("<SECSMessage>" + string.Concat(messages) + "\n" + messages[1] + messages[1] + "</SECSMessage>");
+            var copy = Assert.Single(SmdLint.Check(file));
+            Assert.True(copy.IsNote);
+            Assert.Same(file.Messages[1], copy.Message);
+            Assert.Contains("똑같은 메시지가 3개", copy.Text);
+
+            // 설명을 고쳐도 그룹은 남는다.
+            file.Messages[0].Description = "시작";
+            Assert.Equal("LOADER", SmdFile.Parse(file.ToXml()).Messages[0].Group);
+            Assert.Equal(string.Empty, SmdFile.Create().Add("New", 1, 1, true, "H->E").Group);
         }
 
         [Fact]

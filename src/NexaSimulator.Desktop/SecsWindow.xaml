@@ -223,7 +223,7 @@
           <nexa:ButtonWidget x:Name="OpenSmdButton" FillMode="Flat" Click="OnOpenSmd" AutomationProperties.Name="SMD 열기" ToolTip="SMD 파일 열기 (Ctrl+O)" Content="SMD 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
           <nexa:ButtonWidget x:Name="SaveSmdButton" FillMode="Flat" Click="OnSaveSmd" Margin="2,0,0,0" AutomationProperties.Name="SMD 저장" ToolTip="SMD 저장 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" />
           <nexa:ButtonWidget x:Name="CheckSmdButton" FillMode="Flat" Click="OnCheckSmd" Margin="2,0,0,0" AutomationProperties.Name="SMD 검사"
-                  ToolTip="SMD 검사: 개수, 값의 길이, W와 응답 정의, 방향, 겹치는 이름" Content="검사" Icon="{x:Static controls:SimulatorIcons.Checklist}" />
+                  ToolTip="SMD 검사: 개수, 값의 길이, W와 응답 정의, 방향, 똑같은 사본" Content="검사" Icon="{x:Static controls:SimulatorIcons.Checklist}" />
           <nexa:ButtonWidget x:Name="NewSmdButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Margin="2,0,0,0" Click="OnNewSmd" AutomationProperties.Name="새 SMD" ToolTip="새 SMD (Ctrl+N)" />
           <nexa:ButtonWidget x:Name="SaveSmdAsButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Export}" Click="OnSaveSmdAs" AutomationProperties.Name="다른 이름으로 저장" ToolTip="다른 이름으로 저장 (Ctrl+Shift+S)" />
           <Border Style="{StaticResource SegmentGroup}" Margin="12,0,4,0">
@@ -461,6 +461,7 @@
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="SxFy" Binding="{Binding SxFyW}" Width="82" nexa:TableAppearance.TextKind="Code" />
+                  <DataGridTextColumn x:Name="GroupColumn" Header="그룹" Binding="{Binding Group}" Width="96" MinWidth="50" Visibility="Collapsed" />
                   <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="*" MinWidth="90" />
                   <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="64" nexa:TableAppearance.TextKind="Code" />
                 </DataGrid.Columns>

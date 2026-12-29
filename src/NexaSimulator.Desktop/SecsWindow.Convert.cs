@@ -46,7 +46,10 @@ namespace NexaSimulator.Desktop
             var host = plan.Role == EquipmentRole.Host;
             var preview = (host ? "호스트" : "장비") + " 역할 · 새 SMD " + plan.File.Messages.Count + "개 정의 · 수동 시나리오 " +
                 plan.Scenarios.Count + "개\n송신 " + plan.SendCount + "건 · 수신 대기 " + plan.ReceiveCount +
-                "건 · 기록된 답변 " + plan.AnswerCount + "건\n제외한 로그 " + plan.Excluded.Count + "건";
+                "건 · 기록된 답변 " + plan.AnswerCount + "건\n" +
+                (plan.UnansweredCount == 0 ? string.Empty : "응답 기록이 없는 요청 " + plan.UnansweredCount + "건 포함\n") +
+                (plan.GuessedCount == 0 ? string.Empty : "방향 없는 메시지 " + plan.GuessedCount + "건은 보낸 쪽 추정\n") +
+                "제외한 로그 " + plan.Excluded.Count + "건";
             if (plan.Excluded.Count > 0) preview += "\n" + string.Join("\n", plan.Excluded.Take(5));
             preview += "\n\n현재 SMD를 교체하고 세션별로 요청을 순서대로 구성합니다.\n자동 저장, 연결, 실행은 하지 않습니다. 계속할까요?";
             if (!AskYesNo(preview, "전체 로그로 시뮬레이터 만들기") || !ConfirmDiscardSmd()) return false;

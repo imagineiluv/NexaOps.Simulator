@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace NexaSimulator.Secs
 {
@@ -41,13 +42,15 @@ namespace NexaSimulator.Secs
         {
             if (file is null) throw new ArgumentNullException(nameof(file));
             var found = new List<SmdProblem>();
-            var names = file.Messages.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+            // 이름은 그룹, 방향, 번호, 본문이 다른 정의끼리 겹칠 수 있다. 정의 전체가 똑같을 때만 사본으로 보고, 첫 것에 한 번 알린다.
+            var copies = file.Messages.GroupBy(m => m.Element.ToString(SaveOptions.DisableFormatting), StringComparer.Ordinal)
+                .Where(g => g.Count() > 1).ToDictionary(g => g.First(), g => g.Count());
             foreach (var message in file.Messages)
             {
                 void Problem(string text) => found.Add(new SmdProblem(message, false, text));
                 void Note(string text) => found.Add(new SmdProblem(message, true, text));
 
-                if (names[message.Name] > 1) Problem("같은 이름의 메시지가 " + names[message.Name] + "개 있다.");
+                if (copies.TryGetValue(message, out var same)) Note("내용까지 똑같은 메시지가 " + same + "개 있다.");
                 var direction = message.Direction.Replace(" ", string.Empty);
                 // 빈 방향은 양쪽이 보낸다는 뜻으로 쓴다. 적었는데 모르는 글이면 잘못 적은 것이다.
                 if (direction.Length > 0 && !KnownDirections.Contains(direction))

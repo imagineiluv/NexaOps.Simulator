@@ -170,6 +170,37 @@ namespace NexaSimulator.Tests
             Assert.Empty(ScenarioFromMessages.Build(all.Take(1).ToList(), all, EquipmentRole.Equipment, smd, Define));
         }
 
+        /// <summary>
+        /// SMD에 같은 이름이 여럿이면 단계는 맨 앞 정의를 쓴다. 본문이 뒤의 정의에만 맞으면 그 이름을 적지 않고 새 정의를 넣어, 다른 본문이 나가지 않게 한다.
+        /// </summary>
+        [Fact]
+        public void A_repeated_name_never_sends_another_definitions_body()
+        {
+            var smd = SmdFile.Create();
+            smd.Add("Report", 6, 11, true, "H<-E").SetBody(Item.U4(1));
+            smd.Add("Report", 6, 11, true, "H<-E").SetBody(Item.A("LOT"));
+            smd.Add("Ask", 6, 11, true, "H->E").SetBody(Item.B(1)); // 방향만 다른 짝. 어느 쪽을 써도 같은 메시지가 나간다.
+            smd.Add("Ask", 6, 11, true, "H<-E").SetBody(Item.B(1));
+            var all = SecsLog.Read("SEND S6F11 W SB=1 <U4 7>\nSEND S6F11 W SB=2 <A 'LOT'>\nSEND S6F11 W SB=3 <A 'LOT'>\nSEND S6F11 W SB=4 <B 0x01>\nRECV S6F11 W SB=5 <B 0x01>");
+            var defined = 0;
+            var steps = ScenarioFromMessages.Build(all, all, EquipmentRole.Equipment, smd, entry =>
+            {
+                defined++;
+                var made = smd.Add(smd.UniqueName("Report"), entry.Stream, entry.Function, entry.Wait, "H<-E");
+                made.SetBody(entry.Body!.Item);
+                return made;
+            });
+
+            Assert.Equal(new[] { "Report", "Report_2", "Report_2", "Ask", null }, steps.Select(s => s.Send));
+            Assert.Equal("Ask", steps[4].Receive);
+            Assert.Equal(1, defined); // 두 번째부터는 앞에서 넣은 정의를 쓴다.
+            foreach (var (step, entry) in steps.Take(4).Zip(all, (s, e) => (s, e)))
+            {
+                var used = smd.Messages.First(m => string.Equals(m.Name, step.Send, StringComparison.OrdinalIgnoreCase)); // 실행할 때 쓰는 정의
+                Assert.Equal(entry.Body!.Item, StepValues.Apply(used, step.Set, 1).Body!.ToItem());
+            }
+        }
+
         /// <summary>본문을 읽지 못한 메시지도 상대가 보낸 것이면 번호로 기다린다. 거래 번호가 없으면 유일한 응답을 이쪽 답으로만 쓴다.</summary>
         [Fact]
         public void A_received_message_waits_by_number_when_its_body_is_unreadable()

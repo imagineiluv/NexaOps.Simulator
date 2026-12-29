@@ -92,6 +92,7 @@
     <Compile Include="SecsWindowTests.Scenario.cs" />
     <Compile Include="SecsWindowTests.SendLog.cs" />
     <Compile Include="SecsWindowTests.SendLogSender.cs" />
+    <Compile Include="SecsWindowTests.SmdGroups.cs" />
     <Compile Include="TestSupport.cs" />
     <Compile Include="WpfThread.cs" />
   </ItemGroup>
