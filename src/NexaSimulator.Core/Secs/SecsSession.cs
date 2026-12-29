@@ -491,7 +491,7 @@ namespace NexaSimulator.Secs
             _open = connection;
             try
             {
-                StateChanged?.Invoke(true, "연결되었다(HSMS Selected).");
+                StateChanged?.Invoke(true, "연결됨(HSMS Selected)");
                 if (Settings.SendS1F13) _ = EstablishAsync(connection);
                 await foreach (var message in connection.ReceiveAsync(stop).ConfigureAwait(false))
                 {

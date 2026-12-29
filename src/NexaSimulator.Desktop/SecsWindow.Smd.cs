@@ -605,7 +605,7 @@ namespace NexaSimulator.Desktop
                 case "B": return "바이트를 빈칸으로 나눠 적는다. 예: 0x00 0xFF 또는 0 255";
                 case "BOOLEAN": return "True나 False를 빈칸으로 나눠 적는다.";
                 case "X": return "형식이 정해지지 않은 항목. 보낼 때는 글자(A)로 보낸다.";
-                default: return "수를 빈칸으로 나눠 적는다. 예: 1 2 3";
+                default: return "숫자는 빈칸으로 구분. 예: 1 2 3";
             }
         }
 

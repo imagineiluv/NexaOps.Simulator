@@ -132,6 +132,7 @@
     <Compile Include="..\NexaEmulator.Core\Workflows\EdgeRoute.cs">
       <Link>Controls\EdgeRoute.cs</Link>
     </Compile>
+    <Compile Include="Controls\SimulatorIcons.cs" />
     <Compile Include="ScenarioPanel.Canvas.cs" />
     <Compile Include="ScenarioPanel.xaml.cs">
       <DependentUpon>ScenarioPanel.xaml</DependentUpon>

@@ -28,6 +28,12 @@
     <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="NexaFramework.Design.Core">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaFramework.Design.Wpf">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Wpf.dll</HintPath>
+    </Reference>
     <Reference Include="NexaFramework.Workflow">
       <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Workflow.dll</HintPath>
     </Reference>
@@ -76,6 +82,7 @@
     <Compile Include="HelpTests.cs" />
     <Compile Include="ProgramTests.cs" />
     <Compile Include="ScenarioEditTests.cs" />
+    <Compile Include="ScreenLookTests.cs" />
     <Compile Include="ScenarioTests.cs" />
     <Compile Include="SecsLinkTests.cs" />
     <Compile Include="SecsLogTests.cs" />

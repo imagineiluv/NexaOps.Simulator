@@ -41,6 +41,7 @@ namespace NexaSimulator.Desktop
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _logWriter = new SecsLogWriter(logFolder, keepDays ?? LogSettings.DefaultKeepDays);
             InitializeComponent();
+            DesignTheme.Follow(this);
             VersionText.Text = BuildInfo.Display;
             System.Windows.Automation.AutomationProperties.SetName(VersionText, "버전 " + BuildInfo.Display);
             VersionText.ToolTip = SimulatorProduct.Line;
@@ -104,7 +105,7 @@ namespace NexaSimulator.Desktop
             StatusText.SetResourceReference(
                 TextBlock.ForegroundProperty,
                 level == NoticeLevel.Error ? "Nx.Danger" : level == NoticeLevel.Warning ? "Nx.Warning" : "Nx.TextMuted");
-            if (level != NoticeLevel.Info) NoticeBar.Show(new Notice(DateTimeOffset.Now, level, title, detail));
+            if (level != NoticeLevel.Info) NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
         }
 
         private MessageBoxResult AskSave(string message)

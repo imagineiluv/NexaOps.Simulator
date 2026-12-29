@@ -215,7 +215,7 @@ namespace NexaSimulator.Desktop
             _connected = false;
             _stateText = string.Empty;
             _toldDifferent.Clear();
-            NoticeBar.Hide();
+            NoticeBar.Close();
             session.Start();
             ShowState();
             return true;
@@ -266,7 +266,7 @@ namespace NexaSimulator.Desktop
                 box.IsEnabled = !started;
 
             ConnectText.Text = started ? "연결 중지" : "연결 시작";
-            ConnectIcon.Text = started ? "\uE71A" : "\uE768";
+            ConnectIcon.Data = Controls.SimulatorIcons.Of(started ? "\uE71A" : "\uE768");
             System.Windows.Automation.AutomationProperties.SetName(ConnectButton, ConnectText.Text);
             StateText.Text = !started ? "연결 안 함" : _connected ? "연결됨" : "연결 중";
             StateDot.SetResourceReference(Shape.FillProperty, !started ? "Nx.TextSubtle" : _connected ? "Nx.Success" : "Nx.Warning");
@@ -436,7 +436,7 @@ namespace NexaSimulator.Desktop
 
             if (_session is not null) _session.ReplyDelay = delay.Value;
             ShowFaultChips();
-            Notify(NoticeLevel.Info, delay.Value == TimeSpan.Zero ? "자동 응답을 바로 보낸다." : "자동 응답을 " + Text((int)delay.Value.TotalMilliseconds) + "ms 늦춘다.");
+            Notify(NoticeLevel.Info, delay.Value == TimeSpan.Zero ? "자동 응답 바로 보냄" : "자동 응답을 " + Text((int)delay.Value.TotalMilliseconds) + "ms 지연");
         }
 
         private ReplyFault SelectedReplyFault() => (ReplyFault)Math.Max(ReplyFaultBox.SelectedIndex, 0);
@@ -578,7 +578,7 @@ namespace NexaSimulator.Desktop
             var role = _session?.Settings.Role ?? SelectedRole();
             var text = !connected ? "연결되면 보낼 수 있다."
                 : message.IsPrimary
-                    ? message.Wait ? "요청을 보내고 T3(" + _session!.Settings.T3 + "초) 동안 답을 기다린다." : "답을 기다리지 않고 보낸다."
+                    ? message.Wait ? "보낸 뒤 T3(" + _session!.Settings.T3 + "초) 동안 답 대기" : "답을 기다리지 않고 보낸다."
                     : _session!.CanReply(message.Stream, message.Function)
                         ? message.Function == 0 ? "받은 S" + message.Stream + " 요청을 중단(F0)으로 답한다." : "받은 S" + message.Stream + "F" + (message.Function - 1) + " 요청에 이 메시지로 답한다."
                         : "응답 메시지다. 상대가 S" + message.Stream + (message.Function == 0 ? string.Empty : "F" + (message.Function - 1)) + " 요청을 보낸 뒤에 보낼 수 있다" +

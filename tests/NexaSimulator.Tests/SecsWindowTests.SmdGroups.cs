@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop;
 using NexaSimulator.Desktop.ViewModels;
@@ -39,7 +40,7 @@ namespace NexaSimulator.Tests
                 Assert.Equal(Visibility.Collapsed, column.Visibility); // 그룹이 없는 SMD
 
                 Assert.True(window.OpenSmd(GroupedSmd("LOADER", "UNLOADER")));
-                Assert.Null(((NoticeBar)window.FindName("NoticeBar")).Current); // 경고가 없다. 연 것은 상태 줄에만 적는다.
+                Assert.False(((NoticeBarWidget)window.FindName("NoticeBar")).IsOpen); // 경고가 없다. 연 것은 상태 줄에만 적는다.
                 Assert.DoesNotContain(window.CheckSmd(), p => !p.IsNote || p.Text.Contains("똑같은"));
                 Assert.Equal(Visibility.Visible, column.Visibility);
                 var side = (ColumnDefinition)window.FindName("MessageColumn");
