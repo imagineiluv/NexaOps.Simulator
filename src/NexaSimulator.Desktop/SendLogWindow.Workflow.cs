@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Threading.Tasks;
+using NexaFramework.Design.ViewModels;
+using NexaFramework.Design.Wpf;
 using NexaGEM.Abstractions;
 using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Secs;
@@ -19,7 +21,7 @@ namespace NexaSimulator.Desktop
         public string? DraftFolder => null;
         public string Endpoint => "연습 모드 · 호스트 → 장비";
         public bool StartSession() => false;
-        public bool Confirm(string message) => MessageBox.Show(message, "연습", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+        public bool Confirm(DialogQuestion question) => new WindowDialogs().Ask(question) == DialogAnswer.Accept;
         public bool Review(SendLogWindow owner, string summary, IReadOnlyList<TransmissionRecord> rows) => false;
         public void AddFormat(LogFormat format) { }
         public bool MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify) => false;
@@ -158,11 +160,7 @@ namespace NexaSimulator.Desktop
             var leftText = string.Join(", ", left.GroupBy(r => r).Select(g => g.Key + " " + g.Count()));
             if (chosen.Count == 0) { ChangeSummary.Text = "사용할 요청이 없습니다." + (left.Count == 0 ? string.Empty : " 제외: " + leftText); return; }
             var received = chosen.Count(c => c.Direction == LogDirection.Received);
-            if (!_host.Confirm("송신 " + (chosen.Count - received) + "건 · 수신 대기 " + received +
-                "건을 로그 순서대로 추가합니다.\n" + (left.Count == 0 ? string.Empty : "제외 " + left.Count + "건: " + leftText + "\n") +
-                "응답은 따로 단계가 되지 않고 요청 단계에 연결합니다. 없는 메시지는 SMD에 추가합니다.\n" +
-                (redefined == 0 ? string.Empty : "SMD 정의와 형식이 다른 송신 " + redefined + "건은 로그의 본문으로 새 정의를 추가합니다.\n") +
-                "변수는 현재 편집값을 사용하며 반복 설정은 제외합니다. 시나리오를 만들까요?")) return;
+            if (!_host.Confirm(Questions.MakeScenario(chosen.Count - received, received, left.Count, leftText, redefined))) return;
             if (_host.MakeScenario(chosen, all, true))
             {
                 WindowState = WindowState.Minimized;

@@ -107,6 +107,7 @@
     <Compile Include="SendLogWindow.Workflow.cs" />
     <Page Include="LogFormatWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
     <Compile Include="LogFormatWindow.xaml.cs" />
+    <Compile Include="Questions.cs" />
     <Compile Include="ViewModels\TransmissionRecord.cs" />
     <Page Include="SendLogWindow.xaml">
       <Generator>MSBuild:Compile</Generator>

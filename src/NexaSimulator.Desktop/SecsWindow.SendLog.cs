@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
 using NexaSimulator.Secs;
@@ -45,7 +46,7 @@ namespace NexaSimulator.Desktop
                 var pending = Replay.PendingAny();
                 if (pending == null) return true;
                 // Only explicit operator reconciliation can release an unresolved operation. No resend on startup.
-                if (!AskYesNo("기존 전송 " + pending.Id + " (" + pending.State + ") " + pending.Endpoint + " S" + pending.Stream + "F" + pending.Function + " SB=" + pending.SystemBytes + " UTC=" + pending.CreatedUtc.ToString("O") + " 의 처리 여부와 필요한 경우 실제 완료를 장비/호스트에서 확인했습니까? 확인한 경우에만 재전송을 선택하세요.", "미확정 전송 확인")) return false;
+                if (Ask(Questions.ReplayAfterUnknown(pending)) != DialogAnswer.Accept) return false;
                 Replay.Reconcile(pending.Id, "Operator confirmed previous operation status before a new replay.");
                 return true;
             }
@@ -84,7 +85,7 @@ namespace NexaSimulator.Desktop
         string ISendLogHost.Endpoint => (_session?.Settings.Role ?? SelectedRole()) == EquipmentRole.Host
             ? "호스트 · " + AddressBox.Text + ":" + PortBox.Text
             : "장비 · " + AddressBox.Text + ":" + PortBox.Text;
-        bool ISendLogHost.Confirm(string message) => AskYesNo(message, "전송 내용 확인");
+        bool ISendLogHost.Confirm(DialogQuestion question) => Ask(question) == DialogAnswer.Accept;
 
         bool ISendLogHost.Review(SendLogWindow owner, string summary, System.Collections.Generic.IReadOnlyList<ViewModels.TransmissionRecord> rows)
         {

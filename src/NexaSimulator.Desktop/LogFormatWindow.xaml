@@ -1,37 +1,92 @@
-<Window x:Class="NexaSimulator.Desktop.LogFormatWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="업체 로그 형식 등록" Height="705" Width="1080" MinHeight="600" MinWidth="890" WindowStartupLocation="CenterOwner"
-    FontFamily="Segoe UI, Malgun Gothic" FontSize="{StaticResource Nx.FontBody}" Background="{DynamicResource Nx.Window}" Foreground="{DynamicResource Nx.Text}">
-  <DockPanel Margin="20">
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Nx.H2}" Text="업체 로그 형식 등록" Margin="0,0,0,10"/>
-    <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-      <Button DockPanel.Dock="Right" Style="{StaticResource Nx.PrimaryButton}" Content="저장하고 적용" Click="OnSave"/>
-      <Button DockPanel.Dock="Right" Content="미리보기" Click="OnPreview" Margin="0,0,8,0"/>
-      <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap"/>
-    </DockPanel>
+<Window x:Class="NexaSimulator.Desktop.LogFormatWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:nexa="urn:nexaframework:design"
+        Title="업체 로그 형식 등록" Height="720" Width="1080" MinHeight="660" MinWidth="890" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        nexa:WindowTheme.IsEnabled="True">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <nexa:NexaTheme Density="Compact" Profile="nexa-default" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="CodeBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="FontFamily" Value="{DynamicResource {x:Static nexa:ThemeKeys.MonospaceFontFamily}}" />
+      </Style>
+      <Style x:Key="CodeArea" TargetType="TextBox" BasedOn="{StaticResource CodeBox}">
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="Padding" Value="10,8" />
+      </Style>
+      <Style x:Key="Step" TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <nexa:DialogWidget>
     <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="6*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="5*" />
+        <ColumnDefinition Width="20" />
+        <ColumnDefinition Width="6*" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- 1. 견본 로그 -->
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-          <Button DockPanel.Dock="Right" Content="다시 추정" Click="OnGuess"/>
-          <TextBlock VerticalAlignment="Center" Text="1   샘플 로그 (원문은 저장하지 않음)"/>
+          <Button DockPanel.Dock="Right" Content="규칙 다시 추정" Click="OnGuess" ToolTip="왼쪽 로그로 시작 규칙과 송수신 패턴을 다시 채우기" />
+          <StackPanel>
+            <TextBlock Style="{StaticResource Step}" Text="1. 샘플 로그" Margin="0,0,0,2" />
+            <TextBlock Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" Text="형식 확인에만 사용, 저장 안 함." TextWrapping="Wrap" />
+          </StackPanel>
         </DockPanel>
-        <TextBox x:Name="Sample" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas, Malgun Gothic"/>
+        <TextBox x:Name="Sample" Style="{StaticResource CodeArea}" AcceptsReturn="True" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="샘플 로그" />
       </DockPanel>
+
+      <!-- 2. 읽는 규칙, 3. 읽은 결과 -->
       <DockPanel Grid.Column="2">
-        <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="2   형식 이름" Margin="0,0,0,4"/>
-          <TextBox x:Name="FormatName"/>
-          <TextBlock Text="메시지 시작 규칙 · s와 f는 필수, time / dir / w / sb / connection은 선택" Margin="0,10,0,4" TextWrapping="Wrap"/>
-          <TextBox x:Name="HeaderRule" TextWrapping="Wrap" Height="80" VerticalScrollBarVisibility="Auto"/>
-          <UniformGrid Columns="2" Margin="0,10,0,4"><TextBlock Text="송신 패턴"/><TextBlock Text="수신 패턴"/></UniformGrid>
-          <UniformGrid Columns="2"><TextBox x:Name="Tx" Margin="0,0,6,0"/><TextBox x:Name="Rx"/></UniformGrid>
-          <TextBlock Text="본문 줄에서 제거할 접두사" Margin="0,10,0,4"/>
-          <TextBox x:Name="Prefix"/>
-          <CheckBox x:Name="Hex" Content="System Bytes를 16진수로 읽기" Margin="0,10"/>
-          <TextBlock Text="3   읽은 메시지 및 방향 확인" Margin="0,6"/>
+        <StackPanel DockPanel.Dock="Top" nexa:FormFieldWidget.LabelPlacement="Top">
+          <TextBlock Style="{StaticResource Step}" Text="2. 읽는 규칙" Margin="0,0,0,8" />
+          <nexa:FormFieldWidget Label="형식 이름" IsRequired="True">
+            <TextBox x:Name="FormatName" />
+          </nexa:FormFieldWidget>
+          <nexa:FormFieldWidget Label="메시지 시작 규칙(정규식)" Hint="s와 f는 필수. time, dir, w, sb, connection은 선택." Margin="0,4,0,0">
+            <TextBox x:Name="HeaderRule" Style="{StaticResource CodeArea}" TextWrapping="Wrap" Height="76" />
+          </nexa:FormFieldWidget>
+          <Grid Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <nexa:FormFieldWidget Label="송신 패턴">
+              <TextBox x:Name="Tx" Style="{StaticResource CodeBox}" />
+            </nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Grid.Column="2" Label="수신 패턴">
+              <TextBox x:Name="Rx" Style="{StaticResource CodeBox}" />
+            </nexa:FormFieldWidget>
+          </Grid>
+          <nexa:FormFieldWidget Label="본문 줄에서 뺄 접두사" Margin="0,4,0,0">
+            <TextBox x:Name="Prefix" Style="{StaticResource CodeBox}" />
+          </nexa:FormFieldWidget>
+          <CheckBox x:Name="Hex" Content="System Bytes를 16진수로 읽기" Margin="0,8,0,16" HorizontalAlignment="Left" />
+          <TextBlock Style="{StaticResource Step}" Text="3. 읽은 메시지와 방향 확인" Margin="0,0,0,8" />
         </StackPanel>
-        <TextBox x:Name="PreviewText" IsReadOnly="True" FontFamily="Consolas, Malgun Gothic" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+        <TextBox x:Name="PreviewText" Style="{StaticResource CodeArea}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="읽은 메시지"
+                 BorderBrush="{DynamicResource {x:Static nexa:ThemeKeys.Divider}}" />
       </DockPanel>
+
+      <TextBlock x:Name="Status" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </Grid>
-  </DockPanel>
+    <nexa:DialogWidget.Buttons>
+      <Button Content="취소" IsCancel="True" />
+      <Button Content="미리보기" Click="OnPreview" />
+      <nexa:ButtonWidget Content="저장하고 적용" Icon="{x:Static nexa:Icons.Save}" Variant="Primary" Click="OnSave" />
+    </nexa:DialogWidget.Buttons>
+  </nexa:DialogWidget>
 </Window>

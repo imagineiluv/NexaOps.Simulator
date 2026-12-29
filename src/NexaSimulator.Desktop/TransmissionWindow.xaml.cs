@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using Microsoft.Win32;
+using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
 
 namespace NexaSimulator.Desktop
@@ -14,24 +15,25 @@ namespace NexaSimulator.Desktop
 
         public void PreviewOnly()
         {
-            Title = Heading.Text = "전송값 미리보기";
-            Hint.Text = "미리보기에서는 송신하지 않습니다. 실제 전송 시 시각과 임의 값은 다시 생성됩니다.";
+            Title = "전송값 미리보기";
+            Hint.Text = "미리보기만, 전송 안 함. 실제로 보낼 때 시각과 임의 값은 새로 생성.";
             Proceed.Visibility = Visibility.Collapsed;
         }
 
         public TransmissionWindow(IReadOnlyList<TransmissionRecord> rows, string? plan = null)
         {
             InitializeComponent();
+            DesignTheme.Follow(this);
             if (string.IsNullOrWhiteSpace(plan)) plan = null;
             _rows = rows;
-            Title = Heading.Text = plan == null ? "전송 이력  ·  " + rows.Count + "건" : "전송 전 확인";
-            Summary.Text = plan ?? ("응답 일치 " + rows.Count(r => r.Comparison == "일치") + "건  ·  다름 " +
-                rows.Count(r => r.Comparison == "다름") + "건  ·  비교 불가 " + rows.Count(r => r.Comparison != "일치" && r.Comparison != "다름") + "건");
+            Title = plan == null ? "전송 이력 · " + rows.Count + "건" : "전송 전 확인";
+            Summary.Text = plan ?? ("응답 일치 " + rows.Count(r => r.Comparison == "일치") + "건 · 다름 " +
+                rows.Count(r => r.Comparison == "다름") + "건 · 비교 불가 " + rows.Count(r => r.Comparison != "일치" && r.Comparison != "다름") + "건");
             GridRows.ItemsSource = rows;
             GridRows.SelectedIndex = 0;
             Proceed.Visibility = plan == null ? Visibility.Collapsed : Visibility.Visible;
             Export.Visibility = plan == null ? Visibility.Visible : Visibility.Collapsed;
-            Hint.Text = plan == null ? "현재 이력 스냅샷입니다. 다시 열면 영속 이력을 새로 확인합니다. 보고서에 주소와 메시지 본문이 포함될 수 있습니다." : "각 행의 실제 전송값을 확인하세요. 오류가 발생하면 남은 요청을 중지합니다.";
+            Hint.Text = plan == null ? "창을 연 때까지의 이력. 이후 이력은 창을 다시 열면 표시. 보고서에 주소와 메시지 본문 포함 가능." : "줄마다 실제 전송값 확인 필요. 오류가 나면 남은 요청 중지.";
         }
 
         private void OnProceed(object sender, RoutedEventArgs e) => DialogResult = true;
@@ -44,9 +46,9 @@ namespace NexaSimulator.Desktop
             try
             {
                 File.WriteAllText(dialog.FileName, TransmissionRecord.Report(_rows));
-                Hint.Text = "저장 완료 · " + dialog.FileName;
+                Hint.Text = "보고서 저장됨: " + dialog.FileName;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Hint.Text = ex.Message; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Hint.Text = "보고서를 저장하지 못함. " + ex.Message; }
         }
     }
 }

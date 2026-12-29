@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shapes;
+using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
@@ -62,7 +63,7 @@ namespace NexaSimulator.Desktop
         void AddFormat(LogFormat format);
         bool MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify = false);
         string Endpoint { get; }
-        bool Confirm(string message);
+        bool Confirm(DialogQuestion question);
         bool Review(SendLogWindow owner, string summary, IReadOnlyList<TransmissionRecord> rows);
         bool StartSession();
 
@@ -775,7 +776,7 @@ namespace NexaSimulator.Desktop
         internal bool CanReplace()
         {
             if (IsSending || _pending != null) return false;
-            if (HasChanges && !_host.Confirm("이전 로그의 수정값을 지우고 선택한 로그를 열까요?")) return false;
+            if (HasChanges && !_host.Confirm(Questions.OpenOtherLog())) return false;
             Input.IsLocked = false;
             return true;
         }
@@ -824,7 +825,7 @@ namespace NexaSimulator.Desktop
 
         private void OnResetAll(object sender, RoutedEventArgs e)
         {
-            if (IsSending || !HasChanges || !_host.Confirm("모든 요청의 수정값을 원본으로 되돌릴까요?")) return;
+            if (IsSending || !HasChanges || !_host.Confirm(Questions.ResetAll())) return;
             MultiEdit(() =>
             {
                 foreach (var row in _rows.Where(r => r.Changes > 0))
@@ -856,8 +857,7 @@ namespace NexaSimulator.Desktop
                 if (target.Value != field.Value) targets.Add(target);
             }
             if (targets.Count == 0) { ChangeSummary.Text = "변경할 수 있는 동일 항목이 없습니다."; return; }
-            if (!_host.Confirm(source.SxFy + "  " + field.Name + " → " + field.Value + "\n다른 요청 " +
-                targets.Count + "건에 적용합니다. 제외 " + (selected.Count - targets.Count) + "건.")) return;
+            if (!_host.Confirm(Questions.ApplyToOthers(source.SxFy, field.Name, field.Value, targets.Count, selected.Count - targets.Count))) return;
             MultiEdit(() => { foreach (var target in targets) target.Value = field.Value; });
         }
 
