@@ -103,7 +103,7 @@ namespace NexaSimulator.Scenarios
                 {
                     if (string.IsNullOrWhiteSpace(name)) return null;
                     var message = Find(found.Smd, name!);
-                    if (message is null) Tell(found.Owner + "에 메시지 '" + name!.Trim() + "'가 없다.", "SMD에 메시지 없음: " + name!.Trim());
+                    if (message is null) Tell(found.Owner + "에 메시지 '" + name!.Trim() + "' 없음.", "SMD에 메시지 없음: " + name!.Trim());
                     return message;
                 }
 
@@ -119,7 +119,7 @@ namespace NexaSimulator.Scenarios
 
                 var answer = Need(step.Answer);
                 if (answer != null && stream + function > 0 && (answer.Stream != stream || (answer.Function != 0 && answer.Function != function + 1) || (function & 1) == 0))
-                    Tell("answer(" + answer.SxFy + " " + answer.Name + ")는 S" + stream + "F" + function + "의 답이 아니다.", "보낼 답의 번호가 요청과 다름: " + answer.SxFy);
+                    Tell("answer(" + answer.SxFy + " " + answer.Name + ")는 S" + stream + "F" + function + "의 답이 아님.", "보낼 답의 번호가 요청과 다름: " + answer.SxFy);
 
                 if ((sending ?? answer) is { } target && step.Set != null) CheckSet(step.Set, target, known, Tell);
                 if (reply != null) known[reply.Name] = reply;

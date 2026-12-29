@@ -95,9 +95,15 @@ namespace NexaSimulator.Tests
         public void 화면의_글은_명사형으로_끝난다()
         {
             var folder = Path.Combine(TestSupport.RepoRoot(), "src", "NexaSimulator.Desktop");
-            var ending = new Regex("(니다|세요|까요|(?<!마|보)다)(?=[.!?(]|$)", RegexOptions.Multiline);
+            var ending = new Regex("(니다|세요|까요|(?<!마|보)다)(?=[.:!?(]|$)", RegexOptions.Multiline);
+
+            // 창의 알림이 그대로 보이는 로직 쪽 글도 본다. SecsCommands는 콘솔 명령이라 뺀다.
+            var core = Path.Combine(TestSupport.RepoRoot(), "src", "NexaSimulator.Core");
+            var files = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
+                .Concat(Directory.GetFiles(Path.Combine(core, "Secs"), "*.cs").Where(f => Path.GetFileName(f) != "SecsCommands.cs"))
+                .Concat(Directory.GetFiles(Path.Combine(core, "Scenarios"), "*.cs"));
             var texts = Elements().SelectMany(x => x.Element.Attributes().Select(a => (x.File, Text: a.Value)))
-                .Concat(Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
+                .Concat(files
                     .SelectMany(f => File.ReadAllLines(f).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal))
                         .SelectMany(line => Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"").Cast<Match>())
                         .Select(m => (File: Path.GetFileName(f), Text: m.Groups[1].Value.Replace("\\n", "\n")))))

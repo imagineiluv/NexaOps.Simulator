@@ -244,7 +244,7 @@ namespace NexaSimulator.Secs
             var position = 0;
             var item = Read(text, ref position, countNotes);
             var rest = (text ?? string.Empty).Substring(position).Trim();
-            if (rest.Length > 0) throw new FormatException("항목 뒤에 '" + (rest.Length > 20 ? rest.Substring(0, 20) + "…" : rest) + "'이 남았다.");
+            if (rest.Length > 0) throw new FormatException("항목 뒤에 남은 글: '" + (rest.Length > 20 ? rest.Substring(0, 20) + "…" : rest) + "'.");
             return item;
         }
 
@@ -264,7 +264,7 @@ namespace NexaSimulator.Secs
 
             private bool AtEnd => Position >= _text.Length;
 
-            private char Now => AtEnd ? throw new FormatException("본문이 중간에 끊겼다.") : _text[Position];
+            private char Now => AtEnd ? throw new FormatException("본문이 중간에 끊김.") : _text[Position];
 
             /// <param name="depth">리스트 깊이.</param>
             /// <param name="parent">이 항목이 든 리스트의 자리. 맨 위면 null.</param>
@@ -272,7 +272,7 @@ namespace NexaSimulator.Secs
             /// <param name="index">리스트 안에서 몇 번째인지(1부터).</param>
             public NamedItem Item(int depth, string? parent, int index, bool taggedParent = false)
             {
-                if (depth > MaxDepth) throw new FormatException("리스트가 너무 깊다.");
+                if (depth > MaxDepth) throw new FormatException("리스트가 너무 깊음.");
                 Skip();
                 var name = Name();
                 Expect('<');
@@ -308,7 +308,7 @@ namespace NexaSimulator.Secs
                     if (tagged) Position += 2;
                     result = new NamedItem(NexaGEM.Abstractions.Item.L(children.Select(c => c.Item)), name, children);
                     if (declared is not null && (children.Count < declared.Value.Min || children.Count > declared.Value.Max))
-                        _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 항목이 " + children.Count + "개다.");
+                        _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 항목은 " + children.Count + "개.");
                 }
                 else
                 {
@@ -325,7 +325,7 @@ namespace NexaSimulator.Secs
                     if (declared is not null && countable && (leaf.Count < declared.Value.Min || leaf.Count > declared.Value.Max) &&
                         !(declared.Value.Min == declared.Value.Max && declared.Value.Min == (long)leaf.Count * SizeOf(format)))
                     {
-                        _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 " + (text ? "글자가 " : "값이 ") + leaf.Count + "개다.");
+                        _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 " + (text ? "글자는 " : "값은 ") + leaf.Count + "개.");
                     }
                 }
 
@@ -544,7 +544,7 @@ namespace NexaSimulator.Secs
                 if (Now == '<') return string.Empty;
                 var start = Position;
                 while (Now != '=' && Now != '<' && Now != '>' && Now != '\n') Position++;
-                if (Now != '=') throw new FormatException("'<'가 와야 할 곳에 '" + _text.Substring(start, Position - start).Trim() + "'이 있다.");
+                if (Now != '=') throw new FormatException("'<'가 와야 할 곳에 '" + _text.Substring(start, Position - start).Trim() + "' 있음.");
                 var name = _text.Substring(start, Position - start).Trim();
                 Position++;
                 Skip();
@@ -553,7 +553,7 @@ namespace NexaSimulator.Secs
 
             private void Expect(char ch)
             {
-                if (Now != ch) throw new FormatException("'" + ch + "'가 와야 할 곳에 '" + Now + "'이 있다.");
+                if (Now != ch) throw new FormatException("'" + ch + "'가 와야 할 곳에 '" + Now + "' 있음.");
                 Position++;
             }
 

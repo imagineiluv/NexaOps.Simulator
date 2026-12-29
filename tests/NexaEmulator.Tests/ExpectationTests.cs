@@ -85,8 +85,8 @@ namespace NexaEmulator.Tests
 
         /// <summary>YAML 모양이 틀리면 무엇이 잘못됐는지와 함께, 고쳐 쓸 예와 쓸 수 있는 키를 알린다.</summary>
         [Theory]
-        [InlineData("timeout:\n  seconds: 5\nexpectations:\n  - then: A = 1\n", "2행", "값 한 줄을 적을 자리에 하위 항목(키: 값)이 있다.")]
-        [InlineData("expectations:\n  then: A = 1\n", "2행", "목록(- 로 시작하는 줄들)을 적을 자리에 하위 항목(키: 값)이 있다.")]
+        [InlineData("timeout:\n  seconds: 5\nexpectations:\n  - then: A = 1\n", "2행", "값 한 줄이 필요한 자리에 하위 항목(키: 값) 있음.")]
+        [InlineData("expectations:\n  then: A = 1\n", "2행", "목록(- 로 시작하는 줄들)이 필요한 자리에 하위 항목(키: 값) 있음.")]
         [InlineData("expectations:\n  - then:\n      A.REQ:\n", "3행", "'A.REQ'에 값이 없다. 'A.REQ = 값'처럼 적는다.")]
         [InlineData("expectations:\n  - then:\n      A.REQ: [1, 2]\n", "3행", "'A.REQ'에 값이 목록으로 적혀 있다.")]
         [InlineData("expectations:\n  - then:\n      A.REQ: 1; B.REQ = 2\n", "3행", "'A.REQ'의 값에 ;나 줄바꿈이 있다.")]
@@ -106,8 +106,8 @@ namespace NexaEmulator.Tests
 
         /// <summary>읽기는 처음 모르는 키에서 멈춘다. 나머지도 같이 알려야 한 번에 고친다.</summary>
         [Theory]
-        [InlineData("part: expect\nsteps:\n  - action: write\nexpectations:\n  - then: A = 1\n    timeoutMs: 5\nclient:\n  - tag: A\n", "모르는 키 'part'다(키는 대소문자까지 맞아야 한다). 모르는 키가 더 있다: 2행 steps, 6행 timeoutMs, 8행 tag. 기대는")]
-        [InlineData("part: expect\nexpectations:\n  - then: A = 1\n", "모르는 키 'part'다(키는 대소문자까지 맞아야 한다). 기대는")]
+        [InlineData("part: expect\nsteps:\n  - action: write\nexpectations:\n  - then: A = 1\n    timeoutMs: 5\nclient:\n  - tag: A\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 모르는 키가 더 있다: 2행 steps, 6행 timeoutMs, 8행 tag. 기대는")]
+        [InlineData("part: expect\nexpectations:\n  - then: A = 1\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 기대는")]
         [InlineData("part: expect\n- then: A = 1\n", "")]
         [InlineData("a: 1\nb: 1\nc: 1\nd: 1\ne: 1\nf: 1\ng: 1\nh: 1\ni: 1\nj: 1\nk: 1\n", "2행 b, 3행 c, 4행 d, 5행 e, 6행 f, 7행 g, 8행 h, 9행 i 외 2개. 기대는")]
         public void All_unknown_keys_are_told_at_once(string yaml, string expected) =>
@@ -171,7 +171,7 @@ namespace NexaEmulator.Tests
         [InlineData("expectations:\n  - then: A = 1\nrun:\n  - delay: 1s\n", "run의 workflow")]
         [InlineData("expectations:\n  - then: A = 1\n    count: -1\n", "count는 0 이상")]
         [InlineData("expectations:\n  - then: A = 1\n    wrong: 1\n", "3행 5열: 모르는 키 'wrong'")]
-        [InlineData("expectations:\n  - then: A = 1\n    count: many\n", "값 'many'를 읽지 못했다")]
+        [InlineData("expectations:\n  - then: A = 1\n    count: many\n", "값 'many'를 읽지 못함")]
         [InlineData("client:\n  - write: A = 1\n    wait: B = 1\n", "1번째 client 단계: write와 wait는 한 단계에 하나만")]
         [InlineData("client:\n  - within: 1s\n", "1번째 client 단계: write(쓸 값), wait(기다릴 조건), delay(쉬기) 중 하나")]
         [InlineData("client:\n  - write: A = 1\n    within: 1s\n", "1번째 client 단계: within·match는 wait와 함께")]

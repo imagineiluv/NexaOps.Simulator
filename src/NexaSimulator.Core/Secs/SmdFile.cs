@@ -34,7 +34,7 @@ namespace NexaSimulator.Secs
 
         private SmdFile(XDocument document)
         {
-            if (document.Root is null) throw new SmdException("빈 XML이다.");
+            if (document.Root is null) throw new SmdException("빈 XML.");
             _document = document;
             _messages = document.Root.Elements().Where(e => e.Element("Header") is not null).Select(e => new SmdMessage(e)).ToList();
         }
@@ -66,7 +66,7 @@ namespace NexaSimulator.Secs
             }
             catch (XmlException ex)
             {
-                throw new SmdException("XML 형식이 아니다(" + ex.LineNumber + "행 " + ex.LinePosition + "열).", ex);
+                throw new SmdException("XML 형식이 아님(" + ex.LineNumber + "행 " + ex.LinePosition + "열).", ex);
             }
         }
 
@@ -153,7 +153,7 @@ namespace NexaSimulator.Secs
             set
             {
                 var name = (value ?? string.Empty).Trim();
-                if (name.Length == 0) throw new SmdException("메시지 이름을 비울 수 없다.");
+                if (name.Length == 0) throw new SmdException("메시지 이름 필요.");
                 SetHeader("MessageName", name);
                 Element.Name = XmlConvert.EncodeLocalName(name);
             }
@@ -192,7 +192,7 @@ namespace NexaSimulator.Secs
             get => int.TryParse(Header("ReplyDelay"), NumberStyles.None, CultureInfo.InvariantCulture, out var ms) ? Math.Min(ms, MaxReplyDelayMs) : 0;
             set
             {
-                if (value < 0 || value > MaxReplyDelayMs) throw new SmdException("응답 지연은 0~" + MaxReplyDelayMs + " 사이의 수(밀리초)여야 한다.");
+                if (value < 0 || value > MaxReplyDelayMs) throw new SmdException("응답 지연은 0~" + MaxReplyDelayMs + " 사이의 수(밀리초) 필요.");
                 // 0이면 항목을 두지 않는다(다른 도구가 만든 SMD를 건드리지 않는다).
                 Element.Element("Header")!.SetElementValue("ReplyDelay", value == 0 ? null : value.ToString(CultureInfo.InvariantCulture));
                 Changed(nameof(ReplyDelayMs));
@@ -282,14 +282,14 @@ namespace NexaSimulator.Secs
 
         private static string Text(byte value, byte max, string field)
         {
-            if (value > max) throw new SmdException(field + "은 0~" + max + " 사이여야 한다.");
+            if (value > max) throw new SmdException(field + "은 0~" + max + " 사이의 수 필요.");
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
         private byte Number(string field, byte max)
         {
             if (byte.TryParse(Header(field), NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value <= max) return value;
-            throw new SmdException("메시지 '" + Name + "'의 " + field + " 값 '" + Header(field) + "'이 0~" + max + " 사이의 숫자가 아니다.");
+            throw new SmdException("메시지 '" + Name + "'의 " + field + " 값 '" + Header(field) + "'이 0~" + max + " 사이의 숫자가 아님.");
         }
 
         private string Header(string field) => Element.Element("Header")!.Element(field)?.Value.Trim() ?? string.Empty;
@@ -320,7 +320,7 @@ namespace NexaSimulator.Secs
 
         internal SmdItem(XElement element, SmdItem? parent, int depth = 0)
         {
-            if (depth > MaxDepth) throw new SmdException("항목이 " + MaxDepth + "단계보다 깊게 들어 있다.");
+            if (depth > MaxDepth) throw new SmdException("항목이 " + MaxDepth + "단계보다 깊음.");
             _element = element;
             Parent = parent;
             if (Format == "L")
@@ -353,7 +353,7 @@ namespace NexaSimulator.Secs
             set
             {
                 if (value == Format) return;
-                if (!Formats.Contains(value)) throw new SmdException("모르는 형식 '" + value + "'이다.");
+                if (!Formats.Contains(value)) throw new SmdException("모르는 형식: '" + value + "'.");
                 var wasList = Format == "L";
                 _element.Name = value;
                 if (wasList || value == "L")
@@ -433,7 +433,7 @@ namespace NexaSimulator.Secs
         /// <summary>이 항목을 바로 뒤에 하나 더 만든다.</summary>
         public SmdItem Duplicate()
         {
-            if (Parent is null) throw new SmdException("맨 위 항목은 복제할 수 없다.");
+            if (Parent is null) throw new SmdException("맨 위 항목은 복제 불가.");
             return Parent.Insert(new XElement(_element), Parent.Children.IndexOf(this) + 1);
         }
 
@@ -479,7 +479,7 @@ namespace NexaSimulator.Secs
             }
             catch (Exception ex) when (ex is FormatException || ex is OverflowException)
             {
-                throw new SmdException(Path + "의 값 '" + Value + "'은 " + Format + " 형식이 아니다.", ex);
+                throw new SmdException(Path + "의 값 '" + Value + "'은 " + Format + " 형식이 아님.", ex);
             }
         }
 
@@ -526,13 +526,13 @@ namespace NexaSimulator.Secs
 
         internal void Validate()
         {
-            if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그 '" + _element.Name.LocalName + "'이 있다.");
+            if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그: '" + _element.Name.LocalName + "'.");
             foreach (var child in Children) child.Validate();
         }
 
         private SmdItem Insert(XElement element, int index)
         {
-            if (Format != "L") throw new SmdException("리스트(L)에만 항목을 넣을 수 있다.");
+            if (Format != "L") throw new SmdException("항목은 리스트(L)에만 넣기 가능.");
             if (index == 0) _element.AddFirst(element);
             else Children[index - 1]._element.AddAfterSelf(element);
             var child = new SmdItem(element, this);

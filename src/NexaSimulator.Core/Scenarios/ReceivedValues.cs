@@ -62,12 +62,12 @@ namespace NexaSimulator.Scenarios
             {
                 var name = match.Groups["message"].Value.Trim();
                 if (!known.TryGetValue(name, out var message))
-                    return (match.Value + ": 앞 단계에서 '" + name + "'을 이름으로 받지 않는다. 앞에 receive: " + name + "(또는 reply: " + name + ") 단계를 둔다.", "앞 단계에서 받지 않는 메시지: " + name);
+                    return (match.Value + ": 앞 단계에서 '" + name + "'을 이름으로 받지 않음. 앞에 receive: " + name + "(또는 reply: " + name + ") 단계 필요.", "앞 단계에서 받지 않는 메시지: " + name);
                 var key = match.Groups["item"].Value.Trim();
                 if (StepValues.Find(message, key, out var problem) is null && !TakesAnyPair(message)) return (match.Value + ": " + problem, "받은 메시지의 항목을 찾지 못함: " + key);
             }
 
-            return IsIn(Pattern.Replace(text, string.Empty)) ? ("받은 값은 {received:메시지/항목}으로 적는다: " + text, "받은 값 표기가 다름: " + text) : ((string, string)?)null;
+            return IsIn(Pattern.Replace(text, string.Empty)) ? ("받은 값은 {received:메시지/항목}으로 입력 필요: " + text, "받은 값 표기가 다름: " + text) : ((string, string)?)null;
         }
 
         /// <summary>받은 값을 넣는다.</summary>
@@ -96,7 +96,7 @@ namespace NexaSimulator.Scenarios
             var paired = item is null ? TakesAnyPair(definition) : StepValues.Pairs(definition).Any(p => ReferenceEquals(p.Value, item) && Same(p.Head.Value.Trim(), key));
             if (item is null && !paired) throw new SmdException(problem);
             var found = paired ? PairIn(body, key) : At(body, item!);
-            if (found is null || found.Format == SecsFormat.List) throw new SmdException("받은 " + definition.Name + "에 '" + key + "'의 값이 없다.");
+            if (found is null || found.Format == SecsFormat.List) throw new SmdException("받은 " + definition.Name + "에 '" + key + "'의 값 없음.");
             return found;
         }
 
@@ -159,6 +159,6 @@ namespace NexaSimulator.Scenarios
         }
 
         private (SmdMessage Definition, Item? Body) Of(string message) =>
-            _bodies.TryGetValue(message, out var found) ? found : throw new SmdException("앞에서 받은 '" + message + "'이 없다.");
+            _bodies.TryGetValue(message, out var found) ? found : throw new SmdException("앞에서 받은 '" + message + "' 없음.");
     }
 }

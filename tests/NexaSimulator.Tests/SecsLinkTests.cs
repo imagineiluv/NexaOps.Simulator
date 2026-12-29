@@ -271,7 +271,7 @@ namespace NexaSimulator.Tests
             // 붙기 전: 보낼 수 없다.
             var (code, json) = await SendAsync(remote, "POST", "/api/secs/EQ01/send", "{\"message\": \"S6F11_LotStarted\"}");
             Assert.Equal(409, code);
-            Assert.Contains("연결되어 있지 않다", json.RootElement.GetProperty("error").GetString());
+            Assert.Contains("연결 안 됨", json.RootElement.GetProperty("error").GetString());
 
             // 상대(호스트): S6F11에는 예제 SMD의 S6F12로 답한다.
             var smd = SmdFile.Load(TestSupport.Sample("secs", "example.smd"));
@@ -325,7 +325,7 @@ namespace NexaSimulator.Tests
                 // 답이 없으면 T3 뒤에 504.
                 (code, json) = await SendAsync(remote, "POST", "/api/secs/EQ01/send", "{\"stream\": 7, \"function\": 19, \"body\": \"<B 0x01>\"}");
                 Assert.Equal(504, code);
-                Assert.Contains("S7F19 W의 답을 받지 못했다. T3 시간이 지났다.", json.RootElement.GetProperty("error").GetString());
+                Assert.Contains("S7F19 W의 답을 받지 못했다. T3 시간 초과.", json.RootElement.GetProperty("error").GetString());
 
                 // 틀린 요청.
                 (code, json) = await SendAsync(remote, "POST", "/api/secs/EQ01/send", "{\"message\": \"NOPE\"}");
@@ -446,28 +446,28 @@ namespace NexaSimulator.Tests
                 // 답이 적은 것과 다르면 그 단계에서 멈춘다.
                 var wrongReply = await Run("timeout: 20s\nsecs:\n  - wait: connected\n  - send: S6F11_LotStarted\n    reply: S5F2\n  - receive: S1F1\n", SendBoth);
                 Assert.Equal(HeadlessExitCode.ExpectationFailed, wrongReply.Code);
-                Assert.Contains("단계 실패: 2번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다르다.", wrongReply.Text);
+                Assert.Contains("단계 실패: 2번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다름.", wrongReply.Text);
                 Assert.Contains("실패: SECS 단계 (1/3)", wrongReply.Text);
 
                 // 받았지만 정의와 형식이 다르면 다른 점을 적는다.
                 var wrongShape = await Run("timeout: 20s\nsecs:\n  - wait: connected\n  - receive: S2F41_Stop\n    within: 1s\n",
                     host => host.SendAsync(2, 41, true, Item.L(Item.A("STOP"))));
                 Assert.Equal(HeadlessExitCode.ExpectationFailed, wrongShape.Code);
-                Assert.Contains("2번째 단계(receive S2F41_Stop): 1s 안에 받지 못했다. 받은 것은 정의와 다르다: ", wrongShape.Text);
+                Assert.Contains("2번째 단계(receive S2F41_Stop): 1s 안에 받지 못함. 받은 것은 정의와 다름: ", wrongShape.Text);
 
                 // 붙지 않으면 상태를 적는다. 붙기 전에 보내면 wait를 두라고 알린다.
                 var alone = await Run("timeout: 20s\nsecs:\n  - wait: connected\n    within: 300ms\n");
                 Assert.Equal(HeadlessExitCode.ExpectationFailed, alone.Code);
-                Assert.Contains("1번째 단계(wait connected): 300ms 안에 붙지 않았다. 상태: ", alone.Text);
+                Assert.Contains("1번째 단계(wait connected): 300ms 안에 연결 안 됨. 상태: ", alone.Text);
                 var early = await Run("timeout: 20s\nsecs:\n  - send: S6F11_LotStarted\n");
                 Assert.Equal(HeadlessExitCode.ExpectationFailed, early.Code);
-                Assert.Contains("연결되어 있지 않다. 앞에 wait: connected 단계를 둔다.", early.Text);
+                Assert.Contains("연결 안 됨. 앞에 wait: connected 단계 필요.", early.Text);
 
                 // 띄우기 전에 아는 것: 없는 이름, 없는 연결.
                 var noName = await Run("secs:\n  - send: NOPE\n  - receive: ALSO_NOPE\n  - link: EQ09\n    wait: connected\n");
                 Assert.NotEqual(HeadlessExitCode.Ok, noName.Code);
-                Assert.Contains("기대 파일: 1번째 secs 단계(send NOPE): 연결 EQ01의 SMD에 메시지 'NOPE'가 없다.", noName.Text);
-                Assert.Contains("2번째 secs 단계(receive ALSO_NOPE): 연결 EQ01의 SMD에 메시지 'ALSO_NOPE'가 없다.", noName.Text);
+                Assert.Contains("기대 파일: 1번째 secs 단계(send NOPE): 연결 EQ01의 SMD에 메시지 'NOPE' 없음.", noName.Text);
+                Assert.Contains("2번째 secs 단계(receive ALSO_NOPE): 연결 EQ01의 SMD에 메시지 'ALSO_NOPE' 없음.", noName.Text);
                 Assert.Contains("3번째 secs 단계(wait connected): 띄운 SECS 연결 중에 'EQ09'가 없다. 있는 연결: EQ01", noName.Text);
             }
             finally
@@ -521,13 +521,13 @@ namespace NexaSimulator.Tests
         }
 
         [Theory]
-        [InlineData("  - wait: selected\n", "wait에는 connected만 적는다")]
-        [InlineData("  - send: A\n    receive: B\n", "wait, send, receive는 한 단계에 하나만 적는다")]
-        [InlineData("  - link: EQ01\n", "wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나를 적는다")]
-        [InlineData("  - receive: S1F1\n    reply: S1F2\n", "reply는 send와 함께 쓴다")]
-        [InlineData("  - send: A\n    within: 3s\n", "within은 wait·receive와 함께 쓴다")]
-        [InlineData("  - send: A\n    values: true\n", "values는 reply·receive와 함께 쓴다")]
-        [InlineData("  - receive: S2F41\n    values: true\n", "values는 SMD의 이름으로 견줄 때만 쓴다")]
+        [InlineData("  - wait: selected\n", "wait에는 connected만 가능")]
+        [InlineData("  - send: A\n    receive: B\n", "wait, send, receive는 한 단계에 하나만 가능")]
+        [InlineData("  - link: EQ01\n", "wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나 필요")]
+        [InlineData("  - receive: S1F1\n    reply: S1F2\n", "reply는 send와 함께 사용")]
+        [InlineData("  - send: A\n    within: 3s\n", "within은 wait·receive와 함께 사용")]
+        [InlineData("  - send: A\n    values: true\n", "values는 reply·receive와 함께 사용")]
+        [InlineData("  - receive: S2F41\n    values: true\n", "values는 SMD의 이름으로 비교할 때만 사용")]
         [InlineData("  - receive: S1F1\n    within: soon\n", "1번째 secs 단계: ")]
         [InlineData("  -\n", "secs에 빈 항목")]
         public void A_wrong_secs_step_is_refused(string step, string expected)
@@ -571,9 +571,9 @@ namespace NexaSimulator.Tests
         [InlineData("role: both", "role 'both'은 equipment 또는 host여야 한다")]
         [InlineData("mode: listen", "mode 'listen'는 passive 또는 active여야 한다")]
         [InlineData("autoReply: some", "autoReply 'some'는 all, marked, off 가운데 하나여야 한다")]
-        [InlineData("port: 0", "포트는 1~65535 사이여야 한다")]
+        [InlineData("port: 0", "포트는 1~65535 사이의 수 필요")]
         [InlineData("deviceId: 40000", "deviceId 40000는 0~32767 안이어야 한다")]
-        [InlineData("t3: 0", "T3은 1~3600초 사이여야 한다")]
+        [InlineData("t3: 0", "T3은 1~3600초 사이의 수 필요")]
         [InlineData("name: \"A/B\"", "파일 이름에 못 쓰는 글자가 있다")]
         [InlineData("smd: a.smd", "smd")]
         public void A_wrong_value_is_refused_with_its_name(string line, string expected)

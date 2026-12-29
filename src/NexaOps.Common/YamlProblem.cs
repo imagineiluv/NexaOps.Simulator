@@ -11,19 +11,19 @@ namespace NexaOps.Common
         public static string Describe(YamlException ex, string yaml)
         {
             var unknown = Regex.Match(ex.Message, "Property '([^']+)' not found on type");
-            if (unknown.Success) return "모르는 키 '" + unknown.Groups[1].Value + "'다(키는 대소문자까지 맞아야 한다).";
+            if (unknown.Success) return "모르는 키 '" + unknown.Groups[1].Value + "'(대소문자까지 정확히 입력 필요).";
             Exception inner = ex;
             while (inner.InnerException != null) inner = inner.InnerException;
             if (inner is InvalidDataException) return inner.Message;
-            if (inner is MissingMethodException) return "값 한 줄을 적을 자리에 하위 항목(키: 값)이 있다.";
+            if (inner is MissingMethodException) return "값 한 줄이 필요한 자리에 하위 항목(키: 값) 있음.";
             var expected = Regex.Match(inner.Message, "Expected '(\\w+)', got '(\\w+)'");
             if (expected.Success && ShapeName(expected.Groups[1].Value) is { } wanted && ShapeName(expected.Groups[2].Value) is { } given)
-                return wanted + "을 적을 자리에 " + given + "이 있다.";
+                return wanted + "이 필요한 자리에 " + given + " 있음.";
             if (inner is FormatException || inner is OverflowException)
-                return "값 '" + TextAt(yaml, ex.Start, ex.End) + "'를 읽지 못했다(port는 숫자, enabled는 true/false).";
+                return "값 '" + TextAt(yaml, ex.Start, ex.End) + "'를 읽지 못함(port는 숫자, enabled는 true/false).";
             if (inner.Message.Contains("unknown escape character"))
-                return "큰따옴표 안의 \\를 이스케이프 문자로 읽었다. 경로는 따옴표 없이 적거나 작은따옴표로 감싼다.";
-            return "YAML 문법 오류 — " + inner.Message;
+                return "큰따옴표 안의 \\를 이스케이프 문자로 읽음. 경로는 따옴표 없이 적거나 작은따옴표로 감싸기.";
+            return "YAML 문법 오류: " + inner.Message;
         }
 
         private static string? ShapeName(string parsingEvent) => parsingEvent switch

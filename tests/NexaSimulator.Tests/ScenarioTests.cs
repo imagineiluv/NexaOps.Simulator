@@ -26,20 +26,20 @@ namespace NexaSimulator.Tests
         // ── 파일 ────────────────────────────────────────────────
 
         [Theory]
-        [InlineData("name: 빈 것\n", "steps에 단계가 하나도 없다")]
-        [InlineData("start: later\nsteps:\n  - delay: 1s\n", "start 'later'는 manual, connected, received, every 10s 가운데 하나여야 한다")]
-        [InlineData("start: every\nsteps:\n  - delay: 1s\n", "start 'every'는")]
-        [InlineData("start: every 10ms\nsteps:\n  - delay: 1s\n", "100ms보다 짧을 수 없다")]
-        [InlineData("start: received\nsteps:\n  - send: A\n", "첫 단계를 delay 없는 receive로 적는다")]
-        [InlineData("start: received\nsteps:\n  - receive: S1F1\n    delay: 1s\n", "첫 단계를 delay 없는 receive로 적는다")]
-        [InlineData("steps:\n  - send: A\n    link: EQ01\n", "시나리오의 단계에는 link를 적지 않는다")]
-        [InlineData("steps:\n  - send: A\n    answer: B\n", "1번째 단계: answer는 receive와 함께 쓴다")]
-        [InlineData("steps:\n  - receive: A\n    set: { X: 1 }\n", "1번째 단계: set은 send나 answer와 함께 쓴다")]
-        [InlineData("steps:\n  - repeat: 2\n", "1번째 단계: repeat에는 되풀이할 steps를 적는다")]
-        [InlineData("steps:\n  - steps:\n      - delay: 1s\n", "1번째 단계: steps는 repeat(횟수)와 함께 쓴다")]
-        [InlineData("steps:\n  - repeat: -1\n    steps:\n      - delay: 1s\n", "repeat는 0~1000000 사이다")]
-        [InlineData("steps:\n  - repeat: 0\n    steps:\n      - wait: connected\n", "send, receive, delay 중 하나가 있어야 한다")]
-        [InlineData("steps:\n  - delay: 1s\n  - repeat: 2\n    steps:\n      - delay: 1s\n      - wait: 1\n", "2-2번째 단계: wait에는 connected만 적는다")]
+        [InlineData("name: 빈 것\n", "steps에 단계 없음")]
+        [InlineData("start: later\nsteps:\n  - delay: 1s\n", "start 'later' 사용 불가. manual, connected, received, every 10s 가운데 하나 필요")]
+        [InlineData("start: every\nsteps:\n  - delay: 1s\n", "start 'every' 사용 불가")]
+        [InlineData("start: every 10ms\nsteps:\n  - delay: 1s\n", "100ms 이상 필요")]
+        [InlineData("start: received\nsteps:\n  - send: A\n", "첫 단계는 delay 없는 receive 필요")]
+        [InlineData("start: received\nsteps:\n  - receive: S1F1\n    delay: 1s\n", "첫 단계는 delay 없는 receive 필요")]
+        [InlineData("steps:\n  - send: A\n    link: EQ01\n", "시나리오의 단계에는 link 사용 불가")]
+        [InlineData("steps:\n  - send: A\n    answer: B\n", "1번째 단계: answer는 receive와 함께 사용")]
+        [InlineData("steps:\n  - receive: A\n    set: { X: 1 }\n", "1번째 단계: set은 send나 answer와 함께 사용")]
+        [InlineData("steps:\n  - repeat: 2\n", "1번째 단계: repeat에는 되풀이할 steps 필요")]
+        [InlineData("steps:\n  - steps:\n      - delay: 1s\n", "1번째 단계: steps는 repeat(횟수)와 함께 사용")]
+        [InlineData("steps:\n  - repeat: -1\n    steps:\n      - delay: 1s\n", "repeat는 0~1000000 사이의 수 필요")]
+        [InlineData("steps:\n  - repeat: 0\n    steps:\n      - wait: connected\n", "send, receive, delay 중 하나 필요")]
+        [InlineData("steps:\n  - delay: 1s\n  - repeat: 2\n    steps:\n      - delay: 1s\n      - wait: 1\n", "2-2번째 단계: wait에는 connected만 가능")]
         [InlineData("steps:\n  - sned: A\n", "시험.yaml 2행")]
         public void A_wrong_scenario_is_refused(string yaml, string expected)
         {
@@ -92,10 +92,10 @@ namespace NexaSimulator.Tests
             IReadOnlyList<string> Problems(string steps) => Scenario.Parse("steps:\n" + steps).Problems(smd).Select(p => p.ToString()).ToList();
 
             Assert.Empty(Problems("  - receive: S2F41_Start\n    answer: S2F42_HostCommandAck\n    set: { hcack: 4 }\n  - receive: S1F1\n  - send: S6F11_LotStarted\n    reply: S6F12\n"));
-            Assert.Contains("1번째 단계(send NOPE): SMD에 메시지 'NOPE'가 없다.", Problems("  - send: NOPE\n"));
-            Assert.Contains("1-1번째 단계(receive NOPE): SMD에 메시지 'NOPE'가 없다.", Problems("  - repeat: 2\n    steps:\n      - receive: NOPE\n"));
-            Assert.Contains("answer(S6F12 S6F12_EventReportAck)는 S2F41의 답이 아니다.", Assert.Single(Problems("  - receive: S2F41_Stop\n    answer: S6F12_EventReportAck\n")));
-            Assert.Contains("값이 있는 항목 'LOT'가 없다. 있는 항목: DATAID, CEID, RPTID, LOTID, WAFERCOUNT, TEMP", Assert.Single(Problems("  - send: S6F11_LotStarted\n    set: { LOT: 1 }\n")));
+            Assert.Contains("1번째 단계(send NOPE): SMD에 메시지 'NOPE' 없음.", Problems("  - send: NOPE\n"));
+            Assert.Contains("1-1번째 단계(receive NOPE): SMD에 메시지 'NOPE' 없음.", Problems("  - repeat: 2\n    steps:\n      - receive: NOPE\n"));
+            Assert.Contains("answer(S6F12 S6F12_EventReportAck)는 S2F41의 답이 아님.", Assert.Single(Problems("  - receive: S2F41_Stop\n    answer: S6F12_EventReportAck\n")));
+            Assert.Contains("값이 있는 항목 'LOT' 없음. 있는 항목: DATAID, CEID, RPTID, LOTID, WAFERCOUNT, TEMP", Assert.Single(Problems("  - send: S6F11_LotStarted\n    set: { LOT: 1 }\n")));
             Assert.Contains("set: ", Assert.Single(Problems("  - send: S6F11_LotStarted\n    set: { CEID: abc }\n")));
         }
 
@@ -114,8 +114,8 @@ namespace NexaSimulator.Tests
             // 같은 이름이 둘이면 자리를 알려 주고, 알려 준 자리로는 찾는다.
             var command = smd.Messages.Single(m => m.Name == "S2F41_Start");
             Assert.Null(StepValues.Find(command, "CPVAL", out var problem));
-            Assert.Contains("S2F41_Start에 항목 'CPVAL'가 2개 있다. 자리까지 적는다: ", problem);
-            foreach (var path in problem.Substring(problem.IndexOf("적는다: ", StringComparison.Ordinal) + "적는다: ".Length).Split(new[] { ", " }, StringSplitOptions.None))
+            Assert.Contains("S2F41_Start에 항목 'CPVAL'가 2개 있음. 자리까지 입력 필요: ", problem);
+            foreach (var path in problem.Substring(problem.IndexOf("입력 필요: ", StringComparison.Ordinal) + "입력 필요: ".Length).Split(new[] { ", " }, StringSplitOptions.None))
                 Assert.Equal(path, StepValues.Find(command, path, out _)?.Path);
 
             // 이름과 값이 짝이면(CPNAME·CPVAL) 받은 값을 읽을 때처럼 짝의 이름으로도 찾는다.
@@ -141,11 +141,11 @@ namespace NexaSimulator.Tests
             Assert.Empty(Problems("  - receive: S2F41_Start\n    answer: S2F42_HostCommandAck\n    set: { HCACK: '{received:S2F41_Start/LOTID}' }\n"));
             Assert.Empty(Problems("  - send: S6F11_LotStarted\n    reply: S6F12_EventReportAck\n" + Send("{received:S6F12_EventReportAck/ACKC6}")));
 
-            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않는다", Assert.Single(Problems(Send("{received:S2F41_Start/LOTID}") + Receive)));
-            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않는다", Assert.Single(Problems("  - receive: S2F41\n" + Send("{received:S2F41_Start/LOTID}"))));
-            Assert.Contains("항목 'LOT'가 없다", Assert.Single(Problems(Receive + Send("{received:S2F41_Start/LOT}"))));
-            Assert.Contains("{received:메시지/항목}으로 적는다", Assert.Single(Problems(Receive + Send("{received:LOTID}"))));
-            Assert.Contains("형식이 아니다", Assert.Single(Problems(Receive + Send("LOT{received:S2F41_Start/LOTID}", "DATAID"))));
+            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않음", Assert.Single(Problems(Send("{received:S2F41_Start/LOTID}") + Receive)));
+            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않음", Assert.Single(Problems("  - receive: S2F41\n" + Send("{received:S2F41_Start/LOTID}"))));
+            Assert.Contains("항목 'LOT' 없음", Assert.Single(Problems(Receive + Send("{received:S2F41_Start/LOT}"))));
+            Assert.Contains("{received:메시지/항목}으로 입력 필요", Assert.Single(Problems(Receive + Send("{received:LOTID}"))));
+            Assert.Contains("형식이 아님", Assert.Single(Problems(Receive + Send("LOT{received:S2F41_Start/LOTID}", "DATAID"))));
         }
 
         [Fact]
@@ -163,7 +163,7 @@ namespace NexaSimulator.Tests
             Assert.Equal(new[] { "RCMD", "LOTID", "RECIPE" }, ReceivedValues.Choices(start).Select(c => c.Key));
             Item Command(params (string Name, string Value)[] pairs) => Item.L(Item.A("START"), Item.L(pairs.Select(p => Item.L(Item.A(p.Name), Item.A(p.Value))).ToArray()));
             Assert.Equal("L7", ReceivedValues.Read(start, Command(("RECIPE", "R1"), ("LOTID", "L7")), "LOTID", "A"));
-            Assert.Contains("받은 S2F41_Start에 'LOTID'의 값이 없다", Assert.Throws<SmdException>(() => ReceivedValues.Read(start, Command(("RECIPE", "R1"), ("PORT", "1")), "LOTID", "A")).Message);
+            Assert.Contains("받은 S2F41_Start에 'LOTID'의 값 없음", Assert.Throws<SmdException>(() => ReceivedValues.Read(start, Command(("RECIPE", "R1"), ("PORT", "1")), "LOTID", "A")).Message);
             var ack = smd.Messages.Single(m => m.Name == "S6F12_EventReportAck");
             Assert.Equal("0x04", ReceivedValues.Read(ack, Item.B(4), "ACKC6", "A"));
             Assert.Equal("4", ReceivedValues.Read(ack, Item.B(4), "ACKC6", "U4"));
@@ -182,14 +182,14 @@ namespace NexaSimulator.Tests
         }
 
         [Theory]
-        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} == START'\n", "1번째 단계: if에는 맞을 때 할 steps를 적는다")]
-        [InlineData("steps:\n  - if: 'RCMD == START'\n    steps:\n      - delay: 1s\n", "1번째 단계: if는 \"{received:메시지/항목} == 값\"으로 적는다")]
-        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} = START'\n    steps:\n      - delay: 1s\n", "if는 \"{received:메시지/항목} == 값\"으로 적는다")]
-        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} === START'\n    steps:\n      - delay: 1s\n", "if의 견주는 표시는")]
-        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} > START'\n    steps:\n      - delay: 1s\n", "크기를 견주려면 오른쪽에 수를 적는다")]
-        [InlineData("steps:\n  - if: '{received:A/B} == {received:C/D}'\n    steps:\n      - delay: 1s\n", "오른쪽에는 정한 값만 적는다")]
-        [InlineData("steps:\n  - if: '{received:A/B} == 1'\n    repeat: 2\n    steps:\n      - delay: 1s\n", "repeat와 if도 마찬가지다")]
-        [InlineData("steps:\n  - repeat: 0\n    steps:\n      - if: '{received:A/B} == 1'\n        steps:\n          - delay: 1s\n", "send, receive, delay 중 하나가 있어야 한다(if 안의 것은 빼고)")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} == START'\n", "1번째 단계: if에는 맞을 때 할 steps 필요")]
+        [InlineData("steps:\n  - if: 'RCMD == START'\n    steps:\n      - delay: 1s\n", "1번째 단계: if는 \"{received:메시지/항목} == 값\"으로 입력 필요")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} = START'\n    steps:\n      - delay: 1s\n", "if는 \"{received:메시지/항목} == 값\"으로 입력 필요")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} === START'\n    steps:\n      - delay: 1s\n", "if의 비교 표시는")]
+        [InlineData("steps:\n  - if: '{received:S2F41_Start/RCMD} > START'\n    steps:\n      - delay: 1s\n", "크기를 비교하려면 오른쪽에 수 필요")]
+        [InlineData("steps:\n  - if: '{received:A/B} == {received:C/D}'\n    steps:\n      - delay: 1s\n", "오른쪽에는 정한 값만 가능")]
+        [InlineData("steps:\n  - if: '{received:A/B} == 1'\n    repeat: 2\n    steps:\n      - delay: 1s\n", "repeat와 if도 마찬가지")]
+        [InlineData("steps:\n  - repeat: 0\n    steps:\n      - if: '{received:A/B} == 1'\n        steps:\n          - delay: 1s\n", "send, receive, delay 중 하나 필요(if 안의 것은 제외)")]
         public void A_wrong_condition_is_refused(string yaml, string expected)
         {
             var ex = Assert.Throws<InvalidDataException>(() => Scenario.Parse(yaml, "시험.yaml"));
@@ -213,17 +213,17 @@ namespace NexaSimulator.Tests
             const string Receive = "  - receive: S2F41_Start\n";
             const string Report = "  - send: S6F11_LotStarted\n    reply: S6F12_EventReportAck\n";
 
-            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않는다", Assert.Single(Problems(If("{received:S2F41_Start/RCMD} == START"))));
-            Assert.Contains("항목 'NOPE'가 없다", Assert.Single(Problems(Receive + If("{received:S2F41_Start/NOPE} == START"))));
+            Assert.Contains("앞 단계에서 'S2F41_Start'을 이름으로 받지 않음", Assert.Single(Problems(If("{received:S2F41_Start/RCMD} == START"))));
+            Assert.Contains("항목 'NOPE' 없음", Assert.Single(Problems(Receive + If("{received:S2F41_Start/NOPE} == START"))));
             // 숫자 항목은 수와 견준다. 십육진수도 수다.
             Assert.Empty(Problems(Report + If("{received:S6F12_EventReportAck/ACKC6} == 0x00")));
-            Assert.Contains("'OK'과 견줄 수 없다", Assert.Single(Problems(Report + If("{received:S6F12_EventReportAck/ACKC6} == OK"))));
+            Assert.Contains("'OK'과 비교 불가", Assert.Single(Problems(Report + If("{received:S6F12_EventReportAck/ACKC6} == OK"))));
             // 안의 단계도 확인한다. 안에서 받은 것은 안에서만 쓴다.
             Assert.Contains("2-1번째 단계(send NOPE)", Assert.Single(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - send: NOPE\n"))));
             const string Use = "send: S6F11_LotStarted\n";
             const string Set = "set: { LOTID: '{received:S2F41_Stop/RCMD}' }\n";
             Assert.Empty(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - receive: S2F41_Stop\n      - " + Use + "        " + Set)));
-            Assert.Contains("앞 단계에서 'S2F41_Stop'을 이름으로 받지 않는다",
+            Assert.Contains("앞 단계에서 'S2F41_Stop'을 이름으로 받지 않음",
                 Assert.Single(Problems(Receive + If("{received:S2F41_Start/RCMD} == START", "      - receive: S2F41_Stop\n") + "  - " + Use + "    " + Set)));
         }
 
@@ -249,8 +249,8 @@ namespace NexaSimulator.Tests
             Assert.True(Code(4, ">", "3.5"));
             Assert.False(Code(4, "<", "4"));
             Assert.True(Code(4, "<=", "4"));
-            Assert.Contains("크기를 견줄 수 없다", Assert.Throws<SmdException>(() => Lot("LOT001", ">", "1")).Message);
-            Assert.Contains("앞에서 받은 'S2F41_Start'이 없다",
+            Assert.Contains("크기 비교 불가", Assert.Throws<SmdException>(() => Lot("LOT001", ">", "1")).Message);
+            Assert.Contains("앞에서 받은 'S2F41_Start' 없음",
                 Assert.Throws<SmdException>(() => StepCondition.Parse("{received:S2F41_Start/LOTID} == 1").Holds(ReceivedBodies.None, out _)).Message);
             // 참/거짓은 어느 쪽으로 적어도 되고, 큰 수는 뭉개지지 않는다.
             Assert.True(Holds("S6F12_EventReportAck", "ACKC6", "==", "1", Item.Boolean(true)));
@@ -274,8 +274,8 @@ namespace NexaSimulator.Tests
             var run = await pair.EndedAsync();
             Assert.True(run.State == ScenarioRunState.Done, run.Problem);
             Assert.Equal(new[] { "LOT777" }, pair.HostReceived(6, 11).Select(LotOf));
-            Assert.Contains("2. 조건이 맞아 안의 단계를 했다: RECIPE = A", pair.Steps);
-            Assert.Contains("3. 조건이 맞지 않아 건너뛰었다: RECIPE = A", pair.Steps);
+            Assert.Contains("2. 조건이 맞아 안의 단계 실행함: RECIPE = A", pair.Steps);
+            Assert.Contains("3. 조건이 맞지 않아 건너뜀: RECIPE = A", pair.Steps);
             Assert.DoesNotContain(pair.Steps, s => s.StartsWith("3-1.", StringComparison.Ordinal));
 
             await Within(pair.Host.SendAsync(2, 41, false, Start("B", "LOT778")));
@@ -298,7 +298,7 @@ namespace NexaSimulator.Tests
             await Within(run.Completion);
             Assert.Equal(new[] { "LOT001", "LOT002" }, pair.HostReceived(6, 11).Select(LotOf));
             Assert.Equal(ScenarioRunState.Failed, run.State);
-            Assert.Contains("3번째 단계(if {received:S2F41_Start/LOTID} > 1): 조건을 보지 못했다.", run.Problem);
+            Assert.Contains("3번째 단계(if {received:S2F41_Start/LOTID} > 1): 조건을 확인하지 못함.", run.Problem);
             Assert.Empty(pair.HostReceived(5, 1));
         }
 
@@ -546,7 +546,7 @@ namespace NexaSimulator.Tests
             var run = pair.Engine.Start(pair.Engine.Scenarios[0])!;
             await Within(run.Completion);
             Assert.Equal(ScenarioRunState.Failed, run.State);
-            Assert.Equal("1-1번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다르다.", run.Problem);
+            Assert.Equal("1-1번째 단계(send S6F11_LotStarted): 답 S6F12이 reply(S5F2)와 다름.", run.Problem);
             var result = Assert.IsType<WorkflowRunResult>(run.Sequence.LastRun);
             Assert.Equal(WorkflowRunStatus.Faulted, result.Status);
             Assert.Equal(WorkflowNodeStatus.Failed, result.NodeResults["1"].Status);
@@ -571,14 +571,14 @@ namespace NexaSimulator.Tests
             var ended = await pair.EndedAsync();
             Assert.Equal("저절로", ended.Scenario.Name);
             Assert.Equal(ScenarioRunState.Stopped, ended.State);
-            Assert.Equal("연결이 끊겨 멈췄다.", ended.Problem);
+            Assert.Equal("연결이 끊겨 중지됨", ended.Problem);
             Assert.Same(manual, Assert.Single(pair.Engine.Running));
 
             await pair.ConnectAsync();
             await TestSupport.EventuallyAsync(() => pair.Engine.Running.Count == 2, "다시 붙으면 다시 시작해야 한다.");
             manual.Stop();
             await Within(manual.Completion);
-            Assert.Equal("멈췄다.", manual.Problem);
+            Assert.Equal("중지됨", manual.Problem);
         }
 
         [Fact]
@@ -674,7 +674,7 @@ namespace NexaSimulator.Tests
         [Theory]
         [InlineData("LOT 진행", HeadlessExitCode.Ok, "[EQ01] 시나리오 LOT 진행 끝(")]
         [InlineData("lot", HeadlessExitCode.Ok, "[EQ01]   2-1. 보냄: S6F11 W S6F11_LotEnded → 답 S6F12")]
-        [InlineData("틀림", HeadlessExitCode.ExpectationFailed, "[EQ01] 실패: 시나리오 틀림: 1번째 단계(send S6F11_LotEnded): 답 S6F12이 reply(S5F2)와 다르다.")]
+        [InlineData("틀림", HeadlessExitCode.ExpectationFailed, "[EQ01] 실패: 시나리오 틀림: 1번째 단계(send S6F11_LotEnded): 답 S6F12이 reply(S5F2)와 다름.")]
         [InlineData("없는 것", HeadlessExitCode.Settings, "시나리오 '없는 것'가 없다. 있는 시나리오: ")]
         [InlineData("lot", HeadlessExitCode.Link, "missing.smd", true)]
         [InlineData("틀림", HeadlessExitCode.ExpectationFailed, "missing.smd", true)]
@@ -736,12 +736,12 @@ namespace NexaSimulator.Tests
                 var yaml = WriteSettings(folder, "  - send: NOPE\n");
                 var output = new StringWriter();
                 Assert.Equal(HeadlessExitCode.Settings, await HeadlessRunner.RunAsync(HeadlessOptions.Parse(new[] { yaml, "--check" }), output, CancellationToken.None));
-                Assert.Contains("시나리오 s.scenario.yaml: 1번째 단계(send NOPE): SMD에 메시지 'NOPE'가 없다.", output.ToString());
+                Assert.Contains("시나리오 s.scenario.yaml: 1번째 단계(send NOPE): SMD에 메시지 'NOPE' 없음.", output.ToString());
 
                 await using var host = SimulatorHost.Start(SimulatorSettings.Load(yaml), _ => { });
                 var runtime = Assert.Single(host.Secs);
                 Assert.Null(runtime.Link);
-                Assert.Contains("SMD에 메시지 'NOPE'가 없다.", runtime.Error);
+                Assert.Contains("SMD에 메시지 'NOPE' 없음.", runtime.Error);
             }
             finally
             {

@@ -67,8 +67,8 @@ namespace NexaSimulator.Secs
         {
             if (item is null || definition is null)
             {
-                if (item is not null) return new[] { "정의에는 본문이 없는데 본문이 있다." };
-                return definition is null ? Same : new[] { "정의에는 본문이 있는데 본문이 없다." };
+                if (item is not null) return new[] { "정의에는 본문이 없는데 본문 있음." };
+                return definition is null ? Same : new[] { "정의에는 본문이 있는데 본문 없음." };
             }
 
             var differences = new List<string>();
@@ -90,7 +90,7 @@ namespace NexaSimulator.Secs
             }
 
             if (!expected.Equals(item))
-                differences.Add(path + ": 값이 " + SmlText.ValueOf(item) + "이다(정의는 " + definition.Value + ").");
+                differences.Add(path + ": 값이 " + SmlText.ValueOf(item) + "(정의는 " + definition.Value + ").");
         }
 
         private static void Compare(Item item, SmdItem definition, string path, List<string> differences, bool values)
@@ -99,7 +99,7 @@ namespace NexaSimulator.Secs
             if (format is null) return;
             if (item.Format != format.Value)
             {
-                differences.Add(path + ": 형식이 " + definition.Format + "이 아니라 " + SmlText.TagOf(item.Format) + "이다.");
+                differences.Add(path + ": 형식이 " + SmlText.TagOf(item.Format) + "(정의는 " + definition.Format + ").");
                 return;
             }
 
@@ -107,7 +107,7 @@ namespace NexaSimulator.Secs
             {
                 var count = definition.Count ?? 0;
                 if (count > 0 && (definition.Fixed ? item.Count != count : item.Count > count))
-                    differences.Add(path + ": 길이가 " + item.Count + "이다(정의는 " + (definition.Fixed ? string.Empty : "최대 ") + count + ").");
+                    differences.Add(path + ": 길이가 " + item.Count + "(정의는 " + (definition.Fixed ? string.Empty : "최대 ") + count + ").");
                 else if (values) CompareValue(item, definition, path, differences);
                 return;
             }
@@ -116,7 +116,7 @@ namespace NexaSimulator.Secs
             var repeats = definition.Repeats;
             if (!repeats && item.Count != definition.Children.Count)
             {
-                differences.Add(path + ": 항목이 " + item.Count + "개다(정의는 " + definition.Children.Count + "개).");
+                differences.Add(path + ": 항목이 " + item.Count + "개(정의는 " + definition.Children.Count + "개).");
                 return;
             }
 

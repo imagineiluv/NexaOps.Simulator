@@ -344,7 +344,7 @@ namespace NexaSimulator.Tests
                 Assert.True(bar.IsOpen);
                 Assert.Equal(VisualTone.Warning, bar.Tone);
                 Assert.Contains("S6F11 Event", bar.Detail);
-                Assert.Contains("개수는 3로 적혀 있는데 항목이 2개다", bar.Detail);
+                Assert.Contains("개수는 3로 적혀 있는데 항목은 2개", bar.Detail);
 
                 // 'SMD 검사'는 찾기에 가려져 있어도 그 메시지를 골라 준다.
                 var messages = Grid(window, "MessageGrid");
@@ -369,8 +369,8 @@ namespace NexaSimulator.Tests
                 Press(window, "ApplyBodyTextButton");
                 Assert.Equal(Item.L(Item.U4(7), Item.A("LOT001")), window.Smd.Messages[1].Body!.ToItem());
                 Assert.Contains("적힌 개수와 내용이 다른 곳 2군데", status.Text);
-                Assert.Contains("L: 개수 표기는 3인데 항목이 2개다.", bar.Detail);
-                Assert.Contains("L/LOTID: 개수 표기는 9인데 글자가 6개다.", bar.Detail);
+                Assert.Contains("L: 개수 표기는 3인데 항목은 2개.", bar.Detail);
+                Assert.Contains("L/LOTID: 개수 표기는 9인데 글자는 6개.", bar.Detail);
 
                 // 개수가 맞는 글이면 전처럼 조용히 적용한다.
                 Box(window, "BodyTextBox").Text = "<L [2] CEID=<U4 [1] 8> LOTID=<A [6] \"LOT002\">>";
@@ -411,9 +411,9 @@ namespace NexaSimulator.Tests
 
                 // SMD가 없어도 적힌 개수와 내용이 다른 메시지는 다르다고 나온다.
                 Assert.Equal(new[] { SecsCheck.Different, SecsCheck.None }, rows.Select(r => r.Check));
-                Assert.Equal("L: 개수 표기는 3인데 항목이 2개다.", Assert.Single(rows[0].Differences));
+                Assert.Equal("L: 개수 표기는 3인데 항목은 2개.", Assert.Single(rows[0].Differences));
                 Assert.Contains("적힌 개수와 내용이 다름 1", ((TextBlock)window.FindName("ViewerSummaryText")).Text);
-                Assert.Contains("! L: 개수 표기는 3인데 항목이 2개다.", Box(window, "ViewerBodyBox").Text);
+                Assert.Contains("! L: 개수 표기는 3인데 항목은 2개.", Box(window, "ViewerBodyBox").Text);
 
                 ((CheckBox)window.FindName("ProblemsOnlyBox")).IsChecked = true;
                 ((CheckBox)window.FindName("ProblemsOnlyBox")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

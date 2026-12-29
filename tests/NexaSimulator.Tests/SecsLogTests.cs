@@ -153,7 +153,7 @@ namespace NexaSimulator.Tests
             var same = Row(Line("10:00:00", LogDirection.Sent, 1, 1, true, 1), smd);
             var different = Row(new LogEntry("10:00:00", LogDirection.Sent, 1, 1, true, 1, NamedItem.From(Item.L(Item.U4(1)))), smd);
             var unknown = Row(Line("10:00:00", LogDirection.Received, 7, 1, true, 2), smd);
-            var unreadable = Row(new LogEntry("10:00:00", LogDirection.Received, 1, 2, false, 1, null, "본문을 풀지 못했다"), smd);
+            var unreadable = Row(new LogEntry("10:00:00", LogDirection.Received, 1, 2, false, 1, null, "본문을 해석하지 못함"), smd);
             var unchecked_ = Row(Line("10:00:00", LogDirection.Unknown, 1, 1, true, 1));
 
             Assert.Equal(new[] { SecsCheck.Same, SecsCheck.Different, SecsCheck.Unknown, SecsCheck.Unreadable, SecsCheck.None },
@@ -183,7 +183,7 @@ namespace NexaSimulator.Tests
             var names = SmdFile.Create().Add("S6F11", 6, 11, true, "H<-E").SetBody("L")!;
             names.Add("U4").Name = "CEID";
             var sent = new LogEntry("2026-12-23 22:00:01.005", LogDirection.Sent, 6, 11, true, 7, NamedItem.From(Item.L(Item.U4(5000))));
-            var broken = new LogEntry("2026-12-23 22:00:01.010", LogDirection.Received, 6, 12, false, 7, null, "본문을 풀지 못했다: FF");
+            var broken = new LogEntry("2026-12-23 22:00:01.010", LogDirection.Received, 6, 12, false, 7, null, "본문을 해석하지 못함: FF");
             string path;
             using (var writer = new SecsLogWriter(folder))
             {
@@ -305,7 +305,7 @@ namespace NexaSimulator.Tests
             Assert.Equal(Item.L(Item.U4(7), Item.A("LOT01")), read[0].Body!.Item);
             Assert.Null(read[0].Problem);
             Assert.Equal(
-                new[] { "L/A[2]: 개수 표기는 6인데 글자가 5개다.", "L: 개수 표기는 3인데 항목이 2개다." },
+                new[] { "L/A[2]: 개수 표기는 6인데 글자는 5개.", "L: 개수 표기는 3인데 항목은 2개." },
                 read[0].Notes);
             Assert.Empty(read[1].Notes);
         }

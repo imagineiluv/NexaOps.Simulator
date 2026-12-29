@@ -13,7 +13,7 @@ namespace NexaOps.Common
         {
             if (string.IsNullOrWhiteSpace(text)) return fallback;
             var match = Pattern.Match(text);
-            if (!match.Success) throw new FormatException(what + " '" + text + "'를 읽지 못했다. 3s, 500ms, 2m처럼 쓴다.");
+            if (!match.Success) throw new FormatException(what + " '" + text + "'를 읽지 못함. 3s, 500ms, 2m처럼 입력 필요.");
             var number = double.Parse(match.Groups["n"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
             var milliseconds = match.Groups["unit"].Value.ToLowerInvariant() switch
             {
@@ -22,7 +22,7 @@ namespace NexaOps.Common
                 "h" => number * 3_600_000,
                 _ => number * 1000,
             };
-            if (milliseconds > TimeSpan.FromDays(1).TotalMilliseconds) throw new FormatException(what + " '" + text + "'가 너무 길다(하루까지).");
+            if (milliseconds > TimeSpan.FromDays(1).TotalMilliseconds) throw new FormatException(what + " '" + text + "'가 하루보다 긺(하루까지 가능).");
             return TimeSpan.FromMilliseconds(milliseconds);
         }
 

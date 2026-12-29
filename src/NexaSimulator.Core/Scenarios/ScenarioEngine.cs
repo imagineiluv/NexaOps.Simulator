@@ -63,7 +63,7 @@ namespace NexaSimulator.Scenarios
         internal void End(ScenarioRunState state, string? problem)
         {
             Elapsed = DateTimeOffset.Now - StartedAt;
-            Problem = state == ScenarioRunState.Stopped ? _stopText ?? "멈췄다." : problem;
+            Problem = state == ScenarioRunState.Stopped ? _stopText ?? "중지됨" : problem;
             State = state;
         }
     }
@@ -150,7 +150,7 @@ namespace NexaSimulator.Scenarios
             if (!connected)
             {
                 if (!Disarm()) return;
-                foreach (var run in Running.Where(r => r.IsAutomatic)) run.Stop("연결이 끊겨 멈췄다.");
+                foreach (var run in Running.Where(r => r.IsAutomatic)) run.Stop("연결이 끊겨 중지됨");
                 return;
             }
 

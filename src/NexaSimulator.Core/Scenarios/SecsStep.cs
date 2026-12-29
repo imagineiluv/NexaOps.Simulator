@@ -155,10 +155,10 @@ namespace NexaSimulator.Scenarios
             {
                 var number = prefix + (i + 1).ToString(CultureInfo.InvariantCulture);
                 var where = number + "번째 " + what;
-                if (steps[i] is null) throw new FormatException(where + "가 비어 있다(- 만 있는 줄).");
+                if (steps[i] is null) throw new FormatException(where + "가 비어 있음(- 만 있는 줄).");
                 steps[i].Validate(where);
                 if (!steps[i].IsGroup) continue;
-                if (depth >= MaxDepth) throw new FormatException(where + ": repeat와 if는 " + MaxDepth + "겹까지 넣는다.");
+                if (depth >= MaxDepth) throw new FormatException(where + ": repeat와 if는 " + MaxDepth + "겹까지 가능.");
                 ValidateAll(steps[i].Steps!, what, number + "-", depth + 1);
             }
         }
@@ -169,20 +169,20 @@ namespace NexaSimulator.Scenarios
         private void Validate(string where)
         {
             var kinds = (IsWait ? 1 : 0) + (IsSend ? 1 : 0) + (IsReceive ? 1 : 0) + (IsRepeat ? 1 : 0) + (IsIf ? 1 : 0);
-            if (kinds > 1) throw new FormatException(where + ": wait, send, receive는 한 단계에 하나만 적는다(repeat와 if도 마찬가지다. 단계를 나눈다).");
+            if (kinds > 1) throw new FormatException(where + ": wait, send, receive는 한 단계에 하나만 가능(repeat와 if도 마찬가지). 단계 나누기 필요.");
             if (kinds == 0 && string.IsNullOrWhiteSpace(Delay))
-                throw new FormatException(where + ": wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나를 적는다. 되풀이는 repeat와 steps로, 조건은 if와 steps로 적는다.");
+                throw new FormatException(where + ": wait(붙을 때까지), send(보낼 메시지), receive(받을 메시지), delay(쉬기) 중 하나 필요. 되풀이는 repeat와 steps, 조건은 if와 steps 사용.");
             if (IsWait && !string.Equals(Wait!.Trim(), "connected", StringComparison.OrdinalIgnoreCase))
-                throw new FormatException(where + ": wait에는 connected만 적는다(메시지를 기다리려면 receive).");
+                throw new FormatException(where + ": wait에는 connected만 가능(메시지를 기다리려면 receive).");
             if (AckCode.HasValue && !IsSend) throw new FormatException(where + ": ackCode requires send.");
-            if (!IsSend && !string.IsNullOrWhiteSpace(Reply)) throw new FormatException(where + ": reply는 send와 함께 쓴다.");
-            if (!IsReceive && !string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": answer는 receive와 함께 쓴다(send의 답을 보려면 reply).");
-            if (Set is { Count: > 0 } && !IsSend && string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": set은 send나 answer와 함께 쓴다.");
+            if (!IsSend && !string.IsNullOrWhiteSpace(Reply)) throw new FormatException(where + ": reply는 send와 함께 사용.");
+            if (!IsReceive && !string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": answer는 receive와 함께 사용(send의 답을 보려면 reply).");
+            if (Set is { Count: > 0 } && !IsSend && string.IsNullOrWhiteSpace(Answer)) throw new FormatException(where + ": set은 send나 answer와 함께 사용.");
             if (!IsWait && !IsReceive && !string.IsNullOrWhiteSpace(Within))
-                throw new FormatException(where + ": within은 wait·receive와 함께 쓴다(send의 답은 연결의 T3까지 기다린다).");
-            if (Values && !IsReceive && string.IsNullOrWhiteSpace(Reply)) throw new FormatException(where + ": values는 reply·receive와 함께 쓴다.");
+                throw new FormatException(where + ": within은 wait·receive와 함께 사용(send의 답은 연결의 T3까지 대기).");
+            if (Values && !IsReceive && string.IsNullOrWhiteSpace(Reply)) throw new FormatException(where + ": values는 reply·receive와 함께 사용.");
             if (Values && TrySxFy(IsReceive ? Receive : Reply, out _, out _))
-                throw new FormatException(where + ": values는 SMD의 이름으로 견줄 때만 쓴다(SxFy에는 견줄 정의가 없다).");
+                throw new FormatException(where + ": values는 SMD의 이름으로 비교할 때만 사용(SxFy에는 비교할 정의 없음).");
             try
             {
                 _ = WithinValue;
@@ -194,13 +194,13 @@ namespace NexaSimulator.Scenarios
                 throw new FormatException(where + ": " + ex.Message, ex);
             }
 
-            if (IsIf && (Steps is null || Steps.Count == 0)) throw new FormatException(where + ": if에는 맞을 때 할 steps를 적는다.");
+            if (IsIf && (Steps is null || Steps.Count == 0)) throw new FormatException(where + ": if에는 맞을 때 할 steps 필요.");
             if (!IsRepeat) return;
-            if (Repeat is null) throw new FormatException(where + ": steps는 repeat(횟수)와 함께 쓴다(조건이면 if).");
-            if (Repeat < 0 || Repeat > MaxRepeat) throw new FormatException(where + ": repeat는 0~" + MaxRepeat + " 사이다(0이면 멈출 때까지).");
-            if (Steps is null || Steps.Count == 0) throw new FormatException(where + ": repeat에는 되풀이할 steps를 적는다.");
+            if (Repeat is null) throw new FormatException(where + ": steps는 repeat(횟수)와 함께 사용(조건이면 if).");
+            if (Repeat < 0 || Repeat > MaxRepeat) throw new FormatException(where + ": repeat는 0~" + MaxRepeat + " 사이의 수 필요(0이면 멈출 때까지).");
+            if (Steps is null || Steps.Count == 0) throw new FormatException(where + ": repeat에는 되풀이할 steps 필요.");
             if (Repeat == 0 && !Steps.Any(s => s?.TakesTime() == true))
-                throw new FormatException(where + ": 멈출 때까지 되풀이하는 묶음(repeat: 0)에는 send, receive, delay 중 하나가 있어야 한다(if 안의 것은 빼고).");
+                throw new FormatException(where + ": 멈출 때까지 되풀이하는 묶음(repeat: 0)에는 send, receive, delay 중 하나 필요(if 안의 것은 제외).");
         }
     }
 }

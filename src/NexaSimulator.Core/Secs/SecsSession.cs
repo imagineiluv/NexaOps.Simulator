@@ -103,15 +103,15 @@ namespace NexaSimulator.Secs
         /// <summary>쓸 수 없는 값이 있으면 무엇이 틀렸는지 적는다. 없으면 null.</summary>
         public string? Problem()
         {
-            if (string.IsNullOrWhiteSpace(Address)) return "주소를 적어야 한다.";
-            if (Port < 1 || Port > 65535) return "포트는 1~65535 사이여야 한다.";
-            if (DeviceId > 0x7FFF) return "Device ID는 0~32767 사이여야 한다.";
+            if (string.IsNullOrWhiteSpace(Address)) return "주소 입력 필요.";
+            if (Port < 1 || Port > 65535) return "포트는 1~65535 사이의 수 필요.";
+            if (DeviceId > 0x7FFF) return "Device ID는 0~32767 사이의 수 필요.";
             foreach (var timer in new[] { ("T3", T3), ("T5", T5), ("T6", T6), ("T7", T7), ("T8", T8) })
             {
-                if (timer.Item2 < 1 || timer.Item2 > 3600) return timer.Item1 + "은 1~3600초 사이여야 한다.";
+                if (timer.Item2 < 1 || timer.Item2 > 3600) return timer.Item1 + "은 1~3600초 사이의 수 필요.";
             }
 
-            return LinkTest < 0 || LinkTest > 3600 ? "링크 테스트 간격은 0~3600초 사이여야 한다." : null;
+            return LinkTest < 0 || LinkTest > 3600 ? "링크 테스트 간격은 0~3600초 사이의 수 필요." : null;
         }
     }
 
@@ -279,7 +279,7 @@ namespace NexaSimulator.Secs
 
         public async Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null)
         {
-            var connection = _open ?? throw new InvalidOperationException("연결되어 있지 않다.");
+            var connection = _open ?? throw new InvalidOperationException("연결 안 됨.");
             if ((function & 1) == 1)
                 return await AskAsync(connection, new SecsMessage(stream, function, wait, body, name), _stop.Token).ConfigureAwait(false);
 
@@ -287,8 +287,8 @@ namespace NexaSimulator.Secs
             if (request is null)
             {
                 throw new InvalidOperationException(function == 0
-                    ? "S" + stream + "F0으로 답할 요청이 없다. 상대가 S" + stream + " 요청을 보낸 뒤에 보낸다."
-                    : "S" + stream + "F" + function + "으로 답할 요청(S" + stream + "F" + (function - 1) + ")이 없다. 상대가 요청을 보낸 뒤에 보낸다.");
+                    ? "S" + stream + "F0으로 답할 요청 없음. 상대의 S" + stream + " 요청을 받은 뒤 보내기 가능."
+                    : "S" + stream + "F" + function + "으로 답할 요청(S" + stream + "F" + (function - 1) + ") 없음. 상대의 요청을 받은 뒤 보내기 가능.");
             }
 
             await connection.SendAsync(Reply(request, function, body), _stop.Token).ConfigureAwait(false);
@@ -416,8 +416,8 @@ namespace NexaSimulator.Secs
         /// <summary>예외를 화면에 보일 글로 바꾼다.</summary>
         public static string Explain(Exception ex)
         {
-            if (ErrorReply(ex) is string error) return error + " 오류 응답을 받았다.";
-            if (ex is SecsTimeoutException timeout && !string.IsNullOrEmpty(timeout.TimerName)) return timeout.TimerName + " 시간이 지났다.";
+            if (ErrorReply(ex) is string error) return error + " 오류 응답 받음.";
+            if (ex is SecsTimeoutException timeout && !string.IsNullOrEmpty(timeout.TimerName)) return timeout.TimerName + " 시간 초과.";
             if (ex is SecsException && ex.InnerException is SocketException socket) return socket.Message;
             if (ex is AggregateException many && many.InnerException is not null) return Explain(many.InnerException);
             return ex.Message;
@@ -471,8 +471,8 @@ namespace NexaSimulator.Secs
                 var taken = passive && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == Settings.Port);
                 var wait = passive ? TimeSpan.FromSeconds(taken ? 2 : 0.5) : TimeSpan.FromSeconds(Math.Max(Settings.T5, 1));
                 StateChanged?.Invoke(false, taken
-                    ? "포트 " + Settings.Port + "을 다른 프로그램이 쓰고 있다. 비면 다시 연다."
-                    : passive ? where + "에서 접속을 기다린다." : where + "에 접속하는 중이다.");
+                    ? "포트 " + Settings.Port + "을 다른 프로그램이 사용 중. 비면 다시 열기."
+                    : passive ? where + "에서 접속 대기" : where + "에 접속 중");
                 if (!taken)
                 {
                     string reason;
@@ -483,7 +483,7 @@ namespace NexaSimulator.Secs
                         var hold = HoldSelect;
                         if (hold) await HoldAsync(stop).ConfigureAwait(false);
                         else await ConnectOnceAsync(stop).ConfigureAwait(false);
-                        reason = hold ? "Select 없이 붙어 있던 연결이 끊겼다." : "연결이 끊겼다.";
+                        reason = hold ? "Select 없이 붙어 있던 연결 끊김." : "연결 끊김.";
                     }
                     catch (Exception ex)
                     {
@@ -492,11 +492,11 @@ namespace NexaSimulator.Secs
 
                     if (stop.IsCancellationRequested) return;
                     var early = EndedEarly();
-                    if (_dropped) reason = "연결을 끊었다.";
+                    if (_dropped) reason = "연결 끊음.";
                     _dropped = false;
                     StateChanged?.Invoke(false, passive
-                        ? reason + " 다시 기다린다."
-                        : reason + " " + wait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + "초 뒤 다시 접속한다.");
+                        ? reason + " 다시 접속 대기."
+                        : reason + " " + wait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + "초 뒤 다시 접속.");
                     if (early)
                     {
                         _toldEarlyEnd = true;
@@ -614,7 +614,7 @@ namespace NexaSimulator.Secs
 
             using (client)
             {
-                StateChanged?.Invoke(false, "TCP만 붙였다. Select를 하지 않고 상대가 끊기를(T7) 기다린다.");
+                StateChanged?.Invoke(false, "TCP만 연결. Select 없이 상대가 끊기를(T7) 대기.");
                 var buffer = new byte[1024];
                 // 끊기(Drop)와 제한 시간도 이 연결만 그만두게 한다.
                 using var link = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -674,7 +674,7 @@ namespace NexaSimulator.Secs
             }
             catch (Exception ex)
             {
-                if (_open == connection) StateChanged?.Invoke(true, "S1F13에 답이 없다: " + Explain(ex));
+                if (_open == connection) StateChanged?.Invoke(true, "S1F13에 답 없음: " + Explain(ex));
             }
         }
 
@@ -694,7 +694,7 @@ namespace NexaSimulator.Secs
             }
             catch (Exception ex)
             {
-                if (_open == connection) StateChanged?.Invoke(true, request.ToSxFy() + "에 자동으로 답하지 못했다: " + Explain(ex));
+                if (_open == connection) StateChanged?.Invoke(true, request.ToSxFy() + "에 자동으로 답하지 못함: " + Explain(ex));
             }
         }
 
@@ -780,7 +780,7 @@ namespace NexaSimulator.Secs
                 }
                 catch (SecsDecodeException)
                 {
-                    problem = "본문을 풀지 못했다: " + BitConverter.ToString(frame.Slice(HeaderSize).ToArray()).Replace("-", string.Empty);
+                    problem = "본문을 해석하지 못함: " + BitConverter.ToString(frame.Slice(HeaderSize).ToArray()).Replace("-", string.Empty);
                 }
 
                 var entry = new LogEntry(
