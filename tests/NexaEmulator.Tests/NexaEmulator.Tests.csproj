@@ -103,6 +103,7 @@
     <Compile Include="MainWindowLookTests.cs" />
     <Compile Include="McpServerTests.cs" />
     <Compile Include="MemorySnapshotTests.cs" />
+    <Compile Include="RoundedClipTests.cs" />
     <Compile Include="TagValueListTests.cs" />
     <Compile Include="MessageBoxTests.cs" />
     <Compile Include="NameSuggestTests.cs" />
