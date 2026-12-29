@@ -4,7 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:common="clr-namespace:NexaOps.Common.Wpf;assembly=NexaOps.Common.Wpf"
         xmlns:controls="clr-namespace:NexaSimulator.Desktop.Controls"
-        Title="로그로 보내기" Height="820" Width="1240" MinWidth="1040" MinHeight="720" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" AllowDrop="True" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop"
+        Title="로그로 보내기" Height="820" Width="1240" MinWidth="1040" MinHeight="660" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" AllowDrop="True" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop"
         PreviewKeyDown="OnWindowKeyDown"
         nexa:WindowTheme.IsEnabled="True">
   <Window.Resources>
@@ -210,8 +210,8 @@
         <Border Style="{StaticResource Nx.Card}" common:RoundedClip.IsEnabled="True">
           <Grid>
             <Grid.RowDefinitions>
-              <RowDefinition Height="32*" MinHeight="100" />
-              <RowDefinition Height="68*" MinHeight="246" />
+              <RowDefinition Height="32*" MinHeight="96" />
+              <RowDefinition Height="68*" MinHeight="286" />
             </Grid.RowDefinitions>
             <DataGrid x:Name="RowGrid" BorderThickness="0,0,0,1" AutomationProperties.Name="보낼 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="32" SelectionMode="Extended"
                       SelectionChanged="OnRowSelected" PreviewKeyDown="OnGridKeyDown" CanUserAddRows="False" CanUserSortColumns="False"

@@ -89,6 +89,14 @@ namespace NexaSimulator.Tests
             Assert.True(narrow.Count == 0, string.Join("\n", narrow));
         }
 
+        /// <summary>1920x1080 화면을 150%로 쓰면 작업 표시줄을 뺀 높이가 672다. 최소 높이가 그보다 크면 맨 아래의 보내기 단추가 화면 밖으로 나간다.</summary>
+        [Fact]
+        public void 창의_최소_높이는_150퍼센트_화면에_들어간다()
+        {
+            var tall = Elements().Where(x => x.Element.Name.LocalName == "Window" && (double?)x.Element.Attribute("MinHeight") > 672).Select(x => x.File).ToList();
+            Assert.True(tall.Count == 0, string.Join("\n", tall));
+        }
+
         /// <summary>고대비에서는 고른 칸의 바탕색이 옆 칸과 같으므로 붙은 단추(항목·글, 밝게·어둡게, 호스트·장비)에 선이 따로 있어야 한다.</summary>
         [Theory]
         [InlineData("SecsWindow.xaml")]
