@@ -35,7 +35,8 @@ namespace NexaSimulator.Tests
                 Assert.True(row.CanSend);
                 Assert.Equal("장비", send.Rows[1].Sender);
                 Assert.False(send.Rows[1].CanSend);
-                Assert.False(send.Rows[2].CanSend);
+                Assert.Equal("호스트 (추정)", send.Rows[2].Sender); // 방향이 없는 줄은 단추와 관계없다.
+                Assert.True(send.Rows[2].CanSend);
                 Assert.Equal("STOP", row.Fields[0].Value);
                 var equipment = (RadioButton)send.FindName("EquipmentSender");
                 equipment.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, equipment));
@@ -225,7 +226,7 @@ namespace NexaSimulator.Tests
             {
                 var send = window.CreateSendLog(false);
                 send.LoadText("SEND S6F11 W <L <U4 1> <U4 2> <L>>\nSEND S9F7 <B 1>\nS1F1 W\nRECV S1F1 W");
-                Assert.Equal(new[] { true, false, false, false }, send.Rows.Select(r => r.CanSend));
+                Assert.Equal(new[] { true, false, true, false }, send.Rows.Select(r => r.CanSend)); // 방향이 없는 S1F1은 보낼 수 있다.
                 var field = send.Rows[0].Fields[1];
                 foreach (var bad in new[] { "-1", "4294967296", "1 2", "" })
                 {
@@ -581,12 +582,34 @@ namespace NexaSimulator.Tests
             var entries = SecsLog.Read("SEND S6F11 W SB=5 <U4 1>\nRECV S6F12 SB=5 <B 0>\n" +
                 "SEND S6F11 W SB=6 <U4 2>\nDISCONNECTED\nRECV S6F12 SB=6 <B 1>");
             var smd = SmdFromLog.Build(entries, EquipmentRole.Equipment, null).File;
-            var steps = NexaSimulator.Scenarios.ScenarioFromMessages.Build(entries.Take(3).ToArray(),
-                entries, EquipmentRole.Equipment, smd, _ => null, true);
-            Assert.Equal(2, steps.Count);
-            Assert.True(steps[0].Values);
-            Assert.NotNull(steps[0].Reply);
-            Assert.Null(steps[1].Reply);
+            List<NexaSimulator.Scenarios.SecsStep> Make(System.Func<LogEntry, SmdMessage?> define) => NexaSimulator.Scenarios.ScenarioFromMessages.Build(
+                entries.Take(3).ToArray(), entries, EquipmentRole.Equipment, smd, define, true);
+
+            // 로그로 만든 SMD에는 S6F12라는 이름뿐이다. 단계에서는 번호로 읽히므로 이름을 갖춘 정의가 없으면 번호만 확인한다.
+            var numbered = Make(_ => null);
+            Assert.Equal("S6F12", numbered[0].Reply);
+            Assert.False(numbered[0].Values);
+
+            var asked = 0;
+            SmdMessage? Define(LogEntry entry)
+            {
+                asked++;
+                return smd.AddCopy(SmdFromLog.Build(new[] { entry }, EquipmentRole.Equipment).File.Messages[0], "S6F12_Ack");
+            }
+
+            for (var i = 0; i < 2; i++) // 다시 만들어도 같은 정의를 또 넣지 않는다.
+            {
+                var steps = Make(Define);
+                Assert.Equal(2, steps.Count);
+                Assert.True(steps[0].Values);
+                Assert.Equal("S6F12_Ack", steps[0].Reply);
+                Assert.Null(steps[1].Reply);
+                var scenario = new NexaSimulator.Scenarios.Scenario { Steps = steps };
+                scenario.Validate();
+                Assert.Empty(scenario.Problems(smd));
+            }
+
+            Assert.Equal(1, asked);
         }
 
         [Fact]

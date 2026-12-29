@@ -82,7 +82,10 @@ namespace NexaSimulator.Desktop
                 {
                     var made = SmdFromLog.Build(new[] { entry }, role, _smd).File.Messages.FirstOrDefault();
                     if (made is null) return null;
-                    var message = _smd.AddCopy(made, _smd.UniqueName(made.Name));
+                    // S6F12 같은 이름은 단계에서 정의가 아니라 번호로 읽힌다. 뜻이 있는 이름을 붙인다.
+                    var name = !SecsStep.TrySxFy(made.Name, out var stream, out var function) ? made.Name
+                        : SecsKinds.Find(stream, function)?.Key ?? made.Name + "_Log";
+                    var message = _smd.AddCopy(made, _smd.UniqueName(name));
                     added.Add(message.Name);
                     return message;
                 }, verify);

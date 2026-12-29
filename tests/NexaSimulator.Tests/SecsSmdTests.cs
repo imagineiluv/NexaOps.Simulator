@@ -137,6 +137,36 @@ namespace NexaSimulator.Tests
             Assert.Empty(SmdCheck.Compare(Item.L(Item.U4(1), Item.U4(1)), body));
         }
 
+        /// <summary>로그에 방향이 없을 때 보낸 쪽. SMD가 표준보다 먼저고, 본문이 맞는 정의가 있으면 그것만 본다.</summary>
+        [Fact]
+        public void Sender_is_guessed_from_the_smd_then_from_the_standard()
+        {
+            var smd = SmdFile.Create();
+            EquipmentRole? Guess(byte stream, byte function, Item? body = null) => SmdCheck.GuessSender(smd, stream, function, body).Sender;
+
+            Assert.Equal(EquipmentRole.Host, Guess(2, 41));
+            Assert.Equal(EquipmentRole.Equipment, Guess(2, 42));
+            Assert.Equal(EquipmentRole.Equipment, Guess(6, 11));
+            Assert.Equal(EquipmentRole.Host, Guess(6, 12));
+            Assert.Equal(EquipmentRole.Equipment, Guess(9, 7));
+            Assert.Null(Guess(1, 1)); // 양쪽 모두 보낸다.
+            Assert.Null(Guess(1, 2));
+            Assert.Null(Guess(99, 1));
+            Assert.Null(Guess(6, 0));
+
+            Assert.Null(Guess(1, 13));
+            Assert.Equal(EquipmentRole.Host, Guess(1, 13, Item.L()));
+            Assert.Equal(EquipmentRole.Equipment, Guess(1, 13, Item.L(Item.A("M"), Item.A("1"))));
+
+            smd.Add("FROM_HOST", 6, 11, true, "H->E").SetBody("U4");
+            Assert.Equal((EquipmentRole.Host, true), SmdCheck.GuessSender(smd, 6, 11));
+            Assert.Equal(EquipmentRole.Equipment, Guess(6, 12));
+            smd.Add("FROM_EQUIPMENT", 6, 11, true, "H<-E").SetBody("A");
+            Assert.Null(Guess(6, 11));
+            Assert.Equal(EquipmentRole.Host, Guess(6, 11, Item.U4(1)));
+            Assert.Equal(EquipmentRole.Equipment, Guess(6, 11, Item.A("")));
+        }
+
         [Fact]
         public void Lint_finds_counts_that_do_not_match_the_items()
         {
