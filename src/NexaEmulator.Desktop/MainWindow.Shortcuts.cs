@@ -39,6 +39,9 @@ namespace NexaEmulator.Desktop
                 case EmulatorCommand.NewWorkflow:
                     OnNewWorkflow(this, click);
                     return true;
+                case EmulatorCommand.FromLog:
+                    OnFromLog(this, click);
+                    return true;
                 case EmulatorCommand.Save:
                     SaveEditing();
                     return true;

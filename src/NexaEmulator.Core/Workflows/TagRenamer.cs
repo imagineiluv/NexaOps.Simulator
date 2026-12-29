@@ -67,7 +67,8 @@ namespace NexaEmulator.Workflows
                     after = Pair(before, node.GetText(node.Type.Properties.FirstOrDefault(p => p.TagProperty == property.Name)?.Name ?? string.Empty), rename).Tag ?? string.Empty;
                 else if (property.Kind == NodePropertyKind.Item)
                     after = Pair(node.GetText(property.TagProperty!), before, rename).Item ?? string.Empty;
-                else if (property.Kind == NodePropertyKind.Integer || property.Kind == NodePropertyKind.Operator || property.Kind == NodePropertyKind.Match)
+                else if (property.Kind == NodePropertyKind.Integer || property.Kind == NodePropertyKind.Operator || property.Kind == NodePropertyKind.Match ||
+                         property.Kind == NodePropertyKind.Freshness)
                     continue;
                 else
                     after = Text(property.Name, before, nodeTag, rename)!;

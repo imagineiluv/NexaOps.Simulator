@@ -310,7 +310,7 @@ namespace NexaEmulator.Tests
         [InlineData("--bench|h:1|--address|Q1", "--address 'Q1'를 읽지 못했다")]
         [InlineData("--bench|h:1|--count|961", "--count '961'는 1~960 안의 정수가 아니다.")]
         [InlineData("--bench|h:1|--connections|0", "--connections '0'는 1~64 안의 정수가 아니다.")]
-        [InlineData("--bench|h:1|--device|EQ01", "--device는 --replay와 같이 쓴다.")]
+        [InlineData("--bench|h:1|--device|EQ01", "--device는 --replay나 --workflow-from-log와 같이 쓴다.")]
         [InlineData("s.yaml|--ascii", "--ascii는 --replay나 --bench와 같이 쓴다.")]
         [InlineData("s.yaml|--target|h:1", "--target는 --replay와 같이 쓴다.")]
         [InlineData("--bench", "--bench 뒤에 값을 적는다(예: --bench 127.0.0.1:5000).")]

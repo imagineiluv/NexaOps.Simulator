@@ -92,6 +92,9 @@
     <Compile Include="Runtime\PlcDevice.cs" />
     <Compile Include="Runtime\RemoteControlServer.cs" />
     <Compile Include="Runtime\ServiceAccess.cs" />
+    <Compile Include="Logs\PlcLog.cs" />
+    <Compile Include="Logs\WorkflowFromLog.cs" />
+    <Compile Include="Logs\WorkflowLogCommand.cs" />
     <Compile Include="Tags\ItemCodec.cs" />
     <Compile Include="Tags\PlcBlock.cs" />
     <Compile Include="Tags\PlcMapReader.cs" />
@@ -108,6 +111,7 @@
     <Compile Include="Workflows\ArgumentList.cs" />
     <Compile Include="Workflows\AssignmentLine.cs" />
     <Compile Include="Workflows\BranchJoins.cs" />
+    <Compile Include="Workflows\ClientWriteJournal.cs" />
     <Compile Include="Workflows\CompactWorkflow.cs" />
     <Compile Include="Workflows\Condition.cs" />
     <Compile Include="Workflows\ConditionList.cs" />

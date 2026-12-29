@@ -461,7 +461,9 @@ namespace NexaEmulator.Workflows
                 var variables = RunVariables.Create();
                 if (slot.Target != null)
                     foreach (var pair in slot.Target.Variables) variables[pair.Key] = pair.Value;
-                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps));
+                using var writes = new ClientWriteJournal(Device);
+                if (WaitsForWrites()) writes.Start(); // 앞 노드가 도는 동안 온 쓰기도 놓치지 않게 처음부터 받는다
+                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token);
                 var token = linked.Token;
                 try
@@ -551,6 +553,13 @@ namespace NexaEmulator.Workflows
         /// <summary><see cref="MaxRunSteps"/>의 기본값.</summary>
         public const int DefaultMaxRunSteps = 500000;
 
+        /// <summary>새로 쓴 값만 기다리는 노드가 이 장치의 워크플로우에 있는지(부른 워크플로우에 있을 수도 있어 모두 본다).</summary>
+        private bool WaitsForWrites()
+        {
+            lock (_gate)
+                return _entries.Any(e => e.Model?.Nodes.Any(n => n.TypeId == "plc.wait" && n.GetText("accept") == ClientWriteJournal.Written) == true);
+        }
+
         /// <summary>실행 하나가 돌릴 수 있는 노드 수(부른 워크플로우 포함). 넘으면 실행이 실패한다.</summary>
         public int MaxRunSteps { get; set; } = DefaultMaxRunSteps;
 
@@ -573,7 +582,7 @@ namespace NexaEmulator.Workflows
             if (caller.Depth + 1 > MaxCallDepth)
                 throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘었다(" + caller.WorkflowName + " → " + entry.Name + "). 서로 부르고 있는지 본다.");
 
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps);
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes);
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
             try
             {

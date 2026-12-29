@@ -92,6 +92,7 @@ namespace NexaEmulator.Tests
         /// <summary>표 머리글 메뉴(GridLayout)가 옛 모습으로 뜨지 않게, 표가 있는 창은 메뉴 스타일을 창의 테마로 덮는다.</summary>
         [Theory]
         [InlineData("MainWindow.xaml")]
+        [InlineData("FromLogWindow.xaml")]
         [InlineData("RenameWindow.xaml")]
         [InlineData("TagImportWindow.xaml")]
         public void 머리글_메뉴는_창의_테마로_보인다(string file)

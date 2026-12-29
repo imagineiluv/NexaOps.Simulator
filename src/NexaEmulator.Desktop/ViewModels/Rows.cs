@@ -360,8 +360,9 @@ namespace NexaEmulator.Desktop.ViewModels
         public PropertyRow(NodePropertyInfo info, string value)
         {
             Info = info;
-            // 조건 묶기는 기본(all)을 빈 값으로 보인다(파일에 적지 않는 값).
-            _value = info.Kind == NodePropertyKind.Match && value.Trim().Length > 0 && IsAll(value) ? string.Empty : value;
+            // 조건 묶기는 기본(all)을 빈 값으로 보인다(파일에 적지 않는 값). 인정할 값의 now도 같다.
+            _value = info.Kind == NodePropertyKind.Freshness && value.Trim() == ClientWriteJournal.Now ? string.Empty
+                : info.Kind == NodePropertyKind.Match && value.Trim().Length > 0 && IsAll(value) ? string.Empty : value;
         }
 
         public static IReadOnlyList<Choice<string>> Operators { get; } =
@@ -373,8 +374,14 @@ namespace NexaEmulator.Desktop.ViewModels
             new Choice<string>(ConditionList.Any, "하나라도  (any, 또는)"),
         };
 
-        /// <summary>고르는 칸의 목록(비교 또는 조건 묶기).</summary>
-        public IReadOnlyList<Choice<string>> Choices => Info.Kind == NodePropertyKind.Match ? Matches : Operators;
+        public static IReadOnlyList<Choice<string>> Accepts { get; } = new[]
+        {
+            new Choice<string>(string.Empty, "지금 값부터  (now)"),
+            new Choice<string>(ClientWriteJournal.Written, "새로 쓴 값만  (written)"),
+        };
+
+        /// <summary>고르는 칸의 목록(비교, 조건 묶기, 인정할 값).</summary>
+        public IReadOnlyList<Choice<string>> Choices => Info.Kind == NodePropertyKind.Match ? Matches : Info.Kind == NodePropertyKind.Freshness ? Accepts : Operators;
 
         public NodePropertyInfo Info { get; }
 
@@ -395,7 +402,7 @@ namespace NexaEmulator.Desktop.ViewModels
             }
         }
 
-        public bool IsChoice => Info.Kind == NodePropertyKind.Operator || Info.Kind == NodePropertyKind.Match;
+        public bool IsChoice => Info.Kind == NodePropertyKind.Operator || Info.Kind == NodePropertyKind.Match || Info.Kind == NodePropertyKind.Freshness;
 
         /// <summary>태그·항목을 고르는 칸(<see cref="Controls.TagPicker"/>).</summary>
         public bool IsTag => Info.Kind == NodePropertyKind.Tag || Info.Kind == NodePropertyKind.Item;

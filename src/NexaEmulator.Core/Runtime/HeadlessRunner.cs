@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NexaEmulator.Configuration;
+using NexaEmulator.Logs;
 using NexaEmulator.Mcp;
 using NexaEmulator.Tags;
 using NexaEmulator.Testing;
@@ -73,6 +74,7 @@ namespace NexaEmulator.Runtime
             "        NexaEmulator.Console.exe <설정 파일.yaml> --expect <기대 파일.yaml> [--strict] [--report <결과.xml|.trx>] [--free-ports]\n" +
             "        NexaEmulator.Console.exe --replay <comm-날짜.log> --target 호스트:포트 [--device 장치] [--speed N|max] [--from 시각] [--to 시각]\n" +
             "        NexaEmulator.Console.exe --bench 호스트:포트 [--address D2000] [--count N] [--write] [--connections N] [--requests N | --seconds N] [--interval ms]\n" +
+            "        NexaEmulator.Console.exe <설정 파일.yaml> --workflow-from-log <로그 파일> [--out <새 .workflow>] [--device 장치] [--log-writer client|equipment] [--log-format 이름] [--formats 폴더] [--tags A,B] [--from 시각] [--to 시각]\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --mcp\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --init-agent [--update]\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --install-service [--service-name 이름] [--remote 포트] [--verbose]\n" +
@@ -94,6 +96,12 @@ namespace NexaEmulator.Runtime
             "  --free-ports  기대 시험을 설정의 포트 대신 빈 포트에 따로 띄워 한다. 같은 설정이 화면·서비스에서 돌거나 포트를\n" +
             "                다른 프로그램이 써도 된다. 실제 클라이언트는 붙지 않고(client 단계만 쓴다), 기록 파일은 남기지 않는다.\n" +
             "  --remote P    원격 제어(HTTP, JSON)를 127.0.0.1:P에서 켠다(설정의 remote보다 앞선다). GET /api가 목록을 보인다.\n" +
+            "  --workflow-from-log F  로그 F에서 설비 쪽 워크플로우를 만든다(띄우지 않는다). 설비가 바꾼 값은 쓰기, 클라이언트가 쓴 값은 기다리기가 된다.\n" +
+            "                트리거는 수동이다. 이미 있는 파일은 덮어쓰지 않는다. 클라이언트 로그와 이 프로그램의 comm-날짜.log를 읽는다.\n" +
+            "  --out F       만들 파일. 없으면 그 장치의 워크플로우 폴더에 log-1.workflow처럼 빈 번호로 만든다.\n" +
+            "  --log-writer  로그를 남긴 쪽(client 또는 equipment). 기본 client. 보냄·받음이 누구 기준인지 정한다.\n" +
+            "  --log-format N  로그 형식 이름. 없으면 가장 잘 읽히는 형식.  --formats D  형식 파일(*.json)을 더 찾을 폴더.\n" +
+            "  --tags A,B    이 태그(블록)만 쓴다. --device는 장치가 여럿일 때, --from·--to는 로그의 일부만 쓸 때.\n" +
             "  --mcp         MCP 서버(stdio, 한 줄에 JSON 하나)로 돈다. 에이전트가 장치·MAP 찾기·노드 목록·검사·기대 시험과\n" +
             "                띄운 장치의 태그 읽기·쓰기·워크플로우 실행을 도구로 부른다. 파일은 쓰지 않는다. 입력이 닫히면 끝난다.\n" +
             "  --init-agent  설정 파일 폴더에 NexaCoder용 AGENTS.md(폴더 설명·규칙·워크플로우 레시피)와 nexacoder.json(이 MCP 서버,\n" +
@@ -157,6 +165,24 @@ namespace NexaEmulator.Runtime
 
         /// <summary>원격 제어 포트(127.0.0.1). 주면 설정의 remote보다 앞선다.</summary>
         public int? RemotePort { get; set; }
+
+        /// <summary>워크플로우를 만들 로그 파일(<c>--workflow-from-log</c>).</summary>
+        public string? WorkflowFromLogPath { get; set; }
+
+        /// <summary>만들 워크플로우 파일(<c>--out</c>).</summary>
+        public string? WorkflowOutPath { get; set; }
+
+        /// <summary>로그 형식 이름. 없으면 가장 잘 읽히는 것.</summary>
+        public string? LogFormatName { get; set; }
+
+        /// <summary>형식 파일을 더 찾을 폴더.</summary>
+        public string? LogFormatFolder { get; set; }
+
+        /// <summary>로그를 남긴 쪽이 설비인지. 아니면 클라이언트.</summary>
+        public bool LogWriterIsEquipment { get; set; }
+
+        /// <summary>쓸 태그(블록)들. 없으면 모두.</summary>
+        public IReadOnlyList<string>? LogTags { get; set; }
 
         /// <summary>재생할 통신 기록 파일. 있으면 재생으로 돈다.</summary>
         public string? ReplayPath { get; set; }
@@ -273,6 +299,31 @@ namespace NexaEmulator.Runtime
                 {
                     case "--replay":
                         options.ReplayPath = Value(ref i, arg, "comm-20261219.log");
+                        break;
+                    case "--workflow-from-log":
+                        options.WorkflowFromLogPath = Value(ref i, arg, "client.log");
+                        break;
+                    case "--out":
+                        options.WorkflowOutPath = Value(ref i, arg, "lot.workflow");
+                        break;
+                    case "--log-format":
+                        options.LogFormatName = Value(ref i, arg, "자동");
+                        break;
+                    case "--formats":
+                        options.LogFormatFolder = Value(ref i, arg, "log-formats");
+                        break;
+                    case "--log-writer":
+                    {
+                        var text = Value(ref i, arg, "client");
+                        options.LogWriterIsEquipment = string.Equals(text, "equipment", StringComparison.OrdinalIgnoreCase);
+                        if (!options.LogWriterIsEquipment && !string.Equals(text, "client", StringComparison.OrdinalIgnoreCase))
+                            throw new ArgumentException("--log-writer '" + text + "'는 client나 equipment가 아니다.");
+                        break;
+                    }
+
+                    case "--tags":
+                        options.LogTags = Value(ref i, arg, "LOT_START_REQ,LOT_START_REPLY").Split(',').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+                        if (options.LogTags.Count == 0) throw new ArgumentException("--tags 뒤에 태그를 적는다(예: --tags LOT_START_REQ,LOT_START_REPLY).");
                         break;
                     case "--target":
                         options.Target = ClientTarget.Parse(Value(ref i, arg, "127.0.0.1:5000"), arg);
@@ -409,7 +460,20 @@ namespace NexaEmulator.Runtime
             }
 
             if (given.Contains("--update") && !options.InitAgent) throw new ArgumentException("--update는 --init-agent와 같이 쓴다(이미 쓴 키트를 새 내용으로 바꾼다).");
-            foreach (var option in new[] { "--target", "--device", "--speed", "--from", "--to" })
+            foreach (var option in new[] { "--out", "--log-format", "--formats", "--log-writer", "--tags" })
+                if (given.Contains(option) && options.WorkflowFromLogPath is null) throw new ArgumentException(option + "는 --workflow-from-log와 같이 쓴다.");
+            if (options.WorkflowFromLogPath != null)
+            {
+                var allowed = new[] { "--workflow-from-log", "--out", "--log-format", "--formats", "--log-writer", "--tags", "--device", "--from", "--to" };
+                var other = given.FirstOrDefault(o => !allowed.Contains(o));
+                if (other != null) throw new ArgumentException(other + "는 --workflow-from-log와 같이 쓰지 않는다.");
+                if (options.SettingsPath.Length == 0) throw new ArgumentException("--workflow-from-log는 설정 파일과 같이 쓴다(태그를 그 장치의 MAP에서 찾는다).");
+                return options;
+            }
+
+            foreach (var option in new[] { "--device", "--from", "--to" })
+                if (given.Contains(option) && options.ReplayPath is null) throw new ArgumentException(option + "는 --replay나 --workflow-from-log와 같이 쓴다.");
+            foreach (var option in new[] { "--target", "--speed" })
                 if (given.Contains(option) && options.ReplayPath is null) throw new ArgumentException(option + "는 --replay와 같이 쓴다.");
             foreach (var option in new[] { "--address", "--count", "--write", "--connections", "--requests", "--interval" })
                 if (given.Contains(option) && !options.IsBench) throw new ArgumentException(option + "는 --bench와 같이 쓴다.");
@@ -494,6 +558,7 @@ namespace NexaEmulator.Runtime
             }
 
             if (options.CheckOnly) return Check(settings, path, options.Strict, console);
+            if (options.WorkflowFromLogPath != null) return WorkflowLogCommand.Run(settings, options, output);
             if (options.InitAgent)
                 return InitAgent(settings, path, options.ConsolePath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "NexaEmulator.Console.exe"), options.UpdateKit, console);
 

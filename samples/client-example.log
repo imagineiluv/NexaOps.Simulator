@@ -1,0 +1,11 @@
+Time	Level	Logger	Message
+2026-12-29 10:00:00.1200	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: EQ_STATUS        = 1,1,1,0              , Address: D1000]
+2026-12-29 10:00:00.1450	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: EQ_SIGNAL        = 1,0,0                , Address: D1A0]
+2026-12-29 10:00:01.0000	INFO	MAIN	[INFO] LOT-0001 투입 화면 열림
+2026-12-29 10:00:02.3000	INFO	PLC	[INFO] (SEND-EQ) [Driver: EQ01_PLC  , Tag: LOT_START_REQ    = 1,LOT-0001,24        , Address: D2000]
+2026-12-29 10:00:02.8100	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: LOT_START_REPLY  = 1,0                  , Address: D2100]
+2026-12-29 10:00:03.0500	INFO	PLC	[INFO] (SEND-EQ) [Driver: EQ01_PLC  , Tag: LOT_START_REQ    = 0,LOT-0001,24        , Address: D2000]
+2026-12-29 10:00:03.4600	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: LOT_START_REPLY  = 0,0                  , Address: D2100]
+2026-12-29 10:00:03.5000	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: EQ_SIGNAL        = 0,1,0                , Address: D1A0]
+2026-12-29 10:00:05.5000	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: PROCESS_DATA     = 254E-1,24,10.5       , Address: D100]
+2026-12-29 10:00:05.5200	INFO	PLC	[INFO] (RECV-EQ) [Driver: EQ01_PLC  , Tag: EQ_SIGNAL        = 1,0,1                , Address: D1A0]

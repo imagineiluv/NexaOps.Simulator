@@ -1,0 +1,135 @@
+<Window x:Class="NexaEmulator.Desktop.FromLogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:nexa="urn:nexaframework:design"
+        Title="로그로 워크플로우 만들기" Height="780" Width="1260" MinWidth="960" MinHeight="600"
+        Icon="/Assets/NexaEmulator.ico" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" AllowDrop="True"
+        nexa:WindowTheme.IsEnabled="True">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <nexa:NexaTheme Density="Compact" Profile="nexa-default" />
+        <ResourceDictionary Source="/NexaOps.Common.Wpf;component/Themes/Shared.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- GridLayout이 머리글 메뉴에 쓰는 이름이다. 이 창에서는 이 창의 테마로 보인다. -->
+      <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
+      <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource {x:Static nexa:TextStyles.Muted}}">
+        <Setter Property="Margin" Value="0,0,0,4" />
+      </Style>
+      <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <nexa:DialogWidget x:Name="Frame" Header="로그로 워크플로우 만들기">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="4*" MinWidth="330" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="6*" MinWidth="520" />
+      </Grid.ColumnDefinitions>
+
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Height="32">
+          <nexa:ButtonWidget x:Name="OpenFileButton" DockPanel.Dock="Right" Click="OnOpenFile" Content="파일 열기"
+                             Icon="{x:Static nexa:Icons.FolderOpen}" ToolTip="로그 파일 열기. 창에 끌어다 놓기도 가능" />
+          <TextBlock Style="{StaticResource Section}" Text="로그" />
+          <TextBlock x:Name="SourceText" Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" VerticalAlignment="Center" Margin="10,0"
+                     TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+          <StackPanel Margin="0,0,10,0">
+            <TextBlock Style="{StaticResource Caption}" Text="로그 형식" />
+            <ComboBox x:Name="FormatBox" Width="200" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
+                      ToolTip="가장 잘 읽히는 형식을 스스로 선택. 다르게 읽으려면 여기서 변경" />
+          </StackPanel>
+          <StackPanel Margin="0,0,10,0">
+            <TextBlock Style="{StaticResource Caption}" Text="로그를 남긴 쪽" />
+            <ComboBox x:Name="WriterBox" Width="120" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnChoiceChanged" SelectedIndex="0"
+                      ToolTip="로그의 보냄·받음이 누구 기준인지. 값을 쓴 쪽(클라이언트, 설비)을 정할 때 사용. 통신 기록에는 쓴 쪽이 적혀 있어 선택 불필요">
+              <ComboBoxItem Content="클라이언트" />
+              <ComboBoxItem Content="설비" />
+            </ComboBox>
+          </StackPanel>
+          <StackPanel x:Name="DriverPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Caption}" Text="드라이버" />
+            <ComboBox x:Name="DriverBox" Width="140" AutomationProperties.Name="드라이버" SelectionChanged="OnChoiceChanged"
+                      ToolTip="로그에 드라이버가 여럿일 때 이 장치의 것 선택" />
+          </StackPanel>
+        </WrapPanel>
+        <Grid>
+          <TextBox x:Name="LogBox" AutomationProperties.Name="로그 글" TextChanged="OnLogChanged" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                   VerticalContentAlignment="Stretch" FontFamily="Consolas, Malgun Gothic" Padding="10,8"
+                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+          <TextBlock x:Name="LogHint" Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" Margin="16,14" LineHeight="21" TextWrapping="Wrap" IsHitTestVisible="False"
+                     Text="로그 붙여 넣기(Ctrl+V), 파일 끌어다 놓기, 또는 파일 열기.&#x0a;클라이언트 로그와 이 프로그램의 통신 기록 모두 가능.&#x0a;&#x0a;예&#x0a;10:00:01 SEND LOT_START_REQ.REQ = 1&#x0a;10:00:02 RECV LOT_START_REPLY = 1,0" />
+        </Grid>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="로그 칸 너비" />
+
+      <Grid Grid.Column="2">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="2*" MinHeight="100" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="3*" MinHeight="120" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,8" Height="32">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <TextBlock Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" Text="시각" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox x:Name="FromBox" Width="100" AutomationProperties.Name="처음 시각" nexa:Appearance.Placeholder="처음" TextChanged="OnRangeChanged"
+                     ToolTip="이 시각부터. HH:mm 또는 HH:mm:ss, 날짜까지 쓰려면 yyyy-MM-dd HH:mm" />
+            <TextBlock Text="~" VerticalAlignment="Center" Margin="6,0" />
+            <TextBox x:Name="ToBox" Width="100" AutomationProperties.Name="끝 시각" nexa:Appearance.Placeholder="끝" TextChanged="OnRangeChanged"
+                     ToolTip="이 시각까지. HH:mm 또는 HH:mm:ss, 날짜까지 쓰려면 yyyy-MM-dd HH:mm" />
+          </StackPanel>
+          <CheckBox x:Name="AllBox" Content="모두 선택" Click="OnAllClicked" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,16,0" />
+          <TextBlock Style="{StaticResource Section}" Text="태그" />
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource Pane}">
+          <DataGrid x:Name="TagGrid" BorderThickness="0" AutomationProperties.Name="로그의 태그" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    IsReadOnly="True" PreviewKeyDown="OnTagKeyDown" nexa:TableAppearance.EmptyText="로그를 넣으면 태그 표시">
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="사용" Width="56" SortMemberPath="IsOn">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <CheckBox IsChecked="{Binding IsOn, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False"
+                              AutomationProperties.Name="{Binding Name}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="태그" Binding="{Binding Name}" Width="*" MinWidth="140" />
+              <DataGridTextColumn Header="설비가 쓴 수" Binding="{Binding Writes}" Width="110" />
+              <DataGridTextColumn Header="클라이언트가 쓴 수" Binding="{Binding Waits}" Width="140" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+        <DockPanel Grid.Row="2" Margin="0,12,0,8" Height="24">
+          <CheckBox x:Name="ExcludedOnlyBox" DockPanel.Dock="Right" Content="제외한 줄만" Click="OnExcludedOnly" VerticalAlignment="Center" IsEnabled="False" />
+          <TextBlock Style="{StaticResource Section}" Text="순서" />
+        </DockPanel>
+        <Border Grid.Row="3" Style="{StaticResource Pane}">
+          <DataGrid x:Name="LineGrid" BorderThickness="0" AutomationProperties.Name="만들 순서" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    CanUserSortColumns="False" IsReadOnly="True" nexa:TableAppearance.EmptyText="쓸 줄 없음">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="줄" Binding="{Binding Line}" Width="52" nexa:TableAppearance.TextKind="Muted" />
+              <DataGridTextColumn Header="시각" Binding="{Binding Time}" Width="122" MinWidth="122" nexa:TableAppearance.TextKind="Code" />
+              <nexa:TableStatusColumn Header="할 일" Binding="{Binding Kind}" ToneBinding="{Binding Tone}" Width="116" MinWidth="116" />
+              <DataGridTextColumn Header="태그" Binding="{Binding Tag}" Width="*" MinWidth="100" />
+              <DataGridTextColumn Header="값 또는 제외한 이유" Binding="{Binding Text}" Width="1.6*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </Grid>
+    </Grid>
+    <nexa:DialogWidget.Buttons>
+      <Button x:Name="CancelButton" Content="닫기" IsCancel="True" />
+      <nexa:ButtonWidget x:Name="MakeButton" Content="만들기" Icon="{x:Static nexa:Icons.Check}" Variant="Primary" Click="OnMake" IsEnabled="False"
+                         ToolTip="수동 워크플로우 파일을 새로 만들고 열기. 실행은 하지 않음" />
+    </nexa:DialogWidget.Buttons>
+  </nexa:DialogWidget>
+</Window>
