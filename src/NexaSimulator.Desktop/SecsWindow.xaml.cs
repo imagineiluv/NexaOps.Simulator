@@ -78,6 +78,7 @@ namespace NexaSimulator.Desktop
                 new GridLayout(ScenarioPane.StepGrid, "SecsScenarioSteps", _layout),
             };
 
+            Notices.Cleared += (s, e) => NoticeBar.Close();
             Tabs.SelectionChanged += OnTabChanged;
             PreviewKeyDown += OnWindowKeyDown;
             Closing += OnWindowClosing;
@@ -105,20 +106,22 @@ namespace NexaSimulator.Desktop
         /// <summary>사용자 형식 폴더와 프로그램 옆 예제 폴더(SecsCommands.DefaultFormatFolders).</summary>
         public static string[] DefaultFormatFolders() => SecsCommands.DefaultFormatFolders();
 
-        /// <summary>알린다(메시지 상자 대신). 상태 줄에 보이고, 성공·경고·오류는 창 위 알림 막대에도 띄운다.</summary>
+        /// <summary>알린다(메시지 상자 대신). 상태 줄에 보이고 알림 목록에 남긴다. 성공·경고·오류는 창 위 알림 막대에도 띄운다.</summary>
         private void Notify(NoticeLevel level, string title, string? detail = null) => Notify(level, title, detail, null, null);
 
         /// <summary>알림 막대에 단추 하나를 붙여 알린다.</summary>
         private void Notify(NoticeLevel level, string title, string? detail, string? action, Action? run)
         {
-            StatusText.Text = DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
+            var notice = Notices.Add(level, title, detail);
+            StatusText.Text = notice.Time.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
             StatusText.SetResourceReference(
                 TextBlock.ForegroundProperty,
                 level == NoticeLevel.Error ? "Nx.Danger" : level == NoticeLevel.Warning ? "Nx.Warning" : "Nx.TextMuted");
-            if (level == NoticeLevel.Info) return;
-            NoticeBar.ActionText = action;
-            NoticeBar.ActionCommand = run is null ? null : new RelayCommand(run);
-            NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
+            if (!notice.ShowsBar) return;
+            // 할 일이 따로 없으면 지나간 알림을 여는 단추다.
+            NoticeBar.ActionText = action ?? "알림 목록";
+            NoticeBar.ActionCommand = new RelayCommand(run ?? Notices.Open);
+            NoticeBar.Show(DesignTheme.ToneOf(level), title, notice.Detail);
         }
 
         private DialogAnswer Ask(DialogQuestion question)

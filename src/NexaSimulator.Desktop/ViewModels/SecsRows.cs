@@ -32,6 +32,23 @@ namespace NexaSimulator.Desktop.ViewModels
     {
         private string? _body;
         private string? _noReplyTip;
+        private readonly string? _event;
+
+        /// <summary>메시지가 아니라 연결이 끊긴 일을 적은 줄.</summary>
+        /// <param name="time">시각.</param>
+        /// <param name="text">어떻게 끊겼는지.</param>
+        public static SecsLogRow ForDisconnect(string time, string text) => new SecsLogRow(time, text);
+
+        private SecsLogRow(string time, string text)
+        {
+            // 메시지로 쓰지 못하게 문제가 있는 것으로 둔다(다시 보내기, SMD에 넣기).
+            Entry = new LogEntry(time, LogDirection.Unknown, 0, 0, false, null, null, text);
+            Differences = new string[0];
+            _event = text;
+        }
+
+        /// <summary>메시지가 아닌 줄인지.</summary>
+        public bool IsEvent => _event is not null;
 
         /// <param name="entry">메시지.</param>
         /// <param name="smd">비교할 SMD. 메시지가 하나도 없으면 비교하지 않는다.</param>
@@ -113,18 +130,18 @@ namespace NexaSimulator.Desktop.ViewModels
             }
         }
 
-        public string DirectionText => Entry.DirectionText;
+        public string DirectionText => IsEvent ? "끊김" : Entry.DirectionText;
 
         /// <summary>방향 그림(Segoe MDL2): 보냄은 위로, 받음은 아래로. 방향을 모르면 없다.</summary>
-        public string DirectionGlyph => Entry.Direction == LogDirection.Sent ? "\uE74A" : Entry.Direction == LogDirection.Received ? "\uE74B" : string.Empty;
+        public string DirectionGlyph => IsEvent ? "\uE7BA" : Entry.Direction == LogDirection.Sent ? "\uE74A" : Entry.Direction == LogDirection.Received ? "\uE74B" : string.Empty;
 
         /// <summary>보냄이면 참(색을 고를 때 쓴다).</summary>
         public bool IsSent => Entry.Direction == LogDirection.Sent;
 
-        public string SxFy => Entry.SxFy;
+        public string SxFy => IsEvent ? string.Empty : Entry.SxFy;
 
         /// <summary>맞는 정의의 이름. 정의가 없으면 로그에 적힌 이름.</summary>
-        public string Name => Definition?.Name ?? Entry.Name ?? string.Empty;
+        public string Name => IsEvent ? "연결" : Definition?.Name ?? Entry.Name ?? string.Empty;
 
         public string SystemBytes => Entry.SystemBytesText;
 
@@ -211,7 +228,7 @@ namespace NexaSimulator.Desktop.ViewModels
             Pair.Kind == PairKind.Disconnected || Pair.Kind == PairKind.Uncertain || Pair.Kind == PairKind.UnmatchedError;
 
         /// <summary>본문 미리 보기 한 줄.</summary>
-        public string Preview => Entry.Body is null ? string.Empty : SmlText.WriteLine(Entry.Body.Item);
+        public string Preview => _event is not null ? _event : Entry.Body is null ? string.Empty : SmlText.WriteLine(Entry.Body.Item);
 
         /// <summary>고른 줄 아래에 보일 글: 다른 점과 본문(정의가 맞으면 항목 이름을 붙인다).</summary>
         public string BodyText
@@ -219,6 +236,7 @@ namespace NexaSimulator.Desktop.ViewModels
             get
             {
                 if (_body is not null) return _body;
+                if (_event is not null) return _body = _event;
                 var lines = new List<string>();
                 if (Differences.Count > 0) lines.AddRange(Differences.Select(d => "! " + d));
                 if (Entry.Body is not null)

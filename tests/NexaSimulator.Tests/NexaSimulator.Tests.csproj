@@ -98,6 +98,7 @@
     <Compile Include="SecsWindowTests.SendLogSender.cs" />
     <Compile Include="SecsWindowTests.SmdGroups.cs" />
     <Compile Include="SecsWindowTests.DeviceId.cs" />
+    <Compile Include="SecsWindowTests.Notices.cs" />
     <Compile Include="TestSupport.cs" />
     <Compile Include="WpfThread.cs" />
   </ItemGroup>

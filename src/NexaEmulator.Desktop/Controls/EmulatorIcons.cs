@@ -11,7 +11,6 @@ namespace NexaEmulator.Desktop.Controls
     /// <summary>라이브러리의 <see cref="Icons"/>에 없는 그림. 같은 24칸 바탕에 선으로만 그린다.</summary>
     public static class EmulatorIcons
     {
-        public static Geometry Bell { get; } = Parse("M6,16 V11 A6,6 0 0 1 18,11 V16 L20,18 H4 Z M10,21 H14");
         public static Geometry Branch { get; } = Parse("M4,12 H10 L15,6 H20 M10,12 L15,18 H20 M17,3 L20,6 L17,9 M17,15 L20,18 L17,21");
         public static Geometry Call { get; } = Parse("M13,4 H20 V11 M20,4 L11,13 M17,14 V20 H4 V7 H10");
         public static Geometry Checklist { get; } = Parse("M4,6 L5.5,7.5 L8.5,4.5 M12,6 H20 M4,12 L5.5,13.5 L8.5,10.5 M12,12 H20 M4,18 L5.5,19.5 L8.5,16.5 M12,18 H20");
