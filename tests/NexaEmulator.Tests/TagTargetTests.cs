@@ -31,7 +31,7 @@ namespace NexaEmulator.Tests
         {
             var wait = Add("plc.wait", ("tag", "EQ_SIGNAL"), ("item", "BUSY"), ("value", "1"));
             wait.Label = "모드 기다리기";
-            Assert.Equal("모드 기다리기의 태그를 바꿨다: EQ_STATUS.MODE", Put(wait, "고른 노드의 태그로", "EQ_STATUS.MODE"));
+            Assert.Equal("모드 기다리기의 태그 변경함: EQ_STATUS.MODE", Put(wait, "고른 노드의 태그로", "EQ_STATUS.MODE"));
             Assert.Equal(("EQ_STATUS", "MODE", "1"), (wait.GetText("tag"), wait.GetText("item"), wait.GetText("value")));
             Assert.Null(Put(wait, "고른 노드의 태그로", "EQ_STATUS.MODE"));
 
@@ -55,7 +55,7 @@ namespace NexaEmulator.Tests
         public void Conditions_are_added_after_the_ones_that_are_there()
         {
             var check = Add("plc.check", ("tag", "EQ_SIGNAL"), ("item", "BUSY"), ("value", "0"), ("also", "EQ_STATUS.ALARM_CODE != 3"));
-            Assert.EndsWith("의 함께 볼 조건에 더했다: EQ_STATUS.MODE = 1", Put(check, "고른 노드의 함께 볼 조건에 더하기", "EQ_STATUS.MODE", "1"));
+            Assert.EndsWith("의 함께 볼 조건에 추가함: EQ_STATUS.MODE = 1", Put(check, "고른 노드의 함께 볼 조건에 더하기", "EQ_STATUS.MODE", "1"));
             Assert.Equal("EQ_STATUS.ALARM_CODE != 3; EQ_STATUS.MODE = 1", check.GetText("also"));
             Assert.Null(Put(check, "고른 노드의 함께 볼 조건에 더하기", "EQ_STATUS.MODE", "1"));
 

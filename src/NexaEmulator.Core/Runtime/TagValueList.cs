@@ -149,7 +149,7 @@ namespace NexaEmulator.Runtime
         {
             if (device is null) throw new ArgumentNullException(nameof(device));
             if (!string.Equals(device.Name, Device, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("장치 " + Device + "에 맞춰 본 목록이라 " + device.Name + "에 쓸 수 없다.");
+                throw new InvalidOperationException("장치 " + Device + "에 맞춰 확인한 목록이라 " + device.Name + "에 쓰기 불가.");
 
             var written = new List<string>();
             var problems = new List<string>();
@@ -311,17 +311,17 @@ namespace NexaEmulator.Runtime
             if (device is null) throw new ArgumentNullException(nameof(device));
             if (text is null) throw new ArgumentNullException(nameof(text));
             var table = ParseTable(text);
-            if (table.Count == 0) return new TagImportPlan(device.Name, Array.Empty<TagImportRow>(), "목록이 비어 있다.");
+            if (table.Count == 0) return new TagImportPlan(device.Name, Array.Empty<TagImportRow>(), "목록이 비어 있음.");
 
             var columns = Columns.Find(table[0].Value);
             var data = table.Skip(columns.HasHeader ? 1 : 0).ToList();
             if (!columns.IsValid)
             {
                 return new TagImportPlan(device.Name, Array.Empty<TagImportRow>(),
-                    "블록·항목·값 열을 알 수 없다. 첫 줄에 머리줄(블록, 항목, 값)을 넣거나, 꺼낸 모양(열 7개) 그대로 넣는다.");
+                    "블록·항목·값 열을 알 수 없음. 첫 줄에 머리줄(블록, 항목, 값)을 넣거나, 꺼낸 모양(열 7개) 그대로 입력 필요.");
             }
 
-            if (data.Count == 0) return new TagImportPlan(device.Name, Array.Empty<TagImportRow>(), "머리줄만 있고 값 줄이 없다.");
+            if (data.Count == 0) return new TagImportPlan(device.Name, Array.Empty<TagImportRow>(), "머리줄만 있고 값 줄 없음.");
 
             var rows = new List<TagImportRow>();
             var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -335,13 +335,13 @@ namespace NexaEmulator.Runtime
                 var deviceText = Cell(columns.Device).Trim();
                 if (deviceText.Length > 0 && !string.Equals(deviceText, device.Name, StringComparison.OrdinalIgnoreCase))
                 {
-                    row.Skip("다른 장치(" + deviceText + ")의 줄이다.");
+                    row.Skip("다른 장치(" + deviceText + ")의 줄.");
                     continue;
                 }
 
                 if (columns.Value >= cells.Count)
                 {
-                    row.Skip("값 칸이 없다.");
+                    row.Skip("값 칸 없음.");
                     continue;
                 }
 
@@ -350,7 +350,7 @@ namespace NexaEmulator.Runtime
                 var key = row.Block!.Name + "." + row.Item!.Name;
                 if (seen.TryGetValue(key, out var firstLine))
                 {
-                    row.Skip("같은 항목이 " + firstLine + "째 줄에 있다(앞의 것을 쓴다).");
+                    row.Skip("같은 항목이 " + firstLine + "째 줄에 있음(앞의 것 사용).");
                     continue;
                 }
 
@@ -371,7 +371,7 @@ namespace NexaEmulator.Runtime
                 }
                 catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
                 {
-                    row.Skip("값이 표현 " + row.Item.RepresentationText + "에 맞지 않는다: " + ex.Message);
+                    row.Skip("값이 표현 " + row.Item.RepresentationText + "에 맞지 않음: " + ex.Message);
                     continue;
                 }
 
@@ -386,7 +386,7 @@ namespace NexaEmulator.Runtime
         {
             if (row.BlockText.Length == 0)
             {
-                row.Skip("블록 칸이 비어 있다.");
+                row.Skip("블록 칸이 비어 있음.");
                 return false;
             }
 
@@ -401,7 +401,7 @@ namespace NexaEmulator.Runtime
 
             if (block is null)
             {
-                row.Skip("블록(또는 IOName) '" + row.BlockText + "'가 없다.");
+                row.Skip("블록(또는 IOName) '" + row.BlockText + "' 없음.");
                 return false;
             }
 
@@ -412,7 +412,7 @@ namespace NexaEmulator.Runtime
                 if (item is null)
                 {
                     row.Block = block;
-                    row.Skip("블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 항목 이름을 적어야 한다.");
+                    row.Skip("블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 항목 이름 입력 필요.");
                     return false;
                 }
             }
@@ -422,7 +422,7 @@ namespace NexaEmulator.Runtime
                 if (item is null)
                 {
                     row.Block = block;
-                    row.Skip("블록 " + block.Name + "에 항목 '" + itemText + "'가 없다.");
+                    row.Skip("블록 " + block.Name + "에 항목 '" + itemText + "' 없음.");
                     return false;
                 }
             }

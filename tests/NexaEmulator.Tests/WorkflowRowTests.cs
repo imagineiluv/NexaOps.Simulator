@@ -48,9 +48,9 @@ namespace NexaEmulator.Tests
         public Task Failure_shows_why_until_the_next_success() => WithRowAsync("EQ_STATUS", row =>
         {
             Assert.False(row.HasProblem);
-            row.NodeFailed(Event(RunEventKind.NodeFinished, 1, string.Empty, "실패", "태그(블록) 'X'가 없다.", "write1"));
-            row.Finished(Finished("Faulted", "Node 'write1' returned a failed canonical result: 태그(블록) 'X'가 없다. (write1)"));
-            Assert.Equal((WorkflowVisual.Failed, "실패: write1: 태그(블록) 'X'가 없다.", true), (row.Visual, row.Problem, row.IsProblemError));
+            row.NodeFailed(Event(RunEventKind.NodeFinished, 1, string.Empty, "실패", "태그(블록) 'X' 없음.", "write1"));
+            row.Finished(Finished("Faulted", "Node 'write1' returned a failed canonical result: 태그(블록) 'X' 없음. (write1)"));
+            Assert.Equal((WorkflowVisual.Failed, "실패: write1: 태그(블록) 'X' 없음.", true), (row.Visual, row.Problem, row.IsProblemError));
             Assert.EndsWith("08:37:45 실패", row.Subtitle);
 
             // 노드 실패 없이 끝난 실패는 실행의 글을 보인다. 앞 실행의 노드 글이 남지 않는다.
@@ -107,7 +107,7 @@ namespace NexaEmulator.Tests
         [Fact]
         public Task Canceled_run_is_not_a_failure() => WithRowAsync("EQ_STATUS", row =>
         {
-            row.Finished(Finished("Canceled", "정지했다."));
+            row.Finished(Finished("Canceled", "정지함"));
             Assert.Equal((WorkflowVisual.Idle, false), (row.Visual, row.HasProblem));
             Assert.EndsWith("08:37:45 취소", row.Subtitle);
         });

@@ -84,17 +84,17 @@ namespace NexaEmulator.Tests
             Assert.Equal("0", At(2).Current);
             Assert.Equal("EQ_STATUS.MODE", At(2).Name);
             Assert.Equal(TagImportState.Same, At(3).State); // 00과 0은 같은 값이다
-            Assert.Contains("표현 I에 맞지 않는다", At(4).Reason);
-            Assert.Contains("'NO_SUCH'가 없다", At(5).Reason);
+            Assert.Contains("표현 I에 맞지 않음", At(4).Reason);
+            Assert.Contains("'NO_SUCH' 없음", At(5).Reason);
             Assert.DoesNotContain(plan.Rows, r => r.Line == 6); // 빈 줄은 뺀다
-            Assert.Contains("항목 'NOPE'가 없다", At(7).Reason);
+            Assert.Contains("항목 'NOPE' 없음", At(7).Reason);
             Assert.Contains("2째 줄", At(8).Reason);
             Assert.Contains("항목이 3개", At(9).Reason);
             Assert.Equal(TagImportState.Change, At(10).State); // IOName으로 찾는다
             Assert.Equal("EQ_SIGNAL.BUSY", At(10).Name);
             Assert.Equal(TagImportState.Change, At(11).State);
             Assert.Equal(TagImportState.Change, At(12).State);
-            Assert.Equal("값 칸이 없다.", At(13).Reason);
+            Assert.Equal("값 칸 없음.", At(13).Reason);
             Assert.Equal(new[] { 4, 1, 6 }, new[] { plan.Changes, plan.Same, plan.Skipped });
 
             // 맞춰 보기만 하고 쓰지 않는다.
@@ -126,7 +126,7 @@ namespace NexaEmulator.Tests
             var plan = TagValueList.Plan(device, "값\t항목\t블록\t장치\n5\tMODE\tEQ_STATUS\tEQ01_PLC\n6\tMODE\tEQ_STATUS\tEQ02_PLC\n");
             Assert.Equal(TagImportState.Change, plan.Rows[0].State);
             Assert.Equal("5", plan.Rows[0].NewValue);
-            Assert.Equal("다른 장치(EQ02_PLC)의 줄이다.", plan.Rows[1].Reason);
+            Assert.Equal("다른 장치(EQ02_PLC)의 줄.", plan.Rows[1].Reason);
 
             // 머리줄 없이 꺼낸 모양(열 7개), 3개(블록, 항목, 값), 2개(블록 또는 블록.항목, 값).
             plan = TagValueList.Plan(device, "EQ01_PLC,EQ01_STATUS,EQ_STATUS,MODE,W1001,I,4");
@@ -140,9 +140,9 @@ namespace NexaEmulator.Tests
             Assert.Equal(TagImportState.Change, plan.Rows[0].State);
             Assert.Contains("항목이 2개", plan.Rows[1].Reason);
 
-            Assert.Equal("목록이 비어 있다.", TagValueList.Plan(device, "\r\n\r\n").Problem);
-            Assert.Contains("블록·항목·값 열을 알 수 없다", TagValueList.Plan(device, "a,b,c,d").Problem);
-            Assert.Equal("머리줄만 있고 값 줄이 없다.", TagValueList.Plan(device, "블록,값\n").Problem);
+            Assert.Equal("목록이 비어 있음.", TagValueList.Plan(device, "\r\n\r\n").Problem);
+            Assert.Contains("블록·항목·값 열을 알 수 없음", TagValueList.Plan(device, "a,b,c,d").Problem);
+            Assert.Equal("머리줄만 있고 값 줄 없음.", TagValueList.Plan(device, "블록,값\n").Problem);
         }
 
         [Fact]

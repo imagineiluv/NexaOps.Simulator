@@ -26,7 +26,7 @@ namespace NexaEmulator.Tags
         public static string Decode(ItemRepresentation representation, IReadOnlyList<ushort> words, double multiplier = 1)
         {
             if (words is null) throw new ArgumentNullException(nameof(words));
-            if (words.Count == 0) throw new ArgumentException("워드가 없다.", nameof(words));
+            if (words.Count == 0) throw new ArgumentException("워드 없음.", nameof(words));
 
             switch (representation)
             {
@@ -63,7 +63,7 @@ namespace NexaEmulator.Tags
                     // 워드 장치에서 워드 단위 Offset으로 적은 BIT 항목. 클라이언트 PLC 드라이버는 0이 아닌 워드를 1로 읽는다.
                     return string.Concat(words.Select(w => w != 0 ? '1' : '0'));
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(representation), representation, "알 수 없는 표현 방식이다.");
+                    throw new ArgumentOutOfRangeException(nameof(representation), representation, "알 수 없는 표현 방식.");
             }
         }
 
@@ -71,7 +71,7 @@ namespace NexaEmulator.Tags
         public static ushort[] Encode(ItemRepresentation representation, string text, int wordCount, double multiplier = 1)
         {
             if (text is null) throw new ArgumentNullException(nameof(text));
-            if (wordCount < 1) throw new ArgumentOutOfRangeException(nameof(wordCount), wordCount, "워드 수는 1 이상이어야 한다.");
+            if (wordCount < 1) throw new ArgumentOutOfRangeException(nameof(wordCount), wordCount, "워드 수는 1 이상 필요.");
             var value = text.Trim();
 
             switch (representation)
@@ -97,7 +97,7 @@ namespace NexaEmulator.Tags
                 case ItemRepresentation.BIT:
                     return ParseBits(value, wordCount).Select(b => (ushort)(b ? 1 : 0)).ToArray();
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(representation), representation, "알 수 없는 표현 방식이다.");
+                    throw new ArgumentOutOfRangeException(nameof(representation), representation, "알 수 없는 표현 방식.");
             }
         }
 
@@ -110,11 +110,11 @@ namespace NexaEmulator.Tags
         /// </summary>
         public static bool[] ParseBits(string text, int count)
         {
-            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count), count, "점 수는 1 이상이어야 한다.");
+            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count), count, "점 수는 1 이상 필요.");
             var value = (text ?? string.Empty).Trim();
             if (count == 1) return new[] { ParseBit(value) };
             if (value.Length != count || value.Any(c => c != '0' && c != '1'))
-                throw new FormatException(count + "점 비트 값은 0과 1로 된 " + count + "글자여야 한다(앞 글자가 앞 점): '" + text + "'");
+                throw new FormatException(count + "점 비트 값은 0과 1로 된 " + count + "글자 필요(앞 글자가 앞 점): '" + text + "'");
             return value.Select(c => c == '1').ToArray();
         }
 
@@ -126,7 +126,7 @@ namespace NexaEmulator.Tags
                 return true;
             if (value == "0" || value.Equals("false", StringComparison.OrdinalIgnoreCase) || value.Equals("off", StringComparison.OrdinalIgnoreCase))
                 return false;
-            throw new FormatException("비트 값은 0 또는 1이어야 한다: '" + text + "'");
+            throw new FormatException("비트 값은 0 또는 1 필요: '" + text + "'");
         }
 
         private static bool IsScaled(double multiplier) => multiplier != 1 && multiplier != 0 && !double.IsNaN(multiplier) && !double.IsInfinity(multiplier);
@@ -144,16 +144,16 @@ namespace NexaEmulator.Tags
         private static long Unscale(string value, double multiplier, long min, long max, string original)
         {
             if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var shown))
-                throw new FormatException("숫자가 아니다: '" + original + "'");
+                throw new FormatException("숫자가 아님: '" + original + "'");
             var raw = Math.Round(shown / multiplier, MidpointRounding.AwayFromZero);
-            if (raw < min || raw > max) throw new FormatException("'" + original + "'(원래 값 " + raw + ")이 범위 " + min + "~" + max + "를 넘는다.");
+            if (raw < min || raw > max) throw new FormatException("'" + original + "'(원래 값 " + raw + ")이 범위 " + min + "~" + max + "를 넘음.");
             return (long)raw;
         }
 
         private static void RequireWords(ItemRepresentation representation, int count, int required)
         {
             if (count < required)
-                throw new FormatException(representation + " 항목은 워드가 " + required + "개 이상이어야 한다(지금 " + count + "개).");
+                throw new FormatException(representation + " 항목은 워드가 " + required + "개 이상 필요(지금 " + count + "개).");
         }
 
         private static ulong ToUnsigned(IReadOnlyList<ushort> words, int count)
@@ -178,21 +178,21 @@ namespace NexaEmulator.Tags
             var ok = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
                 ? ulong.TryParse(value.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out parsed)
                 : ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out parsed);
-            if (!ok) throw new FormatException("부호 없는 정수가 아니다: '" + original + "'");
+            if (!ok) throw new FormatException("부호 없는 정수가 아님: '" + original + "'");
             if (width < 64 && parsed >= 1UL << width)
-                throw new FormatException("'" + original + "'은 " + width + "비트를 넘는다.");
+                throw new FormatException("'" + original + "'은 " + width + "비트를 넘음.");
             return parsed;
         }
 
         private static long ParseSigned(string value, int width, string original)
         {
             if (!long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
-                throw new FormatException("정수가 아니다: '" + original + "'");
+                throw new FormatException("정수가 아님: '" + original + "'");
             if (width < 64)
             {
                 var max = (1L << (width - 1)) - 1;
                 var min = -(1L << (width - 1));
-                if (parsed > max || parsed < min) throw new FormatException("'" + original + "'은 " + width + "비트 부호 있는 정수 범위를 넘는다.");
+                if (parsed > max || parsed < min) throw new FormatException("'" + original + "'은 " + width + "비트 부호 있는 정수 범위를 넘음.");
             }
 
             return parsed;
@@ -236,19 +236,19 @@ namespace NexaEmulator.Tags
             if (!long.TryParse(head, signed ? NumberStyles.AllowLeadingSign : NumberStyles.None, CultureInfo.InvariantCulture, out var integer) ||
                 integer < headMin || integer > headMax)
             {
-                throw new FormatException(representation + " 값의 정수 쪽은 " + headMin + "~" + headMax + "다: '" + original + "'");
+                throw new FormatException(representation + " 값의 정수 쪽은 " + headMin + "~" + headMax + " 사이의 수 필요: '" + original + "'");
             }
 
             var fraction = 0;
             if (tail.Length > 0 &&
                 (!int.TryParse(tail, NumberStyles.None, CultureInfo.InvariantCulture, out fraction) || fraction > tailMax))
             {
-                throw new FormatException(representation + " 값의 소수 쪽은 " + (wide ? "4" : "2") + "자리까지다: '" + original + "'");
+                throw new FormatException(representation + " 값의 소수 쪽은 " + (wide ? "4" : "2") + "자리까지 가능: '" + original + "'");
             }
 
             // 부호는 정수 쪽에만 있어 -0.5는 0.5로 들어간다. 조용히 바꾸지 않고 막는다.
             if (integer == 0 && fraction != 0 && head.TrimStart().StartsWith("-", StringComparison.Ordinal))
-                throw new FormatException(representation + "는 정수 쪽에만 부호가 있어 -0.x를 나타낼 수 없다(0.x가 된다): '" + original + "'");
+                throw new FormatException(representation + "는 정수 쪽에만 부호가 있어 -0.x 사용 불가(0.x가 됨): '" + original + "'");
 
             var words = new ushort[wordCount];
             if (wide)
@@ -284,11 +284,11 @@ namespace NexaEmulator.Tags
                     return ExponentWords(mantissa, (short)(power - fraction.Length), wordCount);
                 }
 
-                throw new FormatException("EXP 값은 '가수E지수'(가수·지수 모두 -32768~32767, 예: 12345E-2)다: '" + original + "'");
+                throw new FormatException("EXP 값은 '가수E지수' 필요(가수·지수 모두 -32768~32767, 예: 12345E-2): '" + original + "'");
             }
 
             if (!decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-                throw new FormatException("EXP 값은 '가수E±지수'(예: 12345E-2) 또는 실수다: '" + original + "'");
+                throw new FormatException("EXP 값은 '가수E±지수'(예: 12345E-2) 또는 실수 필요: '" + original + "'");
 
             var scale = 0;
             while (number != decimal.Truncate(number) && Math.Abs(number * 10) <= short.MaxValue)
@@ -303,7 +303,7 @@ namespace NexaEmulator.Tags
                 scale++;
             }
 
-            if (scale < short.MinValue || scale > short.MaxValue) throw new FormatException("EXP 지수가 범위를 넘는다: '" + original + "'");
+            if (scale < short.MinValue || scale > short.MaxValue) throw new FormatException("EXP 지수가 범위를 넘음: '" + original + "'");
             return ExponentWords((short)Math.Round(number, MidpointRounding.AwayFromZero), (short)scale, wordCount);
         }
 
@@ -320,8 +320,8 @@ namespace NexaEmulator.Tags
             var hex = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? value.Substring(2) : value;
             hex = hex.Replace(" ", string.Empty);
             if (hex.Length == 0) hex = "0";
-            if (hex.Any(c => !Uri.IsHexDigit(c))) throw new FormatException("16진 문자열이 아니다: '" + original + "'");
-            if (hex.Length > wordCount * 4) throw new FormatException("'" + original + "'은 " + wordCount + "워드(16진 " + wordCount * 4 + "글자)를 넘는다.");
+            if (hex.Any(c => !Uri.IsHexDigit(c))) throw new FormatException("16진 문자열이 아님: '" + original + "'");
+            if (hex.Length > wordCount * 4) throw new FormatException("'" + original + "'은 " + wordCount + "워드(16진 " + wordCount * 4 + "글자)를 넘음.");
             hex = hex.PadLeft(wordCount * 4, '0');
             var words = new ushort[wordCount];
             for (var i = 0; i < wordCount; i++)
@@ -335,8 +335,8 @@ namespace NexaEmulator.Tags
 
         private static ushort[] EncodeAscii(string text, int wordCount)
         {
-            if (text.Any(c => c > 0x7E)) throw new FormatException("ASCII 문자만 쓸 수 있다: '" + text + "'");
-            if (text.Length > wordCount * 2) throw new FormatException("'" + text + "'은 " + wordCount + "워드(" + wordCount * 2 + "글자)를 넘는다.");
+            if (text.Any(c => c > 0x7E)) throw new FormatException("ASCII 문자만 사용 가능: '" + text + "'");
+            if (text.Length > wordCount * 2) throw new FormatException("'" + text + "'은 " + wordCount + "워드(" + wordCount * 2 + "글자)를 넘음.");
             var padded = text.PadRight(wordCount * 2, '\0');
             var words = new ushort[wordCount];
             for (var i = 0; i < wordCount; i++)
@@ -348,8 +348,8 @@ namespace NexaEmulator.Tags
         {
             var binary = value.Replace(" ", string.Empty).Replace("_", string.Empty);
             if (binary.Length == 0) binary = "0";
-            if (binary.Any(c => c != '0' && c != '1')) throw new FormatException("2진 문자열이 아니다: '" + original + "'");
-            if (binary.Length > wordCount * 16) throw new FormatException("'" + original + "'은 " + wordCount * 16 + "비트를 넘는다.");
+            if (binary.Any(c => c != '0' && c != '1')) throw new FormatException("2진 문자열이 아님: '" + original + "'");
+            if (binary.Length > wordCount * 16) throw new FormatException("'" + original + "'은 " + wordCount * 16 + "비트를 넘음.");
             binary = binary.PadLeft(wordCount * 16, '0');
             var words = new ushort[wordCount];
             for (var i = 0; i < wordCount; i++)

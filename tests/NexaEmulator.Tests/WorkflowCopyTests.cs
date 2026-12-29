@@ -85,12 +85,12 @@ namespace NexaEmulator.Tests
             Assert.Equal(("port02-end", "port = 01"), (copy.Nodes[2].GetText("workflow"), copy.Nodes[2].GetText("args")));
 
             Assert.Equal(new[] { "이름: 포트 01 이동 → 포트 02 이동", "id: port01-move → port02-move" }, plan.Rows.Take(2).Select(r => r.Change.ToString()));
-            Assert.Contains("모두 MAP에 있다", plan.Summary);
+            Assert.Contains("모두 MAP에 있음", plan.Summary);
             Assert.Equal(3, plan.Notes.Count);
             Assert.Contains(plan.Notes, n => n.Contains("'port = 01'은 그대로"));
 
             // 같은 사본을 또 만들지 않는다.
-            Assert.Contains("파일이 이미 있다", Create(source, "01", "02").Problem);
+            Assert.Contains("파일이 이미 있음", Create(source, "01", "02").Problem);
             Assert.Contains("파일이 생겨", Assert.Single(plan.Apply(_folder).Problems));
         }
 
@@ -100,15 +100,15 @@ namespace NexaEmulator.Tests
             var plan = Create(Port01(), "01", "03");
             Assert.True(plan.CanApply);
             Assert.Contains(plan.Notes, n => n.Contains("PORT_REPLY_03_BLOCK"));
-            Assert.Contains("맞지 않는 이름이나 값이", plan.Summary);
+            Assert.Contains("맞지 않는 이름이나 값", plan.Summary);
         }
 
         [Theory]
-        [InlineData("", "02", "바꿀 글과 새 글을")]
-        [InlineData("01", "01", "같다")]
-        [InlineData("01", "0/2", "쓸 수 없다")]
-        [InlineData("07", "08", "든 블록 이름이 없다")]
-        [InlineData("01", "02", "이미 있다")]
+        [InlineData("", "02", "바꿀 글과 새 글 입력")]
+        [InlineData("01", "01", "같음")]
+        [InlineData("01", "0/2", "사용 불가")]
+        [InlineData("07", "08", "든 블록 이름 없음")]
+        [InlineData("01", "02", "이미 있음")]
         public void What_cannot_be_copied_says_why(string from, string to, string problem)
         {
             var plan = Create(Port01(), from, to, "port02-move");

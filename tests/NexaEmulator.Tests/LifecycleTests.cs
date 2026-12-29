@@ -100,7 +100,7 @@ namespace NexaEmulator.Tests
                 Assert.True(await engine.StopAsync(TimeSpan.FromSeconds(3)));
                 Assert.True(clock.ElapsedMilliseconds < 3000);
                 Assert.Equal(0, engine.RunningCount);
-                lock (events) Assert.Contains(events, e => e.Kind == RunEventKind.RunFinished && e.WorkflowId == "slow" && e.Message == "엔진이 멈췄다.");
+                lock (events) Assert.Contains(events, e => e.Kind == RunEventKind.RunFinished && e.WorkflowId == "slow" && e.Message == "엔진이 멈춤");
 
                 // 멈춘 뒤에는 늦게 온 타이머 콜백도 실행하지 않는다.
                 var ticks = Count(RunEventKind.RunStarted, "tick");

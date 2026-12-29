@@ -95,7 +95,7 @@ namespace NexaEmulator.Workflows
                     var text = ExpectationText.Rewrite(new UTF8Encoding(false, true).GetString(bytes, bom, bytes.Length - bom), Path.GetFileName(path), ofDevice, rename, changes);
                     return changes.Count == 0 ? bytes : bytes.Take(bom).Concat(Encoding.UTF8.GetBytes(text)).ToArray();
                 });
-            plan.Summary = plan.CanApply ? "파일 " + plan._files.Count + "개의 " + plan._rows.Count + "곳을 바꾼다." : "바꿀 곳이 없다.";
+            plan.Summary = plan.CanApply ? "파일 " + plan._files.Count + "개의 " + plan._rows.Count + "곳 변경 예정." : "바꿀 곳 없음.";
             return plan;
         }
 
@@ -113,7 +113,7 @@ namespace NexaEmulator.Workflows
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is YamlException || ex is DecoderFallbackException)
             {
-                skipped.Add("읽지 못해 건너뛴다. " + ex.Message);
+                skipped.Add("읽지 못해 건너뜀. " + ex.Message);
             }
 
             _notes.AddRange(skipped.Distinct().Select(s => file + ": " + s));
@@ -125,7 +125,7 @@ namespace NexaEmulator.Workflows
         /// </summary>
         public WriteReport Apply(string backupFolder)
         {
-            if (string.IsNullOrWhiteSpace(backupFolder)) throw new ArgumentException("백업 폴더가 비어 있다.", nameof(backupFolder));
+            if (string.IsNullOrWhiteSpace(backupFolder)) throw new ArgumentException("백업 폴더가 비어 있음.", nameof(backupFolder));
             var written = new List<string>();
             var problems = new List<string>();
             foreach (var (path, before, after) in _files)
@@ -134,7 +134,7 @@ namespace NexaEmulator.Workflows
                 {
                     if (before is null)
                     {
-                        if (File.Exists(path)) problems.Add(Path.GetFileName(path) + ": 그사이에 같은 이름의 파일이 생겨 쓰지 않았다.");
+                        if (File.Exists(path)) problems.Add(Path.GetFileName(path) + ": 그사이에 같은 이름의 파일이 생겨 쓰지 않음.");
                         else
                         {
                             AtomicFile.WriteAllBytes(path, after);
@@ -146,7 +146,7 @@ namespace NexaEmulator.Workflows
 
                     if (!File.ReadAllBytes(path).SequenceEqual(before))
                     {
-                        problems.Add(Path.GetFileName(path) + ": 미리 보는 동안 파일이 바뀌어 건드리지 않았다. 다시 한다.");
+                        problems.Add(Path.GetFileName(path) + ": 미리 보는 동안 파일이 바뀌어 그대로 둠. 다시 실행 필요.");
                         continue;
                     }
 
@@ -156,7 +156,7 @@ namespace NexaEmulator.Workflows
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    problems.Add(Path.GetFileName(path) + ": 쓰지 못했다. " + ex.Message);
+                    problems.Add(Path.GetFileName(path) + ": 쓰지 못함. " + ex.Message);
                 }
             }
 

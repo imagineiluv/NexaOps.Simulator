@@ -37,11 +37,11 @@ namespace NexaEmulator.Tests
         }
 
         [Theory]
-        [InlineData("A.B = 1; C", "2번째 'C'를 읽지 못했다")]
-        [InlineData("= 1", "1번째에 = 앞의 이름이 없다")]
-        [InlineData("A B = 1", "이름에 빈칸이 있다")]
-        [InlineData("A.B = \"1", "닫는 따옴표가 없다")]
-        [InlineData("A.B = \"1\" 2", "닫는 따옴표 뒤에 글이 있다")]
+        [InlineData("A.B = 1; C", "2번째 'C'를 읽지 못함")]
+        [InlineData("= 1", "1번째에 = 앞의 이름 없음")]
+        [InlineData("A B = 1", "이름에 빈칸 있음")]
+        [InlineData("A.B = \"1", "닫는 따옴표 없음")]
+        [InlineData("A.B = \"1\" 2", "닫는 따옴표 뒤에 글 있음")]
         public void Wrong_lines_say_which_and_why(string text, string expected) =>
             Assert.Contains(expected, Assert.Throws<FormatException>(() => WriteList.Parse(text, null)).Message);
 
@@ -61,22 +61,22 @@ namespace NexaEmulator.Tests
                 ("writes", "REPLYY = 1; EQ_SIGNL.BUSY = 1; RESULT = 2; EQ_SIGNAL = 1; EQ_STATUS.MODE = {EQ_STATUS.MOED}; EQ_STATUS.RUN ="));
             Assert.Equal(new[]
             {
-                "노드 write1 쓸 값 목록: REPLYY: 블록 LOT_START_REPLY에 항목 'REPLYY'가 없다. 혹시 REPLY?",
-                "노드 write1 쓸 값 목록: EQ_SIGNL.BUSY의 태그(블록) 'EQ_SIGNL'가 없다. 혹시 EQ_SIGNAL?",
-                "노드 write1 쓸 값 목록: LOT_START_REPLY.RESULT을 두 번 쓴다.",
-                "노드 write1 쓸 값 목록: EQ_SIGNAL: 블록 LOT_START_REPLY에 항목 'EQ_SIGNAL'가 없다.",
-                "노드 write1 쓸 값 목록 EQ_STATUS.MODE: {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED'가 없다. 혹시 MODE?",
-                "노드 write1 쓸 값 목록: EQ_STATUS.RUN의 값이 비어 있다. 빈 값은 글자(A) 항목에만 쓸 수 있다.",
+                "노드 write1 쓸 값 목록: REPLYY: 블록 LOT_START_REPLY에 항목 'REPLYY' 없음. 혹시 REPLY?",
+                "노드 write1 쓸 값 목록: EQ_SIGNL.BUSY의 태그(블록) 'EQ_SIGNL' 없음. 혹시 EQ_SIGNAL?",
+                "노드 write1 쓸 값 목록: LOT_START_REPLY.RESULT 중복.",
+                "노드 write1 쓸 값 목록: EQ_SIGNAL: 블록 LOT_START_REPLY에 항목 'EQ_SIGNAL' 없음.",
+                "노드 write1 쓸 값 목록 EQ_STATUS.MODE: {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED' 없음. 혹시 MODE?",
+                "노드 write1 쓸 값 목록: EQ_STATUS.RUN의 값이 비어 있음. 빈 값은 글자(A) 항목에만 가능.",
             }, model.CheckTags(Catalog()));
         }
 
         [Theory]
         [InlineData("EQ_STATUS", "MODE", "65535", null)]
-        [InlineData("EQ_STATUS", "MODE", "65536", "EQ_STATUS.MODE: '65536'은 16비트를 넘는다.")]
+        [InlineData("EQ_STATUS", "MODE", "65536", "EQ_STATUS.MODE: '65536'은 16비트를 넘음.")]
         [InlineData("LOT_START_REQ", "LOT_ID", "12345678901234567890", null)]
-        [InlineData("LOT_START_REQ", "LOT_ID", "123456789012345678901", "LOT_START_REQ.LOT_ID: '123456789012345678901'은 10워드(20글자)를 넘는다.")]
+        [InlineData("LOT_START_REQ", "LOT_ID", "123456789012345678901", "LOT_START_REQ.LOT_ID: '123456789012345678901'은 10워드(20글자)를 넘음.")]
         [InlineData("LOT_START_REQ", "LOT_ID", "{{12345678901234567}}", null)] // 중괄호 두 개는 한 글자다(19글자)
-        [InlineData("EQ_SIGNAL", "BUSY", "2", "EQ_SIGNAL.BUSY: 비트 값은 0 또는 1이어야 한다: '2'")]
+        [InlineData("EQ_SIGNAL", "BUSY", "2", "EQ_SIGNAL.BUSY: 비트 값은 0 또는 1 필요: '2'")]
         [InlineData("EQ_STATUS", "MODE", "{$mode}", null)]
         [InlineData("EQ_STATUS", "MODE", "7{EQ_STATUS.MODE}", null)]
         public void Fixed_values_that_do_not_fit_are_told_while_editing(string tag, string item, string value, string? expected)
@@ -97,17 +97,17 @@ namespace NexaEmulator.Tests
             Write(model, ("tag", "PORT_STATE_{$port}_BLOCK"), ("writes", "QTY = 70000; STATE = 1"));
             Assert.Equal(new[]
             {
-                "노드 write1 값: PORT_STATE_01_BLOCK.QTY: '70000'은 16비트를 넘는다.",
-                "노드 write2 쓸 값 목록: PORT_STATE_01_BLOCK.QTY: '70000'은 16비트를 넘는다.",
+                "노드 write1 값: PORT_STATE_01_BLOCK.QTY: '70000'은 16비트를 넘음.",
+                "노드 write2 쓸 값 목록: PORT_STATE_01_BLOCK.QTY: '70000'은 16비트를 넘음.",
             }, model.CheckTags(TagCatalog.Load(TestSupport.Sample("ports", "PORT_PLC_MAP.xml"), null, null)));
         }
 
         [Theory]
         [InlineData("1,LOT-1,5", null, null)]
-        [InlineData("1,LOT-1", "블록 LOT_START_REQ의 항목은 3개인데 값이 2개다. LOT_ID까지만 쓰고 나머지는 그대로 둔다.", "REQ = 1\nLOT_ID = LOT-1")]
-        [InlineData("1,LOT-1,OK,5", "블록 LOT_START_REQ의 항목은 3개인데 값이 4개라 실행하면 실패한다. 글자 값 안의 쉼표에서도 나뉜다.", "REQ = 1\nLOT_ID = LOT-1,OK\nQTY = 5")]
-        [InlineData("1, A;B ,X", "LOT_START_REQ.QTY: 부호 없는 정수가 아니다: 'X'", "REQ = 1\nLOT_ID = \" A;B \"\nQTY = X")]
-        [InlineData("1,{LOT_START_REQ.LOT_ID}", "블록 LOT_START_REQ의 항목은 3개인데 값이 2개다. LOT_ID까지만 쓰고 나머지는 그대로 둔다.", "REQ = 1\nLOT_ID = {LOT_START_REQ.LOT_ID}")]
+        [InlineData("1,LOT-1", "블록 LOT_START_REQ의 항목은 3개, 값은 2개. LOT_ID까지만 쓰고 나머지는 그대로 둠.", "REQ = 1\nLOT_ID = LOT-1")]
+        [InlineData("1,LOT-1,OK,5", "블록 LOT_START_REQ의 항목은 3개, 값은 4개. 실행하면 실패. 글자 값 안의 쉼표에서도 나뉨.", "REQ = 1\nLOT_ID = LOT-1,OK\nQTY = 5")]
+        [InlineData("1, A;B ,X", "LOT_START_REQ.QTY: 부호 없는 정수가 아님: 'X'", "REQ = 1\nLOT_ID = \" A;B \"\nQTY = X")]
+        [InlineData("1,{LOT_START_REQ.LOT_ID}", "블록 LOT_START_REQ의 항목은 3개, 값은 2개. LOT_ID까지만 쓰고 나머지는 그대로 둠.", "REQ = 1\nLOT_ID = {LOT_START_REQ.LOT_ID}")]
         [InlineData("{$all}", null, null)] // 변수에 쉼표로 이은 값이 들 수 있다
         public void Comma_values_that_do_not_match_the_items_can_become_lines(string value, string? expected, string? lines)
         {
@@ -211,7 +211,7 @@ namespace NexaEmulator.Tests
             var (summary, events) = await RunAsync(device, model);
 
             Assert.NotEqual(WorkflowRunStatus.Succeeded, summary.Status);
-            Assert.Contains("EQ_STATUS.MODE: '65536'은 16비트를 넘는다.", events.Single(e => e.Kind == RunEventKind.NodeFinished).Message);
+            Assert.Contains("EQ_STATUS.MODE: '65536'은 16비트를 넘음.", events.Single(e => e.Kind == RunEventKind.NodeFinished).Message);
             Assert.Equal("0", device.ReadItem("LOT_START_REPLY", "RESULT"));
         }
     }

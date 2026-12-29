@@ -102,20 +102,20 @@ namespace NexaEmulator.Configuration
         /// <summary>장치마다 검사하고, 이름이 겹치지 않는지 본다.</summary>
         public void Validate()
         {
-            if (Devices.Any(d => d is null)) throw new InvalidDataException("devices에 빈 항목(- 만 있는 줄)이 있다.");
+            if (Devices.Any(d => d is null)) throw new InvalidDataException("devices에 빈 항목(- 만 있는 줄) 있음.");
             foreach (var device in Devices) device.Validate();
             Logs?.Validate();
             Remote?.Validate();
             var twice = Devices.GroupBy(d => d.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-            if (twice != null) throw new InvalidDataException("장치 이름 '" + twice.Key + "'이 두 번 나온다.");
+            if (twice != null) throw new InvalidDataException("장치 이름 '" + twice.Key + "' 중복.");
         }
 
         /// <summary>YAML 글. 맨 위에 짧은 안내 주석을 붙인다.</summary>
         public string ToYaml()
         {
             var text = new StringBuilder();
-            text.Append("# NexaEmulator 설정. 상대 경로는 이 파일이 있는 폴더 기준이다.\n");
-            text.Append("# listenAddress가 0.0.0.0이면 다른 PC(클라이언트)에서도 붙는다. 이 PC 안에서만 쓰면 127.0.0.1.\n");
+            text.Append("# NexaEmulator 설정. 상대 경로는 이 파일이 있는 폴더 기준.\n");
+            text.Append("# listenAddress가 0.0.0.0이면 다른 PC(클라이언트)에서도 접속 가능. 이 PC 안에서만 쓰면 127.0.0.1.\n");
             text.Append(Serializer.Serialize(this));
             return text.ToString();
         }
@@ -175,7 +175,7 @@ namespace NexaEmulator.Configuration
         public void Validate()
         {
             if (KeepDays < 0 || KeepDays > MaxKeepDays)
-                throw new InvalidDataException("logs.keepDays " + KeepDays + "는 0~" + MaxKeepDays + " 안이어야 한다(0이면 지우지 않는다).");
+                throw new InvalidDataException("logs.keepDays " + KeepDays + " 사용 불가. 0~" + MaxKeepDays + " 사이의 수 필요(0이면 지우지 않음).");
         }
 
         public LogSettings Clone() => (LogSettings)MemberwiseClone();
@@ -205,8 +205,8 @@ namespace NexaEmulator.Configuration
         public void Validate()
         {
             if (Token != null && (Token.Length < MinTokenLength || Token.Any(c => c <= ' ' || c > '~')))
-                throw new InvalidDataException("remote.token은 빈칸 없는 영문·숫자·기호 " + MinTokenLength + "자 이상이어야 한다. 쓰지 않으려면 줄을 지운다.");
-            if (Port < 0 || Port > 65535) throw new InvalidDataException("remote.port " + KoreanText.Topic(Port) + " 0~65535 안이어야 한다(0이면 빈 포트).");
+                throw new InvalidDataException("remote.token은 빈칸 없는 영문·숫자·기호 " + MinTokenLength + "자 이상 필요. 쓰지 않으려면 줄 삭제.");
+            if (Port < 0 || Port > 65535) throw new InvalidDataException("remote.port " + Port + " 사용 불가. 0~65535 사이의 수 필요(0이면 빈 포트).");
         }
 
         public RemoteSettings Clone() => (RemoteSettings)MemberwiseClone();
@@ -253,11 +253,11 @@ namespace NexaEmulator.Configuration
 
         public void Validate()
         {
-            if (string.IsNullOrWhiteSpace(Name)) throw new InvalidDataException("장치 이름(name)이 비어 있다.");
-            if (Port < 0 || Port > 65535) throw new InvalidDataException("장치 " + Name + "의 포트 " + KoreanText.Subject(Port) + " 0~65535 밖이다.");
+            if (string.IsNullOrWhiteSpace(Name)) throw new InvalidDataException("장치 이름(name)이 비어 있음.");
+            if (Port < 0 || Port > 65535) throw new InvalidDataException("장치 " + Name + "의 포트 " + Port + " 사용 불가. 0~65535 사이의 수 필요.");
             if (string.IsNullOrWhiteSpace(ListenAddress) || !System.Net.IPAddress.TryParse(ListenAddress.Trim(), out _))
-                throw new InvalidDataException("장치 " + Name + "의 listenAddress '" + ListenAddress + "'는 IP 주소가 아니다(예: 0.0.0.0, 127.0.0.1).");
-            if (string.IsNullOrWhiteSpace(MapFile)) throw new InvalidDataException("장치 " + Name + "의 mapFile이 비어 있다.");
+                throw new InvalidDataException("장치 " + Name + "의 listenAddress '" + ListenAddress + "'는 IP 주소가 아님(예: 0.0.0.0, 127.0.0.1).");
+            if (string.IsNullOrWhiteSpace(MapFile)) throw new InvalidDataException("장치 " + Name + "의 mapFile이 비어 있음.");
             if (string.IsNullOrWhiteSpace(WorkflowFolder)) WorkflowFolder = "workflows";
         }
 

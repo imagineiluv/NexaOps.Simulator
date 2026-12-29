@@ -118,12 +118,12 @@ namespace NexaEmulator.Tests
                 Assert.Same(first, finished);
                 var summary = await first;
                 Assert.Equal(WorkflowRunStatus.Canceled, summary!.Status);
-                Assert.Equal("워크플로우를 지웠다.", summary.Fault);
+                Assert.Equal("워크플로우를 지움", summary.Fault);
                 Assert.True(gone.IsRemoved);
                 Assert.False(gone.HasPendingRun);
                 // 실행은 다시 읽기 전에 취소하므로, 목록과 기록은 조금 뒤에 바뀐다.
                 await TestSupport.EventuallyAsync(() => engine.Workflows.Select(w => w.Id).SequenceEqual(new[] { "keep" }), "지운 파일을 뺀다");
-                await TestSupport.EventuallyAsync(() => { lock (notices) return notices.Any(n => n.WorkflowId == "gone" && n.Status == "지움" && n.Message!.Contains("돌던 실행은 취소했다")); }, "진행 기록에 남긴다");
+                await TestSupport.EventuallyAsync(() => { lock (notices) return notices.Any(n => n.WorkflowId == "gone" && n.Status == "지움" && n.Message!.Contains("실행 중이던 것은 취소함")); }, "진행 기록에 남긴다");
 
                 // 다른 워크플로우의 실행은 그대로다.
                 Assert.True(keep.IsRunning);

@@ -1,6 +1,9 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NexaEmulator.Configuration;
 using NexaEmulator.Desktop;
@@ -74,6 +77,27 @@ namespace NexaEmulator.Tests
             var findings = SettingsChecker.Check(settings);
             Assert.True(findings.Count >= 14, string.Join("\n", findings));
             Assert.All(findings, f => Assert.DoesNotMatch(PlainEnding, f.Message));
+        }
+
+        /// <summary>
+        /// 창의 표와 알림에 그대로 보이는 로직 쪽 글도 명사형으로 끝낸다. 콘솔 명령(그 도움말과 확인 질문 포함), 원격 제어, MCP의 글은 화면에 나오지 않아 뺀다.
+        /// </summary>
+        [Fact]
+        public void 화면의_글은_명사형으로_끝난다()
+        {
+            var ending = new Regex("(니다|세요|까요|(?<!마|보)다)(?=[.:!?(]|$)", RegexOptions.Multiline);
+            var consoleOnly = new[]
+            {
+                "ClientTarget.cs", "HeadlessRunner.cs", "HeadlessService.cs", "RemoteControlServer.cs", "McBench.cs", "CommLogReplay.cs", "WorkflowLogCommand.cs",
+            };
+            var core = Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Core");
+            var files = new[] { "Configuration", "Logs", "Runtime", "Tags", "Testing", "Workflows" }.SelectMany(d => Directory.GetFiles(Path.Combine(core, d), "*.cs"))
+                .Where(f => !consoleOnly.Contains(Path.GetFileName(f))).ToList();
+            Assert.True(files.Count > 40, "본 파일 " + files.Count + "개");
+            var spoken = files.SelectMany(f => File.ReadAllLines(f).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal))
+                .SelectMany(line => Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"").Cast<Match>())
+                .Select(m => m.Groups[1].Value.Replace("\\n", "\n")).Where(text => ending.IsMatch(text)).Select(text => Path.GetFileName(f) + ": " + text)).ToList();
+            Assert.True(spoken.Count == 0, string.Join("\n", spoken));
         }
 
         private const string PlainEnding = @"다([.)(:]|$)";

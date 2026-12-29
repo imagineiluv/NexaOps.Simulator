@@ -86,11 +86,11 @@ namespace NexaEmulator.Workflows
             if (line is null) throw new ArgumentNullException(nameof(line));
             if (line.IsBlank || line.Source != null) return null;
             var usesNodeTag = kind == ListKind.Writes && !string.IsNullOrWhiteSpace(nodeTag);
-            if (kind == ListKind.Reads && line.Variable.Length == 0) return "값을 넣을 변수 이름을 적는다.";
-            if (line.Tag.Length == 0 && !usesNodeTag) return "태그를 고른다.";
-            if (line.Item.Length == 0 && usesNodeTag) return "항목을 고른다.";
-            if (new[] { line.Tag, line.Item, line.Variable }.Any(n => NotInName.IsMatch(n))) return "이름에는 빈칸과 =, <, >, ! 같은 기호를 쓸 수 없다.";
-            if (kind == ListKind.Conditions && line.Value.IndexOfAny(new[] { ';', '\r', '\n' }) >= 0) return "조건의 값에는 ;를 쓸 수 없다. ;는 조건을 나누는 글자다.";
+            if (kind == ListKind.Reads && line.Variable.Length == 0) return "값을 넣을 변수 이름 입력 필요.";
+            if (line.Tag.Length == 0 && !usesNodeTag) return "태그 선택 필요.";
+            if (line.Item.Length == 0 && usesNodeTag) return "항목 선택 필요.";
+            if (new[] { line.Tag, line.Item, line.Variable }.Any(n => NotInName.IsMatch(n))) return "이름에는 빈칸과 =, <, >, ! 같은 기호 사용 불가.";
+            if (kind == ListKind.Conditions && line.Value.IndexOfAny(new[] { ';', '\r', '\n' }) >= 0) return "조건의 값에는 ; 사용 불가. ;는 조건을 나누는 글자.";
             try
             {
                 var read = Parse(kind, Write(kind, line), nodeTag);
@@ -102,7 +102,7 @@ namespace NexaEmulator.Workflows
                 return ex.Message;
             }
 
-            return "이 줄은 글로 적으면 다르게 읽힌다. 이름을 확인한다.";
+            return "이 줄은 글로 적으면 다르게 읽힘. 이름 확인 필요.";
         }
 
         /// <summary>두 글이 줄마다 같은지(줄 앞뒤 빈칸과 줄바꿈 모양은 보지 않는다).</summary>

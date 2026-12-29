@@ -121,7 +121,7 @@ namespace NexaEmulator.Workflows
                 if (NameTemplate.HasVariables(tag))
                 {
                     if (NameTemplate.FindBlocks(tag, catalog).Count > 0 && !NameTemplate.MatchesBlockName(tag, catalog))
-                        skipped?.Invoke("'" + tag + "'은 변수가 든 IOName이라 바꾸지 못한다. 맞는 블록 이름의 꼴로 직접 고친다.");
+                        skipped?.Invoke("'" + tag + "'은 변수가 든 IOName이라 변경 불가. 맞는 블록 이름의 꼴로 직접 수정 필요.");
                     return (tag, item);
                 }
 
@@ -129,7 +129,7 @@ namespace NexaEmulator.Workflows
                 if (block is null || string.Equals(block.Name, tag, StringComparison.OrdinalIgnoreCase)) return (tag, item);
                 if (ReferenceEquals(catalog.FindBlock(block.Name), block)) return (block.Name, item);
                 // 이 블록 이름이 다른 블록의 IOName이기도 하면, 바꾼 이름이 IOConfig가 있는 동안 그 블록을 가리킨다.
-                skipped?.Invoke("'" + tag + "'의 블록 이름 " + block.Name + "이 다른 블록의 IOName과 같아 바꾸지 않았다.");
+                skipped?.Invoke("'" + tag + "'의 블록 이름 " + block.Name + "이 다른 블록의 IOName과 같아 바꾸지 않음.");
                 return (tag, item);
             };
         }

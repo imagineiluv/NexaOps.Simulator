@@ -114,7 +114,7 @@ namespace NexaEmulator.Workflows
                 {
                     _watchTimer?.Dispose();
                     _watchTimer = null;
-                    AppLog.Warning("장치 " + Device.Name + " 워크플로우 폴더 보기", "바뀌는 것을 보지 못한다(다시 읽기로 읽는다): " + ex.Message);
+                    AppLog.Warning("장치 " + Device.Name + " 워크플로우 폴더 보기", "바뀌는 것을 감지하지 못함(다시 읽기로 읽기): " + ex.Message);
                 }
             }
         }
@@ -178,14 +178,14 @@ namespace NexaEmulator.Workflows
                 foreach (var group in gone)
                 {
                     var running = canceled.Contains(group.Key, StringComparer.OrdinalIgnoreCase);
-                    Notice(group.First(), "지움", "폴더에서 파일이 없어져 목록에서 뺐다" + (running ? "(돌던 실행은 취소했다)" : string.Empty) + ".");
+                    Notice(group.First(), "지움", "폴더에서 파일이 없어져 목록에서 뺌" + (running ? "(실행 중이던 것은 취소함)" : string.Empty) + ".");
                 }
 
                 var touched = new HashSet<string>(added.Concat(changed), StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in Workflows.Where(e => touched.Contains(FullPath(e.FilePath))))
                 {
-                    var what = added.Contains(FullPath(entry.FilePath), StringComparer.OrdinalIgnoreCase) ? "폴더에 새 파일이 생겨 읽었다." : "파일이 바뀌어 다시 읽었다.";
-                    Notice(entry, "다시 읽음", what + (entry.IsRunnable ? string.Empty : " 오류가 있어 실행하지 않는다."));
+                    var what = added.Contains(FullPath(entry.FilePath), StringComparer.OrdinalIgnoreCase) ? "폴더에 새 파일이 생겨 읽음." : "파일이 바뀌어 다시 읽음.";
+                    Notice(entry, "다시 읽음", what + (entry.IsRunnable ? string.Empty : " 오류가 있어 실행하지 않음."));
                 }
 
                 FilesChanged?.Invoke(this, new WorkflowFilesChangedEventArgs(added, changed, removed));

@@ -894,7 +894,7 @@ namespace NexaEmulator.Mcp
         private static string ExitText(int code) => HeadlessExitCode.Describe(code);
 
         /// <summary>장치 포트를 열지 못한 줄(EmulatorHost: "포트 5001을 열지 못했다"). 원격 제어 포트(127.0.0.1:…)는 빼고 본다.</summary>
-        private static readonly Regex PortTakenLine = new Regex(@"포트 \d+[을를] 열지 못했다", RegexOptions.CultureInvariant);
+        private static readonly Regex PortTakenLine = new Regex(@"포트 \d+[을를] 열지 못함", RegexOptions.CultureInvariant);
 
         private static bool PortTaken(string lines) => PortTakenLine.IsMatch(lines);
 

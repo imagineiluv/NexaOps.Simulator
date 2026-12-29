@@ -39,14 +39,14 @@ namespace NexaEmulator.Workflows
             if (catalog is null) throw new ArgumentNullException(nameof(catalog));
             if (workflows is null) throw new ArgumentNullException(nameof(workflows));
             (from, to) = ((from ?? string.Empty).Trim(), (to ?? string.Empty).Trim());
-            if (from.Length == 0 || to.Length == 0) return RenamePlan.Blocked("바꿀 글과 새 글을 적는다. 예: 01 → 02");
-            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return RenamePlan.Blocked("바꿀 글과 새 글이 같다.");
+            if (from.Length == 0 || to.Length == 0) return RenamePlan.Blocked("바꿀 글과 새 글 입력 필요. 예: 01 → 02");
+            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return RenamePlan.Blocked("바꿀 글과 새 글이 같음.");
             if ((from + to).IndexOfAny(new[] { '{', '}', '.' }) >= 0 || to.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                return RenamePlan.Blocked("중괄호, 마침표, 파일 이름에 못 쓰는 글자는 쓸 수 없다.");
+                return RenamePlan.Blocked("중괄호, 마침표, 파일 이름에 못 쓰는 글자는 사용 불가.");
 
             var copy = WorkflowModel.Parse(source.ToBytes(), Path.GetFileName(path));
             var names = TagRenamer.Rewrite(copy, Rename(from, to, catalog));
-            if (names.Count == 0) return RenamePlan.Blocked("'" + from + "'이 든 블록 이름이 없다. 번호는 전체를 적는다(예: 01, PORT01).");
+            if (names.Count == 0) return RenamePlan.Blocked("'" + from + "'이 든 블록 이름 없음. 번호는 전체 입력 필요(예: 01, PORT01).");
 
             string Changed(string text, string otherwise) => Replace(text, from, to) is var after && after != text ? after : otherwise;
             copy.Id = Changed(source.Id, source.Id + "-" + to);
@@ -55,8 +55,8 @@ namespace NexaEmulator.Workflows
             var file = Path.GetFileNameWithoutExtension(path);
             var target = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Changed(file, file + "-" + to) + Path.GetExtension(path));
             var same = workflows.FirstOrDefault(w => string.Equals(w.Id, copy.Id, StringComparison.OrdinalIgnoreCase));
-            if (same != null) return RenamePlan.Blocked("id가 " + copy.Id + "인 워크플로우가 이미 있다: " + Path.GetFileName(same.FilePath));
-            if (File.Exists(target)) return RenamePlan.Blocked("파일이 이미 있다: " + Path.GetFileName(target));
+            if (same != null) return RenamePlan.Blocked("id가 " + copy.Id + "인 워크플로우가 이미 있음: " + Path.GetFileName(same.FilePath));
+            if (File.Exists(target)) return RenamePlan.Blocked("파일이 이미 있음: " + Path.GetFileName(target));
 
             var changes = new List<NameChange> { new NameChange("이름", source.Name, copy.Name), new NameChange("id", source.Id, copy.Id) };
             if (copy.Description != source.Description) changes.Add(new NameChange("설명", source.Description!, copy.Description!));
@@ -66,7 +66,7 @@ namespace NexaEmulator.Workflows
             var problems = copy.FindTagProblems(catalog);
             var left = to.IndexOf(from, StringComparison.OrdinalIgnoreCase) >= 0 || from.Length < 2 ? Enumerable.Empty<string>() : Left(copy, from, to);
             return RenamePlan.NewFile(target, copy.ToBytes(), changes, problems.Select(p => p.ToString()).Concat(left),
-                "새 파일 " + Path.GetFileName(target) + "을 만든다. " + (problems.Count == 0 ? "바뀐 이름은 모두 MAP에 있다." : "맞지 않는 이름이나 값이 " + problems.Count + "개 있다. 아래를 보고 만든다."));
+                "새 파일 " + Path.GetFileName(target) + " 생성 예정. " + (problems.Count == 0 ? "바뀐 이름은 모두 MAP에 있음." : "맞지 않는 이름이나 값 " + problems.Count + "개. 아래 내용 확인 필요."));
         }
 
         /// <summary>처음 보일 글: 다음 번호의 블록이 MAP에 다 있고 아직 사본이 없는 것. 못 찾으면 첫 번호와 그 다음 번호, 번호가 없으면 빈 글.</summary>
@@ -135,7 +135,7 @@ namespace NexaEmulator.Workflows
                 {
                     var line = node.GetText(property.Name).Split('\n').FirstOrDefault(l => Replace(l, from, to) != l);
                     if (line != null && property.Kind != NodePropertyKind.Tag && property.Kind != NodePropertyKind.Item)
-                        yield return "노드 " + node.Id + " · " + property.DisplayName.Split('(')[0] + ": 글 '" + line.Trim() + "'은 그대로 두었다. 번호를 뜻하면 사본에서 고친다.";
+                        yield return "노드 " + node.Id + " · " + property.DisplayName.Split('(')[0] + ": 글 '" + line.Trim() + "'은 그대로 둠. 번호를 뜻하면 사본에서 수정 필요.";
                 }
             }
         }

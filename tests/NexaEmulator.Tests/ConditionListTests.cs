@@ -27,7 +27,7 @@ namespace NexaEmulator.Tests
             Assert.Empty(ConditionList.Parse("  ;\n "));
 
             Assert.Contains("2번째 'MODE'", Assert.Throws<FormatException>(() => ConditionList.Parse("A.B = 1; MODE")).Message);
-            Assert.Contains("태그 이름이 없다", Assert.Throws<FormatException>(() => ConditionList.Parse(".MODE = 1")).Message);
+            Assert.Contains("태그 이름 없음", Assert.Throws<FormatException>(() => ConditionList.Parse(".MODE = 1")).Message);
 
             Assert.Equal(ConditionList.All, ConditionList.NormalizeMatch(null));
             Assert.Equal(ConditionList.Any, ConditionList.NormalizeMatch(" OR "));
@@ -98,7 +98,7 @@ namespace NexaEmulator.Tests
             Add(late, "plc.wait", ("tag", "EQ_STATUS"), ("item", "MODE"), ("op", "eq"), ("value", "5"), ("timeoutMs", "100"), ("also", "EQ_SIGNAL.READY = 0"));
             var timeout = (await RunOnce(device, late)).Single(e => e.Kind == RunEventKind.NodeFinished);
             Assert.Equal("timeout", timeout.Status);
-            Assert.StartsWith("조건(모두)을 100ms 동안 기다렸지만 오지 않았다. 지금: EQ_STATUS.MODE = 1 (= 5 → 거짓)", timeout.Message);
+            Assert.StartsWith("조건(모두)을 100ms 동안 기다렸지만 오지 않음. 지금: EQ_STATUS.MODE = 1 (= 5 → 거짓)", timeout.Message);
         }
 
         [Fact]

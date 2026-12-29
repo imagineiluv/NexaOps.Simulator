@@ -66,7 +66,7 @@ namespace NexaEmulator.Tests
             Assert.Equal(3 * 16 + 16, c.FirstBit); // "3:16"은 D104의 비트 0
             Assert.Equal(5, c.End);
             Assert.Contains(map.Warnings, w => w.Contains("NOPE"));
-            Assert.Contains(map.Warnings, w => w.Contains("LOST") && w.Contains("항목이 없다"));
+            Assert.Contains(map.Warnings, w => w.Contains("LOST") && w.Contains("항목 없음"));
         }
 
         [Fact]
@@ -88,7 +88,7 @@ namespace NexaEmulator.Tests
             Assert.Contains(map.Warnings, w => w.Contains("DOT") && w.Contains("워드:비트"));
             Assert.Contains(map.Warnings, w => w.Contains("WIDE") && w.Contains("1~2워드"));
             Assert.Contains(map.Warnings, w => w.Contains("WIDE") && w.Contains("블록 크기"));
-            Assert.Contains(map.Warnings, w => w.Contains("NUM") && w.Contains("BIT여야"));
+            Assert.Contains(map.Warnings, w => w.Contains("NUM") && w.Contains("BIT 필요"));
         }
 
         [Theory]
@@ -163,7 +163,7 @@ namespace NexaEmulator.Tests
             Assert.Equal(3, map.Warnings.Count);
             Assert.Contains(map.Warnings, w => w.Contains("QQ"));
             Assert.Contains(map.Warnings, w => w.Contains("1A0") && w.Contains("10진")); // D는 10진(MAP 검사와 같다)
-            Assert.Contains(map.Warnings, w => w.Contains("두 번"));
+            Assert.Contains(map.Warnings, w => w.Contains("중복"));
         }
 
         [Fact]

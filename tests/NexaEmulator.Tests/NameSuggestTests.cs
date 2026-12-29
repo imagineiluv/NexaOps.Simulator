@@ -53,11 +53,11 @@ namespace NexaEmulator.Tests
             var problems = model.FindTagProblems(MapOnly());
             Assert.Equal(new[]
             {
-                "트리거: 태그(블록) 'LOT_START_REQQ'가 없다. 혹시 LOT_START_REQ?",
-                "노드 check1: 블록 LOT_START_REPLY에 항목 'QTY'가 없다. 같은 이름의 항목이 LOT_START_REQ에 있다.",
-                "노드 check1 값: {LOT_STRAT_REQ.QTY+1}의 태그(블록) 'LOT_STRAT_REQ'가 없다. 혹시 LOT_START_REQ?",
-                "노드 check1 함께 볼 조건: EQ_STATUS.MOED = 1의 블록 EQ_STATUS에 항목 'MOED'가 없다. 혹시 MODE?",
-                "노드 check1 함께 볼 조건: EQSTATUS.RUN = 0의 태그(블록) 'EQSTATUS'가 없다. 혹시 EQ_STATUS?",
+                "트리거: 태그(블록) 'LOT_START_REQQ' 없음. 혹시 LOT_START_REQ?",
+                "노드 check1: 블록 LOT_START_REPLY에 항목 'QTY' 없음. 같은 이름의 항목이 LOT_START_REQ에 있음.",
+                "노드 check1 값: {LOT_STRAT_REQ.QTY+1}의 태그(블록) 'LOT_STRAT_REQ' 없음. 혹시 LOT_START_REQ?",
+                "노드 check1 함께 볼 조건: EQ_STATUS.MOED = 1의 블록 EQ_STATUS에 항목 'MOED' 없음. 혹시 MODE?",
+                "노드 check1 함께 볼 조건: EQSTATUS.RUN = 0의 태그(블록) 'EQSTATUS' 없음. 혹시 EQ_STATUS?",
             }, problems.Select(p => p.ToString()));
             Assert.Equal(problems.Select(p => p.ToString()), model.CheckTags(MapOnly()));
             Assert.Equal(new[] { (null, "tag"), ("check1", "item"), ("check1", "value"), ("check1", "also"), ("check1", "also") },
@@ -76,10 +76,10 @@ namespace NexaEmulator.Tests
         /// 경고는 "혹시 REQUEST_PORT_STATE_BLOCK?"뿐이라 item도 고쳐야 한다는 것을 알 수 없었다.
         /// </summary>
         [Theory]
-        [InlineData("REQUEST_PORT_STATE", "STATE", "태그(블록) 'REQUEST_PORT_STATE'가 없다. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 적는다")]
-        [InlineData("REQUEST_PORT_STATE_BLOCK.REQUEST_PORT_STATE", "", "태그(블록) 'REQUEST_PORT_STATE_BLOCK.REQUEST_PORT_STATE'가 없다. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 적는다")]
-        [InlineData("REQUEST_PORT_STATE_BLOCK", "STATE", "블록 REQUEST_PORT_STATE_BLOCK에 항목 'STATE'가 없다. 이 블록의 항목은 REQUEST_PORT_STATE 하나다. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 적는다")]
-        [InlineData("REQUEST_PORT_STAT_BLOCK", "", "태그(블록) 'REQUEST_PORT_STAT_BLOCK'가 없다. 혹시 REQUEST_PORT_STATE_BLOCK")]
+        [InlineData("REQUEST_PORT_STATE", "STATE", "태그(블록) 'REQUEST_PORT_STATE' 없음. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 입력 필요")]
+        [InlineData("REQUEST_PORT_STATE_BLOCK.REQUEST_PORT_STATE", "", "태그(블록) 'REQUEST_PORT_STATE_BLOCK.REQUEST_PORT_STATE' 없음. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 입력 필요")]
+        [InlineData("REQUEST_PORT_STATE_BLOCK", "STATE", "블록 REQUEST_PORT_STATE_BLOCK에 항목 'STATE' 없음. 이 블록의 항목은 REQUEST_PORT_STATE 하나. \"tag\": \"REQUEST_PORT_STATE_BLOCK\", \"item\": \"REQUEST_PORT_STATE\"로 입력 필요")]
+        [InlineData("REQUEST_PORT_STAT_BLOCK", "", "태그(블록) 'REQUEST_PORT_STAT_BLOCK' 없음. 혹시 REQUEST_PORT_STATE_BLOCK")]
         public void A_name_in_the_wrong_place_says_where_it_belongs(string tag, string item, string expected)
         {
             var catalog = TagCatalog.Load(TestSupport.Sample("scenario", "UNLOADER_MAP.xml"), null, null);
@@ -105,17 +105,17 @@ namespace NexaEmulator.Tests
             else Assert.Contains(expected, missing.Hint);
 
             var model = new WorkflowModel("w", "w") { Trigger = new TriggerSpec { Kind = TriggerKind.Write, Tag = tag, Item = "REQ", Value = "3" } };
-            Assert.Equal("트리거: 태그(블록) '" + tag + "'가 없다." + missing.Hint, Assert.Single(model.CheckTags(catalog)));
+            Assert.Equal("트리거: 태그(블록) '" + tag + "' 없음." + missing.Hint, Assert.Single(model.CheckTags(catalog)));
         }
 
         /// <summary>
         /// 목록과 조건의 경고는 그대로 옮겨 적을 글을 보인다. 8B 모델은 "블록.항목"으로 적으라는 말에 REQUEST_PORT_STATE_BLOCK.REQUEST_PORT_STATE.STATE처럼 뒤에 더 붙였다.
         /// </summary>
         [Theory]
-        [InlineData("plc.write", "writes", "PORT_MOVE_REQUEST_01.STATE = 1", "이렇게 적는다: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 = 1")]
-        [InlineData("plc.write", "writes", "PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01.STATE = 1", "이 블록의 항목은 PORT_MOVE_REQUEST_01 하나다. 이렇게 적는다: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 = 1")]
-        [InlineData("plc.check", "also", "PORT_MOVE_REQUEST_01.STATE != 0", "이렇게 적는다: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 ≠ 0")]
-        [InlineData("plc.check", "value", "{PORT_MOVE_REQUEST_01.STATE}", "이렇게 적는다: {PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01}")]
+        [InlineData("plc.write", "writes", "PORT_MOVE_REQUEST_01.STATE = 1", "맞는 입력: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 = 1")]
+        [InlineData("plc.write", "writes", "PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01.STATE = 1", "이 블록의 항목은 PORT_MOVE_REQUEST_01 하나. 맞는 입력: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 = 1")]
+        [InlineData("plc.check", "also", "PORT_MOVE_REQUEST_01.STATE != 0", "맞는 입력: PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01 ≠ 0")]
+        [InlineData("plc.check", "value", "{PORT_MOVE_REQUEST_01.STATE}", "맞는 입력: {PORT_MOVE_REQUEST_01_BLOCK.PORT_MOVE_REQUEST_01}")]
         public void A_wrong_name_in_a_list_shows_the_text_to_write(string type, string property, string text, string expected)
         {
             var catalog = TagCatalog.Load(TestSupport.Sample("scenario", "UNLOADER_MAP.xml"), null, null);
@@ -137,8 +137,8 @@ namespace NexaEmulator.Tests
         {
             var catalog = TagCatalog.Load(TestSupport.Sample("EQ01_PLC_MAP.xml"), null, null);
             var missing = catalog.MissingItem(catalog.FindBlock("LOT_START_REQ")!, "LOT_START_REQ", "REQ.STATE");
-            Assert.Equal(" 이렇게 적는다: LOT_START_REQ.REQ = 1", missing.HintInList(" = 1"));
-            Assert.StartsWith(" \"fromTag\": \"LOT_START_REQ\", \"fromItem\": \"REQ\"로 적는다", missing.HintFor("fromTag", "fromItem"));
+            Assert.Equal(" 맞는 입력: LOT_START_REQ.REQ = 1", missing.HintInList(" = 1"));
+            Assert.StartsWith(" \"fromTag\": \"LOT_START_REQ\", \"fromItem\": \"REQ\"로 입력 필요", missing.HintFor("fromTag", "fromItem"));
             Assert.Null(catalog.MissingItem(catalog.FindBlock("LOT_START_REQ")!, "LOT_START_REQ", "STATE.REQ").Meant);
         }
 

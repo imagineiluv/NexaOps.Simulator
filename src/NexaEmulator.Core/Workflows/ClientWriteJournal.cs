@@ -22,7 +22,7 @@ namespace NexaEmulator.Workflows
         /// <summary>실행을 시작한 뒤 클라이언트가 쓴 값만 본다.</summary>
         public const string Written = "written";
 
-        public const string AlsoProblem = "새로 쓴 값만 기다릴 때(accept: written)는 함께 볼 조건을 쓸 수 없다. 뒤에 값 확인 노드를 따로 둔다.";
+        public const string AlsoProblem = "새로 쓴 값만 기다릴 때(accept: written)는 함께 볼 조건 사용 불가. 뒤에 값 확인 노드 추가 필요.";
 
         /// <summary>이보다 많이 쌓이면 오래된 것부터 버린다(끝나지 않는 실행이 메모리를 채우지 않게).</summary>
         internal const int MaxKept = 20000;
@@ -47,7 +47,7 @@ namespace NexaEmulator.Workflows
             var text = accept?.Trim() ?? string.Empty;
             if (text.Length == 0 || string.Equals(text, Now, StringComparison.OrdinalIgnoreCase)) return false;
             if (string.Equals(text, Written, StringComparison.OrdinalIgnoreCase)) return true;
-            throw new FormatException("인정할 값 '" + accept + "'은 " + Now + "나 " + Written + "이 아니다.");
+            throw new FormatException("인정할 값 '" + accept + "' 사용 불가. " + Now + "나 " + Written + " 필요.");
         }
 
         /// <summary>받기 시작한다. 여러 번 불러도 된다.</summary>

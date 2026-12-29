@@ -20,7 +20,7 @@ namespace NexaEmulator.Workflows
         {
             var name = (text ?? string.Empty).Trim();
             if (name.StartsWith("$", StringComparison.Ordinal)) name = name.Substring(1);
-            if (!IsValidName(name)) throw new InvalidOperationException(where + "의 변수 이름 '" + text + "'이 틀렸다. 글자·숫자·_로 쓰고 숫자로 시작하지 않는다.");
+            if (!IsValidName(name)) throw new InvalidOperationException(where + "의 변수 이름 '" + text + "'이 잘못됨. 글자·숫자·_만 가능, 숫자로 시작 불가.");
             return name;
         }
 

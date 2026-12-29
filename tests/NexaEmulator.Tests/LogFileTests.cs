@@ -150,7 +150,7 @@ namespace NexaEmulator.Tests
                 var second = Array.FindIndex(lines, l => l.Contains("다시 열었다"));
                 Assert.True(first > 0 && second > first, "경고 줄 " + first + ", 다시 연 뒤 줄 " + second);
                 // 열 때마다 어느 빌드가 남긴 기록인지 적는다.
-                Assert.Equal(2, lines.Count(l => l.Contains("\t에뮬레이터\t기록 파일\t-\t알림\t-\t-\t열었다: " + EmulatorProduct.Line)));
+                Assert.Equal(2, lines.Count(l => l.Contains("\t에뮬레이터\t기록 파일\t-\t알림\t-\t-\t시작함: " + EmulatorProduct.Line)));
             }
             finally
             {

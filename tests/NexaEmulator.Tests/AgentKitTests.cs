@@ -336,7 +336,7 @@ namespace NexaEmulator.Tests
             var output = new StringWriter();
             var code = await HeadlessRunner.RunAsync(HeadlessOptions.Parse(args), output, CancellationToken.None);
             Assert.True(code == HeadlessExitCode.Ok, output.ToString());
-            Assert.Contains("기대 10개 중 10개 통과, 0개 실패(모두 정해졌다", output.ToString());
+            Assert.Contains("기대 10개 중 10개 통과, 0개 실패(모두 확인함", output.ToString());
         }
 
         private sealed class TempFolder : IDisposable

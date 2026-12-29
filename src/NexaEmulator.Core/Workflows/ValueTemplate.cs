@@ -55,7 +55,7 @@ namespace NexaEmulator.Workflows
                     var end = CloseOf(text, i);
                     var inner = end < 0 ? null : text.Substring(i + 1, end - i - 1);
                     if (inner is null)
-                        throw new FormatException("'{' 뒤에 닫는 '}'가 없다: '" + text + "'. 중괄호 글자는 {{로 쓴다.");
+                        throw new FormatException("'{' 뒤에 닫는 '}' 없음: '" + text + "'. 중괄호 글자는 {{로 입력 필요.");
                     if (literal.Length > 0) segments.Add(Segment.Text(literal.ToString()));
                     literal.Clear();
                     segments.Add(Segment.Of(Placeholder.Parse(inner)));
@@ -72,7 +72,7 @@ namespace NexaEmulator.Workflows
                         continue;
                     }
 
-                    throw new FormatException("짝이 없는 '}'가 있다: '" + text + "'. 중괄호 글자는 }}로 쓴다.");
+                    throw new FormatException("짝이 없는 '}' 있음: '" + text + "'. 중괄호 글자는 }}로 입력 필요.");
                 }
 
                 literal.Append(c);
@@ -121,10 +121,10 @@ namespace NexaEmulator.Workflows
         public static string Variable(IReadOnlyDictionary<string, string>? variables, string reference, string? item = null)
         {
             var name = reference.Substring(1);
-            if (item != null) throw new FormatException("$" + name + "." + item + ": 변수에는 항목이 없다($이름만 쓴다).");
-            if (!RunVariables.IsValidName(name)) throw new FormatException("변수 이름 '" + name + "'이 틀렸다. 글자·숫자·_로 쓰고 숫자로 시작하지 않는다.");
+            if (item != null) throw new FormatException("$" + name + "." + item + ": 변수에는 항목 없음($이름만 사용).");
+            if (!RunVariables.IsValidName(name)) throw new FormatException("변수 이름 '" + name + "'이 잘못됨. 글자·숫자·_만 가능, 숫자로 시작 불가.");
             if (variables != null && variables.TryGetValue(name, out var value)) return value;
-            throw new FormatException("변수 $" + name + "가 없다. var.set·var.random으로 먼저 정한다.");
+            throw new FormatException("변수 $" + name + " 없음. var.set·var.random으로 먼저 지정 필요.");
         }
 
         /// <param name="hasTag">그 이름의 태그(블록)가 있는지. 이름이 "-숫자"로 끝나 더하기와 헷갈릴 때 고른다.</param>
@@ -344,7 +344,7 @@ namespace NexaEmulator.Workflows
             internal static Placeholder Parse(string inner)
             {
                 var source = inner.Trim();
-                if (source.Length == 0) throw new FormatException("{} 안이 비어 있다. {태그.항목}처럼 쓴다.");
+                if (source.Length == 0) throw new FormatException("{} 안이 비어 있음. {태그.항목}처럼 입력 필요.");
                 var format = string.Empty;
                 var body = source;
                 if (IsVariable(source))
@@ -370,7 +370,7 @@ namespace NexaEmulator.Workflows
                 var dot = reference.IndexOf('.');
                 var tag = (dot < 0 ? reference : reference.Substring(0, dot)).Trim();
                 var item = dot < 0 ? null : reference.Substring(dot + 1).Trim();
-                if (tag.Length == 0) throw new FormatException("{" + source + "}에 태그 이름이 없다.");
+                if (tag.Length == 0) throw new FormatException("{" + source + "}에 태그 이름 없음.");
                 return new Placeholder(source, reference.Length, tag, string.IsNullOrEmpty(item) ? null : item, offset, wrap, format, whole);
             }
 
@@ -436,9 +436,9 @@ namespace NexaEmulator.Workflows
                 var text = value.Trim();
                 if (Wrap)
                 {
-                    if (range is null) throw new FormatException(ToString() + ": 정수(I·SI) 항목이 아니라 폭에 맞춰 돌릴(%) 수 없다.");
+                    if (range is null) throw new FormatException(ToString() + ": 정수(I·SI) 항목이 아니라 폭에 맞춰 돌리기(%) 불가.");
                     if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var current))
-                        throw new FormatException(ToString() + ": 값 '" + value + "'이 수가 아니라 " + Sign(offset) + "를 할 수 없다.");
+                        throw new FormatException(ToString() + ": 값 '" + value + "'이 수가 아니라 " + Sign(offset) + " 계산 불가.");
                     return range.Wrap(current + offset).ToString(CultureInfo.InvariantCulture);
                 }
 
@@ -451,13 +451,13 @@ namespace NexaEmulator.Workflows
                     }
                     catch (OverflowException)
                     {
-                        throw new FormatException(ToString() + ": " + value + Sign(offset) + "가 너무 크다.");
+                        throw new FormatException(ToString() + ": " + value + Sign(offset) + "가 너무 큼.");
                     }
                 }
 
                 if (decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
                     return (number + offset).ToString(CultureInfo.InvariantCulture);
-                throw new FormatException(ToString() + ": 값 '" + value + "'이 수가 아니라 " + Sign(offset) + "를 할 수 없다.");
+                throw new FormatException(ToString() + ": 값 '" + value + "'이 수가 아니라 " + Sign(offset) + " 계산 불가.");
             }
 
             private static string Sign(decimal offset) =>
@@ -496,9 +496,9 @@ namespace NexaEmulator.Workflows
                 {
                     // 변수는 실행할 때 생긴다. 이름 꼴과 항목·돌리기만 본다.
                     var name = placeholder.Tag.Substring(1);
-                    if (!RunVariables.IsValidName(name)) yield return new TagProblem(where, placeholder + "의 변수 이름 '" + name + "'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).");
-                    else if (placeholder.Item != null) yield return new TagProblem(where, placeholder + ": 변수에는 항목이 없다.");
-                    else if (placeholder.Wrap) yield return new TagProblem(where, placeholder + ": 변수에는 폭에 맞춰 돌리기(%)를 쓰지 않는다.");
+                    if (!RunVariables.IsValidName(name)) yield return new TagProblem(where, placeholder + "의 변수 이름 '" + name + "'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).");
+                    else if (placeholder.Item != null) yield return new TagProblem(where, placeholder + ": 변수에는 항목 없음.");
+                    else if (placeholder.Wrap) yield return new TagProblem(where, placeholder + ": 변수에는 폭에 맞춰 돌리기(%) 사용 불가.");
                     continue;
                 }
 
@@ -513,17 +513,17 @@ namespace NexaEmulator.Workflows
                 if (block is null)
                 {
                     var missing = catalog.MissingBlock(placeholder.Tag);
-                    yield return new TagProblem(where, placeholder + "의 태그(블록) '" + placeholder.Tag + "'가 없다." + missing.HintInList("}", "{"), missing);
+                    yield return new TagProblem(where, placeholder + "의 태그(블록) '" + placeholder.Tag + "' 없음." + missing.HintInList("}", "{"), missing);
                 }
                 else if (placeholder.Item != null && block.FindItem(placeholder.Item) is null)
                 {
                     var missing = catalog.MissingItem(block, placeholder.Tag, placeholder.Item);
-                    yield return new TagProblem(where, placeholder + "의 블록 " + block.Name + "에 항목 '" + placeholder.Item + "'가 없다." + missing.HintInList("}", "{"), missing);
+                    yield return new TagProblem(where, placeholder + "의 블록 " + block.Name + "에 항목 '" + placeholder.Item + "' 없음." + missing.HintInList("}", "{"), missing);
                 }
                 else if (placeholder.Item is null && block.Items.Count != 1)
-                    yield return new TagProblem(where, placeholder + "의 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 {" + placeholder.Tag + ".항목}처럼 적어야 한다.");
+                    yield return new TagProblem(where, placeholder + "의 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 {" + placeholder.Tag + ".항목}처럼 입력 필요.");
                 else if (placeholder.Wrap && RangeOf(catalog, placeholder.Tag, placeholder.Item) is null)
-                    yield return new TagProblem(where, placeholder + "의 항목은 정수(I·SI)가 아니라 폭에 맞춰 돌릴(%) 수 없다.");
+                    yield return new TagProblem(where, placeholder + "의 항목은 정수(I·SI)가 아니라 폭에 맞춰 돌리기(%) 불가.");
             }
         }
     }

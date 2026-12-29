@@ -101,15 +101,15 @@ namespace NexaEmulator.Runtime
         /// <summary>값이 범위를 벗어나면 <see cref="ArgumentException"/>.</summary>
         public void Validate()
         {
-            if (DelayMs < 0 || DelayMs > MaxDelayMs) throw new ArgumentException("응답 지연은 0~" + MaxDelayMs + "ms다.");
-            if (Count < 0) throw new ArgumentException("횟수는 0 이상이다(0은 계속).");
+            if (DelayMs < 0 || DelayMs > MaxDelayMs) throw new ArgumentException("응답 지연은 0~" + MaxDelayMs + "ms 사이의 수 필요.");
+            if (Count < 0) throw new ArgumentException("횟수는 0 이상 필요(0은 계속).");
             if (DisconnectEverySeconds < 0 || DisconnectEverySeconds > MaxDisconnectSeconds)
-                throw new ArgumentException("주기 끊기는 0~" + MaxDisconnectSeconds + "초다.");
-            if (Response == FaultResponse.ErrorEndCode && EndCode == 0) throw new ArgumentException("오류 응답의 종료 코드는 0이 아니어야 한다.");
-            if (!Enum.IsDefined(typeof(FaultResponse), Response)) throw new ArgumentException("응답 " + (int)Response + "는 없는 값이다.");
-            if (Probability < 1 || Probability > 100) throw new ArgumentException("확률은 1~100%다.");
-            if (StartAfterSeconds < 0 || StartAfterSeconds > MaxWindowSeconds) throw new ArgumentException("시작은 0~" + MaxWindowSeconds + "초다.");
-            if (DurationSeconds < 0 || DurationSeconds > MaxWindowSeconds) throw new ArgumentException("동안은 0~" + MaxWindowSeconds + "초다(0은 끌 때까지).");
+                throw new ArgumentException("주기 끊기는 0~" + MaxDisconnectSeconds + "초 사이의 수 필요.");
+            if (Response == FaultResponse.ErrorEndCode && EndCode == 0) throw new ArgumentException("오류 응답의 종료 코드는 0이 아닌 값 필요.");
+            if (!Enum.IsDefined(typeof(FaultResponse), Response)) throw new ArgumentException("응답 " + (int)Response + "는 없는 값.");
+            if (Probability < 1 || Probability > 100) throw new ArgumentException("확률은 1~100% 사이의 수 필요.");
+            if (StartAfterSeconds < 0 || StartAfterSeconds > MaxWindowSeconds) throw new ArgumentException("시작은 0~" + MaxWindowSeconds + "초 사이의 수 필요.");
+            if (DurationSeconds < 0 || DurationSeconds > MaxWindowSeconds) throw new ArgumentException("동안은 0~" + MaxWindowSeconds + "초 사이의 수 필요(0은 끌 때까지).");
             ParseCommands(Commands);
         }
 
@@ -123,7 +123,7 @@ namespace NexaEmulator.Runtime
                 var s = part.Trim();
                 if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s.Substring(2);
                 if (s.Length != 4 || !ushort.TryParse(s, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
-                    throw new ArgumentException("명령 '" + part.Trim() + "'는 0401 같은 16진 4자리가 아니다(쉼표로 나눈다).");
+                    throw new ArgumentException("명령 '" + part.Trim() + "'는 0401 같은 16진 4자리가 아님(여러 개는 쉼표로 구분).");
                 if (!result.Contains(code)) result.Add(code);
             }
 

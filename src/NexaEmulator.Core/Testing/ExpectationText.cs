@@ -65,7 +65,7 @@ namespace NexaEmulator.Testing
             if (edits.Count == 0)
             {
                 // 나눠 적은 조건(when: { REQ: 1 })은 글 하나가 아니라 바꾸지 못한다. 바꿀 것이 있었으면 조용히 넘어가지 않는다.
-                if (!Texts(file, _ => false, rename).SequenceEqual(expected)) throw new InvalidDataException(source + ": 조건을 적은 꼴이 달라 바꾸지 못했다. 직접 고친다.");
+                if (!Texts(file, _ => false, rename).SequenceEqual(expected)) throw new InvalidDataException(source + ": 조건을 적은 꼴이 달라 바꾸지 못함. 직접 수정 필요.");
                 return yaml;
             }
 
@@ -74,7 +74,7 @@ namespace NexaEmulator.Testing
 
             var written = result.ToString();
             var read = Texts(ExpectationFile.Parse(written, source), _ => false, rename);
-            if (!read.SequenceEqual(expected)) throw new InvalidDataException(source + ": 조건을 적은 꼴이 달라 바꾸지 못했다. 직접 고친다.");
+            if (!read.SequenceEqual(expected)) throw new InvalidDataException(source + ": 조건을 적은 꼴이 달라 바꾸지 못함. 직접 수정 필요.");
             foreach (var change in found) changes.Add(change);
             return written;
         }

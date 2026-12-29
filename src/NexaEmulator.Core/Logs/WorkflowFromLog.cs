@@ -149,7 +149,7 @@ namespace NexaEmulator.Logs
             if (steps is null) throw new ArgumentNullException(nameof(steps));
             var plan = new WorkflowFromLog(new WorkflowModel(id, name)
             {
-                Description = "로그에서 만든 재현. 설비가 바꾼 값을 쓰고 클라이언트의 쓰기를 기다린다.",
+                Description = "로그에서 만든 재현. 설비가 바꾼 값을 쓰고 클라이언트의 쓰기를 대기.",
                 Trigger = new TriggerSpec { Kind = TriggerKind.Manual, Written = true },
             });
             var last = new Dictionary<PlcItem, string>();
@@ -162,7 +162,7 @@ namespace NexaEmulator.Logs
             {
                 var model = plan.Model;
                 if (model.Nodes.Count >= MaxNodes)
-                    throw new FormatException("노드가 " + MaxNodes.ToString(CultureInfo.InvariantCulture) + "개를 넘는다. 태그나 시간을 골라 줄인다.");
+                    throw new FormatException("노드가 " + MaxNodes.ToString(CultureInfo.InvariantCulture) + "개를 넘음. 태그나 시간을 골라 범위 축소 필요.");
                 var at = model.Nodes.Count;
                 var node = model.AddNode(EmulatorNodeTypes.Find(type)!,
                     WorkflowModel.LayoutMargin + at % NodesPerRow * WorkflowModel.LayoutColumnStep, WorkflowModel.LayoutMargin + at / NodesPerRow * WorkflowModel.LayoutRowStep);

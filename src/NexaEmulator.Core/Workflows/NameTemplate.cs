@@ -62,10 +62,10 @@ namespace NexaEmulator.Workflows
             var newTag = Expand(tag, variables);
             var newItem = item is null ? null : Expand(item, variables);
             var used = " (" + string.Join(", ", VariablesOf(tag).Concat(VariablesOf(item)).Distinct(StringComparer.OrdinalIgnoreCase).Select(v => "$" + v + " = " + ValueTemplate.Variable(variables, "$" + v))) + ")";
-            var block = catalog.FindBlock(newTag) ?? throw new KeyNotFoundException("태그(블록) '" + newTag + "'가 없다" + used + "." + catalog.MissingBlock(newTag).Hint);
+            var block = catalog.FindBlock(newTag) ?? throw new KeyNotFoundException("태그(블록) '" + newTag + "' 없음" + used + "." + catalog.MissingBlock(newTag).Hint);
             var found = newItem is null ? null : block.FindItem(newItem);
             if (newItem != null && newItem != ReadEntry.AllItems && found is null)
-                throw new KeyNotFoundException("블록 " + block.Name + "에 항목 '" + newItem + "'가 없다" + used + "." + catalog.MissingItem(block, newTag, newItem).Hint);
+                throw new KeyNotFoundException("블록 " + block.Name + "에 항목 '" + newItem + "' 없음" + used + "." + catalog.MissingItem(block, newTag, newItem).Hint);
             resolved?.Add(new ResolvedName(item is null ? tag : tag + "." + item, newItem is null ? newTag : newTag + "." + newItem,
                 found is null ? block.Address : block.ItemAddress(found), inValue));
             return (newTag, newItem);
@@ -182,7 +182,7 @@ namespace NexaEmulator.Workflows
         }
 
         /// <summary>
-        /// 항목을 비웠을 때 무엇을 보는지 적은 글("비워 두면 하나뿐인 항목을 본다: …"). 항목을 적었거나 태그가 비었으면 빈 글.
+        /// 항목을 비웠을 때 무엇을 보는지 적은 글("비워 두면 하나뿐인 항목 사용: …"). 항목을 적었거나 태그가 비었으면 빈 글.
         /// 없는 블록이거나 맞는 블록의 항목이 모두 여럿이라 비울 수 없을 때도 빈 글이다(그때는 <see cref="WorkflowModel.FindTagProblems"/>의 경고가 말한다).
         /// </summary>
         public static string DescribeEmptyItem(string? tag, string? item, TagCatalog catalog)
@@ -192,9 +192,9 @@ namespace NexaEmulator.Workflows
             var single = blocks.Where(b => b.Items.Count == 1).Select(b => b.Items[0].Name).ToList();
             if (single.Count == 0) return string.Empty;
             var names = single.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var text = names.Count == 1 ? "비워 두면 하나뿐인 항목을 본다: " + names[0] : "비워 두면 블록마다 하나뿐인 항목을 본다.";
+            var text = names.Count == 1 ? "비워 두면 하나뿐인 항목 사용: " + names[0] : "비워 두면 블록마다 하나뿐인 항목 사용.";
             var many = blocks.Count - single.Count;
-            return many == 0 ? text : text.TrimEnd('.') + ". 항목이 여럿인 블록 " + many + "개는 항목을 적어야 볼 수 있다.";
+            return many == 0 ? text : text.TrimEnd('.') + ". 항목이 여럿인 블록 " + many + "개는 항목 입력 필요.";
         }
 
         /// <summary>변수가 든 태그·항목의 문제. 맞는 블록이나 항목이 하나도 없을 때만 말한다. 문제가 없으면 null.</summary>
@@ -214,13 +214,13 @@ namespace NexaEmulator.Workflows
             }
 
             var blocks = FindBlocks(tag, catalog);
-            if (blocks.Count == 0) return (HasVariables(tag) ? "'" + tag + "'에 맞는 태그(블록)가 없다." : "태그(블록) '" + tag + "'가 없다." + catalog.MissingBlock(tag).Hint, false);
+            if (blocks.Count == 0) return (HasVariables(tag) ? "'" + tag + "'에 맞는 태그(블록) 없음." : "태그(블록) '" + tag + "' 없음." + catalog.MissingBlock(tag).Hint, false);
             var shown = blocks.Count == 1 ? "블록 " + blocks[0].Name : "'" + tag + "'에 맞는 블록 " + blocks.Count + "개";
             if (item is null)
-                return needsOneItem && blocks.All(b => b.Items.Count != 1) ? (shown + "에는 항목이 여럿이라 항목을 적어야 한다.", true) : ((string, bool)?)null;
+                return needsOneItem && blocks.All(b => b.Items.Count != 1) ? (shown + "에는 항목이 여럿이라 항목 입력 필요.", true) : ((string, bool)?)null;
             if (item == ReadEntry.AllItems) return null;
             var regex = ToRegex(item);
-            return blocks.Any(b => b.Items.Any(i => regex.IsMatch(i.Name))) ? ((string, bool)?)null : (shown + "에 " + (HasVariables(item) ? "맞는 항목이 없다: '" + item + "'." : "항목 '" + item + "'가 없다."), true);
+            return blocks.Any(b => b.Items.Any(i => regex.IsMatch(i.Name))) ? ((string, bool)?)null : (shown + "에 " + (HasVariables(item) ? "맞는 항목 없음: '" + item + "'." : "항목 '" + item + "' 없음."), true);
         }
 
         /// <summary>수 글의 앞을 0으로 채운다(<c>00</c>이면 두 자리). 맞출 것이 없으면 그대로.</summary>
@@ -228,7 +228,7 @@ namespace NexaEmulator.Workflows
         {
             if (format.Length == 0) return value;
             if (!long.TryParse(value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
-                throw new FormatException(where + ": 값 '" + value + "'이 정수가 아니라 자리를 맞출 수 없다.");
+                throw new FormatException(where + ": 값 '" + value + "'이 정수가 아니라 자리 맞추기 불가.");
             return number.ToString(format, CultureInfo.InvariantCulture);
         }
 
@@ -236,9 +236,9 @@ namespace NexaEmulator.Workflows
         {
             if (!HasVariables(name)) return;
             if (ValueTemplate.HasBraces(VariablePattern.Replace(name!, string.Empty)))
-                throw new FormatException("이름 '" + name + "'을 읽지 못했다. 이름 안에는 {$변수}나 {$변수:00}만 쓴다. 다른 항목의 값은 plc.read로 변수에 먼저 넣는다.");
+                throw new FormatException("이름 '" + name + "'을 읽지 못함. 이름 안에는 {$변수}나 {$변수:00}만 가능. 다른 항목의 값은 plc.read로 변수에 먼저 저장 필요.");
             foreach (var variable in VariablesOf(name))
-                if (!RunVariables.IsValidName(variable)) throw new FormatException("이름 '" + name + "'의 변수 이름 '" + variable + "'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).");
+                if (!RunVariables.IsValidName(variable)) throw new FormatException("이름 '" + name + "'의 변수 이름 '" + variable + "'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).");
         }
     }
 }

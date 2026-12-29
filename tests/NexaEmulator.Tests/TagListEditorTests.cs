@@ -60,13 +60,13 @@ namespace NexaEmulator.Tests
         }
 
         [Theory]
-        [InlineData(ListKind.Conditions, "", "MODE", "1", "", null, "태그를 고른다")]
-        [InlineData(ListKind.Conditions, "A", "B", "1;2", "", null, "조건의 값에는 ;를 쓸 수 없다")]
+        [InlineData(ListKind.Conditions, "", "MODE", "1", "", null, "태그 선택 필요")]
+        [InlineData(ListKind.Conditions, "A", "B", "1;2", "", null, "조건의 값에는 ; 사용 불가")]
         [InlineData(ListKind.Conditions, "A B", "C", "1", "", null, "이름에는 빈칸")]
-        [InlineData(ListKind.Writes, "", "RESULT", "1", "", null, "태그를 고른다")]
-        [InlineData(ListKind.Writes, "ONLY", "", "1", "", "NODE", "항목을 고른다")]
-        [InlineData(ListKind.Reads, "REQ", "QTY", "", "", null, "변수 이름을 적는다")]
-        [InlineData(ListKind.Reads, "", "", "", "lot", null, "태그를 고른다")]
+        [InlineData(ListKind.Writes, "", "RESULT", "1", "", null, "태그 선택 필요")]
+        [InlineData(ListKind.Writes, "ONLY", "", "1", "", "NODE", "항목 선택 필요")]
+        [InlineData(ListKind.Reads, "REQ", "QTY", "", "", null, "변수 이름 입력 필요")]
+        [InlineData(ListKind.Reads, "", "", "", "lot", null, "태그 선택 필요")]
         public void Lines_that_cannot_be_written_say_why(ListKind kind, string tag, string item, string value, string variable, string? nodeTag, string expected) =>
             Assert.Contains(expected, ListText.Problem(kind, new ListLine(tag, item, value, null, variable), nodeTag));
 

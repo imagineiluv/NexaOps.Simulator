@@ -94,10 +94,10 @@ namespace NexaEmulator.Tests
 
             var problems = ValueTemplate.Check("노드 a 값", "{NO_TAG.X} {EQ01_LOT_START_REQ.NOPE} {EQ01_LOT_START_REQ}", catalog).ToList();
             Assert.Equal(3, problems.Count);
-            Assert.Contains("'NO_TAG'가 없다", problems[0]);
-            Assert.Contains("항목 'NOPE'가 없다", problems[1]);
+            Assert.Contains("'NO_TAG' 없음", problems[0]);
+            Assert.Contains("항목 'NOPE' 없음", problems[1]);
             Assert.Contains("항목이 3개라", problems[2]);
-            Assert.Contains("닫는 '}'가 없다", Assert.Single(ValueTemplate.Check("노드 a 값", "{EQ01_STATUS.MODE", catalog)));
+            Assert.Contains("닫는 '}' 없음", Assert.Single(ValueTemplate.Check("노드 a 값", "{EQ01_STATUS.MODE", catalog)));
         }
 
         [Fact]
@@ -119,7 +119,7 @@ namespace NexaEmulator.Tests
             device.WriteItem("EQ01_LOT_START_REQ", "QTY", ValueTemplate.Expand("{EQ01_LOT_START_REQ.QTY+1%}", device));
             Assert.Equal("0", device.ReadItem("EQ01_LOT_START_REQ", "QTY"));
 
-            Assert.Contains("돌릴(%) 수 없다", Assert.Single(ValueTemplate.Check("노드 a 값", "{EQ01_LOT_START_REQ.LOT_ID+1%} {EQ01_LOT_START_REQ.QTY+1%}", catalog)));
+            Assert.Contains("돌리기(%) 불가", Assert.Single(ValueTemplate.Check("노드 a 값", "{EQ01_LOT_START_REQ.LOT_ID+1%} {EQ01_LOT_START_REQ.QTY+1%}", catalog)));
         }
 
         [Fact]

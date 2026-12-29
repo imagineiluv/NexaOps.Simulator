@@ -134,7 +134,7 @@ namespace NexaEmulator.Workflows
 
             foreach (var (where, property, names) in new[] { ("트리거 항목", "item", Used(Item)), ("트리거 값", "value", Used(Value)), ("트리거 함께 볼 조건", "also", also) })
                 foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !known.Contains(n)))
-                    yield return new TagProblem(where, "변수 $" + name + "의 값을 알 수 없어 트리거가 걸리지 않는다. 트리거에는 태그에 넣은 변수와 $" + TriggerTarget.BlockVariable + "만 쓴다.", null, null, property);
+                    yield return new TagProblem(where, "변수 $" + name + "의 값을 알 수 없어 트리거가 동작하지 않음. 트리거에는 태그에 넣은 변수와 $" + TriggerTarget.BlockVariable + "만 가능.", null, null, property);
         }
 
         /// <summary>실행할 수 없는 설정이면 그 이유. 괜찮으면 null.</summary>
@@ -143,8 +143,8 @@ namespace NexaEmulator.Workflows
             switch (Kind)
             {
                 case TriggerKind.Write:
-                    if (string.IsNullOrWhiteSpace(Tag)) return "트리거에 tag가 필요하다(item은 블록에 항목이 하나뿐이면 비워도 된다).";
-                    if (Value is null) return "트리거에 value가 필요하다.";
+                    if (string.IsNullOrWhiteSpace(Tag)) return "트리거에 tag 필요(item은 블록에 항목이 하나뿐이면 생략 가능).";
+                    if (Value is null) return "트리거에 value 필요.";
                     try
                     {
                         Condition.Normalize(Op);
@@ -158,7 +158,7 @@ namespace NexaEmulator.Workflows
 
                     return null;
                 case TriggerKind.Interval:
-                    return IntervalMs < 50 ? "트리거 간격(intervalMs)은 50 이상이어야 한다." : null;
+                    return IntervalMs < 50 ? "트리거 간격(intervalMs)은 50 이상 필요." : null;
                 default:
                     return null;
             }

@@ -31,7 +31,7 @@ namespace NexaEmulator.Tags
 
         public bool IsComplete => Value != null;
 
-        public string ValueText => Value ?? "(일부만 썼다)";
+        public string ValueText => Value ?? "(일부만 씀)";
 
         /// <summary>
         /// 화면에 보일 값. 배율 없는 정수(I, SI)는 워드 값을 16진수로 붙인다: "25 (0x0019)", SI 1워드 "-1 (0xFFFF)".

@@ -54,7 +54,7 @@ namespace NexaEmulator.Tests
             Assert.Empty(found[2].Suggestions);
 
             // 없는 이름은 고른 것으로 치지 않는다.
-            Assert.Contains("없다", fixes.Choose(found[0], "LOT_START_REPLI"));
+            Assert.Contains("없음", fixes.Choose(found[0], "LOT_START_REPLI"));
             Assert.False(fixes.Plan().CanApply);
 
             // 블록을 고르면 그 블록에 없는 항목이 이어서 나온다.

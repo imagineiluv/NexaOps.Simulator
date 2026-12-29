@@ -35,15 +35,15 @@ namespace NexaEmulator.Workflows
             var lines = ToLines(block, parts);
             if (parts.Length > block.Items.Count)
             {
-                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개인데 값이 " + parts.Length + "개라 실행하면 실패한다." +
-                              (block.Items.Any(i => i.Representation == ItemRepresentation.A) ? " 글자 값 안의 쉼표에서도 나뉜다." : string.Empty), lines);
+                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Length + "개. 실행하면 실패." +
+                              (block.Items.Any(i => i.Representation == ItemRepresentation.A) ? " 글자 값 안의 쉼표에서도 나뉨." : string.Empty), lines);
                 yield break;
             }
 
             // 변수 하나에 쉼표로 이은 값이 통째로 들 수 있다.
             if (parts.Length < block.Items.Count && !HasVariable(value))
             {
-                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개인데 값이 " + parts.Length + "개다. " + block.Items[parts.Length - 1].Name + "까지만 쓰고 나머지는 그대로 둔다.", lines);
+                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Length + "개. " + block.Items[parts.Length - 1].Name + "까지만 쓰고 나머지는 그대로 둠.", lines);
                 lines = null;
             }
 

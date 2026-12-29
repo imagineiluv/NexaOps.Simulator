@@ -67,8 +67,8 @@ namespace NexaEmulator.Tests
             var checkedProblems = InitValues.Check(catalog);
             Assert.Equal(3, checkedProblems.Count);
             Assert.Contains(checkedProblems, p => p.StartsWith("IOConfig 초기값 REPLY 'x': ", StringComparison.Ordinal));
-            Assert.Contains(checkedProblems, p => p.Contains("TOO_MANY") && p.Contains("항목은 2개인데 값이 3개다"));
-            Assert.Contains(checkedProblems, p => p.Contains("NOWHERE") && p.Contains("MAP에 블록 NO_SUCH_BLOCK이 없다"));
+            Assert.Contains(checkedProblems, p => p.Contains("TOO_MANY") && p.Contains("항목은 2개, 값은 3개"));
+            Assert.Contains(checkedProblems, p => p.Contains("NOWHERE") && p.Contains("MAP에 블록 NO_SUCH_BLOCK 없음"));
 
             await using var device = new PlcDevice("EQ01_PLC", IPAddress.Loopback, 0, catalog);
             device.WriteItem("EQ_STATUS", "MODE", "9");

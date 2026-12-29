@@ -107,7 +107,7 @@ namespace NexaEmulator.Testing
 
         /// <summary>모양이 틀린 파일을 알릴 때 붙이는 말: 기대 하나의 예와 쓸 수 있는 키. 오류 글만 보고도 다음에 맞게 고치게 한다.</summary>
         internal static readonly string Shape =
-            "기대는 이렇게 적는다: expectations: [{ device: 장치, when: 블록.항목 = 1, then: 블록.항목 = 0, within: 3s }]. 쓸 수 있는 키: 맨 위 " + Keys(typeof(ExpectationFile)) +
+            "기대 입력 예: expectations: [{ device: 장치, when: 블록.항목 = 1, then: 블록.항목 = 0, within: 3s }]. 쓸 수 있는 키: 맨 위 " + Keys(typeof(ExpectationFile)) +
             " / 기대 " + Keys(typeof(Expectation)) + " / client 단계 " + Keys(typeof(ClientStep)) + ".";
 
         private static string Keys(Type type) => string.Join(", ", KeyNames(type));
@@ -152,7 +152,7 @@ namespace NexaEmulator.Testing
             var others = unknown.Where(k => k.Start.Line != first.Start.Line || k.Start.Column != first.Start.Column)
                 .OrderBy(k => k.Start.Line).Select(k => k.Start.Line + "행 " + k.Value).ToList();
             if (others.Count == 0) return string.Empty;
-            return " 모르는 키가 더 있다: " + string.Join(", ", others.Take(MaxOtherKeys)) + (others.Count > MaxOtherKeys ? " 외 " + (others.Count - MaxOtherKeys) + "개" : string.Empty) + ".";
+            return " 모르는 키 더 있음: " + string.Join(", ", others.Take(MaxOtherKeys)) + (others.Count > MaxOtherKeys ? " 외 " + (others.Count - MaxOtherKeys) + "개" : string.Empty) + ".";
 
             void Collect(YamlMappingNode node, Type type)
             {
@@ -201,20 +201,20 @@ namespace NexaEmulator.Testing
         public void Validate()
         {
             _ = TimeoutValue;
-            if (Expectations.Count == 0 && Client.Count == 0) throw new FormatException("expectations에 기대가 하나도 없다(client 단계만 적어도 된다).");
-            if (Expectations.Any(e => e is null)) throw new FormatException("expectations에 빈 항목(- 만 있는 줄)이 있다.");
-            if (Run.Any(r => r is null)) throw new FormatException("run에 빈 항목(- 만 있는 줄)이 있다.");
-            if (Client.Any(c => c is null)) throw new FormatException("client에 빈 항목(- 만 있는 줄)이 있다.");
+            if (Expectations.Count == 0 && Client.Count == 0) throw new FormatException("expectations에 기대 없음. 하나 이상 필요(client 단계만 있어도 가능).");
+            if (Expectations.Any(e => e is null)) throw new FormatException("expectations에 빈 항목(- 만 있는 줄) 있음.");
+            if (Run.Any(r => r is null)) throw new FormatException("run에 빈 항목(- 만 있는 줄) 있음.");
+            if (Client.Any(c => c is null)) throw new FormatException("client에 빈 항목(- 만 있는 줄) 있음.");
             for (var i = 0; i < Expectations.Count; i++) Expectations[i].Validate(i + 1);
             for (var i = 0; i < Client.Count; i++) Client[i].Validate(i + 1);
             foreach (var run in Run)
             {
-                if (string.IsNullOrWhiteSpace(run.Workflow)) throw new FormatException("run의 workflow가 비어 있다.");
+                if (string.IsNullOrWhiteSpace(run.Workflow)) throw new FormatException("run의 workflow가 비어 있음.");
                 _ = run.DelayValue;
             }
 
             var twice = Expectations.GroupBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-            if (twice != null) throw new FormatException("기대 이름 '" + twice.Key + "'가 두 번 나온다.");
+            if (twice != null) throw new FormatException("기대 이름 '" + twice.Key + "' 중복.");
         }
     }
 
@@ -276,11 +276,11 @@ namespace NexaEmulator.Testing
             var where = number + "번째 client 단계";
             var hasWrite = !string.IsNullOrWhiteSpace(Write);
             var hasWait = !string.IsNullOrWhiteSpace(Wait);
-            if (hasWrite && hasWait) throw new FormatException(where + ": write와 wait는 한 단계에 하나만 적는다(단계를 둘로 나눈다).");
+            if (hasWrite && hasWait) throw new FormatException(where + ": write와 wait는 한 단계에 하나만 가능. 단계 분리 필요.");
             if (!hasWrite && !hasWait && string.IsNullOrWhiteSpace(Delay))
-                throw new FormatException(where + ": write(쓸 값), wait(기다릴 조건), delay(쉬기) 중 하나를 적는다.");
+                throw new FormatException(where + ": write(쓸 값), wait(기다릴 조건), delay(쉬기) 중 하나 필요.");
             if (!hasWait && (!string.IsNullOrWhiteSpace(Within) || !string.IsNullOrWhiteSpace(Match)))
-                throw new FormatException(where + ": within·match는 wait와 함께 쓴다.");
+                throw new FormatException(where + ": within·match는 wait와 함께 사용.");
             try
             {
                 _ = WithinValue;
@@ -353,10 +353,10 @@ namespace NexaEmulator.Testing
             var where = number + "번째 기대" + (string.IsNullOrWhiteSpace(Name) ? string.Empty : "(" + Name!.Trim() + ")");
             var hasNever = !string.IsNullOrWhiteSpace(Never);
             if (hasNever && (!string.IsNullOrWhiteSpace(When) || !string.IsNullOrWhiteSpace(Then)))
-                throw new FormatException(where + ": never는 when·then과 함께 쓰지 않는다.");
+                throw new FormatException(where + ": never는 when·then과 함께 사용 불가.");
             if (!hasNever && string.IsNullOrWhiteSpace(Then))
-                throw new FormatException(where + ": then(참이 돼야 할 조건)이나 never(참이 되면 안 되는 조건)를 적는다.");
-            if (Count < 0) throw new FormatException(where + ": count는 0 이상이다.");
+                throw new FormatException(where + ": then(참이 돼야 할 조건)이나 never(참이 되면 안 되는 조건) 필요.");
+            if (Count < 0) throw new FormatException(where + ": count는 0 이상 필요.");
             try
             {
                 _ = WithinValue;
@@ -424,11 +424,11 @@ namespace NexaEmulator.Testing
 
                 // 8K 모델은 then을 "그러면 할 일"로 읽고 action: plc.write, writes: ...를 적었다.
                 if (Compares && block is null && (name == "action" || name == "writes"))
-                    throw Wrong(key, "조건에 할 일(" + name + ")을 적었다. when·then은 시키는 말이 아니라 참이 되어야 할 값이다. 'writes: 블록.항목 = 1'이 아니라 'then: 블록.항목 = 1'로 적는다" +
-                                     "(쓰는 일은 워크플로우가 하고, 기대 파일은 그 결과를 본다).");
-                if (parser.Accept<SequenceStart>(out _)) throw Wrong(key, "'" + name + "'에 값이 목록으로 적혀 있다. '" + name + " = 값'처럼 값 하나를 적는다.");
+                    throw Wrong(key, "조건 자리에 할 일(" + name + ") 있음. when·then은 시키는 말이 아니라 참이 되어야 할 값. 'writes: 블록.항목 = 1'이 아니라 'then: 블록.항목 = 1'로 입력 필요" +
+                                     "(쓰는 일은 워크플로우가 하고, 기대 파일은 그 결과를 확인).");
+                if (parser.Accept<SequenceStart>(out _)) throw Wrong(key, "'" + name + "'의 값이 목록임. '" + name + " = 값'처럼 값 하나만 입력 필요.");
                 if (block is null && name == "within")
-                    throw Wrong(key, "within은 조건 안이 아니라 그 옆에 적는다: 'wait: 블록.항목 = 값' 다음 줄에 wait와 같은 들여쓰기로 'within: 5s'.");
+                    throw Wrong(key, "within은 조건 안이 아니라 그 옆에 입력 필요: 'wait: 블록.항목 = 값' 다음 줄에 wait와 같은 들여쓰기로 'within: 5s'.");
                 var value = read(typeof(string)) as string;
                 if (block is null && (name == "tag" || name == "item" || name == "value")) fields.Add((key, value));
                 else parts.Add(Part(key, name, value));
@@ -451,11 +451,11 @@ namespace NexaEmulator.Testing
             if (value is null)
             {
                 // { REQ = 1 }처럼 글을 통째로 키 자리에 적었으면 그 글이다.
-                if (key.Value.IndexOfAny(new[] { '=', '<', '>' }) < 0) throw Wrong(key, "'" + name + "'에 값이 없다. '" + name + " = 값'처럼 적는다.");
+                if (key.Value.IndexOfAny(new[] { '=', '<', '>' }) < 0) throw Wrong(key, "'" + name + "'에 값 없음. '" + name + " = 값'처럼 입력 필요.");
                 return name;
             }
 
-            if (value.IndexOfAny(new[] { ';', '\r', '\n' }) >= 0) throw Wrong(key, "'" + name + "'의 값에 ;나 줄바꿈이 있다. 값 하나만 적는다.");
+            if (value.IndexOfAny(new[] { ';', '\r', '\n' }) >= 0) throw Wrong(key, "'" + name + "'의 값에 ;나 줄바꿈 있음. 값 하나만 입력 필요.");
             return Compares && Comparison.IsMatch(value) ? name + " " + value.Trim() : name + " = " + value;
         }
 

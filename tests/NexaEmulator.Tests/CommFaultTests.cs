@@ -194,8 +194,8 @@ namespace NexaEmulator.Tests
 
             lock (notices)
             {
-                Assert.Contains("화면에서 연결을 끊었다.", notices);
-                Assert.Contains("1초마다 끊기: 연결을 끊었다.", notices);
+                Assert.Contains("화면에서 연결을 끊음.", notices);
+                Assert.Contains("1초마다 끊기: 연결을 끊음.", notices);
             }
         }
 
@@ -276,7 +276,7 @@ namespace NexaEmulator.Tests
                 lock (warnings)
                 {
                     var warning = Assert.Single(warnings);
-                    Assert.StartsWith("300ms 안에 시뮬레이터 응답이 오지 않았다: 0401 0000 D2000×1. 클라이언트 연결(", warning);
+                    Assert.StartsWith("300ms 안에 시뮬레이터 응답이 오지 않음: 0401 0000 D2000×1. 클라이언트 연결(", warning);
                 }
             }
             finally
@@ -412,7 +412,7 @@ namespace NexaEmulator.Tests
             var got = await client.ReadToEndAsync(); // 머리 9 + 종료 코드 2 + 데이터 4 = 15바이트의 앞 7바이트
             Assert.Equal(7, got.Length);
             Assert.Equal(new byte[] { 0xD0, 0x00 }, got.Take(2).ToArray());
-            lock (notices) Assert.Equal("응답 7/15바이트만 보내고 끊었다: 0401 0000 D2000×2", Assert.Single(notices));
+            lock (notices) Assert.Equal("응답 7/15바이트만 보내고 끊음: 0401 0000 D2000×2", Assert.Single(notices));
 
             // 횟수 1을 썼다. 다시 붙으면 정상이다.
             using var again = await McTestClient.ConnectAsync(device.LocalEndPoint!.Port);

@@ -21,7 +21,7 @@ namespace NexaEmulator.Workflows
         public WorkflowHistory(WorkflowModel model, int limit = DefaultLimit)
         {
             if (model is null) throw new ArgumentNullException(nameof(model));
-            if (limit < 2) throw new ArgumentOutOfRangeException(nameof(limit), "2 이상이어야 한다.");
+            if (limit < 2) throw new ArgumentOutOfRangeException(nameof(limit), "2 이상 필요.");
             _limit = limit;
             _states.Add(new Entry(model.Snapshot(), null));
         }

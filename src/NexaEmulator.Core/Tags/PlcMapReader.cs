@@ -70,20 +70,20 @@ namespace NexaEmulator.Tags
                 var name = Value(element, "Name") ?? Value(element, "Key");
                 if (string.IsNullOrWhiteSpace(name))
                 {
-                    warnings.Add(where + "블록 이름(Name)이 없다.");
+                    warnings.Add(where + "블록 이름(Name) 없음.");
                     continue;
                 }
 
                 if (!McDeviceInfo.TryParse(deviceText.Trim().TrimEnd('*'), out var device))
                 {
-                    warnings.Add(where + "블록 " + name + ": 장치 코드 '" + deviceText + "'를 모른다.");
+                    warnings.Add(where + "블록 " + name + ": 알 수 없는 장치 코드 '" + deviceText + "'.");
                     continue;
                 }
 
                 if (!DeviceAddress.TryParseNumber(device, Value(element, "HeadDevice"), out var head))
                 {
                     warnings.Add(where + "블록 " + name + ": HeadDevice '" + Value(element, "HeadDevice") + "'를 " +
-                                 (DeviceAddress.UsesHexNumber(device) ? "16진" : "10진") + " 장치 번호로 읽지 못했다.");
+                                 (DeviceAddress.UsesHexNumber(device) ? "16진" : "10진") + " 장치 번호로 읽지 못함.");
                     continue;
                 }
 
@@ -95,14 +95,14 @@ namespace NexaEmulator.Tags
                     if (item is null) continue;
                     if (items.Any(i => string.Equals(i.Name, item.Name, StringComparison.OrdinalIgnoreCase)))
                     {
-                        warnings.Add(Where(itemElement) + "블록 " + name + ": 항목 " + item.Name + "이 두 번 있다. 뒤의 것은 버린다.");
+                        warnings.Add(Where(itemElement) + "블록 " + name + ": 항목 " + item.Name + " 중복. 앞의 것만 사용.");
                         continue;
                     }
 
                     items.Add(item);
                 }
 
-                if (items.Count == 0) warnings.Add(where + "블록 " + name + ": 항목이 없다.");
+                if (items.Count == 0) warnings.Add(where + "블록 " + name + ": 항목 없음.");
 
                 var used = items.Count == 0 ? 1 : items.Max(i => i.End);
                 var points = used;
@@ -111,17 +111,17 @@ namespace NexaEmulator.Tags
                 {
                     if (!int.TryParse(pointsText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out points) || points < 1)
                     {
-                        warnings.Add(where + "블록 " + name + ": Points '" + pointsText + "'가 1 이상의 10진 정수가 아니다.");
+                        warnings.Add(where + "블록 " + name + ": Points '" + pointsText + "' 사용 불가. 1 이상의 10진 정수 필요.");
                         continue;
                     }
 
                     foreach (var item in items.Where(i => i.End > points))
-                        warnings.Add(where + "블록 " + name + ": 항목 " + item.Name + "이 블록 크기(" + points + ")를 넘는다(" + item.End + "까지).");
+                        warnings.Add(where + "블록 " + name + ": 항목 " + item.Name + "이 블록 크기(" + points + ")를 넘음(" + item.End + "까지).");
                 }
 
                 if (!names.Add(name!))
                 {
-                    warnings.Add(where + "블록 " + name + "이 두 번 정의됐다. 뒤의 것은 버린다.");
+                    warnings.Add(where + "블록 " + name + " 중복 정의. 앞의 것만 사용.");
                     continue;
                 }
 
@@ -182,13 +182,13 @@ namespace NexaEmulator.Tags
                 var name = Value(group, "Name");
                 if (string.IsNullOrWhiteSpace(name))
                 {
-                    warnings.Add(Where(group) + "ItemGroup 이름(Name)이 없다.");
+                    warnings.Add(Where(group) + "ItemGroup 이름(Name) 없음.");
                     continue;
                 }
 
                 if (groups.ContainsKey(name!.Trim()))
                 {
-                    warnings.Add(Where(group) + "ItemGroup " + name + "이 두 번 정의됐다. 뒤의 것은 버린다.");
+                    warnings.Add(Where(group) + "ItemGroup " + name + " 중복 정의. 앞의 것만 사용.");
                     continue;
                 }
 
@@ -218,11 +218,11 @@ namespace NexaEmulator.Tags
                     var name = Value(child, "Name");
                     if (string.IsNullOrWhiteSpace(name))
                     {
-                        warnings.Add(Where(child) + "블록 " + blockName + ": ItemGroup 참조에 이름(Name)이 없다.");
+                        warnings.Add(Where(child) + "블록 " + blockName + ": ItemGroup 참조에 이름(Name) 없음.");
                     }
                     else if (!groups.TryGetValue(name!.Trim(), out var group))
                     {
-                        warnings.Add(Where(child) + "블록 " + blockName + ": ItemGroup '" + name + "'이 ItemGroupCollection에 없다.");
+                        warnings.Add(Where(child) + "블록 " + blockName + ": ItemGroup '" + name + "'이 ItemGroupCollection에 없음.");
                     }
                     else
                     {
@@ -238,7 +238,7 @@ namespace NexaEmulator.Tags
             var name = Value(element, "Name") ?? Value(element, "Key");
             if (string.IsNullOrWhiteSpace(name))
             {
-                warnings.Add(where + "항목 이름(Name)이 없다.");
+                warnings.Add(where + "항목 이름(Name) 없음.");
                 return null;
             }
 
@@ -247,14 +247,14 @@ namespace NexaEmulator.Tags
             var representation = isBitDevice ? ItemRepresentation.BIT : ItemRepresentation.I;
             if (representationText != null && !Enum.TryParse(representationText.Trim(), true, out representation))
             {
-                warnings.Add(label + "Representation '" + representationText + "'를 모른다.");
+                warnings.Add(label + "알 수 없는 Representation '" + representationText + "'.");
                 return null;
             }
 
             var offsetText = (Value(element, "Offset") ?? "0").Trim();
             if (!TryParsePair(offsetText, out var offset, out var bitOffset))
             {
-                warnings.Add(label + "Offset '" + offsetText + "'는 10진 정수나 '워드:비트'(예: 0:10)여야 한다.");
+                warnings.Add(label + "Offset '" + offsetText + "' 사용 불가. 10진 정수나 '워드:비트'(예: 0:10) 필요.");
                 return null;
             }
 
@@ -264,7 +264,7 @@ namespace NexaEmulator.Tags
             var bitPoints = -1;
             if (pointsText != null && !TryParsePair(pointsText, out wordPoints, out bitPoints))
             {
-                warnings.Add(label + "Points '" + pointsText + "'는 10진 정수나 '워드:비트'(예: 0:1)여야 한다.");
+                warnings.Add(label + "Points '" + pointsText + "' 사용 불가. 10진 정수나 '워드:비트'(예: 0:1) 필요.");
                 return null;
             }
 
@@ -272,26 +272,26 @@ namespace NexaEmulator.Tags
             {
                 if (isBitDevice)
                 {
-                    warnings.Add(label + "비트 장치에는 '워드:비트' Offset을 쓸 수 없다.");
+                    warnings.Add(label + "비트 장치에는 '워드:비트' Offset 사용 불가.");
                     return null;
                 }
 
                 // 비트 수는 Points의 비트 쪽, 없으면 워드 쪽×16.
                 points = bitPoints >= 0 ? bitPoints : wordPoints * 16;
                 if (pointsText != null && bitPoints < 0)
-                    warnings.Add(label + "'워드:비트' Offset에는 Points도 '워드:비트'로 적어야 한다(MAP 검사 오류).");
+                    warnings.Add(label + "'워드:비트' Offset에는 Points도 '워드:비트'로 입력 필요(MAP 검사 오류).");
                 if (representation == ItemRepresentation.BIT && pointsText != null && wordPoints < points)
                 {
                     warnings.Add(label + "Points '" + pointsText + "': 클라이언트 PLC 드라이버는 BINARY 통신에서 이 BIT 항목을 앞 " +
                                  wordPoints + "비트만" + (wordPoints == 0 ? "(빈 값으로)" : string.Empty) +
-                                 " 읽고, 쓰기는 오류를 낸다. 에뮬레이터는 " + points + "비트를 다 보인다.");
+                                 " 읽고, 쓰기는 오류. 에뮬레이터는 " + points + "비트를 모두 표시.");
                 }
             }
             else
             {
                 if (pointsText != null && bitPoints >= 0)
                 {
-                    warnings.Add(label + "Points '" + pointsText + "'는 '워드:비트' Offset에만 쓴다.");
+                    warnings.Add(label + "Points '" + pointsText + "'는 '워드:비트' Offset에만 사용.");
                     return null;
                 }
 
@@ -303,15 +303,15 @@ namespace NexaEmulator.Tags
                 }
 
                 if (isBitDevice && representation != ItemRepresentation.BIT)
-                    warnings.Add(label + "비트 장치 항목은 Representation이 BIT여야 한다(MAP 검사 오류).");
+                    warnings.Add(label + "비트 장치 항목의 Representation은 BIT 필요(MAP 검사 오류).");
                 if (!isBitDevice && representation == ItemRepresentation.BIT)
-                    warnings.Add(label + "워드 단위 BIT 항목은 클라이언트 PLC 드라이버가 읽기와 쓰기를 다르게 처리한다. 비트는 Offset='워드:비트'로 적는 것이 맞다.");
+                    warnings.Add(label + "워드 단위 BIT 항목은 클라이언트 PLC 드라이버가 읽기와 쓰기를 다르게 처리. 비트는 Offset='워드:비트'로 입력 필요.");
                 if (!isBitDevice) WarnWordPoints(label, representation, points, warnings);
             }
 
             if (points < 1)
             {
-                warnings.Add(label + "Points '" + pointsText + "'가 1 이상이 아니다.");
+                warnings.Add(label + "Points '" + pointsText + "' 사용 불가. 1 이상 필요.");
                 return null;
             }
 
@@ -320,7 +320,7 @@ namespace NexaEmulator.Tags
             if (!string.IsNullOrWhiteSpace(multiplierText) &&
                 !double.TryParse(multiplierText!.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out multiplier))
             {
-                warnings.Add(label + "Multiplier '" + multiplierText + "'는 숫자가 아니다. 1로 둔다.");
+                warnings.Add(label + "Multiplier '" + multiplierText + "'는 숫자가 아님. 1로 사용.");
                 multiplier = 1;
             }
 
@@ -333,14 +333,14 @@ namespace NexaEmulator.Tags
             {
                 case ItemRepresentation.I:
                 case ItemRepresentation.SI:
-                    if (points > 2) warnings.Add(label + representation + "는 클라이언트 PLC 드라이버에서 1~2워드만 된다(지금 " + points + ").");
+                    if (points > 2) warnings.Add(label + representation + "는 클라이언트 PLC 드라이버에서 1~2워드만 가능(지금 " + points + ").");
                     break;
                 case ItemRepresentation.DBL:
                 case ItemRepresentation.SDBL:
-                    if (points > 2) warnings.Add(label + representation + "는 1~2워드다(지금 " + points + "). 앞 2워드만 쓴다.");
+                    if (points > 2) warnings.Add(label + representation + "는 1~2워드 필요(지금 " + points + "). 앞 2워드만 사용.");
                     break;
                 case ItemRepresentation.EXP:
-                    if (points != 2) warnings.Add(label + "EXP는 2워드여야 한다(지금 " + points + ").");
+                    if (points != 2) warnings.Add(label + "EXP는 2워드 필요(지금 " + points + ").");
                     break;
             }
         }

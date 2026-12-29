@@ -54,7 +54,7 @@ namespace NexaEmulator.Runtime
                 catch (UnauthorizedAccessException)
                 {
                     // 다른 계정(예: 서비스의 LocalService)이 만든 것을 열 권한이 없다. 그쪽이 돌고 있다.
-                    busy = "다른 계정(서비스 등)에서 같은 설정 파일로 돌고 있다.";
+                    busy = "다른 계정(서비스 등)에서 같은 설정 파일로 실행 중.";
                     return null;
                 }
                 catch (IOException) when (scope == "Global\\")
@@ -64,11 +64,11 @@ namespace NexaEmulator.Runtime
 
                 if (semaphore.WaitOne(0)) return new InstanceGuard(semaphore, scope + name);
                 semaphore.Dispose();
-                busy = "같은 설정 파일로 이미 돌고 있다.";
+                busy = "같은 설정 파일로 이미 실행 중.";
                 return null;
             }
 
-            busy = "실행 중 표시를 만들지 못했다.";
+            busy = "실행 중 표시를 만들지 못함.";
             return null;
         }
 
