@@ -135,8 +135,9 @@ namespace NexaEmulator.Mcp
             "  - name: 거절하지 않는다\n" +
             "    never: LOT_START_REPLY.RESULT = 2\n" +
             "- count: 적어도 일어날 횟수(기본 1, 0이면 안 일어나도 된다). 장치가 여럿이면 맨 위에 device: 장치이름을 적는다(기대나 client 단계마다 따로 적어도 된다).\n" +
-            "- client 단계는 write, wait(within, match), delay 중 하나. expectations 없이 client만 적어도 된다.\n" +
-            "- 클라이언트가 답하지 않는 경우는 client에 그 쓰기를 적지 않는 것으로 시험한다(파일을 따로 둔다). within은 워크플로우가 기다리는 시간보다 길게 적는다(3초를 기다리면 5s). 조건에는 태그.항목의 값만 적는다.";
+            "- 끊김과 통신 이상: link: disconnect|suspend|resume, fault: { response: noResponse|errorEndCode|corrupt|partial, delayMs, scope, tag, count } 또는 fault: off. 실패해야 하는 write에는 fails: true. 조건에 $clients(붙은 클라이언트 수), $listening(1|0)도 쓴다.\n" +
+            "- client 단계는 write, wait(within, match), link, fault, delay 중 하나. expectations 없이 client만 적어도 된다.\n" +
+            "- 클라이언트가 답하지 않는 경우는 client에 그 쓰기를 적지 않는 것으로 시험한다(파일을 따로 둔다). within은 워크플로우가 기다리는 시간보다 길게 적는다(3초를 기다리면 5s). 조건에는 태그.항목의 값과 $clients, $listening만 적는다.";
 
         /// <summary>쓰는 법 모두(예전 emu_nodes와 같다).</summary>
         public const string Guide = Overview + "\n\n" + WorkflowGuide + "\n" + ExpectGuide;

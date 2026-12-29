@@ -60,6 +60,7 @@ namespace NexaEmulator.Testing
                 if (!ofDevice(DeviceOf(file.Client[i].Device))) continue;
                 Edit(steps!.Children[i], "write", "client " + (i + 1) + "번째", t => WriteList.Rewrite(t, null, rename));
                 Edit(steps!.Children[i], "wait", "client " + (i + 1) + "번째", t => ConditionList.Rewrite(t, rename));
+                Edit(Child(steps!.Children[i], "fault"), "tag", "client " + (i + 1) + "번째 fault", t => FaultTag(t, rename));
             }
 
             if (edits.Count == 0)
@@ -95,9 +96,17 @@ namespace NexaEmulator.Testing
                 var change = ofDevice(DeviceOf(step.Device));
                 texts.Add(step.Write is null || !change ? step.Write : WriteList.Rewrite(step.Write, null, rename));
                 texts.Add(Condition(step.Wait, change));
+                texts.Add(step.Fault?.Tag is string tag && change ? FaultTag(tag, rename) : step.Fault?.Tag);
             }
 
             return texts;
+        }
+
+        /// <summary>통신 이상을 넣을 블록 이름. 항목으로 바뀌는 이름은 블록이 아니므로 그대로 둔다.</summary>
+        private static string FaultTag(string tag, TagRename rename)
+        {
+            var (name, item) = rename(tag.Trim(), null);
+            return item is null ? name : tag;
         }
 
         private static string? DeviceOf(string? device) => string.IsNullOrWhiteSpace(device) ? null : device!.Trim();

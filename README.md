@@ -424,11 +424,36 @@ client:
   - delay: 2s                    # write·wait 없이 delay만 적으면 쉬기만 한다
 ```
 
-- 한 단계에 `write`나 `wait` 하나를 적는다. 장치가 여럿이면 `device`도 적는다. `wait`에는 `match: any`도 쓴다.
+- 한 단계에 `write`, `wait`, `link`, `fault` 중 하나를 적는다. 장치가 여럿이면 `device`도 적는다. `wait`에는 `match: any`도 쓴다.
 - `write`는 워크플로우의 쓸 값 목록과 같다(`;`나 줄바꿈으로 나눔). 블록마다 일괄 쓰기 하나를, 처음 나온 블록 순서대로 보낸다. 적은 항목이 걸친 워드(비트 장치는 점)만 보내고, 그 사이의 다른 항목은 보내기 직전의 값을 담는다. 값의 자리표시 `{태그.항목}`은 쓸 때의 값으로 바뀐다. 이름이나 값이 틀리면 띄우기 전에 알린다.
 - `wait`는 메모리가 바뀔 때마다 바로 보므로 잠깐 참이 됐다 돌아가도 놓치지 않는다. 값의 자리표시는 그 단계를 시작할 때 바꾼다.
 - 결과에는 "클라이언트 단계" 하나로 맨 앞에 나온다(끝낸 단계 수/모든 단계 수). 장치가 거절하거나(이상 종료 코드) 응답이 5초 안에 오지 않거나 wait가 제때 참이 되지 않으면 실패한다.
 - `client`가 있으면 단계가 모두 끝나고(실패해도) when·then 기대가 모두 정해질 때 끝난다. never만 있으면 마지막 단계에서 끝나므로, 더 보려면 마지막에 `delay` 단계를 둔다. `expectations` 없이 `client`만 적어도 된다.
+
+**통신 끊기와 통신 이상(`link`, `fault`).** 연결이 끊기거나 답이 없을 때를 기대 파일 하나로 확인한다. 화면의 통신 이상, 원격 제어의 `faults`와 같은 기능이다.
+
+```yaml
+client:
+  - fault: { scope: writes, tag: LOT_START_REQ, response: errorEndCode, endCode: C05B, count: 1 }
+  - write: LOT_START_REQ.REQ = 1
+    fails: true                  # 이 쓰기는 실패해야 통과(거절, 응답 없음, 끊김)
+  - fault: off                   # 모두 끄기
+  - link: suspend                # 끊고 새 접속 막기. disconnect는 끊기만, resume은 다시 받기
+  - wait: $clients = 0           # 붙은 클라이언트가 없을 때까지
+  - link: resume
+  - write: LOT_START_REQ.REQ = 1
+expectations:
+  - name: 끊긴 뒤 다시 붙는다
+    when: $clients = 0
+    then: $clients >= 1
+    within: 10s
+```
+
+- `fault`의 이름은 원격 제어의 `PUT …/faults`와 같다: `scope`, `tag`, `commands`, `delayMs`, `response`, `endCode`, `count`, `probability`, `startAfterSeconds`, `durationSeconds`, `disconnectEverySeconds`. 새로 적으면 앞의 이상을 바꾼다.
+- 조건(when·then·never, `wait`)에 태그 대신 `$clients`(붙은 클라이언트 수)와 `$listening`(접속을 받으면 1, 아니면 0)을 쓴다. `client` 단계의 연결도 `$clients`에 든다. 이 연결은 첫 `write` 때 붙고, 끊으면 다음 `write` 때 다시 붙는다.
+- `link`는 장치에 붙은 모든 연결에 듣는다. 실제 클라이언트 프로그램을 붙여 두면 그 프로그램이 다시 붙는지 본다.
+- 응답이 없는 쓰기는 5초 뒤에 실패한다.
+- 시험이 끝나면(중간에 멈춰도) 통신 이상과 접속 받기를 시작하기 전으로 돌린다.
 
 #### 원격 제어(HTTP, JSON)
 
