@@ -123,7 +123,8 @@ namespace NexaSimulator.Desktop.ViewModels
 
         public string SxFy => Entry.SxFy;
 
-        public string Name => Definition?.Name ?? string.Empty;
+        /// <summary>맞는 정의의 이름. 정의가 없으면 로그에 적힌 이름.</summary>
+        public string Name => Definition?.Name ?? Entry.Name ?? string.Empty;
 
         public string SystemBytes => Entry.SystemBytesText;
 

@@ -137,8 +137,8 @@ namespace NexaSimulator.Desktop
 
         public string SxFy => Entry.SxFy;
 
-        /// <summary>SMD의 이름. 없으면 표준 메시지의 설명.</summary>
-        public string Title => Name ?? SecsKinds.Find(Entry.Stream, Entry.Function)?.NameFor(Side == EquipmentRole.Host ? "H->E" : "H<-E") ?? string.Empty;
+        /// <summary>SMD의 이름. 없으면 로그에 적힌 이름, 그것도 없으면 표준 메시지의 설명.</summary>
+        public string Title => Name ?? Entry.Name ?? SecsKinds.Find(Entry.Stream, Entry.Function)?.NameFor(Side == EquipmentRole.Host ? "H->E" : "H<-E") ?? string.Empty;
 
         /// <summary>SMD의 이름. 맞는 정의가 없으면 null.</summary>
         public string? Name => _log.Definition?.Name;

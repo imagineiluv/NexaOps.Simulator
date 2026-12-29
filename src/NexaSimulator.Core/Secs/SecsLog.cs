@@ -61,6 +61,9 @@ namespace NexaSimulator.Secs
         /// <summary>SystemBytes. 로그에 없으면 null.</summary>
         public uint? SystemBytes { get; }
 
+        /// <summary>로그에 적힌 메시지 이름(<c>&lt;S2F41 Name=START&gt;</c>). 없으면 null.</summary>
+        public string? Name { get; internal set; }
+
         /// <summary>TCP 접속 회차 식별자. 과거 로그에는 없다.</summary>
         public string? ConnectionId { get; internal set; }
         public ushort? SessionId { get; internal set; }
@@ -100,14 +103,16 @@ namespace NexaSimulator.Secs
                 Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent);
 
         /// <summary>방향만 바꾼 사본. 로그에 방향이 없던 메시지에 채워 넣을 때 쓴다.</summary>
-        public LogEntry WithDirection(LogDirection direction) =>
-            new LogEntry(Time, direction, Stream, Function, Wait, SystemBytes, Body, Problem, Notes, RawProblem)
-            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
+        public LogEntry WithDirection(LogDirection direction) => WithDirection(direction, Time);
+
+        internal LogEntry WithDirection(LogDirection direction, string? time) =>
+            new LogEntry(time, direction, Stream, Function, Wait, SystemBytes, Body, Problem, Notes, RawProblem)
+            { Name = Name, ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
 
         /// <summary>본문만 바꾼 사본.</summary>
         public LogEntry WithBody(NamedItem? body, string? problem, IReadOnlyList<string>? notes = null, string? rawProblem = null) =>
             new LogEntry(Time, Direction, Stream, Function, Wait, SystemBytes, body, problem, notes ?? Notes, rawProblem ?? RawProblem)
-            { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
+            { Name = Name, ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
 
         /// <summary>파일에 남길 글. <see cref="SecsLog.Read"/>로 되돌릴 수 있다.</summary>
         public string ToText(SmdItem? names = null)
@@ -269,6 +274,7 @@ namespace NexaSimulator.Secs
     /// <remarks>
     /// 본문은 첫 줄의 나머지나 다음 줄부터 이어지는 <c>&lt;…&gt;</c>다. 다음 메시지의 첫 줄을 넘어가지 않는다.
     /// 시각이나 방향을 적은 줄 바로 다음에 같은 메시지의 SML 머리(<c>'S6F11'W</c>)가 또 나오면 한 건으로 읽는다.
+    /// 첫 줄에 시각이 없으면 그 위의, 시각으로 시작하는 줄에서 시각과 방향을 가져온다(<see cref="Record"/>).
     /// </remarks>
     public static class SecsLog
     {
@@ -289,6 +295,57 @@ namespace NexaSimulator.Secs
 
         private static readonly Regex InlineBodyPattern =
             new Regex(@"(?:[^\s<>=]+=)?<\s*" + Tags, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>본문을 감싼 줄 <c>&lt;S2F41 Name=START&gt;</c>. 이름은 따옴표 없이 빈칸과 쉼표를 담기도 한다.</summary>
+        private static readonly Regex NamePattern =
+            new Regex(@"<\s*S(?<s>\d{1,3})F(?<f>\d{1,3})\b[^<>]*?\bName\s*=\s*(?<name>[^<>]*?)\s*/?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// 시각으로 시작하는 줄과 그 아래 몇 줄. 시각·방향과 SxFy를 다른 줄에 적는 로그에서 메시지의 앞부분이 된다.
+        /// 메시지 하나에만 쓴다. 같은 줄에 딸린 두 번째 메시지의 방향은 알 수 없다.
+        /// </summary>
+        private sealed class Record
+        {
+            private const int MaxLines = 5;
+
+            private readonly List<string> _lines = new List<string>();
+            private string? _time;
+
+            public void Add(string line)
+            {
+                var start = 0;
+                while (start < line.Length && (char.IsWhiteSpace(line[start]) || line[start] == '[' || line[start] == '(')) start++;
+                if (start < line.Length && line[start] >= '0' && line[start] <= '9')
+                {
+                    var time = TimePattern.Match(line, start);
+                    if (time.Success && time.Index == start)
+                    {
+                        _lines.Clear();
+                        _time = time.Value;
+                    }
+                }
+
+                if (_time is null || line.Trim().Length == 0) return;
+                if (_lines.Count == MaxLines) Clear();
+                else _lines.Add(line);
+            }
+
+            public void Clear()
+            {
+                _lines.Clear();
+                _time = null;
+            }
+
+            /// <summary>시각이 없는 메시지에 시각을, 방향도 없으면 가까운 줄부터 찾은 방향을 채운다.</summary>
+            public LogEntry Complete(LogEntry entry, Regex sent, Regex received)
+            {
+                if (_time is null || entry.Time is not null) return entry;
+                var direction = entry.Direction;
+                for (var i = _lines.Count - 1; i >= 0 && direction == LogDirection.Unknown; i--)
+                    direction = sent.IsMatch(_lines[i]) ? LogDirection.Sent : received.IsMatch(_lines[i]) ? LogDirection.Received : LogDirection.Unknown;
+                return entry.WithDirection(direction, _time);
+            }
+        }
 
         /// <summary>파일을 읽는다. 형식을 여럿 주면 가장 잘 읽히는 것을 고른다.</summary>
         public static LogFile Open(string path, IEnumerable<LogFormat>? formats = null) => Detect(ReadText(path), formats);
@@ -379,6 +436,7 @@ namespace NexaSimulator.Secs
             LogEntry? open = null;
             var separateBody = false;
             var body = new StringBuilder();
+            var record = new Record();
 
             void Close()
             {
@@ -492,23 +550,27 @@ namespace NexaSimulator.Secs
                     if (open is not null && body.Length == 0 && (line.TrimStart()[0] == (char)39 || line.TrimStart()[0] == (char)34) && IsSmlHeaderOf(open, entry))
                     {
                         open = new LogEntry(open.Time, open.Direction, open.Stream, open.Function, open.Wait || entry.Wait, open.SystemBytes, problem: open.Problem, notes: open.Notes, rawProblem: open.RawProblem)
-                        { ConnectionId = open.ConnectionId, ConnectionEpoch = open.ConnectionEpoch, ConnectionEnded = open.ConnectionEnded, SessionId = open.SessionId, WireState = open.WireState };
+                        { Name = open.Name, ConnectionId = open.ConnectionId, ConnectionEpoch = open.ConnectionEpoch, ConnectionEnded = open.ConnectionEnded, SessionId = open.SessionId, WireState = open.WireState };
                     }
                     else
                     {
                         Close();
-                        open = entry;
+                        open = record.Complete(entry, sent, received);
                         if (open.ConnectionEpoch == 0) open.ConnectionEpoch = epochs.TryGetValue(open.ConnectionId ?? string.Empty, out var epoch) ? epoch : defaultEpoch;
                         generation = Math.Max(generation, open.ConnectionEpoch);
                     }
 
+                    record.Clear();
                     var from = Math.Max(match.Groups["f"].Index + match.Groups["f"].Length, match.Groups["w"].Index + match.Groups["w"].Length);
                     separateBody = line.Substring(from).TrimStart().StartsWith("본문", StringComparison.Ordinal);
                     var start = InlineBody(line, from);
                     if (start >= 0) body.Append(line, start, line.Length - start).Append('\n');
                 }
-                else if (open is not null)
+                else
                 {
+                    record.Add(line);
+                    if (open is null) continue;
+                    if (body.Length == 0 && open.Name is null) open.Name = NameIn(line, open);
                     if (body.Length == 0 && line.TrimStart().StartsWith("# 본문", StringComparison.Ordinal))
                     {
                         open = open.WithBody(null, line.TrimStart().Substring(2));
@@ -528,6 +590,16 @@ namespace NexaSimulator.Secs
         {
             static bool HasDetails(LogEntry e) => e.Time is not null || e.Direction != LogDirection.Unknown || e.SystemBytes is not null;
             return open.Stream == line.Stream && open.Function == line.Function && HasDetails(open) && !HasDetails(line);
+        }
+
+        /// <summary>본문을 감싼 줄에 적힌 메시지 이름. 다른 메시지의 것이거나 비었으면 null.</summary>
+        private static string? NameIn(string line, LogEntry open)
+        {
+            var match = NamePattern.Match(line);
+            if (!match.Success || match.Groups["s"].Value != open.Stream.ToString(CultureInfo.InvariantCulture) ||
+                match.Groups["f"].Value != open.Function.ToString(CultureInfo.InvariantCulture)) return null;
+            var name = match.Groups["name"].Value.Trim(' ', '"', '\'');
+            return name.Length == 0 ? null : name;
         }
 
         private static LogEntry? ReadHeader(string line, Match match, LogFormat format, Regex sent, Regex received)
