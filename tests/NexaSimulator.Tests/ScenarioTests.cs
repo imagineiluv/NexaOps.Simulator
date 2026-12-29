@@ -117,6 +117,12 @@ namespace NexaSimulator.Tests
             Assert.Contains("S2F41_Start에 항목 'CPVAL'가 2개 있다. 자리까지 적는다: ", problem);
             foreach (var path in problem.Substring(problem.IndexOf("적는다: ", StringComparison.Ordinal) + "적는다: ".Length).Split(new[] { ", " }, StringSplitOptions.None))
                 Assert.Equal(path, StepValues.Find(command, path, out _)?.Path);
+
+            // 이름과 값이 짝이면(CPNAME·CPVAL) 받은 값을 읽을 때처럼 짝의 이름으로도 찾는다.
+            var forLot = StepValues.Apply(command, new Dictionary<string, string> { ["lotid"] = "LOT777" }, 1);
+            Assert.Equal(new[] { "START", "LOTID", "LOT777", "RECIPE", "RCP-A" }, StepValues.Leaves(forLot).Select(i => i.Value));
+            Assert.Null(StepValues.Find(command, "PORTID", out var none));
+            Assert.EndsWith("있는 항목: RCMD, CPNAME, CPVAL 짝의 이름: LOTID, RECIPE", none);
         }
 
         [Fact]

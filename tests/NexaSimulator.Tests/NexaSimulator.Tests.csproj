@@ -80,6 +80,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="HelpTests.cs" />
+    <Compile Include="McpServerTests.cs" />
     <Compile Include="ProgramTests.cs" />
     <Compile Include="QuestionTests.cs" />
     <Compile Include="ScenarioEditTests.cs" />

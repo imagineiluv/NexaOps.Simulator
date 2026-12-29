@@ -95,7 +95,7 @@ cd dist
 | SECS 메시지 | 장비와 호스트, Active와 Passive, 메시지 정의 편집, 자동 응답 | GEM 상태 모델 같은 절차, SECS-I(RS-232), 한 창에서 여러 연결 |
 | 통신 이상 | 응답 지연, 오류 응답, 무응답, 연결 끊기 | SECS의 틀린 응답과 Select 안 함은 화면에서만 됩니다 |
 | 로그 | SECS 로그 읽기와 정의 비교, 로그로 메시지 정의 만들기, PLC 통신 기록 재생 | 바이트 덤프만 있거나 본문이 XML인 SECS 로그 |
-| 자동 시험 | 기대 시험과 JUnit, TRX 결과, HTTP 원격 제어 | NexaSimulator의 Windows 서비스와 MCP 서버 |
+| 자동 시험 | 기대 시험과 JUnit, TRX 결과, HTTP 원격 제어, 에이전트용 MCP 서버 | NexaSimulator의 Windows 서비스 |
 
 확인한 방법과 남은 일은 [확인한 것과 남은 것](#확인한-것과-남은-것)에 적어 두었습니다.
 
@@ -1287,7 +1287,7 @@ logs:                      # 없어도 된다
 - **기록 파일:** 오간 메시지를 기록 폴더(`logs.folder`)의 `secs-이름-yyyyMMdd.log`에 남긴다. 화면의 로그 뷰어로 열 수 있다. `logs.enabled: false`면 남기지 않는다.
 - **검사(`--check`):** SMD 파일을 읽어 본다(없거나 못 읽으면 오류, 고칠 곳은 경고). 포트를 여는 연결끼리 포트가 겹치면 오류, 원격 제어 포트와 겹치면 경고로 적는다. 시나리오의 메시지 이름, 답, 바꿀 값이 SMD에 맞는지도 본다.
 - **종료 코드:** 0 정상, 1 인자 오류, 2 설정·SMD·기대 파일 오류, 3 띄우지 못한 연결이 있다, 4 기대 시험이나 `--run`의 시나리오가 실패했다, 8 끝까지 보기 전에 멈췄다, 9 결과 파일을 쓰지 못했다. SMD를 읽지 못했거나 시나리오에 고칠 곳이 있는 연결은 띄우지 않는다.
-- **아직 없는 것:** 통신 이상 흉내(틀린 응답, Select 안 함)는 화면에서만 된다. Windows 서비스로 설치하는 것과 MCP 서버는 PLC 에뮬레이터에만 있다.
+- **아직 없는 것:** 통신 이상 흉내(틀린 응답, Select 안 함)는 화면에서만 된다. Windows 서비스로 설치하는 것은 PLC 에뮬레이터에만 있다.
 
 #### 원격 제어로 보내기
 
@@ -1360,7 +1360,7 @@ steps:
 | 항목 | 내용 |
 | --- | --- |
 | `answer` | `receive`로 받은 요청에 보낼 답: SMD의 이름. 자동 응답보다 먼저다(`autoReply: off`여도 답한다). 적지 않으면 평소처럼 자동 응답이 답한다. |
-| `set` | `send`나 `answer`로 보낼 값을 바꾼다: 항목 이름과 값. 같은 이름이 여럿이면 자리까지 적는다(`--check`가 자리를 알려 준다). 값에 `{n}`(되풀이 번호, `{n:000}`은 세 자리), `{now}`, `{seq}`, 앞에서 받은 값 `{received:메시지/항목}`을 쓸 수 있다. |
+| `set` | `send`나 `answer`로 보낼 값을 바꾼다: 항목 이름과 값. 같은 이름이 여럿이면 자리까지 적는다(`--check`가 자리를 알려 준다). S2F41의 CPNAME·CPVAL처럼 이름과 값이 짝인 것은 그 이름으로 적는다(`LOTID: LOT001`). 값에 `{n}`(되풀이 번호, `{n:000}`은 세 자리), `{now}`, `{seq}`, 앞에서 받은 값 `{received:메시지/항목}`을 쓸 수 있다. |
 | `repeat`, `steps` | `steps`를 `repeat`번 되풀이한다. `0`이면 멈출 때까지. |
 | `if`, `steps` | 앞에서 받은 값이 맞을 때만 `steps`를 한다. 아니면 건너뛰고 다음 단계로 간다(아래). `repeat`와 `if`는 서로 안에 넣을 수 있고 합쳐서 다섯 겹까지다. |
 | `within: 0` | `receive`나 `wait`를 제한 없이 기다린다. |
@@ -1375,6 +1375,7 @@ steps:
 - 저절로 시작한 시나리오는 연결이 끊기면 멈춘다.
 - `enabled: false`면 저절로 시작하지 않는다. `--run`으로는 돌릴 수 있다.
 - `--run`은 이름(또는 확장자를 뺀 파일 이름)으로 고른 시나리오만 돌린다. 저절로 시작하는 것은 돌지 않는다. 끝까지 하면 종료 코드 0, 실패하거나 `--seconds` 안에 끝나지 않으면 4다.
+- 클라이언트 없이 해 보려면 `--partner`를 붙인다(아래 "클라이언트 없이 시험").
 - 콘솔에는 시작, 끝, 실패한 단계와 까닭을 적는다. `-v`나 `--run`이면 끝낸 단계도 적는다.
 
 받은 값을 보낼 메시지에 옮기려면 `set`의 값에 `{received:메시지/항목}`을 적는다. 시작 명령으로 받은 LOTID를 LOT 시작 이벤트에 그대로 넣는 예:
@@ -1451,6 +1452,66 @@ secs:
 - 없는 연결 이름과 SMD에 없는 메시지 이름은 시작하기 전에 알린다.
 - 화면에서는 기대 시험을 돌릴 수 없다. 콘솔 실행 파일로 돌린다.
 
+##### 클라이언트 없이 시험(`--partner`)
+
+`--partner`를 붙이면 연결마다 상대를 하나 더 띄워 이 PC의 빈 포트에서 붙인다. 이름은 연결 이름 뒤에 `-partner`이고(`EQ01-partner`), 맡은 쪽과 접속 방식이 반대다. 같은 SMD로 답하며 시나리오는 돌리지 않는다. 시나리오를 쓰면서 클라이언트를 띄우지 않고 확인할 때 쓴다.
+
+```powershell
+.\NexaSimulator.Console.exe samples\secs\simulator.yaml --expect samples\secs\simulator.expect.yaml --partner
+.\NexaSimulator.Console.exe samples\secs\simulator.yaml --run "연결 확인" --partner
+```
+
+상대가 보내거나 받는 것은 `link`에 상대 이름을 적는다. 시작 명령을 받은 시나리오가 LOT 시작을 알리는지 보는 예:
+
+```yaml
+name: 시작 명령을 받으면 LOT 시작을 알린다
+timeout: 30s
+secs:
+  - wait: connected
+  - link: EQ01-partner           # 상대(호스트)가 보낸다
+    send: S2F41_Start
+    set: { LOTID: LOT001 }
+    reply: S2F42_HostCommandAck
+  - link: EQ01-partner           # 상대가 받는다
+    receive: S6F11_LotStarted
+    within: 5s
+```
+
+- 설정의 포트를 쓰지 않으므로 화면이나 실제 클라이언트가 쓰는 연결과 부딪치지 않는다. 기록 파일은 남기지 않는다.
+- `link`를 적지 않은 단계는 설정의 연결이다. `-partner`를 적은 기대 파일은 `--partner` 없이 돌리면 연결이 없다는 오류가 난다.
+- 상대는 SMD대로 답할 뿐이다. 실제 클라이언트의 동작은 클라이언트를 붙여 확인한다.
+
+#### 에이전트 도구(MCP, `--mcp`)
+
+NexaCoder나 Claude Code 같은 에이전트가 SMD를 보고 시나리오와 기대 파일을 쓰고, 클라이언트 없이 돌려 보게 한다. 콘솔 모드의 stdio MCP 서버(한 줄에 JSON-RPC 하나, UTF-8)다. 설정 파일이 아직 없어도 된다. 에이전트가 쓰는 법(`sim_guide`)을 보고 만들면 다음 호출부터 읽는다.
+
+```jsonc
+// NexaCoder: nexacoder.json
+"mcpServers": {
+  "secs": { "command": "C:/NexaSimulator/NexaSimulator.Console.exe", "args": ["C:/설비/simulator.yaml", "--mcp"] }
+}
+```
+
+```powershell
+claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simulator.yaml --mcp   # Claude Code
+```
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `sim_links` | 연결(맡은 쪽, 주소), SMD, 시나리오 폴더(새 파일을 둘 곳)와 시나리오(이름, 시작하는 때, 고칠 곳 수), 띄운 상태 |
+| `sim_messages` | SMD에서 메시지 찾기(이름, `S6F11` 같은 번호, 설명, 항목 이름). 하나만 맞으면 본문과 `set`에 적을 항목 이름, 답 정의까지 |
+| `sim_guide` | 쓰는 법. `part`는 `scenario`(기본), `expect`, `settings`, `smd`, `all` |
+| `sim_check` | `--check`와 같다(`strict`) |
+| `sim_expect` | `--expect`와 같다. 기본으로 상대를 같이 띄운다(`partner: false`면 설정의 포트로 클라이언트를 기다린다). `verbose`면 오간 메시지의 본문까지 |
+| `sim_start`, `sim_stop` | 띄워 두기(`partner: true`면 상대도), 닫기 |
+| `sim_send` | 메시지 보내고 답 보기. `message`(SMD의 이름)와 `set`, 또는 `stream`·`function`·`body`. 상대가 보내게 하려면 `link`에 상대 이름 |
+| `sim_run`, `sim_log` | 시나리오를 끝까지 돌리고 결과 보기, 오간 메시지와 진행 기록(`since`로 이어 읽는다) |
+
+- 파일은 쓰지 않는다. 시나리오, 기대 파일, SMD는 에이전트가 제 쓰기 도구로 쓴다. 작성 도구는 부를 때마다 파일을 새로 읽는다.
+- `sim_start`로 띄운 연결은 띄울 때 읽은 파일로 돈다. 그 뒤에 고친 파일이 있으면 결과 끝에 알린다.
+- 원격 제어(`remote:`)는 켜지 않는다. 입력이 닫히면 띄운 연결을 닫고 끝난다.
+- 인자나 설정이 틀리면 도구 오류(`isError`)로 까닭을 돌려준다. 실패한 기대는 오류가 아니라 결과다(종료 코드 4를 적는다).
+
 ### SECS 예제
 
 `samples\secs`에 있다. 모두 지어낸 예제다.
@@ -1478,7 +1539,7 @@ secs:
 
 클라이언트 없이 해 보기: `tools\Start-SecsPair.cmd`를 더블클릭한다. 장비 창(Passive)과 호스트 창(Active)이 `example.smd`를 열고 떠서 서로 붙는다. 호스트 쪽에서 `S2F41_Start`를 보내면 장비 쪽이 `S2F42_HostCommandAck`로 답한다. 손으로 하려면 `NexaSimulator.exe samples\secs\example.smd`를 두 번 띄워 한쪽은 장비·Passive, 다른 쪽은 호스트·Active로 하고 포트를 같게 맞춰 양쪽에서 "연결 시작"을 누른다.
 
-창 없이 해 보기: 창 둘에서 아래를 하나씩 띄운다. 호스트 쪽이 붙으면 장비 쪽이 S6F11과 S5F1을 보내고, 호스트 쪽이 SMD의 응답으로 답해 기대 시험이 통과한다(종료 코드 0). 호스트 쪽은 Ctrl+C로 끝낸다.
+창 없이 해 보기: 상대를 같이 띄우려면 `--partner` 하나면 된다(위 "클라이언트 없이 시험"). 연결 둘을 따로 보려면 창 둘에서 아래를 하나씩 띄운다. 호스트 쪽이 붙으면 장비 쪽이 S6F11과 S5F1을 보내고, 호스트 쪽이 SMD의 응답으로 답해 기대 시험이 통과한다(종료 코드 0). 호스트 쪽은 Ctrl+C로 끝낸다.
 
 ```powershell
 .\NexaSimulator.Console.exe samples\secs\simulator.yaml --expect samples\secs\simulator.expect.yaml   # 장비: 기대 시험
@@ -1529,7 +1590,7 @@ secs:
 | `src/NexaEmulator.Core` | PLC 에뮬레이터의 로직: 설정, MAP·IOConfig 읽기, 장치(MC 서버), 워크플로우 노드·트리거·실행, 기대 시험·통신 기록 재생·부하 시험(`Testing`), 원격 제어, MC 클라이언트, 에이전트용 MCP 서버(`Mcp`) |
 | `src/NexaEmulator.Console` | PLC 에뮬레이터의 창 없는 콘솔 모드(`NexaEmulator.Console.exe`). 인자와 Ctrl+C만 받고, 일은 Core의 `HeadlessRunner`가 한다 |
 | `src/NexaEmulator.Desktop` | PLC 에뮬레이터의 WPF 화면(`NexaEmulator.exe`) |
-| `src/NexaSimulator.Core` | SECS 시뮬레이터의 로직: SMD, 본문 글, 로그 읽기, 로그로 SMD 만들기, SMD와 비교, HSMS 세션(`Secs`), 설정(`simulator.yaml`), 시나리오(`Scenarios`), 창 없이 띄우기·원격 제어(`Runtime`), 기대 시험(`Testing`) |
+| `src/NexaSimulator.Core` | SECS 시뮬레이터의 로직: SMD, 본문 글, 로그 읽기, 로그로 SMD 만들기, SMD와 비교, HSMS 세션(`Secs`), 설정(`simulator.yaml`), 시나리오(`Scenarios`), 창 없이 띄우기·원격 제어(`Runtime`), 기대 시험(`Testing`), 에이전트용 MCP 서버(`Mcp`) |
 | `src/NexaSimulator.Console` | SECS 시뮬레이터의 창 없는 콘솔 모드(`NexaSimulator.Console.exe`) |
 | `src/NexaSimulator.Desktop` | SECS 시뮬레이터의 WPF 화면(`NexaSimulator.exe`). 창은 `SecsWindow`, 명령줄은 `StartupOptions`다 |
 | `src/NexaOps.Common` | 두 제품이 같이 쓰는 로직: 파일을 안전하게 쓰기, 빌드 버전 읽기, 기대 시험 결과 파일(JUnit·TRX), 원격 제어의 HTTP 서버, YAML 오류 위치 |

@@ -172,8 +172,10 @@ namespace NexaSimulator.Testing
 
             if (string.IsNullOrWhiteSpace(name))
             {
-                if (running.Count == 1) return running[0].Link;
-                problems.Add(where + ": 띄운 SECS 연결이 " + running.Count + "개라 link를 적어야 한다.");
+                // 클라이언트 대신 붙인 상대(--partner)는 세지 않는다. 적지 않은 link는 설정의 연결이다.
+                var mine = running.Where(s => !s.Settings.IsPartner).ToList();
+                if (mine.Count == 1) return mine[0].Link;
+                problems.Add(where + ": 띄운 SECS 연결이 " + mine.Count + "개라 link를 적어야 한다.");
                 return null;
             }
 
