@@ -622,12 +622,15 @@ namespace NexaSimulator.Runtime
             }
 
             link.StateChanged += (l, connected, text) => console.Write(name, null, text);
+            link.DeviceIdDoubted += (l, doubt) => console.Write(name, "경고", doubt.Title + ". " + doubt.Detail);
             link.Message += (l, message) =>
             {
                 var entry = message.Entry;
                 var title = entry.DirectionText + " " + entry.SxFy + (message.Name.Length > 0 ? " " + message.Name : string.Empty);
                 if (message.Differences.Count > 0)
                     console.Write(name, "경고", title + "의 형식이 SMD 정의와 다르다: " + string.Join(" / ", message.Differences));
+                else if (entry.IsDiscarded)
+                    console.Write(name, "경고", title + ": " + entry.Problem);
                 else if (entry.Problem != null)
                     console.Write(name, "경고", title + "의 본문을 읽지 못했다: " + entry.Problem);
                 else if (verbose)

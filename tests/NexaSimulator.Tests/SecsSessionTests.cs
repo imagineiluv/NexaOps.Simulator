@@ -12,7 +12,7 @@ using Xunit;
 
 namespace NexaSimulator.Tests
 {
-    public class SecsSessionTests
+    public partial class SecsSessionTests
     {
         private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
@@ -434,7 +434,7 @@ namespace NexaSimulator.Tests
             await WriteRawFrameAsync(wire, device, 0, 0, 2, RawSystemBytes(select), Array.Empty<byte>());
         }
 
-        private static async Task<TcpClient> DialAsync(int port)
+        internal static async Task<TcpClient> DialAsync(int port)
         {
             while (true)
             {
@@ -452,10 +452,10 @@ namespace NexaSimulator.Tests
             }
         }
 
-        private static uint RawSystemBytes(byte[] frame) =>
+        internal static uint RawSystemBytes(byte[] frame) =>
             ((uint)frame[6] << 24) | ((uint)frame[7] << 16) | ((uint)frame[8] << 8) | frame[9];
 
-        private static async Task<byte[]> ReadRawFrameAsync(NetworkStream wire)
+        internal static async Task<byte[]> ReadRawFrameAsync(NetworkStream wire)
         {
             var prefix = await ReadRawBytesAsync(wire, 4);
             var size = ((uint)prefix[0] << 24) | ((uint)prefix[1] << 16) | ((uint)prefix[2] << 8) | prefix[3];
@@ -476,7 +476,7 @@ namespace NexaSimulator.Tests
             return bytes;
         }
 
-        private static Task WriteRawFrameAsync(NetworkStream wire, ushort device, byte b2, byte b3,
+        internal static Task WriteRawFrameAsync(NetworkStream wire, ushort device, byte b2, byte b3,
             byte sType, uint sb, byte[] body)
         {
             var size = (uint)(10 + body.Length);
