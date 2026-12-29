@@ -29,6 +29,39 @@ namespace NexaSimulator.Secs
             return (best, fewest);
         }
 
+        /// <summary>
+        /// 로그에 방향이 없을 때 보낸 쪽을 짐작한다. SMD에 정의가 있으면 그 방향, 없으면 표준 메시지의 방향이다.
+        /// S1F13은 양쪽이 보내지만 본문이 달라서(호스트는 빈 리스트, 장비는 MDLN과 SOFTREV) 본문으로 가린다.
+        /// 응답은 요청을 보낸 쪽의 반대편이다. 양쪽 모두 보낼 수 있거나 모르는 메시지면 null.
+        /// </summary>
+        public static (EquipmentRole? Sender, bool FromSmd) GuessSender(SmdFile file, byte stream, byte function, Item? body = null)
+        {
+            if (stream == 9) return (EquipmentRole.Equipment, false); // S9 오류는 장비만 보낸다.
+            if (function % 2 == 0)
+            {
+                if (function == 0) return (null, false);
+                var (asked, fromSmd) = GuessSender(file, stream, (byte)(function - 1));
+                return (asked is null ? null : Other(asked.Value), fromSmd);
+            }
+
+            if (stream == 1 && function == 13 && body?.Format == SecsFormat.List && (body.Count == 0 || body.Count == 2))
+                return (body.Count == 0 ? EquipmentRole.Host : EquipmentRole.Equipment, false);
+
+            var defined = file.Messages.Where(m => m.Stream == stream && m.Function == function).ToList();
+            var same = defined.Where(m => Compare(body, m.Body).Count == 0).ToList();
+            if (same.Count > 0) defined = same;
+            if (defined.Count > 0)
+                return (OneSide(defined.Any(m => m.IsSentBy(EquipmentRole.Host)), defined.Any(m => m.IsSentBy(EquipmentRole.Equipment))), true);
+            if (stream == 1 && function == 13) return (null, false); // 종류 목록에는 장비가 보내는 예시만 있다.
+            var kind = SecsKinds.Find(stream, function);
+            return (kind is null ? null : OneSide(kind.Direction != "H<-E", kind.Direction != "H->E"), false);
+        }
+
+        internal static EquipmentRole Other(EquipmentRole role) => role == EquipmentRole.Host ? EquipmentRole.Equipment : EquipmentRole.Host;
+
+        private static EquipmentRole? OneSide(bool host, bool equipment) =>
+            host == equipment ? (EquipmentRole?)null : host ? EquipmentRole.Host : EquipmentRole.Equipment;
+
         /// <summary>다른 점을 적는다. 같으면 비어 있다.</summary>
         public static IReadOnlyList<string> Compare(Item? item, SmdItem? definition, bool values = false)
         {

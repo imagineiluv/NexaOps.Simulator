@@ -35,19 +35,24 @@ namespace NexaSimulator.Scenarios
             var steps = new List<SecsStep>();
             var pairs = SecsPairs.Find(all);
             var replies = new Dictionary<LogEntry, LogEntry>();
+            var likely = new Dictionary<LogEntry, LogEntry>(); // SystemBytes가 없어 유일한 후보로 추정한 응답. 이쪽이 답할 본문으로만 쓰고 받은 답을 판정하는 데는 쓰지 않는다.
             for (int i = 0; i < pairs.Count; i++)
             {
                 var pair = pairs[i];
-                if (pair.Kind != PairKind.Request) continue;
+                if (pair.Kind != PairKind.Request && pair.Kind != PairKind.InferredRequest) continue;
                 var found = all[pair.Partner];
-                if (found.Problem == null && found.Notes.Count == 0 && found.Direction != LogDirection.Unknown && all[i].SystemBytes.HasValue && all[i].SystemBytes == found.SystemBytes)
-                    replies[all[i]] = found;
+                if (found.Problem != null || found.Notes.Count != 0 || found.Direction == LogDirection.Unknown) continue;
+                if (pair.Kind == PairKind.InferredRequest) likely[all[i]] = found;
+                else if (all[i].SystemBytes.HasValue && all[i].SystemBytes == found.SystemBytes) replies[all[i]] = found;
             }
             string? before = null; // 앞 단계의 일이 끝난 시각
             foreach (var entry in chosen)
             {
-                if (entry.Problem != null || entry.Notes.Count != 0 || entry.Stream == 9 || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
+                if (entry.Stream == 9 || (entry.Function & 1) == 0 || entry.Direction == LogDirection.Unknown) continue;
+                var readable = entry.Problem == null && entry.Notes.Count == 0;
+                if (!readable && entry.Direction == LogDirection.Sent) continue; // 본문을 모르면 보낼 수 없다. 받는 것은 번호만으로 기다린다.
                 var reply = entry.Wait && replies.TryGetValue(entry, out var back) ? back : null;
+                if (reply is null && entry.Wait && entry.Direction == LogDirection.Received && likely.TryGetValue(entry, out var guess)) reply = guess;
                 SecsStep step;
                 if (entry.Direction == LogDirection.Sent)
                 {
@@ -55,10 +60,10 @@ namespace NexaSimulator.Scenarios
                     step = new SecsStep { Send = message.Name, Set = Changes(message, entry), Reply = reply is null ? null : "S" + reply.Stream + "F" + reply.Function };
                     if (verify && reply?.Body != null && reply.Notes.Count == 0 && reply.Function != 0)
                     {
-                        var expected = SmdCheck.Find(smd, reply.Stream, reply.Function, reply.Body.Item, other, true);
-                        var check = expected.Definition != null && expected.Differences.Count == 0 &&
-                            Equals(expected.Definition.ToSecs().Root, reply.Body.Item) ? expected.Definition : define(reply);
-                        if (check != null)
+                        // 이름이 S6F12뿐인 정의는 단계에서 번호로 읽혀 본문을 견줄 수 없다. 이름을 갖춘 정의만 쓴다.
+                        var check = smd.Messages.FirstOrDefault(m => m.Stream == reply.Stream && m.Function == reply.Function && m.IsSentBy(other) &&
+                            Named(m) && SmdCheck.Compare(reply.Body.Item, m.Body, true).Count == 0 && Equals(m.ToSecs().Root, reply.Body.Item)) ?? define(reply);
+                        if (check != null && Named(check))
                         {
                             step.Reply = check.Name;
                             step.Values = true;
@@ -70,7 +75,7 @@ namespace NexaSimulator.Scenarios
                 else
                 {
                     var (definition, differences) = SmdCheck.Find(smd, entry.Stream, entry.Function, entry.Body?.Item, other);
-                    step = new SecsStep { Receive = definition != null && differences.Count == 0 ? definition.Name : "S" + entry.Stream + "F" + entry.Function, Within = ReceiveWithin };
+                    step = new SecsStep { Receive = readable && definition != null && differences.Count == 0 ? definition.Name : "S" + entry.Stream + "F" + entry.Function, Within = ReceiveWithin };
                     if (reply != null && DefinitionOf(reply, role, smd, define) is { } answer)
                     {
                         step.Answer = answer.Name;
@@ -84,6 +89,8 @@ namespace NexaSimulator.Scenarios
 
             return steps;
         }
+
+        private static bool Named(SmdMessage message) => !SecsStep.TrySxFy(message.Name, out _, out _);
 
         private static SmdMessage? DefinitionOf(LogEntry entry, EquipmentRole sender, SmdFile smd, Func<LogEntry, SmdMessage?> define)
         {

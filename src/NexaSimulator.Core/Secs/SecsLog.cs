@@ -91,9 +91,12 @@ namespace NexaSimulator.Secs
 
         /// <summary>반대편에서 본 송수신 방향으로 바꾼 사본. 접속 식별 정보는 유지한다.</summary>
         public LogEntry ReverseDirection() =>
-            new LogEntry(Time, Direction == LogDirection.Unknown ? LogDirection.Unknown :
-                Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent,
-                Stream, Function, Wait, SystemBytes, Body, Problem, Notes, RawProblem)
+            WithDirection(Direction == LogDirection.Unknown ? LogDirection.Unknown :
+                Direction == LogDirection.Sent ? LogDirection.Received : LogDirection.Sent);
+
+        /// <summary>방향만 바꾼 사본. 로그에 방향이 없던 메시지에 채워 넣을 때 쓴다.</summary>
+        public LogEntry WithDirection(LogDirection direction) =>
+            new LogEntry(Time, direction, Stream, Function, Wait, SystemBytes, Body, Problem, Notes, RawProblem)
             { ConnectionId = ConnectionId, ConnectionEpoch = ConnectionEpoch, ConnectionEnded = ConnectionEnded, ErrorFunction = ErrorFunction, SessionId = SessionId, WireState = WireState };
 
         /// <summary>본문만 바꾼 사본.</summary>

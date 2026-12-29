@@ -80,6 +80,13 @@ namespace NexaSimulator.Desktop
         private bool _isPicked;
         private bool _touched;
         private bool _wanted;
+
+        /// <summary>방향이 없는 메시지인데 상대가 보낸 것으로 보여 골라 두지 않은 까닭. 직접 체크하면 보낸다.</summary>
+        internal const string PeerGuess = "상대 쪽 추정";
+        private EquipmentRole _role;
+        private EquipmentRole _side;
+        private string _basis = string.Empty;
+
         public bool Blocked => (_touched ? _wanted : Changes > 0) && LeftOut == "형식 다름";
         private SecsLogRow _log;
         private string? _lost;
@@ -120,16 +127,39 @@ namespace NexaSimulator.Desktop
         public string SxFy => Entry.SxFy;
 
         /// <summary>SMD의 이름. 없으면 표준 메시지의 설명.</summary>
-        public string Title => Name ?? SecsKinds.Find(Entry.Stream, Entry.Function)?.Name ?? string.Empty;
+        public string Title => Name ?? SecsKinds.Find(Entry.Stream, Entry.Function)?.NameFor(Side == EquipmentRole.Host ? "H->E" : "H<-E") ?? string.Empty;
 
         /// <summary>SMD의 이름. 맞는 정의가 없으면 null.</summary>
         public string? Name => _log.Definition?.Name;
 
-        /// <summary>로그에서 이 메시지를 보낸 쪽. 방향이 없는 로그면 빈 글.</summary>
-        public string Sender { get; private set; } = string.Empty;
+        /// <summary>로그에 방향이 없는지. 이때 보낸 쪽은 짐작한 것이라 보내기를 막지 않는다.</summary>
+        public bool NoDirection => Entry.Direction == LogDirection.Unknown;
 
-        /// <summary>본문을 읽었는지. 읽지 못한 것은 보낼 수 없다.</summary>
-        public bool CanSend => LeftOut is null;
+        /// <summary>SMD에 있는 정의와 모양만 다른지. 로그의 본문은 온전하므로 시나리오에는 새 정의로 넣을 수 있다.</summary>
+        internal bool DiffersOnlyFromSmd => LeftOut == "형식 다름" && Entry.Notes.Count == 0 && _lost is null;
+
+        /// <summary>이 응답의 요청. 방향이 없는 응답은 요청을 보낸 쪽의 반대편이 보낸 것으로 본다.</summary>
+        internal SendLogRow? Request { get; set; }
+
+        /// <summary>이 메시지를 보낸 쪽. 방향이 없으면 짐작한 쪽이고, 보내려고 고르면 이쪽이다.</summary>
+        internal EquipmentRole Side => !NoDirection ? _side
+            : Request != null ? (Request.Side == EquipmentRole.Host ? EquipmentRole.Equipment : EquipmentRole.Host)
+            : IsPicked ? _role : _side;
+
+        /// <summary>화면에 보일 보낸 쪽. 로그에 방향이 없으면 짐작한 것인지 직접 고른 것인지 함께 적는다.</summary>
+        public string Sender => (Side == EquipmentRole.Host ? "호스트" : "장비") +
+            (!NoDirection ? string.Empty : Claimed ? " (직접)" : " (추정)");
+
+        public string? SenderTip => !NoDirection ? null
+            : Request != null ? "로그에 방향 없음. 요청을 보낸 쪽의 반대편"
+            : Claimed ? "로그에 방향 없음. 직접 체크해서 이쪽이 보낼 요청으로 봄"
+            : "로그에 방향 없음. " + _basis + (LeftOut == PeerGuess ? ". 체크하면 전송 대상" : string.Empty);
+
+        /// <summary>상대가 보낸 것으로 짐작했지만 사람이 보내려고 골랐다.</summary>
+        private bool Claimed => NoDirection && Request == null && IsPicked && _side != _role;
+
+        /// <summary>보낼 수 있는지. 상대가 보낸 것으로 짐작만 한 메시지는 직접 골라 보낼 수 있다.</summary>
+        public bool CanSend => LeftOut is null || LeftOut == PeerGuess;
 
         /// <summary>처음에 골라 두지 않은 까닭. 골라 두었으면 null.</summary>
         public string? LeftOut { get; private set; }
@@ -184,18 +214,27 @@ namespace NexaSimulator.Desktop
         /// <summary>형식을 다시 확인한다. 사람이 켜고 끈 줄이 아니면 고를지도 다시 정한다.</summary>
         internal void Check(SmdFile smd, EquipmentRole writer, EquipmentRole role)
         {
-            _log = new SecsLogRow(Entry, smd, writer);
+            _role = role;
             var sender = SecsLogRow.SenderOf(Entry.Direction, writer);
-            Sender = sender is null ? string.Empty : sender == EquipmentRole.Host ? "호스트" : "장비";
+            if (sender is null)
+            {
+                var (guess, fromSmd) = SmdCheck.GuessSender(smd, Entry.Stream, Entry.Function, Entry.Body?.Item);
+                _basis = guess is null ? "시뮬레이터 역할이 보낼 요청으로 봄" : fromSmd ? "SMD 정의의 방향으로 추정" : "표준 메시지로 추정";
+                _side = guess ?? role;
+            }
+            else _side = sender.Value;
+            // 방향이 없으면 추정한 쪽의 정의하고만 비교한다. 상대만 보내는 같은 번호의 정의와 비교하면 맞는 본문도 다르다고 나온다.
+            _log = new SecsLogRow(!NoDirection ? Entry
+                : Entry.WithDirection((Request is null ? _side : Side) == writer ? LogDirection.Sent : LogDirection.Received), smd, writer);
             LeftOut = Entry.Problem != null ? "읽지 못함"
                 : Error != null ? "입력 오류"
                 : Entry.Notes.Count != 0 || Format == SecsCheck.Different ? "형식 다름"
                 : Entry.Stream == 9 ? "S9 오류"
-                : sender is null ? "방향 미상"
-                : sender != role ? "상대가 보낸 것"
+                : sender != null && sender != role ? "상대가 보낸 것"
                 : Entry.Function % 2 == 0 ? "응답"
+                : _side != role ? PeerGuess
                 : null;
-            _isPicked = CanSend && (!_touched || _wanted);
+            _isPicked = _touched ? CanSend && _wanted : LeftOut is null;
             Tell();
         }
 
@@ -213,6 +252,9 @@ namespace NexaSimulator.Desktop
             if (_isPicked == value) return;
             _isPicked = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPicked)));
+            if (!NoDirection) return;
+            TellSender();
+            Answer?.TellSender();
         }
 
         internal void Show(SendOutcome? outcome)
@@ -222,6 +264,16 @@ namespace NexaSimulator.Desktop
             ResultTip = outcome?.Tip;
             Reply = outcome?.Reply;
             Tell();
+        }
+
+        /// <summary>이 요청의 응답 줄. 요청을 보낸 쪽이 바뀌면 함께 다시 보인다.</summary>
+        internal SendLogRow? Answer { get; set; }
+
+        private void TellSender()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Sender)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SenderTip)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Title)));
         }
 
         private void Tell() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
@@ -390,7 +442,7 @@ namespace NexaSimulator.Desktop
             SendButton.IsEnabled = connected && !IsSending && picked > 0 && _pending is null && !_host.ReplayActive && !Blocked;
             TargetText.Text = _host.Endpoint;
             SenderPicker.Visibility = Practice ? Visibility.Collapsed : Visibility.Visible;
-            SenderPicker.IsEnabled = !IsSending && _pending == null;
+            SenderPicker.IsEnabled = !IsSending && _pending == null && (_rows.Count == 0 || _rows.Any(r => !r.NoDirection));
             HostSender.IsChecked = Input.Writer == EquipmentRole.Host;
             EquipmentSender.IsChecked = Input.Writer == EquipmentRole.Equipment;
             ConnectButton.Visibility = Practice || _host.IsStarted ? Visibility.Collapsed : Visibility.Visible;
@@ -566,8 +618,19 @@ namespace NexaSimulator.Desktop
             _rows = Input.Entries.Select(e => new SendLogRow(e, _host.Smd, Input.Writer, _host.Role)).ToList();
             var pairs = SecsPairs.Find(Input.Entries);
             for (int i = 0; i < pairs.Count; i++)
-                if (pairs[i].Kind == PairKind.Request || pairs[i].Kind == PairKind.ErrorRequest)
-                    _rows[i].Recorded = Input.Entries[pairs[i].Partner];
+            {
+                var kind = pairs[i].Kind;
+                if (kind != PairKind.Request && kind != PairKind.ErrorRequest && kind != PairKind.InferredRequest) continue;
+                var back = Input.Entries[pairs[i].Partner];
+                // 방향이 없어 추정한 짝도 거래 번호가 같으면 기존 응답으로 비교한다.
+                if (kind != PairKind.InferredRequest || (back.SystemBytes.HasValue && back.SystemBytes == Input.Entries[i].SystemBytes))
+                    _rows[i].Recorded = back;
+                if (kind == PairKind.ErrorRequest) continue;
+                var answer = _rows[pairs[i].Partner];
+                _rows[i].Answer = answer;
+                answer.Request = _rows[i];
+                if (answer.NoDirection) answer.Check(_host.Smd, Input.Writer, _host.Role);
+            }
             foreach (var row in _rows)
             {
                 if (requireSelection) row.IsPicked = false;
@@ -599,6 +662,8 @@ namespace NexaSimulator.Desktop
             var left = _rows.Where(r => !r.IsPicked).GroupBy(r => r.LeftOut ?? "직접 끔").Select(g => g.Key + " " + g.Count()).ToList();
             var notes = new List<string>();
             if (_rows.Count > 0) notes.Add("로그 " + _rows.Count + "건 중 " + picked + "건 선택" + (left.Count > 0 ? " (제외: " + string.Join(", ", left) + ")" : string.Empty));
+            var blind = _rows.Count(r => r.NoDirection);
+            if (blind > 0) notes.Add("방향 없는 " + blind + "건은 보낸 쪽 추정" + (_rows.Any(r => r.NoDirection && r.CanSend && !r.IsPicked) ? ", 체크하면 전송 대상" : string.Empty));
             if (!Practice && _rows.Count > 0 && _host.Smd.Messages.Count == 0) notes.Add("SMD를 열면 정의와도 비교");
             NotesText.Text = string.Join(". ", notes);
             NotesText.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -726,10 +791,11 @@ namespace NexaSimulator.Desktop
             ApplyButton.IsEnabled = row?.CanSend == true && FieldGrid.SelectedItem is LogField f &&
                 f.Modified && f.Key != null && row.Fields.Count(x => x.Key == f.Key) == 1 &&
                 _rows.Any(r => r != row && r.IsPicked && r.SxFy == row.SxFy);
+            var guessed = row?.LeftOut == SendLogRow.PeerGuess;
             var issue = row?.Error ?? (row?.LeftOut == "형식 다름" || row?.LeftOut == "읽지 못함"
-                ? row.CheckTip : row?.LeftOut);
+                ? row.CheckTip : guessed ? null : row?.LeftOut);
             EditHint.SetResourceReference(ForegroundProperty, issue == null ? "Nx.TextSubtle" : "Nx.Danger");
-            EditHint.Text = issue == null ? "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
+            EditHint.Text = issue == null ? guessed && !row!.IsPicked ? "로그에 방향 없음 · 상대 쪽 추정 · 체크하면 전송 대상" : "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
                 : "전송 제외 · " + issue;
             if (Practice && issue == null && row?.CanSend == true)
                 EditHint.Text = row.Changes == 0

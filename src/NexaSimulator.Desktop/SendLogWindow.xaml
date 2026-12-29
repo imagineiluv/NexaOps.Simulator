@@ -56,7 +56,8 @@
       <Button x:Name="UndoButton" Click="OnUndo" Margin="0,8,4,8" Content="↶ 실행 취소" ToolTip="Ctrl+Z"/>
       <Button x:Name="RedoButton" Click="OnRedo" Margin="0,8,6,8" Content="↷ 다시 실행" ToolTip="Ctrl+Y"/>
       <StackPanel x:Name="SenderPicker" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,20,0" VerticalAlignment="Center"
-                  ToolTip="로그 전체에 적용됩니다. SEND는 선택한 쪽, RECV는 반대쪽이 보냈습니다. 시뮬레이터 역할은 메인 화면에서 설정합니다.">
+                  ToolTipService.ShowOnDisabled="True"
+                  ToolTip="로그 전체에 적용됩니다. SEND는 선택한 쪽, RECV는 반대쪽이 보냈습니다. 방향이 없는 메시지에는 적용되지 않습니다. 시뮬레이터 역할은 메인 화면에서 설정합니다.">
         <TextBlock Text="SEND 보낸 쪽" VerticalAlignment="Center" Margin="0,0,10,0"/>
         <Border Background="{DynamicResource Nx.Window}" CornerRadius="6" Padding="3">
           <StackPanel Orientation="Horizontal">
@@ -138,7 +139,13 @@
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" Width="105" MinWidth="98" ElementStyle="{StaticResource MonoCell}" />
                 <DataGridTextColumn Header="이름" Binding="{Binding Title}" Width="*" MinWidth="90" ElementStyle="{StaticResource Cell}" />
-                <DataGridTextColumn Header="보낸 쪽" Binding="{Binding Sender}" Width="84" ElementStyle="{StaticResource MutedCell}" />
+                <DataGridTextColumn Header="보낸 쪽" Binding="{Binding Sender}" Width="124">
+                  <DataGridTextColumn.ElementStyle>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource MutedCell}">
+                      <Setter Property="ToolTip" Value="{Binding SenderTip}" />
+                    </Style>
+                  </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
                 <DataGridTemplateColumn Header="형식" Width="92">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>

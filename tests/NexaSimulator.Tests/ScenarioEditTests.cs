@@ -170,6 +170,25 @@ namespace NexaSimulator.Tests
             Assert.Empty(ScenarioFromMessages.Build(all.Take(1).ToList(), all, EquipmentRole.Equipment, smd, Define));
         }
 
+        /// <summary>본문을 읽지 못한 메시지도 상대가 보낸 것이면 번호로 기다린다. 거래 번호가 없으면 유일한 응답을 이쪽 답으로만 쓴다.</summary>
+        [Fact]
+        public void A_received_message_waits_by_number_when_its_body_is_unreadable()
+        {
+            var all = SecsLog.Read(
+                "RECV S2F41 W <L [2] <A 'STA\n" +
+                "SEND S2F42 <L [2] <B 0x00> <L [0]>>\n" +
+                "SEND S5F1 W <L [3] <B 0x81>\n" +
+                "SEND S6F11 W <U4 1>\n" +
+                "RECV S6F12 <B 0x00>");
+            var smd = SmdFile.Load(TestSupport.Sample("secs", "example.smd"));
+            var steps = ScenarioFromMessages.Build(all, all, EquipmentRole.Equipment, smd,
+                entry => smd.AddCopy(SmdFromLog.Build(new[] { entry }, EquipmentRole.Equipment).File.Messages[0], "NEW"));
+            Assert.Equal(new[] { "S2F41", null }, steps.Select(s => s.Receive));
+            Assert.Equal("S2F42_HostCommandAck", steps[0].Answer);
+            Assert.Equal("NEW", steps[1].Send);
+            Assert.Null(steps[1].Reply);
+        }
+
         /// <summary>한 메시지에 같은 이름이 둘이면 자리로 적는다. 적은 이름은 그 항목 하나만 바꾼다.</summary>
         [Fact]
         public void Every_value_has_a_key_that_changes_only_that_value()
