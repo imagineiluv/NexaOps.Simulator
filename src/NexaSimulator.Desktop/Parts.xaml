@@ -28,10 +28,25 @@
     <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
     <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
   </Style>
+  <!-- 틀 안의 한 칸을 채우는 본문. 테두리와 둥근 모서리는 바깥 틀이 그린다. -->
+  <Style x:Key="BodyPane" TargetType="TextBox" BasedOn="{StaticResource BodyBox}">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource Nx.Surface}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="{TemplateBinding BorderThickness}">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <!-- 상태 알약: Tag에 success·warning·accent를 주면 그 색이 된다. 주지 않으면 옅은 회색. -->
   <Style x:Key="TonePill" TargetType="Border" BasedOn="{StaticResource Nx.Pill}">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="8,1,8,2" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Background" Value="{DynamicResource Nx.SurfaceAlt}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource Nx.TextMuted}" />
     <Setter Property="TextElement.FontSize" Value="{StaticResource Nx.FontSmall}" />

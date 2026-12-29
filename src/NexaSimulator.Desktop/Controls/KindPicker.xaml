@@ -1,15 +1,17 @@
 <UserControl x:Class="NexaSimulator.Desktop.Controls.KindPicker"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nexa="urn:nexaframework:design"
+        xmlns:controls="clr-namespace:NexaSimulator.Desktop.Controls"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:common="clr-namespace:NexaOps.Common.Wpf;assembly=NexaOps.Common.Wpf"
              Focusable="False">
   <Grid>
     <TextBox x:Name="Box" Padding="8,0,28,0" PreviewKeyDown="OnBoxKeyDown" TextChanged="OnBoxTextChanged" GotKeyboardFocus="OnBoxGotFocus" LostKeyboardFocus="OnBoxLostFocus"
              ToolTip="이름이나 번호로 찾기. 예: 알람, 리포트, S6F11" />
-    <Button x:Name="OpenButton" Style="{StaticResource Nx.IconButton}" HorizontalAlignment="Right" Content="&#xE721;" FontSize="{StaticResource Nx.FontSmall}"
+    <nexa:ButtonWidget x:Name="OpenButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Search}" HorizontalAlignment="Right" FontSize="{StaticResource Nx.FontSmall}"
             Focusable="False" Width="28" MinWidth="0" Padding="0" Click="OnOpenClick" AutomationProperties.Name="메시지 종류 모두 보기" ToolTip="모두 보기 (Ctrl+Space)" />
     <Popup x:Name="List" PlacementTarget="{Binding ElementName=Box}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" Focusable="False">
-      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="6" Margin="0,4,8,8" Padding="4" Width="380">
+      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="8" Margin="0,4,8,8" Padding="4" Width="380">
         <Border.Effect>
           <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.18" />
         </Border.Effect>

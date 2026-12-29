@@ -348,6 +348,7 @@ namespace NexaSimulator.Desktop
         {
             _host = host;
             InitializeComponent();
+            DesignTheme.Follow(this);
             Input.UseExternalWriterSelector();
             Input.Setup(formats, writer);
             InitDrafts();

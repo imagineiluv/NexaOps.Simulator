@@ -94,6 +94,7 @@ namespace NexaSimulator.Desktop
         {
             _current = current;
             InitializeComponent();
+            DesignTheme.Follow(this);
             Input.Setup(formats, writer);
             Input.Changed += Build;
             Input.Failed += text => SummaryText.ToolTip = SummaryText.Text = text;

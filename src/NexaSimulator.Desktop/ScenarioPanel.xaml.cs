@@ -1067,7 +1067,7 @@ namespace NexaSimulator.Desktop
             if (_host is null || !(Row is { Scenario: { } } row)) return;
             var why = row.IsRunning ? null : WhyNot();
             RunText.Text = row.IsRunning ? "중지" : "실행";
-            RunIcon.Text = row.IsRunning ? "\uE71A" : "\uE768";
+            RunIcon.Data = Controls.SimulatorIcons.Of(row.IsRunning ? "\uE71A" : "\uE768");
             System.Windows.Automation.AutomationProperties.SetName(RunButton, RunText.Text);
             RunButton.IsEnabled = why is null;
             RunHint.Text = why ?? string.Empty;
