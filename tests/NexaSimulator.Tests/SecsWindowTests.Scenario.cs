@@ -341,6 +341,16 @@ namespace NexaSimulator.Tests
                 var buttonEnd = add.TranslatePoint(new Point(add.ActualWidth, add.ActualHeight), viewport);
                 Assert.True(add.ActualHeight > 20 && buttonEnd.X <= viewport.ActualWidth);
                 Assert.True(buttonEnd.Y <= viewport.ActualHeight - 16, "노드 추가 단추가 잘린다");
+                // 좁으면 도구 줄의 글을 감춘다. 이름은 화면 읽기 프로그램에 남고, 칸이 넓어지면 글이 돌아온다.
+                var fit = Part<Button>(pane, "FitButton");
+                Assert.Null(fit.Content);
+                Assert.Equal("화면 맞춤", System.Windows.Automation.AutomationProperties.GetName(fit));
+                // 화면이 작은 PC에서는 창을 넓힐 수 없으므로 옆 칸을 접어 캔버스를 넓힌다.
+                var side = (ColumnDefinition)window.FindName("MessageColumn");
+                side.MinWidth = 0;
+                side.Width = new GridLength(0);
+                WpfThread.Settle();
+                Assert.Equal("화면 맞춤", fit.Content);
             }
             finally
             {
@@ -477,7 +487,7 @@ namespace NexaSimulator.Tests
                     // F5로 실행하고, 다시 누르면 중지한다.
                     Select(pane, pane.Rows.Single(r => r.Name == "기다림"));
                     Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null));
-                    Assert.Equal("중지", Part<TextBlock>(pane, "RunText").Text);
+                    Assert.Equal("중지", Part<Button>(pane, "RunButton").Content);
                 });
                 await TestSupport.EventuallyAsync(() => On(() => Steps(pane)[0].StateText) == "실행 중", "단계가 시작하지 않았다");
                 _wpf.Run(() => Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null)));
@@ -540,7 +550,7 @@ namespace NexaSimulator.Tests
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
 
-        private static void Select(ScenarioPanel pane, ScenarioRow row) => Part<DataGrid>(pane, "ScenarioGrid").SelectedItem = row;
+        private static void Select(ScenarioPanel pane, ScenarioRow row) => Part<ListBox>(pane, "ScenarioList").SelectedItem = row;
 
         private static IReadOnlyList<ScenarioStepRow> Steps(ScenarioPanel pane) => Part<DataGrid>(pane, "StepGrid").Items.Cast<ScenarioStepRow>().ToList();
 

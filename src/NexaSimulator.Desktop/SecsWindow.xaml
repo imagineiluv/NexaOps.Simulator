@@ -51,65 +51,11 @@
       <!-- 표 머리글 메뉴(GridLayout)가 이 이름으로 찾는다. -->
       <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
 
-      <!-- 하나만 고르는 붙은 단추. 바깥 테두리는 SegmentGroup이 그린다. -->
-      <Style x:Key="SegmentGroup" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Nx.BorderStrong}" />
-        <Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" />
-        <Setter Property="Padding" Value="2" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-      </Style>
-      <!-- 서로 붙은 것과 상태 줄처럼 낮은 곳의 초점 테두리. 바깥에 그리면 잘리므로 안쪽에 그린다. -->
-      <Style x:Key="FocusInside">
-        <Setter Property="Control.Template">
-          <Setter.Value>
-            <ControlTemplate>
-              <Rectangle RadiusX="3" RadiusY="3" StrokeThickness="2" SnapsToDevicePixels="True"
-                         Stroke="{DynamicResource {x:Static nexa:ThemeKeys.FocusRing}}" />
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-      <Style x:Key="Segment" TargetType="RadioButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInside}" />
-        <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.MutedText}}" />
-        <Setter Property="Padding" Value="10,0" />
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="MinWidth" Value="30" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="RadioButton">
-              <Grid>
-                <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <!-- 고대비에서는 고른 칸의 바탕색이 옆과 같다. 탭처럼 아래 선으로 보인다. -->
-                <Rectangle x:Name="Mark" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
-                           Fill="{DynamicResource {x:Static nexa:ThemeKeys.Primary}}" />
-              </Grid>
-              <ControlTemplate.Triggers>
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
-                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
-                  </MultiDataTrigger.Conditions>
-                  <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Hover}}" />
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Selected}}" />
-                  <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SelectedText}}" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
+      <!-- 옆 칸 목록의 줄. 장치와 워크플로우 목록(NexaEmulator)과 같다. -->
+      <Style x:Key="SideListItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+        <Setter Property="Padding" Value="10,4,4,4" />
       </Style>
 
-    
       <!-- 방향: 보냄은 강조색, 받음은 초록. 색만으로 가르지 않도록 글자도 같이 쓴다. -->
       <Style x:Key="DirectionCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -142,39 +88,6 @@
           </DataTrigger>
         </Style.Triggers>
       </Style>
-      <!-- 켜고 끄는 거르기 칩(CheckBox). 켜면 강조색과 체크가 보인다. -->
-      <Style x:Key="FilterChip" TargetType="CheckBox">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Nx.FocusVisual}" />
-        <Setter Property="Foreground" Value="{DynamicResource Nx.Text}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="CheckBox">
-              <Border x:Name="Bd" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.BorderStrong}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}"
-                      Padding="10,0,11,0" Height="32">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <nexa:IconWidget x:Name="Mark" Data="{x:Static nexa:Icons.Check}" Size="14" Margin="0,0,6,0" Visibility="Collapsed" />
-                  <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
-                </StackPanel>
-              </Border>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nx.Hover}" />
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nx.AccentFaint}" />
-                  <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Nx.Accent}" />
-                  <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                  <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                  <Setter Property="Opacity" Value="0.45" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
       <!-- 덜 쓰는 설정을 펴고 접는 줄(CheckBox). -->
       <Style x:Key="Disclosure" TargetType="CheckBox">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Nx.FocusVisual}" />
@@ -183,7 +96,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
-              <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="6,5,10,5">
+              <Border x:Name="Bd" Background="Transparent" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" Padding="6,5,10,5">
                 <StackPanel Orientation="Horizontal">
                   <nexa:IconWidget x:Name="Arrow" Data="{x:Static nexa:Icons.ChevronRight}" Size="14" Width="18" />
                   <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -209,8 +122,6 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,0,6" />
       </Style>
-      <!-- 글자로 된 전환 단추(항목/글). -->
-      
     </ResourceDictionary>
   </Window.Resources>
 
@@ -226,7 +137,7 @@
                   ToolTip="SMD 검사: 개수, 값의 길이, W와 응답 정의, 방향, 똑같은 사본" Content="검사" Icon="{x:Static controls:SimulatorIcons.Checklist}" />
           <nexa:ButtonWidget x:Name="NewSmdButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Margin="2,0,0,0" Click="OnNewSmd" AutomationProperties.Name="새 SMD" ToolTip="새 SMD (Ctrl+N)" />
           <nexa:ButtonWidget x:Name="SaveSmdAsButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Export}" Click="OnSaveSmdAs" AutomationProperties.Name="다른 이름으로 저장" ToolTip="다른 이름으로 저장 (Ctrl+Shift+S)" />
-          <Border Style="{StaticResource SegmentGroup}" Margin="12,0,4,0">
+          <Border Style="{StaticResource SegmentGroup}" Margin="12,0,0,0">
             <StackPanel Orientation="Horizontal">
               <RadioButton x:Name="LightThemeButton" Style="{StaticResource Segment}" AutomationProperties.Name="밝은 화면" GroupName="Theme"
                            ToolTip="밝은 화면" Checked="OnThemeChecked" >
@@ -238,7 +149,7 @@
               </RadioButton>
             </StackPanel>
           </Border>
-          <nexa:ButtonWidget x:Name="HelpButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Help}" Margin="2,0,0,0" Click="OnHelp" AutomationProperties.Name="도움말"
+          <nexa:ButtonWidget x:Name="HelpButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Help}" Margin="8,0,0,0" Click="OnHelp" AutomationProperties.Name="도움말"
                   ToolTip="도움말 (F1)" />
         </StackPanel>
         <DockPanel VerticalAlignment="Center">
@@ -271,7 +182,7 @@
     <Border DockPanel.Dock="Bottom" Style="{StaticResource Nx.StatusBar}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse Width="8" Height="8" Fill="{Binding Fill, ElementName=StateDot}" Margin="0,0,8,0" />
+          <Ellipse x:Name="StateDot" Width="8" Height="8" Fill="{DynamicResource Nx.TextSubtle}" Margin="0,0,8,0" />
           <TextBlock x:Name="StateDetailText" FontSize="{StaticResource Nx.FontSmall}" MaxWidth="520" TextTrimming="CharacterEllipsis"
                      common:TrimmedToolTip.IsEnabled="True" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
@@ -282,7 +193,7 @@
 
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition x:Name="MessageColumn" Width="340" MinWidth="264" MaxWidth="560" />
+        <ColumnDefinition x:Name="MessageColumn" Width="340" MinWidth="296" MaxWidth="560" />
         <ColumnDefinition Width="*" MinWidth="640" />
       </Grid.ColumnDefinitions>
 
@@ -293,12 +204,7 @@
           <Border DockPanel.Dock="Top" Style="{StaticResource Nx.Card}" Padding="12,10,12,10">
             <StackPanel>
               <DockPanel>
-                <Border DockPanel.Dock="Right" Style="{StaticResource Nx.Pill}" Padding="10,3" VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal">
-                    <Ellipse x:Name="StateDot" Width="8" Height="8" Fill="{DynamicResource Nx.TextSubtle}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="StateText" Text="연결 안 함" FontSize="{StaticResource Nx.FontSmall}" FontWeight="SemiBold" />
-                  </StackPanel>
-                </Border>
+                <nexa:StatusBadgeWidget x:Name="StateText" DockPanel.Dock="Right" Text="연결 안 함" VerticalAlignment="Center" />
                 <TextBlock x:Name="LinkTitleText" FontSize="{StaticResource Nx.FontSubtitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
               <DockPanel Margin="0,2,0,0">
@@ -386,23 +292,17 @@
               <CheckBox x:Name="MoreBox" Style="{StaticResource Disclosure}" Content="타이머 · 통신 이상 흉내" Click="OnMoreChanged" HorizontalAlignment="Left" Margin="-11,6,0,0"
                         ToolTip="T3~T8, 링크 테스트, S1F13 먼저 보내기, 응답 지연, 틀린 응답, Select 안 함. 오른쪽 위에 펴기·접기" />
               <WrapPanel>
-                <Border x:Name="DelayChip" Style="{StaticResource TonePill}" Tag="warning" Margin="0,4,6,0" Visibility="Collapsed"
-                        ToolTip="자동 응답을 늦추는 중. '타이머 · 통신 이상 흉내'에서 변경">
-                  <TextBlock x:Name="DelayChipText" />
-                </Border>
-                <Border x:Name="FaultChip" Style="{StaticResource TonePill}" Tag="warning" Margin="0,4,6,0" Visibility="Collapsed"
-                        ToolTip="자동 응답을 일부러 틀리게 보내는 중. '타이머 · 통신 이상 흉내'에서 변경">
-                  <TextBlock x:Name="FaultChipText" />
-                </Border>
-                <Border x:Name="HoldChip" Style="{StaticResource TonePill}" Tag="warning" Margin="0,4,6,0" Visibility="Collapsed"
-                        ToolTip="다음 연결부터 Select 안 함. '타이머 · 통신 이상 흉내'에서 변경">
-                  <TextBlock Text="Select 안 함" />
-                </Border>
+                <nexa:StatusBadgeWidget x:Name="DelayChip" Tone="Warning" Margin="0,4,6,0" Visibility="Collapsed"
+                        ToolTip="자동 응답을 늦추는 중. '타이머 · 통신 이상 흉내'에서 변경" />
+                <nexa:StatusBadgeWidget x:Name="FaultChip" Tone="Warning" Margin="0,4,6,0" Visibility="Collapsed"
+                        ToolTip="자동 응답을 일부러 틀리게 보내는 중. '타이머 · 통신 이상 흉내'에서 변경" />
+                <nexa:StatusBadgeWidget x:Name="HoldChip" Tone="Warning" Text="Select 안 함" Margin="0,4,6,0" Visibility="Collapsed"
+                        ToolTip="다음 연결부터 Select 안 함. '타이머 · 통신 이상 흉내'에서 변경" />
               </WrapPanel>
             </StackPanel>
           </Border>
 
-          <DockPanel DockPanel.Dock="Top" Margin="0,16,0,8">
+          <DockPanel DockPanel.Dock="Top" Margin="0,16,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <nexa:ButtonWidget x:Name="AddMessageButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Add}" Click="OnAddMessage" AutomationProperties.Name="빈 메시지 추가" ToolTip="빈 메시지 추가" />
               <nexa:ButtonWidget x:Name="CopyMessageButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnCopyMessage" AutomationProperties.Name="고른 메시지 복사" ToolTip="고른 메시지 복사 (Ctrl+D)" />
@@ -411,16 +311,14 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="메시지" Style="{StaticResource Nx.H2}" />
-              <CheckBox x:Name="OnlyMineBox" Style="{StaticResource FilterChip}" Margin="10,0,0,0" Content="보낼 것만" Click="OnMessageFilterChanged"
+              <nexa:SwitchWidget x:Name="OnlyMineBox" Margin="12,0,0,0" Content="보낼 것만" Click="OnMessageFilterChanged"
                         ToolTip="이 역할(장비 또는 호스트)이 보내는 방향의 메시지만 표시" />
             </StackPanel>
           </DockPanel>
-          <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-            <TextBox x:Name="MessageSearchBox" AutomationProperties.Name="메시지 찾기" Padding="28,4,8,4" TextChanged="OnMessageFilterChanged"
+          <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBox x:Name="MessageSearchBox" nexa:Appearance.Placeholder="이름, S6F11로 찾기…" AutomationProperties.Name="메시지 찾기" Padding="28,6,8,6" TextChanged="OnMessageFilterChanged"
                      ToolTip="이름, 설명, SxFy로 찾기 (Ctrl+F)" />
             <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left"
-                       Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
-            <TextBlock x:Name="MessageSearchHint" Text="이름, S6F11로 찾기…" Margin="29,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
           </Grid>
 
@@ -436,7 +334,7 @@
           </Grid>
           <Border Style="{StaticResource Nx.Card}" common:RoundedClip.IsEnabled="True">
             <Grid>
-              <DataGrid x:Name="MessageGrid" BorderThickness="0" AutomationProperties.Name="메시지 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="30"
+              <DataGrid x:Name="MessageGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutomationProperties.Name="메시지 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="30"
                         SelectionMode="Extended" SelectionChanged="OnMessageSelected" MouseDoubleClick="OnMessageDoubleClick"
                         PreviewMouseRightButtonDown="OnGridRightButtonDown">
                 <DataGrid.ContextMenu>
@@ -472,13 +370,15 @@
           </Border>
         </DockPanel>
       </Border>
+      <!-- 시나리오 탭의 옆 칸. ScenarioPanel의 목록을 여기에 놓는다. -->
+      <Border x:Name="ScenarioSidebar" Style="{StaticResource Nx.SideColumn}" Visibility="Collapsed" />
       <GridSplitter x:Name="SidebarSplitter" Grid.Column="0" Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" Margin="0,0,-3,0" AutomationProperties.Name="옆 칸 너비" />
 
       <TabControl Grid.Column="1" x:Name="Tabs" Padding="0">
         <!-- ═════════ 시뮬레이터 ═════════ -->
         <TabItem x:Name="SimulatorTab" Header="시뮬레이터">
           <DockPanel Margin="16,12,16,12">
-            <Border x:Name="MorePanel" Visibility="Collapsed" DockPanel.Dock="Top" Margin="0,0,0,10" Padding="14,10,4,4" CornerRadius="8" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1">
+            <Border x:Name="MorePanel" Visibility="Collapsed" DockPanel.Dock="Top" Margin="0,0,0,10" Padding="14,10,4,4" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1">
               <WrapPanel>
                 <StackPanel Margin="0,0,24,0">
                   <TextBlock Style="{StaticResource GroupLabel}" Text="타이머(초)" />
@@ -631,7 +531,7 @@
                       <StackPanel x:Name="ItemTools" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                         <ComboBox x:Name="NewItemFormatBox" Width="96" AutomationProperties.Name="넣을 항목의 형식" FontFamily="{StaticResource Nx.MonoFont}"
                                   ToolTip="넣을 항목의 형식" />
-                        <nexa:ButtonWidget x:Name="AddItemButton" FillMode="Flat" Click="OnAddItem" AutomationProperties.Name="항목 넣기"
+                        <nexa:ButtonWidget x:Name="AddItemButton" FillMode="Subtle" Margin="8,0,4,0" Click="OnAddItem" AutomationProperties.Name="항목 넣기"
                                 ToolTip="항목 넣기: 고른 것이 리스트면 그 안에, 아니면 바로 뒤에 넣는다. 본문이 없으면 본문을 만든다" Content="항목 넣기" Icon="{x:Static nexa:Icons.Add}" />
                         <nexa:ButtonWidget x:Name="DuplicateItemButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnDuplicateItem" AutomationProperties.Name="고른 항목 복제" ToolTip="고른 항목 복제 (Ctrl+D)" />
                         <nexa:ButtonWidget x:Name="MoveItemUpButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronUp}" Click="OnMoveItemUp" AutomationProperties.Name="항목 위로" ToolTip="위로 (Alt+↑)" />
@@ -639,7 +539,7 @@
                         <nexa:ButtonWidget x:Name="DeleteItemButton" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDeleteItem"
                                 AutomationProperties.Name="고른 항목 삭제" ToolTip="고른 항목 삭제(맨 위 항목이면 본문을 없앤다) (Delete)" />
                       </StackPanel>
-                      <nexa:ButtonWidget x:Name="ApplyBodyTextButton" DockPanel.Dock="Right" HorizontalAlignment="Right" FillMode="Flat" Click="OnApplyBodyText"
+                      <nexa:ButtonWidget x:Name="ApplyBodyTextButton" DockPanel.Dock="Right" HorizontalAlignment="Right" FillMode="Subtle" Click="OnApplyBodyText"
                               IsEnabled="False" Visibility="Collapsed" ToolTip="적은 글로 본문을 바꾼다(Ctrl+Enter). 다른 메시지를 고르거나 보낼 때도 적용한다" Content="글을 본문에 적용" Icon="{x:Static nexa:Icons.Check}" />
                     </DockPanel>
 
@@ -653,7 +553,7 @@
                         </Grid.ColumnDefinitions>
                         <Border BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" common:RoundedClip.IsEnabled="True">
                           <Grid>
-                            <DataGrid x:Name="ItemGrid" BorderThickness="0" Tag="tree" AutomationProperties.Name="본문 항목" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="None"
+                            <DataGrid x:Name="ItemGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" Tag="tree" AutomationProperties.Name="본문 항목" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="None"
                                       RowHeight="26" MinRowHeight="26" GridLinesVisibility="None" SelectionChanged="OnItemSelected" MouseDoubleClick="OnItemDoubleClick"
                                       PreviewMouseRightButtonDown="OnGridRightButtonDown">
                               <DataGrid.ContextMenu>
@@ -769,21 +669,19 @@
                 <DockPanel>
                   <DockPanel DockPanel.Dock="Top" Margin="14,6,8,6">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <nexa:ButtonWidget x:Name="ResendButton" FillMode="Flat" IsEnabled="False" Click="OnResend" AutomationProperties.Name="다시 보내기"
+                      <nexa:ButtonWidget x:Name="ResendButton" FillMode="Subtle" IsEnabled="False" Click="OnResend" AutomationProperties.Name="다시 보내기"
                               ToolTip="고른 메시지를 그대로 다시 보낸다(받은 메시지도 이쪽에서 보낸다) (Ctrl+R)" Content="다시 보내기" Icon="{x:Static nexa:Icons.Refresh}" />
-                      <nexa:ButtonWidget x:Name="LiveToSmdButton" FillMode="Flat" IsEnabled="False" Click="OnLiveToSmd" AutomationProperties.Name="SMD에 넣기"
+                      <nexa:ButtonWidget x:Name="LiveToSmdButton" FillMode="Subtle" Margin="8,0,0,0" IsEnabled="False" Click="OnLiveToSmd" AutomationProperties.Name="SMD에 넣기"
                               ToolTip="고른 메시지를 SMD의 새 정의로 넣는다" Content="SMD에 넣기" Icon="{x:Static nexa:Icons.Add}" />
-                      <nexa:ButtonWidget x:Name="LiveToScenarioButton" FillMode="Flat" IsEnabled="False" Click="OnLiveToScenario" AutomationProperties.Name="시나리오로"
+                      <nexa:ButtonWidget x:Name="LiveToScenarioButton" FillMode="Subtle" Margin="8,0,0,0" IsEnabled="False" Click="OnLiveToScenario" AutomationProperties.Name="시나리오로"
                               ToolTip="고른 메시지를 같은 순서로 주고받는 시나리오 만들기. Ctrl·Shift로 여러 줄 선택" Content="시나리오로" Icon="{x:Static controls:SimulatorIcons.List}" />
-                      <nexa:ButtonWidget x:Name="ToViewerButton" FillMode="Flat" Click="OnLiveToViewer" ToolTip="이 목록을 로그 뷰어 탭으로 보낸다(찾기, SMD 만들기)" Content="로그 뷰어로" Icon="{x:Static controls:SimulatorIcons.Call}" />
-                      <nexa:ButtonWidget x:Name="ClearLiveButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Delete}" Click="OnClearLive" AutomationProperties.Name="목록 지우기" ToolTip="목록 지우기(기록 파일은 그대로 둔다)" />
+                      <nexa:ButtonWidget x:Name="ToViewerButton" FillMode="Subtle" Margin="8,0,0,0" Click="OnLiveToViewer" ToolTip="이 목록을 로그 뷰어 탭으로 보낸다(찾기, SMD 만들기)" Content="로그 뷰어로" Icon="{x:Static controls:SimulatorIcons.Call}" />
+                      <nexa:ButtonWidget x:Name="ClearLiveButton" FillMode="Flat" Margin="4,0,0,0" Icon="{x:Static nexa:Icons.Delete}" Click="OnClearLive" AutomationProperties.Name="목록 지우기" ToolTip="목록 지우기(기록 파일은 그대로 둔다)" />
                     </StackPanel>
-                    <TextBlock Text="주고받은 메시지" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock x:Name="LiveCountText" Style="{StaticResource Nx.Muted}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="보냄 0 · 받음 0" />
-                    <Border x:Name="LiveDifferentPill" Style="{StaticResource TonePill}" Tag="warning" Margin="10,0,0,0" Visibility="Collapsed"
-                            ToolTip="SMD 정의와 형식(형식, 길이, 리스트의 항목 수)이 달랐던 메시지 수. 목록의 'SMD와 비교' 칸에 '다름'으로 보인다">
-                      <TextBlock x:Name="LiveDifferentText" />
-                    </Border>
+                    <TextBlock Text="주고받은 메시지" Style="{StaticResource Nx.H2}" />
+                    <TextBlock x:Name="LiveCountText" common:TrimmedToolTip.IsEnabled="True" Style="{StaticResource Nx.Muted}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="보냄 0 · 받음 0" />
+                    <nexa:StatusBadgeWidget x:Name="LiveDifferentPill" Tone="Warning" Margin="10,0,0,0" Visibility="Collapsed"
+                        ToolTip="SMD 정의와 형식(형식, 길이, 리스트의 항목 수)이 달랐던 메시지 수. 목록의 'SMD와 비교' 칸에 '다름'으로 보인다" />
                     <nexa:ButtonWidget x:Name="OpenLogFolderButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Click="OnOpenLogFolder"
                             AutomationProperties.Name="기록 폴더 열기" ToolTip="기록 파일이 있는 폴더를 연다" />
                     <TextBlock x:Name="LiveFileText" Style="{StaticResource Nx.Muted}" Margin="16,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Right"
@@ -796,7 +694,7 @@
                         <ColumnDefinition Width="1" />
                         <ColumnDefinition x:Name="LiveBodyColumn" Width="270" MinWidth="140" />
                       </Grid.ColumnDefinitions>
-                      <DataGrid x:Name="LiveGrid" BorderThickness="0" AutomationProperties.Name="주고받은 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="30" SelectionMode="Extended"
+                      <DataGrid x:Name="LiveGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutomationProperties.Name="주고받은 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="30" SelectionMode="Extended"
                                 SelectionChanged="OnLiveSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
                         <DataGrid.ContextMenu>
                           <ContextMenu Opened="OnLiveMenuOpened">
@@ -859,51 +757,47 @@
         <!-- ═════════ 로그 뷰어 ═════════ -->
         <TabItem x:Name="ViewerTab" Header="로그 뷰어">
           <DockPanel x:Name="ViewerPanel" Margin="16,12,16,12" AllowDrop="True" Drop="OnViewerDrop" DragOver="OnViewerDragOver" Background="Transparent">
-            <Border DockPanel.Dock="Top" Style="{StaticResource Nx.Card}" Padding="14,10,14,6" Margin="0,0,0,10">
-              <DockPanel>
-                <nexa:ButtonWidget x:Name="MakeSmdButton" DockPanel.Dock="Right" Variant="Primary" Click="OnMakeSmd" VerticalAlignment="Bottom" Margin="12,0,0,6"
-                        ToolTip="읽은 메시지를 SMD로 변환 (Ctrl+M). 넣을 것을 고르는 창 표시" Content="SMD 만들기…" Icon="{x:Static nexa:Icons.File}" />
-                <Button x:Name="EditViewerButton" DockPanel.Dock="Right" Click="OnEditViewerRows" Content="선택한 요청 편집" VerticalAlignment="Bottom" Margin="10,0,0,6"
-                        ToolTip="선택한 행만 편집합니다. 응답은 일치하는 원 요청으로 이동합니다." />
-                <nexa:ButtonWidget x:Name="SendViewerLogButton" DockPanel.Dock="Right" Click="OnSendViewerLog" VerticalAlignment="Bottom" Margin="12,0,0,6"
-                        ToolTip="읽은 메시지를 형식 확인 후 바로 전송 (Ctrl+L). 보낼 것을 고르는 창 표시" Content="전체 로그로 보내기…" Icon="{x:Static nexa:Icons.FolderOpen}" />
-                <WrapPanel>
-                  <nexa:ButtonWidget x:Name="OpenLogButton" Click="OnOpenLog" VerticalAlignment="Bottom" Margin="0,0,10,6" ToolTip="로그 파일을 연다. 창에 끌어다 놓아도 된다" Content="로그 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
-                  <StackPanel Style="{StaticResource Field}">
-                    <TextBlock Style="{StaticResource Caption}" Text="로그 형식" />
-                    <ComboBox x:Name="FormatBox" Width="170" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
-                              ToolTip="파일을 열면 가장 잘 읽히는 형식을 고른다. 다른 형식으로 다시 읽으려면 여기서 바꾼다" />
-                  </StackPanel>
-                  <StackPanel Style="{StaticResource Field}">
-                    <TextBlock Style="{StaticResource Caption}" Text="로그를 남긴 쪽" />
-                    <ComboBox x:Name="WriterBox" Width="96" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnWriterChanged"
-                              ToolTip="로그의 보냄·받음이 누구 기준인지. SMD의 방향(H->E, H&lt;-E)과 맞출 때 쓴다">
-                      <ComboBoxItem Content="장비" />
-                      <ComboBoxItem Content="호스트" />
-                    </ComboBox>
-                  </StackPanel>
-                  <StackPanel Style="{StaticResource Field}">
-                    <TextBlock Style="{StaticResource Caption}" Text="찾기" />
-                    <Grid>
-                      <TextBox x:Name="ViewerSearchBox" Width="230" AutomationProperties.Name="로그 찾기" Padding="28,4,8,4" TextChanged="OnViewerFilterChanged"
-                               ToolTip="SxFy, 이름, 본문의 글로 찾는다. 낱말을 띄어 쓰면 모두 맞는 것만 보인다" />
-                      <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left"
-                                 VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
-                    </Grid>
-                  </StackPanel>
-                  <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                  <CheckBox x:Name="ProblemsOnlyBox" Style="{StaticResource FilterChip}" Content="SMD와 다른 것만" Margin="0,0,6,6" Click="OnViewerFilterChanged"
-                            ToolTip="정의와 다르거나, 정의가 없거나, 읽지 못한 메시지만 보인다" />
-                  <CheckBox x:Name="UnpairedOnlyBox" Style="{StaticResource FilterChip}" Content="짝 없는 것만" Margin="0,0,6,6" Click="OnViewerFilterChanged"
-                            ToolTip="무응답, 접속 종료, 판정 불가, 원 요청 미확인 행을 보인다" />
-                  <CheckBox x:Name="ErrorsOnlyBox" Style="{StaticResource FilterChip}" Content="S9 오류만" Margin="0,0,6,6" Click="OnViewerFilterChanged"
-                            ToolTip="S9 오류와 연결된 원 요청을 함께 보인다" />
-                  <CheckBox x:Name="ValuesBox" Style="{StaticResource FilterChip}" Content="값도 비교" Margin="0,0,6,6" Click="OnViewerValuesChanged"
-                            ToolTip="SMD와 비교할 때 정의에 적힌 값과도 견준다(예: 응답의 ACK가 0인지). 값이 비었거나 자리표시인 항목, 되풀이되는 리스트 안의 항목은 보지 않는다" />
+            <!-- 도구 줄. 통신 탭(NexaEmulator)과 같다. 한 줄에 다 들어가지 않으면 단추가 다음 줄로 내려간다. -->
+            <common:ToolRowPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+              <WrapPanel Margin="0,0,0,-8" VerticalAlignment="Top">
+                <Grid Width="200" Margin="0,0,12,8">
+                  <TextBox x:Name="ViewerSearchBox" nexa:Appearance.Placeholder="SxFy, 이름, 본문 검색…" AutomationProperties.Name="로그 찾기" Padding="30,6,8,6" TextChanged="OnViewerFilterChanged"
+                           ToolTip="SxFy, 이름, 본문의 글로 찾는다. 낱말을 띄어 쓰면 모두 맞는 것만 보인다" />
+                  <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="11,0,0,0" HorizontalAlignment="Left"
+                                   Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="로그 형식" Margin="0,0,8,0" />
+                  <ComboBox x:Name="FormatBox" Width="150" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
+                            ToolTip="파일을 열면 가장 잘 읽히는 형식을 고른다. 다른 형식으로 다시 읽으려면 여기서 바꾼다" />
                 </StackPanel>
-                </WrapPanel>
-              </DockPanel>
-            </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="남긴 쪽" Margin="0,0,8,0" />
+                  <ComboBox x:Name="WriterBox" Width="90" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnWriterChanged"
+                            ToolTip="로그의 보냄·받음이 누구 기준인지. SMD의 방향(H->E, H&lt;-E)과 맞출 때 쓴다">
+                    <ComboBoxItem Content="장비" />
+                    <ComboBoxItem Content="호스트" />
+                  </ComboBox>
+                </StackPanel>
+                <nexa:SwitchWidget x:Name="ProblemsOnlyBox" Content="SMD와 다른 것만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
+                                   ToolTip="정의와 다르거나, 정의가 없거나, 읽지 못한 메시지만 보인다" />
+                <nexa:SwitchWidget x:Name="UnpairedOnlyBox" Content="짝 없는 것만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
+                                   ToolTip="무응답, 접속 종료, 판정 불가, 원 요청 미확인 행을 보인다" />
+                <nexa:SwitchWidget x:Name="ErrorsOnlyBox" Content="S9 오류만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
+                                   ToolTip="S9 오류와 연결된 원 요청을 함께 보인다" />
+                <nexa:SwitchWidget x:Name="ValuesBox" Content="값도 비교" Margin="0,0,12,8" MinHeight="33" Click="OnViewerValuesChanged"
+                                   ToolTip="SMD와 비교할 때 정의에 적힌 값과도 견준다(예: 응답의 ACK가 0인지). 값이 비었거나 자리표시인 항목, 되풀이되는 리스트 안의 항목은 보지 않는다" />
+              </WrapPanel>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <nexa:ButtonWidget x:Name="OpenLogButton" FillMode="Subtle" Click="OnOpenLog" ToolTip="로그 파일을 연다. 창에 끌어다 놓아도 된다" Content="로그 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
+                <nexa:ButtonWidget x:Name="EditViewerButton" FillMode="Subtle" Click="OnEditViewerRows" Margin="8,0,0,0" Content="선택한 요청 편집" Icon="{x:Static nexa:Icons.Edit}"
+                                   ToolTip="선택한 행만 편집합니다. 응답은 일치하는 원 요청으로 이동합니다." />
+                <nexa:ButtonWidget x:Name="SendViewerLogButton" FillMode="Subtle" Click="OnSendViewerLog" Margin="8,0,0,0" Content="전체 로그로 보내기…" Icon="{x:Static controls:SimulatorIcons.Send}"
+                                   ToolTip="읽은 메시지를 형식 확인 후 바로 전송 (Ctrl+L). 보낼 것을 고르는 창 표시" />
+                <nexa:ButtonWidget x:Name="MakeSmdButton" Variant="Primary" Click="OnMakeSmd" Margin="8,0,0,0" Content="SMD 만들기…" Icon="{x:Static nexa:Icons.File}"
+                                   ToolTip="읽은 메시지를 SMD로 변환 (Ctrl+M). 넣을 것을 고르는 창 표시" />
+              </StackPanel>
+            </common:ToolRowPanel>
             <Border Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
              <DockPanel>
               <!-- 요약: 표 아래에 붙여 둔다. 열어 둔 로그가 없으면 숨긴다. -->
@@ -926,7 +820,7 @@
                   <ColumnDefinition Width="1" />
                   <ColumnDefinition x:Name="ViewerBodyColumn" Width="330" MinWidth="160" />
                 </Grid.ColumnDefinitions>
-                <DataGrid x:Name="ViewerGrid" BorderThickness="0" AutomationProperties.Name="로그" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnViewerSelected">
+                <DataGrid x:Name="ViewerGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutomationProperties.Name="로그" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnViewerSelected">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="시각" Binding="{Binding TimeText}" SortMemberPath="Time" MinWidth="214" Width="214" nexa:TableAppearance.TextKind="Code" />
                     <DataGridTemplateColumn Header="방향" MinWidth="72" Width="72" SortMemberPath="DirectionText">

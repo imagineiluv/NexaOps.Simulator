@@ -80,6 +80,15 @@ namespace NexaSimulator.Tests
             Assert.True(bare.Count == 0, string.Join("\n", bare));
         }
 
+        /// <summary>표는 비면 스스로 "표시할 항목 없음"을 보인다. 이 창의 표는 할 일을 적은 글이 따로 있으므로 그것을 꺼야 두 글이 겹쳐 보이지 않는다.</summary>
+        [Fact]
+        public void 표마다_빈_화면의_글이_정해져_있다()
+        {
+            var unset = Elements().Where(x => x.Element.Name.LocalName == "DataGrid" && x.File != "TransmissionWindow.xaml" && !Has(x.Element, "TableAppearance.EmptyText"))
+                .Select(x => x.File + ": " + First(x.Element)).ToList();
+            Assert.True(unset.Count == 0, string.Join("\n", unset));
+        }
+
         /// <summary>창이 좁아지면 표가 칸을 줄인다. 상태를 알리는 칸은 줄이지 않는다("맞음"이 ".."로 보이면 색만 남는다).</summary>
         [Fact]
         public void 상태_칸은_좁아지지_않는다()
@@ -98,12 +107,11 @@ namespace NexaSimulator.Tests
         }
 
         /// <summary>고대비에서는 고른 칸의 바탕색이 옆 칸과 같으므로 붙은 단추(항목·글, 밝게·어둡게, 호스트·장비)에 선이 따로 있어야 한다.</summary>
-        [Theory]
-        [InlineData("SecsWindow.xaml")]
-        [InlineData("SendLogWindow.xaml")]
-        public void 고대비에서도_고른_단추가_보인다(string file)
+        [Fact]
+        public void 고대비에서도_고른_단추가_보인다()
         {
-            var segment = Elements().Single(x => x.File == file && (string?)x.Element.Attribute(X + "Key") == "Segment").Element;
+            var shared = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaOps.Common.Wpf", "Themes", "Shared.xaml"));
+            var segment = shared.Descendants().Single(e => (string?)e.Attribute(X + "Key") == "Segment");
             var trigger = segment.Descendants().Single(e => e.Name.LocalName == "MultiDataTrigger");
             Assert.Contains(trigger.Descendants(), e => ((string?)e.Attribute("Binding") ?? string.Empty).Contains("SystemParameters.HighContrast"));
             Assert.Contains(trigger.Elements(), e => (string?)e.Attribute("TargetName") == "Mark" && (string?)e.Attribute("Value") == "Visible");

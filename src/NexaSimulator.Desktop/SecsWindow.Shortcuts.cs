@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using NexaOps.Common.Wpf;
@@ -185,9 +186,9 @@ namespace NexaSimulator.Desktop
         /// <summary>고르지 않은 줄에서 메뉴를 열면 그 줄을 고른다. 고른 줄들 안에서 열면 그대로 둔다(여러 줄에 쓰려고).</summary>
         internal static void SelectRowUnderMouse(object sender, MouseButtonEventArgs e)
         {
-            if (sender is DataGrid grid && e.OriginalSource is DependencyObject source
-                && ItemsControl.ContainerFromElement(grid, source) is DataGridRow row && !row.IsSelected)
-                grid.SelectedItem = row.Item;
+            if (!(sender is Selector list) || !(e.OriginalSource is DependencyObject source)) return;
+            var row = ItemsControl.ContainerFromElement(list, source);
+            if (row != null && !Selector.GetIsSelected(row)) list.SelectedItem = list.ItemContainerGenerator.ItemFromContainer(row);
         }
 
         private void OnMessageMenuOpened(object sender, RoutedEventArgs e)

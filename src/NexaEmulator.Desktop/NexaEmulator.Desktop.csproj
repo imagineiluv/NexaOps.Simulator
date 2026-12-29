@@ -171,7 +171,6 @@
       <DependentUpon>TagPicker.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\EmulatorIcons.cs" />
-    <Compile Include="Controls\ToolRowPanel.cs" />
     <Compile Include="Controls\WorkflowCanvas.cs" />
     <Compile Include="Questions.cs" />
     <Compile Include="FolderPicker.cs" />

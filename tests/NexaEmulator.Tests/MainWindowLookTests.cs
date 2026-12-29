@@ -105,7 +105,7 @@ namespace NexaEmulator.Tests
         [Fact]
         public void 고대비에서도_고른_단추가_보인다()
         {
-            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", "MainWindow.xaml"));
+            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaOps.Common.Wpf", "Themes", "Shared.xaml"));
             var segment = window.Descendants().Single(e => (string?)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) == "Segment");
             var trigger = segment.Descendants().Single(e => e.Name.LocalName == "MultiDataTrigger");
             Assert.Contains(trigger.Descendants(), e => ((string?)e.Attribute("Binding") ?? string.Empty).Contains("SystemParameters.HighContrast"));

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Shapes;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
+using NexaFramework.Design;
 using NexaOps.Common;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
@@ -269,6 +270,7 @@ namespace NexaSimulator.Desktop
             ConnectIcon.Data = Controls.SimulatorIcons.Of(started ? "\uE71A" : "\uE768");
             System.Windows.Automation.AutomationProperties.SetName(ConnectButton, ConnectText.Text);
             StateText.Text = !started ? "연결 안 함" : _connected ? "연결됨" : "연결 중";
+            StateText.Tone = !started ? VisualTone.Neutral : _connected ? VisualTone.Success : VisualTone.Warning;
             StateDot.SetResourceReference(Shape.FillProperty, !started ? "Nx.TextSubtle" : _connected ? "Nx.Success" : "Nx.Warning");
             DropButton.IsEnabled = started && _connected;
             ShowLiveTools();
@@ -470,10 +472,10 @@ namespace NexaSimulator.Desktop
         {
             var delay = ReplyDelay();
             DelayChip.Visibility = delay is TimeSpan wait && wait > TimeSpan.Zero ? Visibility.Visible : Visibility.Collapsed;
-            if (delay is TimeSpan shown) DelayChipText.Text = "응답 지연 " + Text((int)shown.TotalMilliseconds) + "ms";
+            if (delay is TimeSpan shown) DelayChip.Text = "응답 지연 " + Text((int)shown.TotalMilliseconds) + "ms";
             var fault = ReplyFaultBox.SelectedIndex > 0 ? (ReplyFaultBox.SelectedItem as ComboBoxItem)?.Content as string : null;
             FaultChip.Visibility = fault is null ? Visibility.Collapsed : Visibility.Visible;
-            FaultChipText.Text = fault is null ? string.Empty : "틀린 응답: " + fault;
+            FaultChip.Text = fault is null ? string.Empty : "틀린 응답: " + fault;
             HoldChip.Visibility = HoldSelectBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -635,7 +637,7 @@ namespace NexaSimulator.Desktop
         private void ShowLiveCount()
         {
             LiveCountText.Text = "보냄 " + _sentCount + " · 받음 " + _receivedCount;
-            LiveDifferentText.Text = "형식 다름 " + _differentCount;
+            LiveDifferentPill.Text = "형식 다름 " + _differentCount;
             LiveDifferentPill.Visibility = _differentCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             LiveEmptyText.Visibility = _live.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowLiveFile();

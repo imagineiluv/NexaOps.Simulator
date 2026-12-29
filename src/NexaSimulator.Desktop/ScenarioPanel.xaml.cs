@@ -48,6 +48,13 @@ namespace NexaSimulator.Desktop
             InitGraph();
         }
 
+        /// <summary>시나리오 목록을 떼어 준다. 창이 옆 칸에 놓아 탭의 자리가 탭마다 달라지지 않게 한다.</summary>
+        internal FrameworkElement TakeSidePart()
+        {
+            ((Panel)SidePart.Parent).Children.Remove(SidePart);
+            return SidePart;
+        }
+
         /// <summary>시나리오 폴더.</summary>
         public string Folder => _folder;
 
@@ -57,7 +64,7 @@ namespace NexaSimulator.Desktop
         /// <summary>저장하지 않은 변경이 있는지.</summary>
         public bool IsDirty => _rows.Any(r => r.IsDirty);
 
-        private ScenarioRow? Row => ScenarioGrid.SelectedItem as ScenarioRow;
+        private ScenarioRow? Row => ScenarioList.SelectedItem as ScenarioRow;
 
         /// <summary>하나만 골랐을 때 그 단계.</summary>
         private SecsStep? Step => StepGrid.SelectedItems.Count == 1 ? ((ScenarioStepRow)StepGrid.SelectedItems[0]!).Step : null;
@@ -70,20 +77,17 @@ namespace NexaSimulator.Desktop
             _host = host;
             _engine = engine;
             _link = link;
-            ScenarioGrid.ItemsSource = _rows;
+            ScenarioList.ItemsSource = _rows;
             StepGrid.ItemsSource = _steps;
             // 창을 줄여도 고른 시나리오가 보이게 한다.
-            ScenarioGrid.SizeChanged += (s, e) =>
+            ScenarioList.SizeChanged += (s, e) =>
             {
-                if (Row is { } row) ScenarioGrid.ScrollIntoView(row);
+                if (Row is { } row) ScenarioList.ScrollIntoView(row);
             };
             _engine.Started += OnStarted;
             _engine.Stepped += OnStepped;
             _engine.Ended += OnEnded;
             _engine.Skipped += (scenario, reason) => _host.Notify(NoticeLevel.Info, "시나리오 건너뜀: " + scenario.DisplayName + ". 앞의 실행이 아직 끝나지 않음(" + reason + ").");
-            if (double.TryParse(layout["secs.scenarioWidth"], NumberStyles.Float, CultureInfo.InvariantCulture, out var width)
-                && width >= ListColumn.MinWidth && width <= ListColumn.MaxWidth)
-                ListColumn.Width = new GridLength(width);
 
             var last = layout["secs.scenarios"];
             OpenFolder(!string.IsNullOrEmpty(last) && Directory.Exists(last) ? last! : folder);
@@ -92,7 +96,6 @@ namespace NexaSimulator.Desktop
         internal void SaveLayout(LayoutStore layout)
         {
             layout["secs.scenarios"] = _folder;
-            if (ListColumn.ActualWidth > 0) layout["secs.scenarioWidth"] = ListColumn.ActualWidth.ToString(CultureInfo.InvariantCulture);
         }
 
         // ───── 목록과 파일 ─────
@@ -139,8 +142,8 @@ namespace NexaSimulator.Desktop
         {
             _loading = true;
             FlowSearch.Clear();
-            ScenarioGrid.SelectedItem = row;
-            if (row != null) ScenarioGrid.ScrollIntoView(row);
+            ScenarioList.SelectedItem = row;
+            if (row != null) ScenarioList.ScrollIntoView(row);
             _loading = false;
             ShowScenario();
         }
@@ -677,6 +680,8 @@ namespace NexaSimulator.Desktop
             var count = StepGrid.SelectedItems.Count;
             var step = Step;
             GraphHelp.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StepDetails.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            StepIcon.Data = step is null ? Controls.SimulatorIcons.List : Controls.SimulatorIcons.Of(((ScenarioStepRow)StepGrid.SelectedItems[0]!).KindGlyph);
             GroupButton.IsEnabled = GroupIfButton.IsEnabled = DeleteStepButton.IsEnabled = count > 0;
             DuplicateStepButton.IsEnabled = MoveUpButton.IsEnabled = MoveDownButton.IsEnabled = step != null;
             StepTitle.Text = step != null ? ((ScenarioStepRow)StepGrid.SelectedItems[0]!).Number + "번 " + ScenarioStepRow.KindOf(step)
@@ -1080,11 +1085,12 @@ namespace NexaSimulator.Desktop
         {
             if (_host is null || !(Row is { Scenario: { } } row)) return;
             var why = row.IsRunning ? null : WhyNot();
-            RunText.Text = row.IsRunning ? "중지" : "실행";
-            RunIcon.Data = Controls.SimulatorIcons.Of(row.IsRunning ? "\uE71A" : "\uE768");
-            System.Windows.Automation.AutomationProperties.SetName(RunButton, RunText.Text);
+            var action = row.IsRunning ? "중지" : "실행";
+            RunButton.Content = action;
+            RunButton.Icon = Controls.SimulatorIcons.Of(row.IsRunning ? "\uE71A" : "\uE768");
+            System.Windows.Automation.AutomationProperties.SetName(RunButton, action);
             RunButton.IsEnabled = why is null;
-            RunHint.Text = why ?? string.Empty;
+            RunHint.Text = why ?? row.StartText + (row.Path is null ? string.Empty : " · " + Path.GetFileName(row.Path));
         }
 
         private ScenarioRow? RowOf(ScenarioRun run) => _rows.FirstOrDefault(r => ReferenceEquals(r.Scenario, run.Scenario));
@@ -1167,7 +1173,7 @@ namespace NexaSimulator.Desktop
         {
             var click = new RoutedEventArgs();
             var inSteps = SecsWindow.IsWithin(focus, StepGrid) || SecsWindow.IsWithin(focus, FlowCanvas);
-            var inList = SecsWindow.IsWithin(focus, ScenarioGrid);
+            var inList = SecsWindow.IsWithin(focus, ScenarioList);
             switch (modifiers)
             {
                 case ModifierKeys.None when key == Key.F5:

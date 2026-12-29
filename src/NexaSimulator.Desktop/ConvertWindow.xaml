@@ -53,7 +53,7 @@
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0" Padding="20,12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button x:Name="CloseButton" nexa:Appearance.FillMode="Flat" Content="닫기" IsCancel="True" Click="OnClose" Margin="0,0,8,0" />
+          <Button x:Name="CloseButton" Content="닫기" IsCancel="True" Click="OnClose" MinWidth="72" Margin="0,0,8,0" />
           <Button x:Name="NewFileButton" Content="새 SMD로 열기" Click="OnNewFile" Margin="0,0,8,0" ToolTip="고른 메시지만 담은 새 SMD로 바꾸기. 저장하지 않은 변경은 먼저 확인" />
           <Button x:Name="AddButton" nexa:Appearance.Variant="Primary" Click="OnAdd" ToolTip="고른 메시지를 지금 SMD 끝에 추가. 이름이 겹치면 _2를 붙임">
             <TextBlock x:Name="AddButtonText" Text="지금 SMD에 추가" />
@@ -63,18 +63,18 @@
       </DockPanel>
     </Border>
 
-    <Border DockPanel.Dock="Top" Style="{StaticResource Nx.Card}" Margin="20,12,20,0" Padding="14,10">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,0,0,1" Padding="20,12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="재현할 역할" VerticalAlignment="Center" Margin="8,0"/>
+          <TextBlock Style="{StaticResource Nx.FormLabel}" Text="재현할 역할" Margin="8,0" />
           <ComboBox x:Name="SimulationRole" Width="102" SelectedIndex="0" AutomationProperties.Name="재현할 역할">
             <ComboBoxItem Content="장비"/>
             <ComboBoxItem Content="호스트"/>
           </ComboBox>
-          <Button x:Name="BuildSimulation" Click="OnSimulation" Content="전체 로그로 만들기" nexa:Appearance.Variant="Primary" Margin="10,0,0,0"/>
+          <Button x:Name="BuildSimulation" Click="OnSimulation" Content="전체 로그로 만들기" nexa:Appearance.Variant="Primary" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="로그로 시뮬레이터 만들기" Style="{StaticResource Nx.H2}"/>
+          <TextBlock Text="로그로 시뮬레이터 만들기" Style="{DynamicResource {x:Static nexa:TextStyles.Title}}"/>
           <TextBlock x:Name="SimulationHint" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
                      Text="아래 선택과 상관없이 로그 전체로 새 SMD와 수동 시나리오 생성."/>
         </StackPanel>
@@ -103,7 +103,7 @@
               <RowDefinition Height="3*" MinHeight="110" />
               <RowDefinition Height="2*" MinHeight="80" />
             </Grid.RowDefinitions>
-            <DataGrid x:Name="RowGrid" BorderThickness="0" AutomationProperties.Name="만들 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="32" SelectionMode="Extended"
+            <DataGrid x:Name="RowGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutomationProperties.Name="만들 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="32" SelectionMode="Extended"
                       SelectionChanged="OnRowSelected" PreviewKeyDown="OnGridKeyDown" CanUserAddRows="False">
               <DataGrid.Columns>
                 <DataGridTemplateColumn Width="40" MinWidth="40" CanUserResize="False" SortMemberPath="IsPicked">

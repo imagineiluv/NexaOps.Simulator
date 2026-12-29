@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using NexaEmulator.Desktop.Controls;
+using NexaOps.Common.Wpf;
 using Xunit;
 
 namespace NexaEmulator.Tests

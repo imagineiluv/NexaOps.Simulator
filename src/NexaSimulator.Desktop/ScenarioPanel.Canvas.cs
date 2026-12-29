@@ -211,7 +211,7 @@ namespace NexaSimulator.Desktop
                     item = VisualTreeHelper.GetParent(item);
                 }
             };
-            FlowCanvas.ZoomChanged += (s, e) => ZoomLabel.Content = FlowCanvas.Zoom.ToString("0%", CultureInfo.InvariantCulture);
+            FlowCanvas.ZoomChanged += (s, e) => ZoomText.Text = FlowCanvas.Zoom.ToString("0%", CultureInfo.InvariantCulture);
             FlowCanvas.SelectionChanged += (s, id) =>
             {
                 if (_syncSelection) return;
@@ -235,10 +235,9 @@ namespace NexaSimulator.Desktop
 
         private void OnFlowSearch(object sender, TextChangedEventArgs e)
         {
-            if (ScenarioGrid == null) return;
+            if (ScenarioList == null) return;
             var text = FlowSearch.Text.Trim();
-            SearchHint.Visibility = FlowSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ScenarioGrid.Items.Filter = item => ((ScenarioRow)item).Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+            ScenarioList.Items.Filter = item => ((ScenarioRow)item).Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void OnCheckGraph(object sender, RoutedEventArgs e)

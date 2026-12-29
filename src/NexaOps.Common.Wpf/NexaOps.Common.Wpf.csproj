@@ -69,7 +69,12 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Themes\Shared.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Compile Include="AccessibleName.cs" />
+    <Compile Include="CompactToolbar.cs" />
     <Compile Include="DesignTheme.cs" />
     <Compile Include="FieldError.cs" />
     <Compile Include="GridLayout.cs" />
@@ -85,6 +90,7 @@
     <Compile Include="RoundedClip.cs" />
     <Compile Include="ScreenFit.cs" />
     <Compile Include="ThemeManager.cs" />
+    <Compile Include="ToolRowPanel.cs" />
     <Compile Include="TrimmedToolTip.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

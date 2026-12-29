@@ -10,6 +10,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <nexa:NexaTheme Density="Compact" Profile="nexa-default" />
+        <ResourceDictionary Source="/NexaOps.Common.Wpf;component/Themes/Shared.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <!-- 기록된 응답과 견준 결과. 견줄 것이 없는 줄(—)은 비워 둔다. -->
@@ -19,15 +20,6 @@
           <Trigger Property="Text" Value="다름"><Setter Property="Tone" Value="Warning" /></Trigger>
           <Trigger Property="Text" Value="—"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
         </Style.Triggers>
-      </Style>
-
-      <!-- 표와 본문을 묶는 틀. -->
-      <Style x:Key="Pane" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static nexa:ThemeKeys.Divider}}" />
-        <Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" />
-        <Setter Property="common:RoundedClip.IsEnabled" Value="True" />
       </Style>
     </ResourceDictionary>
   </Window.Resources>
@@ -66,8 +58,8 @@
       </Grid>
     </DockPanel>
     <nexa:DialogWidget.Buttons>
-      <nexa:ButtonWidget x:Name="Export" Content="HTML 보고서 저장…" Icon="{x:Static nexa:Icons.Save}" Click="OnExport" />
       <Button Content="닫기" IsCancel="True" Click="OnClose" />
+      <nexa:ButtonWidget x:Name="Export" Content="HTML 보고서 저장…" Icon="{x:Static nexa:Icons.Save}" Click="OnExport" />
       <nexa:ButtonWidget x:Name="Proceed" Content="확인 후 전송" Icon="{x:Static controls:SimulatorIcons.Send}" Variant="Primary" Click="OnProceed" />
     </nexa:DialogWidget.Buttons>
   </nexa:DialogWidget>

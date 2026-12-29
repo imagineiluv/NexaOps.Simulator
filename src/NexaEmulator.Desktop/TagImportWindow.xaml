@@ -10,6 +10,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <nexa:NexaTheme Density="Compact" Profile="nexa-default" />
+        <ResourceDictionary Source="/NexaOps.Common.Wpf;component/Themes/Shared.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <!-- GridLayout이 머리글 메뉴에 쓰는 이름이다. 이 창에서는 이 창의 테마로 보인다. -->
@@ -37,17 +38,19 @@
         <CheckBox x:Name="ShowSameBox" Margin="0,8,0,0" HorizontalAlignment="Left" Checked="OnShowSameChanged" Unchecked="OnShowSameChanged"
                   Content="같은 값 줄도 보기" />
       </StackPanel>
-      <DataGrid x:Name="RowsGrid" AutomationProperties.Name="넣을 값" AutoGenerateColumns="False" CanUserAddRows="False"
-                CanUserDeleteRows="False" IsReadOnly="True">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="줄" Binding="{Binding Line}" Width="56" nexa:TableAppearance.TextKind="Muted" />
-          <nexa:TableStatusColumn Header="상태" Binding="{Binding StateText}" Width="100" ElementStyle="{StaticResource StateBadge}" SortMemberPath="State" />
-          <DataGridTextColumn Header="블록.항목" Binding="{Binding Name}" Width="1.5*" MinWidth="110" />
-          <DataGridTextColumn Header="지금 값" Binding="{Binding Current}" Width="*" MinWidth="80" nexa:TableAppearance.TextKind="Code" />
-          <DataGridTextColumn Header="새 값" Binding="{Binding NewValue}" Width="*" MinWidth="80" nexa:TableAppearance.TextKind="Code" />
-          <DataGridTextColumn Header="건너뛰는 이유" Binding="{Binding Reason}" Width="2*" MinWidth="120" />
-        </DataGrid.Columns>
-      </DataGrid>
+      <Border Style="{StaticResource Pane}">
+        <DataGrid x:Name="RowsGrid" BorderThickness="0" AutomationProperties.Name="넣을 값" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserDeleteRows="False" IsReadOnly="True">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="줄" Binding="{Binding Line}" Width="56" nexa:TableAppearance.TextKind="Muted" />
+            <nexa:TableStatusColumn Header="상태" Binding="{Binding StateText}" Width="100" ElementStyle="{StaticResource StateBadge}" SortMemberPath="State" />
+            <DataGridTextColumn Header="블록.항목" Binding="{Binding Name}" Width="1.5*" MinWidth="110" />
+            <DataGridTextColumn Header="지금 값" Binding="{Binding Current}" Width="*" MinWidth="80" nexa:TableAppearance.TextKind="Code" />
+            <DataGridTextColumn Header="새 값" Binding="{Binding NewValue}" Width="*" MinWidth="80" nexa:TableAppearance.TextKind="Code" />
+            <DataGridTextColumn Header="건너뛰는 이유" Binding="{Binding Reason}" Width="2*" MinWidth="120" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
     </DockPanel>
     <nexa:DialogWidget.Buttons>
       <Button x:Name="CancelButton" Content="취소" IsCancel="True" />
