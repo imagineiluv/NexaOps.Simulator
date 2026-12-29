@@ -47,7 +47,7 @@
       <!-- 하나만 고르는 붙은 단추. 바깥 테두리는 SegmentGroup이 그린다. -->
       <Style x:Key="SegmentGroup" TargetType="Border">
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static nexa:ThemeKeys.Divider}}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static nexa:ThemeKeys.ControlBorder}}" />
         <Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}" />
         <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" />
         <Setter Property="Padding" Value="2" />
@@ -1024,7 +1024,7 @@
                 </ScrollViewer>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
+            <Border Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
               <DataGrid x:Name="RunGrid" AutomationProperties.Name="워크플로우 진행" nexa:TableAppearance.EmptyText="진행 기록 없음. 워크플로우를 실행하면 여기에 표시" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnRunSelected"
                         ContextMenuOpening="OnLogMenuOpening">
                 <DataGrid.ContextMenu>
@@ -1117,7 +1117,7 @@
                 <RowDefinition Height="12" />
                 <RowDefinition Height="190" MinHeight="110" />
               </Grid.RowDefinitions>
-            <Border Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
+            <Border Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
               <DataGrid x:Name="TagGrid" AutomationProperties.Name="태그" BorderThickness="0" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CellEditEnding="OnTagEdited"
                         ContextMenuOpening="OnTagMenuOpening">
                 <DataGrid.ContextMenu>
@@ -1146,7 +1146,7 @@
 
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" />
 
-            <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
+            <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
               <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="16,10,12,8">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -1340,7 +1340,7 @@
             <!-- 표가 비었을 때 까닭과 할 일(클라이언트를 붙일 주소)을 적는다. -->
             <TextBlock Grid.Row="2" x:Name="CommEmptyText" Panel.ZIndex="1" Style="{StaticResource Nx.Muted}" Margin="24,50,24,8" HorizontalAlignment="Center"
                        VerticalAlignment="Top" TextAlignment="Center" TextWrapping="Wrap" LineHeight="22" IsHitTestVisible="False" />
-            <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
+            <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
               <DataGrid x:Name="CommGrid" AutomationProperties.Name="통신 기록" nexa:TableAppearance.EmptyText="" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnCommSelected"
                         ContextMenuOpening="OnLogMenuOpening">
                 <DataGrid.ContextMenu>
@@ -1398,7 +1398,7 @@
                   </Grid.ColumnDefinitions>
                   <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="원본 HEX / ASCII" Style="{StaticResource Nx.Muted}" Margin="0,0,0,6" />
-                    <Border CornerRadius="6" Background="{DynamicResource Nx.SurfaceAlt}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1">
+                    <Border CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" Background="{DynamicResource Nx.SurfaceAlt}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" common:RoundedClip.IsEnabled="True">
                       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="10,8">
                         <TextBlock x:Name="HexText" FontFamily="{StaticResource Nx.MonoFont}" FontSize="{StaticResource Nx.FontSmall}" LineHeight="21" />
                       </ScrollViewer>
@@ -1406,7 +1406,7 @@
                   </DockPanel>
                   <DockPanel Grid.Column="2">
                     <TextBlock DockPanel.Dock="Top" Text="태그 파싱 결과" Style="{StaticResource Nx.Muted}" Margin="0,0,0,6" />
-                    <Border CornerRadius="6" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" ClipToBounds="True">
+                    <Border CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" common:RoundedClip.IsEnabled="True">
                       <DataGrid x:Name="ParseGrid" AutomationProperties.Name="태그 파싱 결과" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True">
                         <DataGrid.Columns>
                           <DataGridTemplateColumn Header="항목" Width="1.2*">
