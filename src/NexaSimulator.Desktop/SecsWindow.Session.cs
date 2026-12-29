@@ -39,6 +39,12 @@ namespace NexaSimulator.Desktop
         /// <summary>구조가 다르다고 이미 알린 메시지(방향과 SxFy). 같은 것을 되풀이해 알리지 않는다.</summary>
         private readonly HashSet<string> _toldDifferent = new HashSet<string>();
 
+        /// <summary>이번 연결에서 상대의 Device ID가 달랐던 것. 통신 문제를 알릴 때 같이 보인다.</summary>
+        private DeviceIdDoubt? _doubt;
+
+        /// <summary>앞의 연결을 멈추는 일. 포트를 놓을 때까지 기다릴 때 쓴다.</summary>
+        private Task _stopping = Task.CompletedTask;
+
         /// <summary>HSMS가 연결되어 있는지(Selected).</summary>
         public bool IsConnected => _session is not null && _connected;
 
@@ -134,7 +140,7 @@ namespace NexaSimulator.Desktop
                 SendS1F13 = S1F13Box.IsChecked == true,
             };
             if (!ushort.TryParse(DeviceIdBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var device))
-                throw new ArgumentException("Device ID는 0~65535 사이의 수여야 한다.");
+                throw new ArgumentException("Device ID는 0~32767 사이의 수여야 한다.");
             settings.DeviceId = device;
             var problem = settings.Problem();
             if (problem is not null) throw new ArgumentException(problem);
@@ -188,6 +194,10 @@ namespace NexaSimulator.Desktop
                 AddLive(entry, settings.Role);
                 if (ReferenceEquals(_session, session)) TellScenarios(entry);
             }));
+            session.DeviceIdDoubted += doubt => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (ReferenceEquals(_session, session)) OnDeviceIdDoubted(doubt);
+            }));
             session.RequestTimedOut += request => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!_closed) MarkNoReply(request, settings.T3);
@@ -216,6 +226,7 @@ namespace NexaSimulator.Desktop
             _connected = false;
             _stateText = string.Empty;
             _toldDifferent.Clear();
+            _doubt = null;
             NoticeBar.Close();
             session.Start();
             ShowState();
@@ -228,13 +239,49 @@ namespace NexaSimulator.Desktop
             var session = _session;
             if (session is null) return;
             _session = null;
+            _doubt = null;
             _connected = false;
             _stateText = string.Empty;
             _engine.StopAll("연결을 멈췄다.");
             // 기다리지 않는다. 멈추는 중의 예외는 세션이 삼킨다.
-            _ = session.DisposeAsync().AsTask();
+            _stopping = session.DisposeAsync().AsTask();
             ShowState();
             Notify(NoticeLevel.Info, "연결을 멈췄다.");
+        }
+
+        /// <summary>Device ID가 다르거나 다를 수 있다고 알린다. 상대의 값을 알면 맞추는 단추를 붙인다.</summary>
+        private void OnDeviceIdDoubted(DeviceIdDoubt doubt)
+        {
+            if (doubt.Peer is not null) _doubt = doubt;
+            if (doubt.CanMatch) Notify(NoticeLevel.Warning, doubt.Title, doubt.Detail, MatchText, () => _ = MatchDeviceIdAsync(doubt.Peer!.Value));
+            else Notify(NoticeLevel.Warning, doubt.Title, doubt.Detail);
+        }
+
+        private const string MatchText = "상대 값으로 다시 연결";
+
+        /// <summary>통신 문제를 알린다. Device ID가 다른 상대면 그것이 까닭일 수 있어 같이 적고 단추도 남긴다.</summary>
+        private void NotifyLink(NoticeLevel level, string title, string? detail = null)
+        {
+            if (_doubt is not { } doubt)
+            {
+                Notify(level, title, detail);
+                return;
+            }
+
+            detail = detail is null ? doubt.Title : detail + "\n" + doubt.Title;
+            if (doubt.CanMatch) Notify(level, title, detail, MatchText, () => _ = MatchDeviceIdAsync(doubt.Peer!.Value));
+            else Notify(level, title, detail);
+        }
+
+        /// <summary>Device ID를 상대 값으로 바꾸고 다시 연결한다.</summary>
+        internal async Task MatchDeviceIdAsync(ushort peer)
+        {
+            NoticeBar.Close();
+            StopSession();
+            DeviceIdBox.Text = Text(peer);
+            // 기다리는 쪽은 포트를 놓은 뒤에 열어야 "다른 프로그램이 쓰고 있다"고 하지 않는다. 상대가 소켓을 닫지 않으면 끝나지 않으므로 오래 기다리지는 않는다.
+            await Task.WhenAny(_stopping, Task.Delay(TimeSpan.FromSeconds(3)));
+            if (!_closed) StartSession();
         }
 
         private void OnSessionState(bool connected, string text)
@@ -246,11 +293,12 @@ namespace NexaSimulator.Desktop
             if (changed)
             {
                 _connectionVersion++;
+                if (connected) _doubt = null;
                 _engine.OnConnected(connected);
             }
             if (problem)
             {
-                Notify(NoticeLevel.Warning, text);
+                NotifyLink(NoticeLevel.Warning, text);
                 return;
             }
 
@@ -403,16 +451,16 @@ namespace NexaSimulator.Desktop
             }
             catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
             {
-                Notify(NoticeLevel.Warning, what + " " + error + " 오류 응답.", "로그 뷰어의 S9 오류만 필터에서 원 요청과 오류 본문을 확인하세요.");
+                NotifyLink(NoticeLevel.Warning, what + " " + error + " 오류 응답.", "로그 뷰어의 S9 오류만 필터에서 원 요청과 오류 본문을 확인하세요.");
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
                 // 요청은 이미 나갔다. 보내지 못했다고 하면 같은 명령을 다시 보내게 된다.
-                Notify(NoticeLevel.Warning, what + " 답 없음.", "T3 " + session.Settings.T3 + "초 지남. 상대 상태 확인.");
+                NotifyLink(NoticeLevel.Warning, what + " 답 없음.", "T3 " + session.Settings.T3 + "초 지남. 상대 상태 확인.");
             }
             catch (Exception ex) when (ex is SecsException || ex is System.IO.IOException || ex is ObjectDisposedException)
             {
-                Notify(NoticeLevel.Error, what + "을 보내지 못했다.", SecsSession.Explain(ex));
+                NotifyLink(NoticeLevel.Error, what + "을 보내지 못했다.", SecsSession.Explain(ex));
             }
         }
 
@@ -607,7 +655,7 @@ namespace NexaSimulator.Desktop
                 var sent = entry.Direction == LogDirection.Sent;
                 if (_toldDifferent.Add((sent ? "S " : "R ") + row.SxFy))
                 {
-                    Notify(NoticeLevel.Warning,
+                    NotifyLink(NoticeLevel.Warning,
                         (sent ? "보낸 " : "받은 ") + ("S" + entry.Stream + "F" + entry.Function + " " + row.Name).Trim() + "의 형식이 SMD 정의와 다르다.",
                         string.Join("\n", row.Differences));
                 }

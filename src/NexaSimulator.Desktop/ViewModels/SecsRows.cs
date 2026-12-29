@@ -137,7 +137,7 @@ namespace NexaSimulator.Desktop.ViewModels
                     case SecsCheck.Same: return "맞음";
                     case SecsCheck.Different: return "다름 " + Differences.Count;
                     case SecsCheck.Unknown: return "정의 없음";
-                    case SecsCheck.Unreadable: return "읽지 못함";
+                    case SecsCheck.Unreadable: return Entry.IsDiscarded ? "버림" : "읽지 못함";
                     default: return string.Empty;
                 }
             }
