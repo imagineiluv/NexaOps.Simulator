@@ -341,11 +341,14 @@ namespace NexaSimulator.Tests
                 var buttonEnd = add.TranslatePoint(new Point(add.ActualWidth, add.ActualHeight), viewport);
                 Assert.True(add.ActualHeight > 20 && buttonEnd.X <= viewport.ActualWidth);
                 Assert.True(buttonEnd.Y <= viewport.ActualHeight - 16, "노드 추가 단추가 잘린다");
-                // 좁으면 도구 줄의 글을 감춘다. 이름은 화면 읽기 프로그램에 남고, 넓히면 글이 돌아온다.
+                // 좁으면 도구 줄의 글을 감춘다. 이름은 화면 읽기 프로그램에 남고, 칸이 넓어지면 글이 돌아온다.
                 var fit = Part<Button>(pane, "FitButton");
                 Assert.Null(fit.Content);
                 Assert.Equal("화면 맞춤", System.Windows.Automation.AutomationProperties.GetName(fit));
-                window.Width = 1500;
+                // 화면이 작은 PC에서는 창을 넓힐 수 없으므로 옆 칸을 접어 캔버스를 넓힌다.
+                var side = (ColumnDefinition)window.FindName("MessageColumn");
+                side.MinWidth = 0;
+                side.Width = new GridLength(0);
                 WpfThread.Settle();
                 Assert.Equal("화면 맞춤", fit.Content);
             }
