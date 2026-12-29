@@ -6,8 +6,8 @@
 | --- | --- | --- | --- |
 | `NexaLogic/NexaLogic.Plc.Simulator.dll` | NexaLogic `src/NexaLogic.Plc.Simulator` (netstandard2.0) | 0.2.0, `main` 커밋 `7872e5e10014800f6585a962ea9d570f42dbb938`(PR #80 병합) | `b8fd6769a58c71571c0e7da5f96cbfe3697abb3d7ca06fc9bc868e9a83e600a7` |
 | `NexaFramework/NexaFramework.Workflow.dll` | NexaFramework `NexaFramework.Workflow` (net48) | 2.0.0-preview.1, 커밋 `48ad2df9bdaf1ff26f48d68352a0e13b617e2802` | `806b2ed869aba0fe1ee67f6c8cdda9d55ce98f2f34cba915d768899b834ea9d0` |
-| `NexaFramework/NexaFramework.Design.Core.dll` | NexaFramework `src/NexaFramework.Design.Core` (netstandard2.0) | 0.1.0-preview.1, 커밋 `02c729ad690d1c1c8bc7be93d01ea8ea3a98700b`(PR #1118) | `c0bc0ccd614534d0a42889da431da67a4545aa432f427a8d01e4b8f678ec17d2` |
-| `NexaFramework/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net48) | 위와 같다 | `5971ece71b624e99133a335ef77587a8a320994f375cf7bfca7d5f340786015b` |
+| `NexaFramework/NexaFramework.Design.Core.dll` | NexaFramework `src/NexaFramework.Design.Core` (netstandard2.0) | 0.1.0-preview.1, 커밋 `2e4fc70aa06b6273e53f46b0addcc6a0a3f4c403`(PR #1122) | `3f515115f5e88293a6b47b28e18e07a9b7eeaa21ae745eda8d8424879196a737` |
+| `NexaFramework/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net48) | 위와 같다 | `36d5453491ef27e813b72229206d44d597ceaefa80c15fc0a1321b8ad3340687` |
 | `NexaGEM/NexaGEM.Abstractions.dll` | NexaGEM `src/NexaGEM.Abstractions` (netstandard2.0) | 0.1.0, 커밋 `995181f111060cef06b53e68654c7874ce4ef395`(PR #18) | `687d38b524e92129ef2ede1b70a87d1462a3ef58f706d2a6ca03ad1697c5db4b` |
 | `NexaGEM/NexaGEM.SecsCore.dll` | NexaGEM `src/NexaGEM.SecsCore` (netstandard2.0) | 위와 같다 | `edf42819315f655ed1bf8241ef7c28ba8791afcfa71cfbf518704d8371daab21` |
 
@@ -52,7 +52,7 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
 
 ## NexaFramework.Design.Wpf, NexaFramework.Design.Core
 
-- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. PLC 에뮬레이터의 모든 창과 두 제품이 같이 쓰는 도움말 창(`NexaOps.Common.Wpf`의 `HelpWindow`)이 쓴다. SECS 시뮬레이터의 다른 창은 `NexaOps.Common.Wpf`의 색과 부품을 쓴다.
+- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. PLC 에뮬레이터와 SECS 시뮬레이터의 모든 창이 쓴다. 두 제품이 같이 쓰는 도움말 창(`HelpWindow`) 등은 `NexaOps.Common.Wpf`에 있다.
 - 더 필요한 패키지는 없다. 두 DLL이면 된다.
 - 다시 만들기(.NET SDK 10.0.4xx, NexaFramework 작업 폴더에서):
 
