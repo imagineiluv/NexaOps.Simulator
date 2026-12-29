@@ -118,7 +118,7 @@ namespace NexaSimulator.Desktop
             try
             {
                 var role = SimulationRole.SelectedIndex == 1 ? EquipmentRole.Host : EquipmentRole.Equipment;
-                var plan = LogSimulation.Build(Input.Entries, Input.Writer, role);
+                var plan = LogSimulation.Build(Input.Entries, Input.Writer, role, _current);
                 if (plan.Scenarios.Count == 0)
                 {
                     SimulationHint.Text = "재현 가능한 요청이 없습니다. " + plan.Excluded.FirstOrDefault();

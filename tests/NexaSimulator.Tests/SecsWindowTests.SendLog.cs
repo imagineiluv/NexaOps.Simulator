@@ -717,7 +717,7 @@ namespace NexaSimulator.Tests
                     new[] { SecsCheck.Same, SecsCheck.Same, SecsCheck.Different, SecsCheck.Unreadable, SecsCheck.Unknown, SecsCheck.Unknown },
                     send.Rows.Select(r => r.Format));
                 Assert.Equal(new[] { true, false, false, false, true, false }, send.Rows.Select(r => r.IsPicked));
-                Assert.Equal("로그 6건 중 2건 선택 (제외: 상대가 보낸 것 1, 형식 다름 1, 읽지 못함 1, 응답 1)", TextOf(send, "NotesText"));
+                Assert.StartsWith("로그 6건 중 2건 선택 (제외: 상대가 보낸 것 1, 형식 다름 1, 읽지 못함 1, 응답 1)", TextOf(send, "NotesText"));
                 Assert.Equal("보내기 (2건)", TextOf(send, "SendButtonText"));
                 Assert.False(((Button)send.FindName("SendButton")).IsEnabled); // 연결하지 않았다.
                 Assert.Equal("레시피 목록", send.Rows[4].Title);
@@ -726,11 +726,16 @@ namespace NexaSimulator.Tests
                 ((DataGrid)send.FindName("RowGrid")).SelectedIndex = 2;
                 Assert.StartsWith("! ", Box(send, "BodyBox").Text);
 
-                // 직접 체크해도 형식 오류와 읽지 못한 행은 전송하지 않는다.
+                // 읽지 못한 행은 직접 체크해도 전송하지 않는다. SMD 정의와 모양만 다른 행은 직접 체크하면 전송한다.
+                Assert.Contains("형식 다른 1건은 체크하면 그대로 전송", TextOf(send, "NotesText"));
+                Assert.StartsWith("형식 다름 · 체크하면 그대로 전송", TextOf(send, "EditHint"));
                 send.Rows[2].IsPicked = true;
                 send.Rows[3].IsPicked = true;
-                Assert.False(send.Rows[2].IsPicked);
+                Assert.True(send.Rows[2].IsPicked);
                 Assert.False(send.Rows[3].IsPicked);
+                Assert.Equal("보내기 (3건)", TextOf(send, "SendButtonText"));
+                Assert.StartsWith("형식 다른 채로 전송", TextOf(send, "EditHint"));
+                send.Rows[2].IsPicked = false;
 
                 // 호스트가 남긴 로그면 보낸 쪽이 뒤집힌다.
                 ((ComboBox)send.Input.FindName("WriterBox")).SelectedIndex = 1;
@@ -752,6 +757,8 @@ namespace NexaSimulator.Tests
                 Assert.Equal(SecsCheck.Different, send.Rows[0].Format);
                 Assert.Equal("다름 1", send.Rows[0].CheckText);
                 Assert.False(send.Rows[0].IsPicked);
+                Assert.Equal("본문 오류", send.Rows[0].LeftOut);
+                Assert.False(send.Rows[0].CanSend);
                 Assert.Contains("?로 바뀌어", Box(send, "BodyBox").Text);
 
                 // 하나만 넣어도 응답은 제외한다.

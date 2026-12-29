@@ -140,7 +140,7 @@
             </StackPanel>
           </Button>
           <Button x:Name="CheckSmdButton" Click="OnCheckSmd" Margin="8,0,0,0" AutomationProperties.Name="SMD 검사"
-                  ToolTip="SMD 검사: 개수, 값의 길이, W와 응답 정의, 방향, 겹치는 이름">
+                  ToolTip="SMD 검사: 개수, 값의 길이, W와 응답 정의, 방향, 똑같은 사본">
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource Nx.ButtonIcon}" Text="&#xE9D5;" />
               <TextBlock Text="검사" />
@@ -385,6 +385,7 @@
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="SxFy" Binding="{Binding SxFyW}" Width="82" ElementStyle="{StaticResource MonoCell}" />
+                  <DataGridTextColumn x:Name="GroupColumn" Header="그룹" Binding="{Binding Group}" Width="96" MinWidth="50" Visibility="Collapsed" ElementStyle="{StaticResource Cell}" />
                   <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="*" MinWidth="90" ElementStyle="{StaticResource Cell}" />
                   <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="64" ElementStyle="{StaticResource MutedCell}" />
                 </DataGrid.Columns>
