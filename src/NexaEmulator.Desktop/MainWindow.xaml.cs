@@ -39,7 +39,7 @@ namespace NexaEmulator.Desktop
         private const int TagTab = 2;
         private const int CommTab = 3;
 
-        private static readonly string[] ToneKeys = { "Nx.Accent", "Nx.Success", "Nx.Purple", "Nx.Warning" };
+        private static readonly string[] ToneKeys = { "Nx.AccentOnSoft", "Nx.Success", "Nx.Purple", "Nx.Warning" };
         private static readonly string[] ToneSoftKeys = { "Nx.AccentSoft", "Nx.SuccessSoft", "Nx.PurpleSoft", "Nx.WarningSoft" };
 
         private readonly ObservableCollection<DeviceRow> _devices = new ObservableCollection<DeviceRow>();

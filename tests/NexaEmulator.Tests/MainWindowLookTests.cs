@@ -77,6 +77,41 @@ namespace NexaEmulator.Tests
             Assert.True(bare.Count == 0, string.Join("\n", bare));
         }
 
+        /// <summary>고르거나 적는 곳과 표에는 화면 읽기 프로그램이 읽을 이름이 있어야 한다. 옆에 적은 글은 읽어 주지 않는다.</summary>
+        [Fact]
+        public void 고르거나_적는_곳에는_이름이_있다()
+        {
+            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", "MainWindow.xaml"));
+            var kinds = new[] { "TextBox", "ComboBox", "DataGrid", "ListBox", "TagPicker", "RadioButton" };
+            var bare = window.Descendants().Where(e => kinds.Contains(e.Name.LocalName) && !e.Attributes().Any(a => a.Name.LocalName == "AutomationProperties.Name" ||
+                                                                                                                 (a.Name.LocalName == "Content" && !a.Value.StartsWith("{", StringComparison.Ordinal))))
+                .Select(e => e.ToString().Split('\n')[0]).ToList();
+            Assert.True(bare.Count == 0, string.Join("\n", bare));
+        }
+
+        /// <summary>표 머리글 메뉴(GridLayout)가 옛 모습으로 뜨지 않게, 표가 있는 창은 메뉴 스타일을 창의 테마로 덮는다.</summary>
+        [Theory]
+        [InlineData("MainWindow.xaml")]
+        [InlineData("RenameWindow.xaml")]
+        [InlineData("TagImportWindow.xaml")]
+        public void 머리글_메뉴는_창의_테마로_보인다(string file)
+        {
+            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", file));
+            var style = window.Descendants().Single(e => (string?)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) == "Nx.ContextMenu");
+            Assert.Equal("{StaticResource {x:Type ContextMenu}}", (string?)style.Attribute("BasedOn"));
+        }
+
+        /// <summary>고대비에서는 고른 칸의 바탕색이 옆 칸과 같으므로 붙은 단추(통신 거르기, 밝게·어둡게)에 선이 따로 있어야 한다.</summary>
+        [Fact]
+        public void 고대비에서도_고른_단추가_보인다()
+        {
+            var window = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", "MainWindow.xaml"));
+            var segment = window.Descendants().Single(e => (string?)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) == "Segment");
+            var trigger = segment.Descendants().Single(e => e.Name.LocalName == "MultiDataTrigger");
+            Assert.Contains(trigger.Descendants(), e => ((string?)e.Attribute("Binding") ?? string.Empty).Contains("SystemParameters.HighContrast"));
+            Assert.Contains(trigger.Elements(), e => (string?)e.Attribute("TargetName") == "Mark" && (string?)e.Attribute("Value") == "Visible");
+        }
+
         /// <summary>바깥 칸이 두 칸의 가장 좁은 너비보다 좁으면 "실행" 단추의 오른쪽이 속성 칸 밑으로 잘린다.</summary>
         [Fact]
         public void 가장_좁은_편집_칸과_속성_칸이_바깥_칸에_들어간다()

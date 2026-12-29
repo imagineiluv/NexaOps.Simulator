@@ -15,6 +15,8 @@
   <SolidColorBrush x:Key="Nx.Accent" Color="#2563EB" />
   <SolidColorBrush x:Key="Nx.AccentHover" Color="#1D4ED8" />
   <SolidColorBrush x:Key="Nx.AccentSoft" Color="#E8F0FE" />
+  <!-- Nx.AccentSoft 위의 작은 글자. Nx.Accent는 거기서 조금 흐리다. NexaTheme을 쓰는 창도 이 색을 쓴다. -->
+  <SolidColorBrush x:Key="Nx.AccentOnSoft" Color="#1D4ED8" />
   <SolidColorBrush x:Key="Nx.AccentFaint" Color="#F5F9FF" />
   <SolidColorBrush x:Key="Nx.AccentText" Color="#FFFFFF" />
   <SolidColorBrush x:Key="Nx.Success" Color="#15803D" />

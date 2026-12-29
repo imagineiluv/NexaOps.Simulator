@@ -160,13 +160,13 @@ namespace NexaEmulator.Tests
             var findings = SettingsChecker.Check(settings);
             string[] Of(DeviceSettings d, CheckLevel level) => findings.Where(f => f.Device == d && f.Level == level).Select(f => f.Message).ToArray();
 
-            Assert.Contains(Of(first, CheckLevel.Warning), m => m.Contains("'EQ99_PLC'의 태그가 없다") && m.Contains("있는 이름: EQ01_PLC, EQ02_PLC"));
-            Assert.Contains(Of(first, CheckLevel.Error), m => m.Contains("EQ01_PLC와 EQ02_PLC가 같이 쓴다"));
-            Assert.Contains(Of(second, CheckLevel.Error), m => m.StartsWith("MAP 파일이 없다"));
-            Assert.Contains(Of(second, CheckLevel.Info), m => m.StartsWith("워크플로우 폴더가 아직 없다"));
+            Assert.Contains(Of(first, CheckLevel.Warning), m => m.Contains("'EQ99_PLC'의 태그 없음") && m.Contains("있는 이름: EQ01_PLC, EQ02_PLC"));
+            Assert.Contains(Of(first, CheckLevel.Error), m => m.Contains("중복: EQ01_PLC, EQ02_PLC"));
+            Assert.Contains(Of(second, CheckLevel.Error), m => m.StartsWith("MAP 파일 없음"));
+            Assert.Contains(Of(second, CheckLevel.Info), m => m.StartsWith("워크플로우 폴더 없음"));
             // 꺼진 장치는 포트가 겹쳐도 괜찮다.
-            Assert.DoesNotContain(Of(third, CheckLevel.Error), m => m.Contains("같이 쓴다"));
-            Assert.Contains(Of(third, CheckLevel.Info), m => m.StartsWith("꺼져 있다"));
+            Assert.DoesNotContain(Of(third, CheckLevel.Error), m => m.Contains("중복"));
+            Assert.Contains(Of(third, CheckLevel.Info), m => m.StartsWith("꺼짐"));
         }
 
         [Theory]

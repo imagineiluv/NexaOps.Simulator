@@ -109,11 +109,11 @@ namespace NexaEmulator.Tests
             var device = settings.Devices[0];
             Assert.False(device.WriteInitValues);
             Assert.Contains(SettingsChecker.CheckDevice(settings, device),
-                f => f.Level == CheckLevel.Info && f.Message == "IOConfig 초기값이 1개 있다. \"IOConfig 초기값 쓰기\"를 켜면 띄울 때 쓴다.");
+                f => f.Level == CheckLevel.Info && f.Message == "IOConfig 초기값 1개 있음. \"IOConfig 초기값 쓰기\"를 켜면 시작할 때 기록.");
 
             device.WriteInitValues = true;
             Assert.Contains(SettingsChecker.CheckDevice(settings, device),
-                f => f.Level == CheckLevel.Ok && f.Message == "IOConfig 초기값 1개를 띄울 때 쓴다.");
+                f => f.Level == CheckLevel.Ok && f.Message == "IOConfig 초기값 1개. 시작할 때 기록.");
 
             var yaml = settings.ToYaml();
             Assert.Contains("writeInitValues: true", yaml);

@@ -2,6 +2,7 @@ using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
+using NexaEmulator.Configuration;
 using NexaEmulator.Desktop;
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Runtime;
@@ -49,6 +50,33 @@ namespace NexaEmulator.Tests
                 }
             }
         }
+
+        /// <summary>노드 설명과 속성 이름은 화면의 다른 글처럼 명사형으로 끝난다("…한다."가 아니다).</summary>
+        [Fact]
+        public void Node_texts_end_like_the_rest_of_the_screen()
+        {
+            foreach (var type in EmulatorNodeTypes.All)
+            {
+                Assert.DoesNotMatch(PlainEnding, type.Description);
+                foreach (var property in type.Properties) Assert.DoesNotMatch(PlainEnding, property.DisplayName);
+            }
+        }
+
+        [Fact]
+        public void Settings_findings_end_like_the_rest_of_the_screen()
+        {
+            var settings = new EmulatorSettings { Remote = new RemoteSettings { Enabled = true, Port = 5001 } };
+            Assert.All(SettingsChecker.Check(settings), f => Assert.DoesNotMatch(PlainEnding, f.Message));
+            settings.Devices.Add(new DeviceSettings { Name = "A", ListenAddress = "0.0.0.0", Port = 5001 });
+            settings.Devices.Add(new DeviceSettings { Name = "a", ListenAddress = "127.0.0.1", Port = 5001, MapFile = "nope.xml", IoDriverName = "X" });
+            settings.Devices.Add(new DeviceSettings { Name = " ", ListenAddress = "pc01", Port = 70000, MapFile = "nope.xml", IoConfigFile = "nope.json", Enabled = false });
+            settings.Devices.Add(new DeviceSettings { Name = "B", Port = 0, MapFile = "nope.xml", WorkflowFolder = "nope-folder" });
+            var findings = SettingsChecker.Check(settings);
+            Assert.True(findings.Count >= 14, string.Join("\n", findings));
+            Assert.All(findings, f => Assert.DoesNotMatch(PlainEnding, f.Message));
+        }
+
+        private const string PlainEnding = @"다([.)(:]|$)";
 
         [Fact]
         public void Only_a_node_start_turns_a_type_into_a_name()

@@ -116,7 +116,7 @@ namespace NexaOps.Common.Wpf
             foreach (var key in new[] { "Nx.Window", "Nx.Surface", "Nx.SurfaceAlt", "Nx.Hover", "Nx.Canvas", "Nx.AccentSoft", "Nx.AccentFaint",
                                          "Nx.SuccessSoft", "Nx.DangerSoft", "Nx.WarningSoft", "Nx.PurpleSoft" })
                 d[key] = window;
-            foreach (var key in new[] { "Nx.Border", "Nx.BorderStrong", "Nx.Text", "Nx.TextMuted", "Nx.TextSubtle", "Nx.Edge",
+            foreach (var key in new[] { "Nx.Border", "Nx.BorderStrong", "Nx.Text", "Nx.TextMuted", "Nx.TextSubtle", "Nx.Edge", "Nx.AccentOnSoft",
                                          "Nx.Success", "Nx.Danger", "Nx.Warning", "Nx.Purple" })
                 d[key] = text;
             d["Nx.Accent"] = highlight;
