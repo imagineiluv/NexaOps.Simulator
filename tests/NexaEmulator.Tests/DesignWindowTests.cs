@@ -142,22 +142,27 @@ namespace NexaEmulator.Tests
         public void Moved_windows_follow_light_and_dark() => _wpf.Run(() =>
         {
             var before = ThemeManager.IsDark;
-            var window = new CloseWindow("장치 1대");
-            try
+            Follows(new CloseWindow("장치 1대"));
+            Follows(new HelpWindow("시험", HelpText.Load(typeof(MainWindow).Assembly)));
+
+            void Follows(Window window)
             {
-                Show(window, () =>
+                try
                 {
-                    foreach (var dark in new[] { true, false })
+                    Show(window, () =>
                     {
-                        ThemeManager.Apply(dark, false);
-                        WpfThread.Settle();
-                        Assert.Equal(dark, (bool)window.FindResource(ThemeKeys.IsDark));
-                    }
-                });
-            }
-            finally
-            {
-                ThemeManager.Apply(before, false);
+                        foreach (var dark in new[] { true, false })
+                        {
+                            ThemeManager.Apply(dark, false);
+                            WpfThread.Settle();
+                            Assert.Equal(dark, (bool)window.FindResource(ThemeKeys.IsDark));
+                        }
+                    });
+                }
+                finally
+                {
+                    ThemeManager.Apply(before, false);
+                }
             }
         });
     }

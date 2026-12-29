@@ -1,13 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Workflows;
+using NexaFramework.Design.ViewModels;
 using NexaOps.Common;
 
 namespace NexaEmulator.Desktop
@@ -237,25 +237,8 @@ namespace NexaEmulator.Desktop
             var editingThis = PathEquals(path, _editingPath);
             if (editingThis) CommitPendingEdits();
 
-            var message = new StringBuilder();
-            message.AppendLine("'" + name + "' 워크플로우를 지울까?");
-            message.AppendLine();
-            message.AppendLine("파일은 휴지통으로 이동(휴지통에서 복원 가능).");
-            message.AppendLine(path);
-            if (entry != null && (entry.IsRunning || entry.HasPendingRun))
-            {
-                message.AppendLine();
-                message.AppendLine("진행 중인 실행 정지.");
-            }
-
-            if (editingThis && _dirty)
-            {
-                message.AppendLine();
-                message.AppendLine("저장하지 않은 변경도 함께 삭제.");
-            }
-
-            var answer = MessageBox.Show(this, message.ToString().TrimEnd(), "워크플로우 삭제", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
+            var question = Questions.DeleteWorkflow(name, path, entry != null && (entry.IsRunning || entry.HasPendingRun), editingThis && _dirty);
+            if (Dialogs.Ask(question) != DialogAnswer.Accept) return;
 
             try
             {

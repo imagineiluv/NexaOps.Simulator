@@ -52,7 +52,7 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
 
 ## NexaFramework.Design.Wpf, NexaFramework.Design.Core
 
-- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. 지금은 PLC 에뮬레이터의 설정 창(`SettingsWindow`)과 작은 창 세 개(`TagImportWindow`, `RenameWindow`, `CloseWindow`)가 쓴다. 다른 창은 `NexaOps.Common.Wpf`를 쓴다.
+- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. PLC 에뮬레이터의 모든 창과 두 제품이 같이 쓰는 도움말 창(`NexaOps.Common.Wpf`의 `HelpWindow`)이 쓴다. SECS 시뮬레이터의 다른 창은 `NexaOps.Common.Wpf`의 색과 부품을 쓴다.
 - 더 필요한 패키지는 없다. 두 DLL이면 된다.
 - 다시 만들기(.NET SDK 10.0.4xx, NexaFramework 작업 폴더에서):
 

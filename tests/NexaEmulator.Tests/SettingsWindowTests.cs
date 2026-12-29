@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -11,6 +12,7 @@ using NexaEmulator.Configuration;
 using NexaEmulator.Desktop;
 using NexaEmulator.Desktop.ViewModels;
 using NexaFramework.Design;
+using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
 using Xunit;
@@ -56,6 +58,44 @@ namespace NexaEmulator.Tests
             Click(window, "ApplyButton");
             Assert.Equal(path, window.AppliedPath);
             Assert.Equal(new[] { 5000, 5002 }, EmulatorSettings.Load(path).Devices.Select(d => d.Port));
+        });
+
+        /// <summary>오류가 남은 설정은 묻고, 취소하면 파일을 건드리지 않는다.</summary>
+        [Fact]
+        public void Saving_with_errors_asks_first() => WithWindow((window, path) =>
+        {
+            var before = File.ReadAllText(path);
+            var answers = new Answers(DialogAnswer.Cancel);
+            window.Dialogs = answers;
+            Find<TextBox>(window, "MapBox").Text = "없는파일.xml";
+            Click(window, "SaveButton");
+            Assert.StartsWith("설정 오류 1개", Assert.Single(answers.Asked).Title);
+            Assert.Null(window.SavedPath);
+            Assert.Equal(before, File.ReadAllText(path));
+
+            answers.Next = DialogAnswer.Accept;
+            Click(window, "SaveButton");
+            Assert.Equal(path, window.SavedPath);
+            Assert.Equal("없는파일.xml", EmulatorSettings.Load(path).Devices[0].MapFile);
+        });
+
+        /// <summary>고친 것이 남은 채 닫으면 묻는다. 취소는 창을 남기고, 저장 안 함은 파일을 두고 닫는다.</summary>
+        [Fact]
+        public void Closing_with_changes_asks_first() => WithWindow((window, path) =>
+        {
+            var before = File.ReadAllText(path);
+            var answers = new Answers(DialogAnswer.Cancel);
+            window.Dialogs = answers;
+            Find<TextBox>(window, "PortBox").Text = "5009";
+            window.Close();
+            Assert.Single(answers.Asked);
+            Assert.True(window.IsVisible);
+
+            answers.Next = DialogAnswer.Alternative;
+            window.Close();
+            Assert.False(window.IsVisible);
+            Assert.Null(window.SavedPath);
+            Assert.Equal(before, File.ReadAllText(path));
         });
 
         [Fact]
@@ -168,6 +208,22 @@ namespace NexaEmulator.Tests
                 window.Close();
             }
         });
+
+        /// <summary>묻는 창 대신 정한 답을 하고, 무엇을 물었는지 적어 둔다.</summary>
+        private sealed class Answers : IDialogs
+        {
+            public Answers(DialogAnswer next) => Next = next;
+
+            public DialogAnswer Next { get; set; }
+
+            public List<DialogQuestion> Asked { get; } = new List<DialogQuestion>();
+
+            public DialogAnswer Ask(DialogQuestion question)
+            {
+                Asked.Add(question);
+                return Next;
+            }
+        }
 
         private static T Find<T>(Window window, string name) where T : class => Assert.IsAssignableFrom<T>(window.FindName(name));
 

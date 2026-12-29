@@ -35,6 +35,12 @@
     <Reference Include="UIAutomationProvider" />
     <Reference Include="UIAutomationTypes" />
     <Reference Include="WindowsBase" />
+    <Reference Include="NexaFramework.Design.Core">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaFramework.Design.Wpf">
+      <HintPath>$(NexaLibDir)NexaFramework\NexaFramework.Design.Wpf.dll</HintPath>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NexaOps.Common\NexaOps.Common.csproj">
@@ -64,6 +70,7 @@
       <SubType>Designer</SubType>
     </Page>
     <Compile Include="AccessibleName.cs" />
+    <Compile Include="DesignTheme.cs" />
     <Compile Include="FieldError.cs" />
     <Compile Include="GridLayout.cs" />
     <Compile Include="HelpText.cs" />
