@@ -90,12 +90,14 @@
     <Compile Include="SecsLinkTests.cs" />
     <Compile Include="SecsLogTests.cs" />
     <Compile Include="SecsSessionTests.cs" />
+    <Compile Include="SecsSessionTests.DeviceId.cs" />
     <Compile Include="SecsSmdTests.cs" />
     <Compile Include="SecsWindowTests.cs" />
     <Compile Include="SecsWindowTests.Scenario.cs" />
     <Compile Include="SecsWindowTests.SendLog.cs" />
     <Compile Include="SecsWindowTests.SendLogSender.cs" />
     <Compile Include="SecsWindowTests.SmdGroups.cs" />
+    <Compile Include="SecsWindowTests.DeviceId.cs" />
     <Compile Include="TestSupport.cs" />
     <Compile Include="WpfThread.cs" />
   </ItemGroup>

@@ -87,6 +87,7 @@ namespace NexaSimulator.Runtime
                 StateChanged?.Invoke(this, connected, text);
                 Scenarios.OnConnected(connected);
             };
+            _session.DeviceIdDoubted += doubt => DeviceIdDoubted?.Invoke(this, doubt);
             _session.Message += OnMessage;
         }
 
@@ -124,6 +125,9 @@ namespace NexaSimulator.Runtime
 
         /// <summary>연결되거나 끊기거나 문제를 알릴 때(연결 여부, 글).</summary>
         public event Action<SecsLink, bool, string>? StateChanged;
+
+        /// <summary>Device ID가 상대와 다르거나 다를 수 있을 때.</summary>
+        public event Action<SecsLink, DeviceIdDoubt>? DeviceIdDoubted;
 
         /// <summary>메시지를 보내거나 받았을 때("기록 안 함" 메시지는 빼고).</summary>
         public event Action<SecsLink, SecsLinkMessage>? Message;
