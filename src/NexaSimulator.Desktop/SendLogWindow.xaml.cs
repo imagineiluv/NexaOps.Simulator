@@ -83,11 +83,21 @@ namespace NexaSimulator.Desktop
 
         /// <summary>방향이 없는 메시지인데 상대가 보낸 것으로 보여 골라 두지 않은 까닭. 직접 체크하면 보낸다.</summary>
         internal const string PeerGuess = "상대 쪽 추정";
+
+        /// <summary>로그의 본문은 온전하지만 SMD 정의와 모양이 달라 골라 두지 않은 까닭. 직접 체크하면 로그의 본문 그대로 보낸다.</summary>
+        internal const string Mismatch = "형식 다름";
+
+        /// <summary>로그에 적힌 개수가 본문과 다르거나, 보내면 글자가 바뀌는 본문. 보낼 수 없다.</summary>
+        internal const string BrokenBody = "본문 오류";
+
+        /// <summary>형식이 다른 것을 본 뒤에 사람이 체크했는지. 값을 고쳐 형식이 달라진 요청은 다시 체크해야 나간다.</summary>
+        private bool _accepted;
         private EquipmentRole _role;
         private EquipmentRole _side;
         private string _basis = string.Empty;
 
-        public bool Blocked => (_touched ? _wanted : Changes > 0) && LeftOut == "형식 다름";
+        /// <summary>보내려던 요청인데 지금은 나가지 않는지. 말없이 빠지지 않게 고치거나 다시 정할 때까지 창 전체의 보내기를 막는다.</summary>
+        public bool Blocked => (_touched ? _wanted : Changes > 0) && (LeftOut == BrokenBody || (LeftOut == Mismatch && !_accepted));
         private SecsLogRow _log;
         private string? _lost;
         private LogDraft? _draft;
@@ -136,7 +146,10 @@ namespace NexaSimulator.Desktop
         public bool NoDirection => Entry.Direction == LogDirection.Unknown;
 
         /// <summary>SMD에 있는 정의와 모양만 다른지. 로그의 본문은 온전하므로 시나리오에는 새 정의로 넣을 수 있다.</summary>
-        internal bool DiffersOnlyFromSmd => LeftOut == "형식 다름" && Entry.Notes.Count == 0 && _lost is null;
+        internal bool DiffersOnlyFromSmd => LeftOut == Mismatch;
+
+        /// <summary>사람이 체크를 껐는지.</summary>
+        internal bool TurnedOff => _touched && !_wanted;
 
         /// <summary>이 응답의 요청. 방향이 없는 응답은 요청을 보낸 쪽의 반대편이 보낸 것으로 본다.</summary>
         internal SendLogRow? Request { get; set; }
@@ -153,13 +166,13 @@ namespace NexaSimulator.Desktop
         public string? SenderTip => !NoDirection ? null
             : Request != null ? "로그에 방향 없음. 요청을 보낸 쪽의 반대편"
             : Claimed ? "로그에 방향 없음. 직접 체크해서 이쪽이 보낼 요청으로 봄"
-            : "로그에 방향 없음. " + _basis + (LeftOut == PeerGuess ? ". 체크하면 전송 대상" : string.Empty);
+            : "로그에 방향 없음. " + _basis + (_side != _role && CanSend ? ". 체크하면 전송 대상" : string.Empty);
 
         /// <summary>상대가 보낸 것으로 짐작했지만 사람이 보내려고 골랐다.</summary>
         private bool Claimed => NoDirection && Request == null && IsPicked && _side != _role;
 
-        /// <summary>보낼 수 있는지. 상대가 보낸 것으로 짐작만 한 메시지는 직접 골라 보낼 수 있다.</summary>
-        public bool CanSend => LeftOut is null || LeftOut == PeerGuess;
+        /// <summary>보낼 수 있는지. 상대가 보낸 것으로 짐작만 한 메시지와 SMD 정의와 모양만 다른 메시지는 직접 골라 보낼 수 있다.</summary>
+        public bool CanSend => LeftOut is null || LeftOut == PeerGuess || LeftOut == Mismatch;
 
         /// <summary>처음에 골라 두지 않은 까닭. 골라 두었으면 null.</summary>
         public string? LeftOut { get; private set; }
@@ -207,6 +220,7 @@ namespace NexaSimulator.Desktop
             {
                 _touched = true;
                 _wanted = value;
+                _accepted = value && LeftOut == Mismatch;
                 Pick(value);
             }
         }
@@ -228,13 +242,15 @@ namespace NexaSimulator.Desktop
                 : Entry.WithDirection((Request is null ? _side : Side) == writer ? LogDirection.Sent : LogDirection.Received), smd, writer);
             LeftOut = Entry.Problem != null ? "읽지 못함"
                 : Error != null ? "입력 오류"
-                : Entry.Notes.Count != 0 || Format == SecsCheck.Different ? "형식 다름"
                 : Entry.Stream == 9 ? "S9 오류"
                 : sender != null && sender != role ? "상대가 보낸 것"
                 : Entry.Function % 2 == 0 ? "응답"
+                : Entry.Notes.Count != 0 || _lost != null ? BrokenBody
+                : Format == SecsCheck.Different ? Mismatch
                 : _side != role ? PeerGuess
                 : null;
-            _isPicked = _touched ? CanSend && _wanted : LeftOut is null;
+            _accepted &= LeftOut == Mismatch;
+            _isPicked = _touched ? CanSend && _wanted && (LeftOut != Mismatch || _accepted) : LeftOut is null;
             Tell();
         }
 
@@ -451,7 +467,9 @@ namespace NexaSimulator.Desktop
             StateText.Text = (connected ? "연결됨" : _host.IsStarted ? "연결 중 · 상대 기다림" : "연결 안 함") + (_summary is null ? string.Empty : " · " + _summary);
             if (Practice) StateText.Text = "연습 모드 · 실제 전송 없음" + (_summary == null ? "" : " · " + _summary);
             else if (_summary == null && !_host.IsStarted && picked > 0) StateText.Text = "연결 전에도 전송값을 미리 볼 수 있습니다.";
-            if (Blocked) StateText.Text = "입력 오류 또는 선택한 요청의 형식 오류를 수정하거나 원복하세요.";
+            if (Blocked) StateText.Text = _rows.Any(r => r.Error != null || (r.Blocked && !r.CanSend))
+                ? "입력 오류 또는 선택한 요청의 본문 오류를 수정하거나 원복하세요."
+                : "보내려던 요청의 형식이 SMD 정의와 다릅니다. 고치거나, 그대로 보내려면 체크하세요.";
             if (_pending != null) StateText.Text += " · 전송한 요청의 응답 대기 중";
             if (_host.ReplayNotice is string receiptNotice) StateText.Text += " · " + receiptNotice;
             StateText.ToolTip = StateText.Text;
@@ -467,7 +485,7 @@ namespace NexaSimulator.Desktop
                 foreach (var r in plan.Requests.Where(r => !ReferenceEquals(r.Entry, r.Row.Entry)))
                 {
                     var checkedRow = new SendLogRow(r.Entry, _host.Smd, Input.Writer, _host.Role);
-                    if (!checkedRow.CanSend || checkedRow.Name != r.Name)
+                    if (!checkedRow.CanSend || (checkedRow.DiffersOnlyFromSmd && !r.Row.DiffersOnlyFromSmd) || checkedRow.Name != r.Name)
                         throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않습니다.");
                 }
             }
@@ -475,6 +493,13 @@ namespace NexaSimulator.Desktop
             _summary = null;
             ShowState();
             return plan;
+        }
+
+        /// <summary>전송 확인에 덧붙일 글: SMD 정의와 형식이 다른 채로 나갈 요청의 수.</summary>
+        private static string MismatchNote(IReadOnlyList<SendLogRow> rows)
+        {
+            var count = rows.Count(r => r.DiffersOnlyFromSmd);
+            return count == 0 ? string.Empty : "\nSMD 정의와 형식이 다른 요청 " + count + "건 포함";
         }
 
         private List<TransmissionRecord> ReviewRows(LogPlayback plan, int count) =>
@@ -490,7 +515,7 @@ namespace NexaSimulator.Desktop
             int total = plan.Requests.Count;
             var target = _host.Endpoint;
             var preview = ReviewRows(plan, rows.Count);
-            if (!_host.Review(this, target + "\n" + plan.Summary + " · 새 System Bytes 사용", preview)) return;
+            if (!_host.Review(this, target + "\n" + plan.Summary + " · 새 System Bytes 사용" + MismatchNote(rows), preview)) return;
             if (!_host.IsConnected || version != _host.ConnectionVersion || _stale) return;
             var stop = _stop = new TaskCompletionSource<bool>();
             Input.IsLocked = true;
@@ -654,16 +679,18 @@ namespace NexaSimulator.Desktop
 
         private void ShowPicked()
         {
-            var ready = _rows.Count(r => r.CanSend);
+            var together = _rows.Where(PickedByAll).ToList();
             var picked = _rows.Count(r => r.IsPicked);
-            AllBox.Visibility = ready > 0 ? Visibility.Visible : Visibility.Collapsed;
-            AllBox.IsChecked = ready > 0 && picked == ready;
+            AllBox.Visibility = together.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AllBox.IsChecked = together.Count > 0 && together.All(r => r.IsPicked);
 
             var left = _rows.Where(r => !r.IsPicked).GroupBy(r => r.LeftOut ?? "직접 끔").Select(g => g.Key + " " + g.Count()).ToList();
             var notes = new List<string>();
             if (_rows.Count > 0) notes.Add("로그 " + _rows.Count + "건 중 " + picked + "건 선택" + (left.Count > 0 ? " (제외: " + string.Join(", ", left) + ")" : string.Empty));
             var blind = _rows.Count(r => r.NoDirection);
             if (blind > 0) notes.Add("방향 없는 " + blind + "건은 보낸 쪽 추정" + (_rows.Any(r => r.NoDirection && r.CanSend && !r.IsPicked) ? ", 체크하면 전송 대상" : string.Empty));
+            var different = _rows.Count(r => r.DiffersOnlyFromSmd && !r.IsPicked);
+            if (different > 0) notes.Add("형식 다른 " + different + "건은 체크하면 그대로 전송");
             if (!Practice && _rows.Count > 0 && _host.Smd.Messages.Count == 0) notes.Add("SMD를 열면 정의와도 비교");
             NotesText.Text = string.Join(". ", notes);
             NotesText.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -749,7 +776,14 @@ namespace NexaSimulator.Desktop
             RefreshDetail();
         }
 
-        private void OnAllClicked(object sender, RoutedEventArgs e) => PickAll(_rows.Where(r => r.CanSend), AllBox.IsChecked == true);
+        /// <summary>"모두 선택"으로 함께 켤 줄. 형식이 다른 것은 한꺼번에 켜지 않고, 끌 때만 함께 끈다.</summary>
+        private static bool PickedByAll(SendLogRow row) => row.CanSend && !row.DiffersOnlyFromSmd;
+
+        private void OnAllClicked(object sender, RoutedEventArgs e)
+        {
+            var pick = AllBox.IsChecked == true;
+            PickAll(_rows.Where(r => pick ? PickedByAll(r) : r.CanSend && r.IsPicked).ToList(), pick);
+        }
 
         private void OnEdited(SendLogRow row)
         {
@@ -792,10 +826,11 @@ namespace NexaSimulator.Desktop
                 f.Modified && f.Key != null && row.Fields.Count(x => x.Key == f.Key) == 1 &&
                 _rows.Any(r => r != row && r.IsPicked && r.SxFy == row.SxFy);
             var guessed = row?.LeftOut == SendLogRow.PeerGuess;
-            var issue = row?.Error ?? (row?.LeftOut == "형식 다름" || row?.LeftOut == "읽지 못함"
-                ? row.CheckTip : guessed ? null : row?.LeftOut);
-            EditHint.SetResourceReference(ForegroundProperty, issue == null ? "Nx.TextSubtle" : "Nx.Danger");
-            EditHint.Text = issue == null ? guessed && !row!.IsPicked ? "로그에 방향 없음 · 상대 쪽 추정 · 체크하면 전송 대상" : "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
+            var different = row?.DiffersOnlyFromSmd == true;
+            var issue = row?.Error ?? (row?.LeftOut == SendLogRow.BrokenBody || row?.LeftOut == "읽지 못함"
+                ? row.CheckTip : guessed || different ? null : row?.LeftOut);
+            EditHint.SetResourceReference(ForegroundProperty, issue != null ? "Nx.Danger" : different ? "Nx.Warning" : "Nx.TextSubtle");
+            EditHint.Text = issue == null ? different ? (row!.IsPicked ? "형식 다른 채로 전송 · " : "형식 다름 · 체크하면 그대로 전송 · ") + row.CheckTip : guessed && !row!.IsPicked ? "로그에 방향 없음 · 상대 쪽 추정 · 체크하면 전송 대상" : "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
                 : "전송 제외 · " + issue;
             if (Practice && issue == null && row?.CanSend == true)
                 EditHint.Text = row.Changes == 0

@@ -97,7 +97,7 @@ namespace NexaSimulator.Desktop
             if (rows.Count == 0) return null;
             var plan = MakePlan(rows);
             if (plan == null) return null;
-            var dialog = new TransmissionWindow(ReviewRows(plan, rows.Count), _host.Endpoint + "\n" + plan.Summary);
+            var dialog = new TransmissionWindow(ReviewRows(plan, rows.Count), _host.Endpoint + "\n" + plan.Summary + MismatchNote(rows));
             if (IsVisible) dialog.Owner = this;
             dialog.PreviewOnly();
             return dialog;
@@ -146,7 +146,7 @@ namespace NexaSimulator.Desktop
                     continue;
                 }
                 // 받는 것은 번호만으로 기다리므로 본문을 읽지 못해도 넣는다. 보내는 것은 SMD와 모양이 달라도 로그의 본문으로 정의를 만들어 넣는다.
-                if (entry.Direction == LogDirection.Sent && !(row.IsPicked && row.CanSend) && !row.DiffersOnlyFromSmd)
+                if (entry.Direction == LogDirection.Sent && !(row.IsPicked && row.CanSend) && !(row.DiffersOnlyFromSmd && !row.TurnedOff))
                 {
                     left.Add(row.CanSend ? "직접 끔" : entry.Problem != null ? "읽지 못한 송신" : "본문이 잘못된 송신");
                     continue;

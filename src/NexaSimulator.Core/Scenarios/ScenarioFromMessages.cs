@@ -62,7 +62,7 @@ namespace NexaSimulator.Scenarios
                     {
                         // 이름이 S6F12뿐인 정의는 단계에서 번호로 읽혀 본문을 견줄 수 없다. 이름을 갖춘 정의만 쓴다.
                         var check = smd.Messages.FirstOrDefault(m => m.Stream == reply.Stream && m.Function == reply.Function && m.IsSentBy(other) &&
-                            Named(m) && SmdCheck.Compare(reply.Body.Item, m.Body, true).Count == 0 && Equals(m.ToSecs().Root, reply.Body.Item)) ?? define(reply);
+                            Named(m) && ReferenceEquals(StepChecker.Find(smd, m.Name), m) && SmdCheck.Compare(reply.Body.Item, m.Body, true).Count == 0 && Equals(m.ToSecs().Root, reply.Body.Item)) ?? define(reply);
                         if (check != null && Named(check))
                         {
                             step.Reply = check.Name;
@@ -74,8 +74,8 @@ namespace NexaSimulator.Scenarios
                 }
                 else
                 {
-                    var (definition, differences) = SmdCheck.Find(smd, entry.Stream, entry.Function, entry.Body?.Item, other);
-                    step = new SecsStep { Receive = readable && definition != null && differences.Count == 0 ? definition.Name : "S" + entry.Stream + "F" + entry.Function, Within = ReceiveWithin };
+                    var definition = readable ? Matching(entry, other, smd).FirstOrDefault() : null;
+                    step = new SecsStep { Receive = definition?.Name ?? "S" + entry.Stream + "F" + entry.Function, Within = ReceiveWithin };
                     if (reply != null && DefinitionOf(reply, role, smd, define) is { } answer)
                     {
                         step.Answer = answer.Name;
@@ -92,10 +92,22 @@ namespace NexaSimulator.Scenarios
 
         private static bool Named(SmdMessage message) => !SecsStep.TrySxFy(message.Name, out _, out _);
 
-        private static SmdMessage? DefinitionOf(LogEntry entry, EquipmentRole sender, SmdFile smd, Func<LogEntry, SmdMessage?> define)
+        private static SmdMessage? DefinitionOf(LogEntry entry, EquipmentRole sender, SmdFile smd, Func<LogEntry, SmdMessage?> define) =>
+            Matching(entry, sender, smd).FirstOrDefault(m => Pairs(m, entry) != null) ?? define(entry);
+
+        /// <summary>
+        /// 본문이 맞고, 단계에 이름만 적어도 그 정의가 쓰이는 것. SMD에 같은 이름이 여럿이면 단계는 맨 앞 정의를 쓰므로,
+        /// 맨 앞 정의가 본문에 맞지 않으면 뺀다.
+        /// </summary>
+        private static IEnumerable<SmdMessage> Matching(LogEntry entry, EquipmentRole sender, SmdFile smd)
         {
-            var (definition, differences) = SmdCheck.Find(smd, entry.Stream, entry.Function, entry.Body?.Item, sender);
-            return definition != null && differences.Count == 0 && Pairs(definition, entry) != null ? definition : define(entry);
+            bool Fits(SmdMessage m) => m.Stream == entry.Stream && m.Function == entry.Function && SmdCheck.Compare(entry.Body?.Item, m.Body).Count == 0;
+            foreach (var message in smd.Messages)
+            {
+                if (!message.IsSentBy(sender) || !Fits(message)) continue;
+                var used = StepChecker.Find(smd, message.Name)!;
+                if (ReferenceEquals(used, message) || (used.Wait == message.Wait && Fits(used))) yield return used;
+            }
         }
 
         /// <summary>SMD에 적힌 값과 다르게 보낸 값. 모두 같으면 null.</summary>
