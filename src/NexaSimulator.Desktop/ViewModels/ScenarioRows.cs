@@ -85,6 +85,16 @@ namespace NexaSimulator.Desktop.ViewModels
 
         public Scenario? Scenario { get; }
 
+        /// <summary>사람이 중지해 저절로 시작하지 않는지. 파일에는 남지 않는다.</summary>
+        public bool IsHeld { get; private set; }
+
+        public void MarkHeld(bool held)
+        {
+            if (held == IsHeld) return;
+            IsHeld = held;
+            Refresh();
+        }
+
         public string? Path { get; private set; }
 
         public string? Error { get; }
@@ -142,7 +152,7 @@ namespace NexaSimulator.Desktop.ViewModels
                         return "직접 실행";
                 }
 
-                return Scenario.Enabled ? text : text + " (자동 시작 꺼짐)";
+                return !Scenario.Enabled ? text + " (자동 시작 꺼짐)" : IsHeld ? text + " (중지함)" : text;
             }
         }
 

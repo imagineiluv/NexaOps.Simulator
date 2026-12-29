@@ -287,7 +287,7 @@ namespace NexaSimulator.Tests
                 Assert.Equal("warning", Steps(pane)[1].Tone);
                 Assert.False(Part<Button>(pane, "RunButton").IsEnabled);
                 Assert.StartsWith("2번 단계: ", Part<TextBlock>(pane, "RunHint").Text);
-                Assert.False(pane.RunOrStop());
+                Assert.False(pane.Run());
 
                 // 메시지를 고치면 사라지고, 남은 까닭은 연결이다.
                 Part<DataGrid>(pane, "StepGrid").SelectedIndex = 1;
@@ -484,15 +484,43 @@ namespace NexaSimulator.Tests
                     Select(pane, pane.Rows.Single(r => r.Name == "LOT"));
                     Assert.Equal(new[] { "받음, 답 S2F42", "2번 완료", "보냄, 답 S6F12" }, Steps(pane).Select(s => s.StateText));
 
-                    // F5로 실행하고, 다시 누르면 중지한다.
+                    // F5로 실행한다. 다시 눌러도 중지하지 않는다.
                     Select(pane, pane.Rows.Single(r => r.Name == "기다림"));
                     Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null));
-                    Assert.Equal("중지", Part<Button>(pane, "RunButton").Content);
+                    Assert.False(Part<Button>(pane, "RunButton").IsEnabled);
                 });
                 await TestSupport.EventuallyAsync(() => On(() => Steps(pane)[0].StateText) == "실행 중", "단계가 시작하지 않았다");
-                _wpf.Run(() => Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null)));
+                _wpf.Run(() =>
+                {
+                    Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null));
+                    Assert.True(pane.Rows.Single(r => r.Name == "기다림").IsRunning);
+
+                    // 다른 탭에서도 도는 수가 보이고 STOP이 듣는다. 자동으로 시작하는 LOT도 꺼진다.
+                    ((TabControl)window.FindName("Tabs")).SelectedItem = window.FindName("ViewerTab");
+                    Assert.Equal("실행 중 시나리오 1개", ((TextBlock)window.FindName("ScenarioStateText")).Text);
+                    Assert.True(window.HandleKey(Key.F5, ModifierKeys.Shift, null));
+                    Assert.True(pane.Rows.Single(r => r.Name == "LOT").IsHeld);
+                });
                 await TestSupport.EventuallyAsync(() => On(() => pane.Rows.Single(r => r.Name == "기다림").StateText).StartsWith("중지"), "중지되지 않았다");
                 Assert.Equal("중지", On(() => Steps(pane)[0].StateText));
+
+                await TestSupport.EventuallyAsync(() => On(() => ((TextBlock)window.FindName("ScenarioStateText")).Text) == "자동 시작 꺼진 시나리오 1개", "자동 시작이 꺼진 것이 보이지 않는다");
+                _wpf.Run(() =>
+                {
+                    Assert.False(((Button)window.FindName("StopScenariosButton")).IsEnabled);
+                    Press(window, "ResumeScenariosButton");
+                    Assert.False(pane.Rows.Single(r => r.Name == "LOT").IsHeld);
+                    Assert.Equal("자동 시작 시나리오 1개", ((TextBlock)window.FindName("ScenarioStateText")).Text);
+
+                    // 고른 시나리오만 중지하고 재개한다.
+                    Select(pane, pane.Rows.Single(r => r.Name == "LOT"));
+                    Press(pane, "StopButton");
+                    Assert.True(pane.Rows.Single(r => r.Name == "LOT").IsHeld);
+                    Assert.EndsWith("(중지함)", pane.Rows.Single(r => r.Name == "LOT").StartText);
+                    Assert.Equal("재개", Part<Button>(pane, "StopButton").Content);
+                    Press(pane, "StopButton");
+                    Assert.False(pane.Rows.Single(r => r.Name == "LOT").IsHeld);
+                });
 
                 // 주고받은 메시지를 골라 시나리오로 만든다. SMD에 없는 정의는 같이 넣는다.
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 6, "주고받은 메시지 여섯 개가 보이지 않는다");

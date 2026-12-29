@@ -87,6 +87,11 @@ namespace NexaSimulator.Desktop
             _engine.Started += OnStarted;
             _engine.Stepped += OnStepped;
             _engine.Ended += OnEnded;
+            _engine.AutomaticChanged += () =>
+            {
+                foreach (var row in _rows.Where(r => r.Scenario != null)) row.MarkHeld(_engine.IsHeld(row.Scenario!));
+                ShowRun();
+            };
             _engine.Skipped += (scenario, reason) => _host.Notify(NoticeLevel.Info, "시나리오 건너뜀: " + scenario.DisplayName + ". 앞의 실행이 아직 끝나지 않음(" + reason + ").");
 
             var last = layout["secs.scenarios"];
@@ -410,6 +415,8 @@ namespace NexaSimulator.Desktop
         {
             if (!(Row?.Scenario is { } scenario)) return;
             scenario.Enabled = enabled;
+            // 켜고 끄는 것은 중지보다 나중에 정한 것이다.
+            _engine.Release(scenario);
             Edited(steps: false);
         }
 
@@ -654,7 +661,8 @@ namespace NexaSimulator.Desktop
         private void OnScenarioMenuOpened(object sender, RoutedEventArgs e)
         {
             var scenario = Row?.Scenario;
-            RunMenuItem.Header = Row?.IsRunning == true ? "중지" : "실행";
+            StopMenuItem.Header = StopButton.Content;
+            StopMenuItem.IsEnabled = scenario != null && StopButton.IsEnabled;
             RunMenuItem.IsEnabled = scenario != null && RunButton.IsEnabled;
             EnableMenuItem.Header = scenario?.Enabled == false ? "자동 시작 켜기" : "자동 시작 끄기";
             EnableMenuItem.IsEnabled = scenario != null && scenario.StartKind != ScenarioStart.Manual;
@@ -1044,17 +1052,24 @@ namespace NexaSimulator.Desktop
 
         // ───── 실행 ─────
 
-        private void OnRun(object sender, RoutedEventArgs e) => RunOrStop();
+        private void OnRun(object sender, RoutedEventArgs e) => Run();
 
-        /// <summary>고른 시나리오를 실행한다. 도는 중이면 중지한다. 실행할 수 없으면 까닭을 알리고 거짓.</summary>
-        public bool RunOrStop()
+        private void OnStopOrResume(object sender, RoutedEventArgs e) => StopOrResume();
+
+        /// <summary>고른 시나리오를 중지하고 저절로 시작하지도 않게 한다. 이미 그랬으면 다시 저절로 시작하게 한다.</summary>
+        public void StopOrResume()
         {
-            if (!(Row?.Scenario is { } scenario)) return false;
-            if (Row.IsRunning)
-            {
-                Row.Run!.Stop("사람이 중지");
-                return true;
-            }
+            if (!(Row?.Scenario is { } scenario)) return;
+            if (CanResume(Row)) _engine.Release(scenario);
+            else _engine.Hold(scenario, "사람이 중지");
+        }
+
+        private static bool CanResume(ScenarioRow row) => row.IsHeld && !row.IsRunning && row.Scenario!.IsAutomatic;
+
+        /// <summary>고른 시나리오를 실행한다. 이미 돌고 있거나 실행할 수 없으면 거짓이고, 실행할 수 없는 사유를 알린다.</summary>
+        public bool Run()
+        {
+            if (!(Row?.Scenario is { } scenario) || Row.IsRunning) return false;
 
             if (WhyNot() is { } why)
             {
@@ -1085,11 +1100,13 @@ namespace NexaSimulator.Desktop
         {
             if (_host is null || !(Row is { Scenario: { } } row)) return;
             var why = row.IsRunning ? null : WhyNot();
-            var action = row.IsRunning ? "중지" : "실행";
-            RunButton.Content = action;
-            RunButton.Icon = Controls.SimulatorIcons.Of(row.IsRunning ? "\uE71A" : "\uE768");
-            System.Windows.Automation.AutomationProperties.SetName(RunButton, action);
-            RunButton.IsEnabled = why is null;
+            RunButton.IsEnabled = why is null && !row.IsRunning;
+            var resume = CanResume(row);
+            StopButton.Content = resume ? "재개" : "STOP";
+            StopButton.Icon = resume ? NexaFramework.Design.Wpf.Icons.Play : Controls.SimulatorIcons.Stop;
+            System.Windows.Automation.AutomationProperties.SetName(StopButton, resume ? "시나리오 자동 시작 재개" : "시나리오 STOP");
+            StopButton.ToolTip = resume ? "다시 자동으로 시작" : "실행 중지, 자동 시작도 끔 (모두 STOP: Shift+F5)";
+            StopButton.IsEnabled = resume || row.IsRunning || row.Scenario.IsAutomatic;
             RunHint.Text = why ?? row.StartText + (row.Path is null ? string.Empty : " · " + Path.GetFileName(row.Path));
         }
 
@@ -1177,7 +1194,7 @@ namespace NexaSimulator.Desktop
             switch (modifiers)
             {
                 case ModifierKeys.None when key == Key.F5:
-                    RunOrStop();
+                    Run();
                     return true;
                 case ModifierKeys.None when key == Key.Delete && inSteps:
                     OnDeleteStep(this, click);

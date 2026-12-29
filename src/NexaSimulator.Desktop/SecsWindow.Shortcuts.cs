@@ -27,6 +27,13 @@ namespace NexaSimulator.Desktop
                 return true;
             }
 
+            // STOP은 어느 탭에서나 듣는다. 실행(F5)과 다른 키라 두 번 눌러도 다시 시작하지 않는다.
+            if (key == Key.F5 && modifiers == ModifierKeys.Shift)
+            {
+                StopScenarios();
+                return true;
+            }
+
             if (key == Key.M && modifiers == ModifierKeys.Control)
             {
                 var viewer = ReferenceEquals(Tabs.SelectedItem, ViewerTab);
