@@ -21,6 +21,7 @@ namespace NexaSimulator.Desktop
         {
             InitializeComponent();
             DesignTheme.Follow(this);
+            SourceInitialized += (s, e) => ScreenFit.Apply(this);
             _known = known;
             Sample.Text = text.Substring(0, Math.Min(text.Length, 64000));
             OnGuess(this, new RoutedEventArgs());

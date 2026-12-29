@@ -24,6 +24,7 @@ namespace NexaSimulator.Desktop
         {
             InitializeComponent();
             DesignTheme.Follow(this);
+            SourceInitialized += (s, e) => ScreenFit.Apply(this);
             if (string.IsNullOrWhiteSpace(plan)) plan = null;
             _rows = rows;
             Title = plan == null ? "전송 이력 · " + rows.Count + "건" : "전송 전 확인";
