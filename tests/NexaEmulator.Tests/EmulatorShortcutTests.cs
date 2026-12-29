@@ -32,6 +32,7 @@ namespace NexaEmulator.Tests
                 Assert.Equal(EmulatorCommand.Help, Of(Key.F1, ModifierKeys.None, tab, editing: false, focus: focus));
                 Assert.Equal(EmulatorCommand.OpenSettings, Of(Key.O, tab: tab, editing: false, focus: focus));
                 Assert.Equal(EmulatorCommand.NewWorkflow, Of(Key.N, tab: tab, editing: false, focus: focus));
+                Assert.Equal(EmulatorCommand.FromLog, Of(Key.M, tab: tab, editing: false, focus: focus));
                 Assert.Equal(EmulatorCommand.Find, Of(Key.F, tab: tab, editing: false, focus: focus));
                 Assert.Equal(EmulatorCommand.Save, Of(Key.S, tab: tab, focus: focus));
                 Assert.Equal(EmulatorCommand.None, Of(Key.S, tab: tab, editing: false, focus: focus));

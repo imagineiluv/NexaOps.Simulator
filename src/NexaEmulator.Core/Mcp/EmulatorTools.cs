@@ -879,6 +879,7 @@ namespace NexaEmulator.Mcp
             NodePropertyKind.Integer => "정수",
             NodePropertyKind.Operator => "비교 eq ne gt ge lt le(= != > >= < <=)",
             NodePropertyKind.Match => "all|any",
+            NodePropertyKind.Freshness => "now|written",
             NodePropertyKind.Tag => "태그",
             NodePropertyKind.Item => "항목",
             NodePropertyKind.Conditions => "조건 목록",

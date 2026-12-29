@@ -1,0 +1,6 @@
+{
+  "name": "예제 PLC 로그",
+  "header": "^\\[(?<time>[^\\]]+)\\] (?<dir>W|R) (?<device>\\S+) (?<tag>[^\\s/]+)/(?<item>\\S+) -> (?<value>.*)$",
+  "sent": "^W",
+  "received": "^R"
+}

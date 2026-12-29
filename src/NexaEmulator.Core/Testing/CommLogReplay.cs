@@ -139,7 +139,7 @@ namespace NexaEmulator.Testing
             throw new ArgumentException(option + " '" + s + "'를 읽지 못했다. HH:mm[:ss] 또는 yyyy-MM-dd HH:mm[:ss]로 적는다.");
         }
 
-        private static CommLogWrite ParseWrite(int line, string[] fields)
+        internal static CommLogWrite ParseWrite(int line, string[] fields)
         {
             if (!DateTime.TryParseExact(fields[0], "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
                 throw new FormatException("시각 '" + fields[0] + "'를 읽지 못했다.");

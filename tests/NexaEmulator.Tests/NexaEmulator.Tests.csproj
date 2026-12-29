@@ -122,6 +122,7 @@
     <Compile Include="ServiceTests.cs" />
     <Compile Include="WorkflowCanvasTests.cs" />
     <Compile Include="WorkflowFlowTests.cs" />
+    <Compile Include="WorkflowFromLogTests.cs" />
     <Compile Include="SettingsTests.cs" />
     <Compile Include="SettingsWindowTests.cs" />
     <Compile Include="TagListEditorTests.cs" />

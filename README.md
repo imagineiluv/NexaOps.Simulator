@@ -340,6 +340,7 @@ MAP만으로 모두 돌아간다. 워크플로우에서 블록 이름 대신 클
 .\NexaEmulator.Console.exe samples\scenario\emulator.yaml --expect "samples\scenario\*.expect.yaml" --report out\expect.trx   # 폴더의 기대 파일을 모두
 .\NexaEmulator.Console.exe --replay logs\comm-20261219.log --target 127.0.0.1:5000   # 통신 기록 재생(아래)
 .\NexaEmulator.Console.exe --bench 127.0.0.1:5000 --connections 4 --requests 2000    # 부하 시험(아래)
+.\NexaEmulator.Console.exe samples\emulator.yaml --workflow-from-log samples\client-example.log   # 로그로 워크플로우 만들기(아래)
 .\NexaEmulator.Console.exe samples\emulator.yaml --mcp      # 에이전트가 부르는 MCP 서버(아래)
 .\NexaEmulator.Console.exe samples\emulator.yaml --init-agent   # 그 폴더에 NexaCoder 키트를 쓴다(아래)
 ```
@@ -644,7 +645,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 | --- | --- | --- |
 | `plc.write` | 항목에 값을 쓴다. 항목을 비우면 블록 전체에 쉼표로 이은 값을 쓴다(클라이언트와 같은 모양). 값을 비우면 빈 글자를 쓴다(글자 항목 지우기. 숫자 항목이면 경고). 여러 항목은 `writes`에 한 줄씩 적는다(아래). | `tag`, `item`, `value`, `writes` |
 | `plc.check` | 값을 한 번 보고 `true`/`false` 포트로 나간다. | `tag`, `item`, `op`, `value`, `also`, `match` |
-| `plc.wait` | 값이 조건에 맞을 때까지 기다린다. 시간이 지나면 `timeout` 포트로 나간다. | `tag`, `item`, `op`, `value`, `timeoutMs`, `also`, `match` |
+| `plc.wait` | 값이 조건에 맞을 때까지 기다린다. 시간이 지나면 `timeout` 포트로 나간다. | `tag`, `item`, `op`, `value`, `timeoutMs`, `also`, `match`, `accept` |
 | `plc.copy` | 읽을 항목의 지금 값을 쓸 항목에 그대로 쓴다. 클라이언트가 쓴 ID를 다른 항목으로 되돌려 줄 때 쓴다. | `fromTag`, `fromItem`, `tag`, `item` |
 | `plc.read` | 항목 여러 개의 지금 값을 실행 변수에 넣는다. 한 줄에 하나씩 적는다(아래). | `reads` |
 | `delay` | 정한 시간만큼 기다린다. | `ms` |
@@ -690,6 +691,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
   - 이어 붙이기: `plc.check`의 `true`를 다음 `plc.check`로 이으면 "그리고", `false`를 이으면 "또는"이다. 갈래를 다시 합치는 노드는 `joinPolicy: any`로 둔다.
   - 함께 볼 조건: `plc.check`·`plc.wait`·`write` 트리거에 `also`를 적으면 본 조건과 함께 본다. `;`나 줄바꿈으로 나눠 `태그.항목 비교 값`을 적는다. 예: `EQ_STATUS.MODE = 1; EQ_SIGNAL.READY ≠ 0`. 비교는 `=` `!=`(`<>`, `≠`) `>` `>=`(`≥`) `<` `<=`(`≤`)나 `eq` `ne` `gt` `ge` `lt` `le`. 값에 자리표시 `{태그.항목}`을 넣으면 다른 태그와 비교한다.
   - `match`: `all`(기본, 모두 참이어야 참, 파일에는 적지 않는다) 또는 `any`(하나라도 참이면 참).
+  - `plc.wait`의 `accept`를 `written`으로 하면 지금 값은 보지 않고, 실행을 시작한 뒤 클라이언트가 새로 쓴 값만 센다. 다른 노드가 도는 동안 켰다 끈 짧은 신호도 순서대로 하나씩 세므로 놓치지 않는다. 적지 않으면(`now`) 지금 값부터 본다. `also`와는 같이 쓰지 않는다.
   - `plc.check`는 조건마다 지금 값과 참·거짓을 진행 기록에 남긴다. `plc.wait`은 묶은 조건이 같은 순간에 맞을 때까지 기다린다(관련된 블록 어디에 쓰여도 다시 본다).
   - `write` 트리거는 본 조건과 함께 볼 조건의 블록 어느 쪽에 쓰여도 다시 보고, 묶은 조건이 거짓에서 참으로 바뀔 때 한 번 실행한다. 예: `ALARM_CODE ≠ 0`에 `also: EQ_STATUS.RUN = 1` → 가동 중에 알람이 올라오거나, 알람 중에 가동이 켜지는 순간에 돈다.
   - 화면에서는 속성 탭(노드)과 트리거 탭의 "함께 볼 조건", "조건 묶기" 칸에 적는다. 잘못 적은 조건과 없는 태그·항목은 워크플로우 경고로 알려 준다.
@@ -801,6 +803,47 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 - 언로더 REQUEST_PORT_STATE: 클라이언트가 3을 쓰지만 설비 답을 받는 처리가 없다. 예제는 답하지 않는다.
 - RFID_IP 3(캐리어 ID 수동 입력 창)과 0(설비가 내릴 때의 창)을 설비가 언제 쓰는지, CARRIER_CONFIRM_CHECK를 누가 1로 쓰는지는 찾지 못했다.
 - 특정 설비에만 있는 것은 넣지 않았다: 매거진 배출(M_UNLOAD_REQUEST), 트레이 완료(UD_TRAY_COMP_EVENT), 챔버 스텝(REPORT_STEP_START·END), 지그 사용 확인(REPORT_MATERIAL_EVENT), 투입 모드 바꾸기(INPUT_MODE_CHG_REQUEST), 하위 설비 레시피 확인, 자재 잔량(MATERIAL_LEVEL). 필요하면 위와 같은 모양으로 만든다.
+
+### 로그로 워크플로우 만들기
+
+클라이언트가 남긴 PLC 로그나 이 프로그램의 통신 기록(`comm-날짜.log`)에서 그때의 설비 쪽 움직임을 워크플로우로 만든다. SECS 시뮬레이터의 [로그로 SMD 만들기](#로그로-smd-만들기)와 넣는 법, 고르는 칸, 단축키(Ctrl+M)가 같다. 예제 로그는 `samples\client-example.log`다.
+
+1. 워크플로우 목록 위의 ⋯ 단추에서 "로그로 워크플로우 만들기…"를 누르거나 Ctrl+M을 누른다.
+2. 로그를 붙여 넣거나, 파일을 열거나 끌어다 놓는다. **로그 형식**과 **로그를 남긴 쪽**(보냄·받음이 누구 기준인지)을 확인한다. 통신 기록에는 쓴 쪽이 적혀 있어 고르지 않는다. 로그에 드라이버가 여럿이고 이 장치와 같은 이름이 없으면 드라이버도 고른다.
+3. 쓸 태그를 켜고 끄고, 필요하면 시각 범위를 적는다. 아래 "순서" 표에서 줄마다 할 일과 제외한 이유를 확인한다.
+4. "만들기"를 누르면 워크플로우 폴더에 `log-1.workflow`처럼 빈 번호로 새 파일을 만들고 연다. 있는 파일은 덮어쓰지 않고, 실행하지도 않는다. 트리거는 수동이다.
+
+| 로그 | 워크플로우 |
+| --- | --- |
+| 설비가 바꾼 값(클라이언트의 RECV) | `plc.write`. 100ms 안에 이어진 값은 순서가 바뀌지 않는 한 노드 하나로 묶는다. |
+| 클라이언트가 쓴 값(SEND) | `plc.wait`(`accept: written`, 30초). 앞과 달라진 첫 수·비트 항목을 기다린다. LOT ID 같은 글자는 회차마다 달라 기다리는 데 쓰지 않는다. |
+| 설비 값 앞에 빈 시간 | 100ms 이상이면 `delay`(100ms 단위로 반올림) |
+
+로그 형식은 스스로 알아본다. 맞는 것이 없을 때만 흔한 표기를 찾는 "자동"으로 읽는다.
+
+| 형식 | 알아보는 줄 |
+| --- | --- |
+| 클라이언트 로그 | `(SEND-EQ) [Driver: EQ01_PLC, Tag: LOT_START_REQ_BLOCK = 1,LOT-1,24, Address: D2000]`. 대괄호와 Address는 없어도 된다. `READ-EQ`는 클라이언트가 읽은 값이다. |
+| 클라이언트 표준 로그(CSV) | `날짜,시각,Dw,분류,모듈,태그(D주소),값,…`. `Dw`는 쓰기, `Dr`은 읽기다. 장치 이름 대신 모듈 번호가 적히므로, 모듈이 여럿이면 "드라이버" 칸에서 고른다. |
+| 에뮬레이터 통신 기록 | 이 프로그램의 `comm-날짜.log` |
+
+- 앞 값과 같은 설비 값은 노드로 만들지 않는다("변화 없음"). 클라이언트가 읽기만 한 값과 자기가 쓴 값을 다시 읽은 것이 여기 든다.
+- 30초 안에 클라이언트가 쓰지 않으면 그 `plc.wait`에서 끝난다(`timeout`은 잇지 않는다). 다르게 하려면 만든 뒤에 고친다.
+- 태그는 IOName, 블록 이름, `_BLOCK`을 붙이거나 뗀 이름 순서로 찾고, 없으면 `블록.항목`으로 본다. 값이 쉼표로 이어져 있으면 블록의 항목 순서대로 나눈다. MAP에 없는 태그, 맞지 않는 값, 보낸 쪽을 알 수 없는 줄은 제외하고 이유를 보인다.
+- 클라이언트 로그의 받은 시각은 클라이언트가 읽은 시각이라 읽는 주기만큼 늦다. 통신 기록에는 실제로 쓴 시각이 남는다.
+- 같은 태그에 저절로 쓰는 워크플로우가 있으면 알린다. 같이 돌면 값이 겹치므로 실행하기 전에 자동 실행을 끈다.
+- 노드가 1000개를 넘으면 만들지 않는다. 태그나 시각을 골라 줄인다.
+- 요청과 응답의 짝을 규칙(`write` 트리거)으로 바꾸지는 않는다. 로그에 있던 순서를 한 번 재현한다.
+
+콘솔에서는 `--workflow-from-log 로그`로 만든다. `--out 파일`, `--device 장치`, `--log-writer client|equipment`(기본 client), `--log-format 이름`, `--formats 폴더`, `--tags A,B`, `--from`·`--to`를 같이 쓸 수 있다. 만들지 못하면 종료 코드 2다.
+
+알아보지 못하는 로그는 형식 파일(JSON)을 `%LOCALAPPDATA%\NexaEmulator\log-formats`에 둔다. 예제는 `samples\log-formats\example-vendor.json`이다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `name` | 화면에 보일 이름 |
+| `header` | 값이 적힌 줄의 정규식. 그룹 `tag`와 `value`는 꼭 있어야 하고 `item`, `time`, `dir`, `device`는 선택이다. |
+| `sent`, `received` | 보냄·받음을 뜻하는 글의 정규식. 없으면 흔한 표기(SEND·RECV, 송신·수신, →·←)로 본다. |
 
 ### MAP 형식
 
@@ -1538,7 +1581,7 @@ secs:
 | `src/NexaOps.Common.Wpf` | 두 제품이 같이 쓰는 화면 부품: 색과 글자 크기(`Themes`), 밝게·어둡게, 알림 막대, 표의 열 기억, 창 배치 기억 |
 | `tests/NexaEmulator.Tests` | PLC 에뮬레이터의 xUnit 테스트. 샘플 핸드셰이크를 MC 프레임으로 끝까지 돌리는 테스트 포함. 프로젝트 파일 규칙(`ProjectFileTests`)은 솔루션의 모든 프로젝트를 본다 |
 | `tests/NexaSimulator.Tests` | SECS 시뮬레이터의 xUnit 테스트(`Secs*Tests`, `ScenarioTests`, `ProgramTests`) |
-| `samples` | 가짜 예제: emulator.yaml, emulator-ioconfig.yaml(IOConfig도 쓰는 것), 기대 시험(emulator.expect.yaml), MAP, IOConfig, 워크플로우(참고 워크플로우 포함). `samples/ports`는 포트가 둘인 장치, `samples/scenario`는 로더·메인·언로더 시나리오 예제(기대 시험 포함), `samples/secs`는 SECS 예제(SMD, 로그, 로그 형식 파일, simulator.yaml) |
+| `samples` | 가짜 예제: emulator.yaml, emulator-ioconfig.yaml(IOConfig도 쓰는 것), 기대 시험(emulator.expect.yaml), MAP, IOConfig, 워크플로우(참고 워크플로우 포함), 클라이언트 로그(client-example.log)와 로그 형식 파일(`samples/log-formats`). `samples/ports`는 포트가 둘인 장치, `samples/scenario`는 로더·메인·언로더 시나리오 예제(기대 시험 포함), `samples/secs`는 SECS 예제(SMD, 로그, 로그 형식 파일, simulator.yaml) |
 | `lib` | NexaLogic·NexaFramework·NexaGEM DLL과 출처 |
 | `docs` | `secs-simulator-design.md`: SECS 시뮬레이터의 설계와 남은 일 |
 | `.github/workflows` | `build.yml`: push·PR마다 빌드와 시험, 두 제품의 기대 시험 샘플, 서비스 설치 시험. `release.yml`: 태그 `v*`를 올리면 릴리스 |

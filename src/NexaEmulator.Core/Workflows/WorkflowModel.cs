@@ -83,6 +83,11 @@ namespace NexaEmulator.Workflows
                     if (ConditionList.NormalizeMatch(value) == ConditionList.All) Properties.Remove(property.Name);
                     else Properties[property.Name] = JsonValues.String(ConditionList.Any);
                     break;
+                case NodePropertyKind.Freshness:
+                    // 기본(now)은 적지 않는다.
+                    if (ClientWriteJournal.OnlyWritten(value)) Properties[property.Name] = JsonValues.String(ClientWriteJournal.Written);
+                    else Properties.Remove(property.Name);
+                    break;
                 case NodePropertyKind.Conditions:
                 case NodePropertyKind.Writes:
                 case NodePropertyKind.Reads:
@@ -153,7 +158,7 @@ namespace NexaEmulator.Workflows
                     return GetText("tag") + (item.Length == 0 ? string.Empty : "." + item) + " ← " + (value.Length == 0 ? "(빈 값)" : value);
                 case "plc.wait":
                     return Target() + " " + Condition.Describe(GetText("op")) + " " + GetText("value") + AlsoSummary() +
-                           " (" + GetText("timeoutMs") + "ms)";
+                           (GetText("accept") == ClientWriteJournal.Written ? " 새로 쓰기" : string.Empty) + " (" + GetText("timeoutMs") + "ms)";
                 case "plc.check":
                     return Target() + " " + Condition.Describe(GetText("op")) + " " + GetText("value") + AlsoSummary() + " ?";
                 case "plc.copy":
@@ -489,6 +494,8 @@ namespace NexaEmulator.Workflows
                 if (node.TypeId != "plc.copy") AddAll(node, "value", ValueTemplate.Find("노드 " + node.Id + " 값", node.GetText("value"), catalog));
                 if (node.GetText("also").Trim().Length > 0 || node.GetText("match").Trim().Length > 0)
                     AddAll(node, "also", ConditionList.Find("노드 " + node.Id + " 함께 볼 조건", node.GetText("also"), node.GetText("match"), catalog));
+                if (node.TypeId == "plc.wait" && node.GetText("accept").Trim() == ClientWriteJournal.Written && node.GetText("also").Trim().Length > 0)
+                    Add(node, "also", ClientWriteJournal.AlsoProblem);
                 var writes = node.TypeId == "plc.write" && node.GetText("writes").Trim().Length > 0;
                 if (writes)
                 {

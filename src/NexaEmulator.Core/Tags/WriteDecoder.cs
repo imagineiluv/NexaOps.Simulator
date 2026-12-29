@@ -67,11 +67,16 @@ namespace NexaEmulator.Tags
         public static IReadOnlyList<DecodedItem> Decode(TagCatalog catalog, McDevice device, int start, IReadOnlyList<ushort>? words, IReadOnlyList<bool>? bits)
         {
             if (catalog is null) throw new ArgumentNullException(nameof(catalog));
+            return Decode(catalog.Blocks, device, start, words, bits);
+        }
+
+        internal static IReadOnlyList<DecodedItem> Decode(IEnumerable<PlcBlock> blocks, McDevice device, int start, IReadOnlyList<ushort>? words, IReadOnlyList<bool>? bits)
+        {
             var result = new List<DecodedItem>();
             var wordUnit = words != null && words.Count > 0;
             if (!wordUnit && (bits is null || bits.Count == 0)) return result;
 
-            foreach (var block in catalog.Blocks.Where(b => b.Device == device))
+            foreach (var block in blocks.Where(b => b.Device == device))
             {
                 if (block.IsBitDevice)
                 {

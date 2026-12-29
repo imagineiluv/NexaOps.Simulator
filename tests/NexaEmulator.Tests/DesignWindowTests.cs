@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using NexaEmulator.Desktop;
 using NexaEmulator.Desktop.ViewModels;
+using NexaEmulator.Logs;
 using NexaEmulator.Runtime;
 using NexaEmulator.Tags;
 using NexaEmulator.Workflows;
@@ -164,6 +165,57 @@ namespace NexaEmulator.Tests
             {
                 Directory.Delete(folder, true);
             }
+        });
+
+        [Fact]
+        public void A_log_is_previewed_and_only_the_chosen_tags_are_made() => _wpf.Run(() =>
+        {
+            var formats = PlcLogFormat.LoadAll(new[] { TestSupport.Sample("log-formats") }, new List<string>());
+            var window = new FromLogWindow("EQ01_PLC", Catalog(), Array.Empty<WorkflowModel?>(), "log-1", "로그 재현 1", formats, new LayoutStore());
+            Show(window, () =>
+            {
+                var make = Part<Button>(window, "MakeButton");
+                Assert.False(make.IsEnabled);
+                window.LoadFile(TestSupport.Sample("client-example.log"));
+                WpfThread.Settle();
+                Assert.True(make.IsEnabled);
+                Assert.Equal((7, 2), (window.Made!.WriteCount, window.Made.WaitCount));
+                Assert.Contains("노드 9개", Part<DialogWidget>(window, "Frame").Note?.ToString() ?? string.Empty);
+                Assert.Equal(new[] { "값 쓰기", "값 쓰기", "기다리기" }, Lines().Take(3).Select(l => l.Kind));
+
+                // 끈 태그는 빠지고, 모두 끄면 만들 수 없다.
+                Tag("LOT_START_REQ").IsOn = false;
+                Assert.Equal(0, window.Made!.WaitCount);
+                Assert.Null(Part<CheckBox>(window, "AllBox").IsChecked);
+                foreach (var row in Rows()) row.IsOn = false;
+                Assert.False(make.IsEnabled);
+                foreach (var row in Rows()) row.IsOn = true;
+
+                Part<TextBox>(window, "FromBox").Text = "10:00:05";
+                Assert.Equal(2, window.Made!.WriteCount);
+                Part<TextBox>(window, "FromBox").Text = "다섯 시";
+                Assert.False(make.IsEnabled);
+                Part<TextBox>(window, "FromBox").Text = string.Empty;
+
+                // 남긴 쪽을 바꾸면 쓰기와 기다리기가 뒤집힌다.
+                Part<ComboBox>(window, "WriterBox").SelectedIndex = 1;
+                Assert.Equal(2, window.Made!.WriteCount);
+                Part<ComboBox>(window, "WriterBox").SelectedIndex = 0;
+
+                // 드라이버가 여럿이면 이 장치의 것만, 같은 이름이 없으면 고를 때까지 만들지 않는다.
+                window.LoadText("SEND Driver: A, Tag: LOT_START_REQ = 1\nSEND Driver: B, Tag: NOPE = 1");
+                Assert.False(make.IsEnabled);
+                Part<ComboBox>(window, "DriverBox").SelectedItem = "A";
+                Assert.True(make.IsEnabled);
+                Part<ComboBox>(window, "DriverBox").SelectedItem = "B";
+                Assert.Equal("MAP에 없는 태그", Assert.Single(Lines()).Text);
+                window.LoadText(string.Empty);
+                Assert.Empty(Lines());
+            });
+
+            IEnumerable<LogTagRow> Rows() => (IEnumerable<LogTagRow>)Part<DataGrid>(window, "TagGrid").ItemsSource;
+            LogTagRow Tag(string name) => Rows().Single(r => r.Name == name);
+            IEnumerable<LogLineRow> Lines() => (IEnumerable<LogLineRow>)Part<DataGrid>(window, "LineGrid").ItemsSource;
         });
 
         [Fact]

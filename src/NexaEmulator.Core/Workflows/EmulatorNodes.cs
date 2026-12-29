@@ -35,6 +35,8 @@ namespace NexaEmulator.Workflows
         Reads,
         /// <summary>부르기 전에 정할 변수 목록(<see cref="ArgumentList"/>). 한 줄에 하나.</summary>
         Args,
+        /// <summary>기다릴 값의 범위(now 지금 값부터, written 클라이언트가 새로 쓴 값만). 비우면 now.</summary>
+        Freshness,
     }
 
     /// <summary>노드 속성 하나의 설명. 편집 화면이 이것으로 입력 칸을 만든다.</summary>
@@ -119,9 +121,11 @@ namespace NexaEmulator.Workflows
                     new NodePropertyInfo("value", "값(비우면 빈 글자, {태그.항목}은 그 값)", NodePropertyKind.Text, false),
                     new NodePropertyInfo("writes", "쓸 값 목록(한 줄에 하나. 예: LOT_START_REPLY.RESULT = 1. 태그를 정했으면 RESULT = 1)", NodePropertyKind.Writes, false) }),
             new NodeTypeInfo("plc.wait", "값 기다리기", "항목 값이 조건을 만족할 때까지 대기. 시간이 지나면 timeout 포트로 나감. " +
-                "함께 볼 조건이 있으면 그 조건들과 묶어서(모두 또는 하나라도) 같은 순간에 만족할 때까지 대기.",
+                "함께 볼 조건이 있으면 그 조건들과 묶어서(모두 또는 하나라도) 같은 순간에 만족할 때까지 대기. " +
+                "인정할 값이 written이면 실행을 시작한 뒤 클라이언트가 새로 쓴 값만 차례대로 인정(이미 들어 있던 같은 값은 무시, 함께 볼 조건과 같이 쓸 수 없음).",
                 typeof(PlcWaitNode), new[] { "matched", "timeout" },
-                new[] { Tag, Item, Op, Value, new NodePropertyInfo("timeoutMs", "제한 시간(ms)", NodePropertyKind.Integer, true, "5000"), Also, Match }),
+                new[] { Tag, Item, Op, Value, new NodePropertyInfo("timeoutMs", "제한 시간(ms)", NodePropertyKind.Integer, true, "5000"), Also, Match,
+                    new NodePropertyInfo("accept", "인정할 값(지금 값부터 또는 새로 쓴 값만)", NodePropertyKind.Freshness, false) }),
             new NodeTypeInfo("plc.check", "값 확인", "항목 값을 한 번 보고 조건에 따라 true 또는 false 포트로 나감. " +
                 "함께 볼 조건이 있으면 그 조건들과 묶어서(모두 또는 하나라도) 확인.",
                 typeof(PlcCheckNode), new[] { "true", "false" },
@@ -225,6 +229,12 @@ namespace NexaEmulator.Workflows
                         foreach (var match in ConditionList.Matches) w.WriteStringValue(match);
                         w.WriteEndArray();
                         break;
+                    case NodePropertyKind.Freshness:
+                        w.WritePropertyName("enum");
+                        w.WriteStartArray();
+                        foreach (var accept in ClientWriteJournal.Accepts) w.WriteStringValue(accept);
+                        w.WriteEndArray();
+                        break;
                     default:
                         // value는 글자·숫자·참거짓을 모두 받는다.
                         if (property.Name != "value") w.WriteString("type", "string");
@@ -278,8 +288,9 @@ namespace NexaEmulator.Workflows
         private readonly Action<RunEvent> _sink;
 
         public RunContext(int runId, string workflowId, string workflowName, PlcDevice device, Action<RunEvent> sink,
-            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null)
+            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null, ClientWriteJournal? writes = null)
         {
+            Writes = writes ?? new ClientWriteJournal(device);
             RunId = runId;
             WorkflowId = workflowId;
             WorkflowName = workflowName;
@@ -291,6 +302,9 @@ namespace NexaEmulator.Workflows
             Lane = lane;
             Steps = steps ?? new RunSteps(WorkflowEngine.DefaultMaxRunSteps);
         }
+
+        /// <summary>이 실행을 시작한 뒤의 클라이언트 쓰기. 부른 워크플로우와 같이 쓴다.</summary>
+        public ClientWriteJournal Writes { get; }
 
         /// <summary>맨 위 실행부터 부른 실행까지 같이 쓰는 단계 수.</summary>
         public RunSteps Steps { get; }
@@ -543,6 +557,16 @@ namespace NexaEmulator.Workflows
 
             // 함께 볼 조건이 있으면 그 블록들도 지켜보고, 묶은 조건이 같은 순간에 맞을 때 끝낸다.
             var also = OptionalText(context, "also");
+            if (ClientWriteJournal.OnlyWritten(OptionalText(context, "accept")))
+            {
+                if (also != null) throw new InvalidOperationException(ClientWriteJournal.AlsoProblem);
+                var taken = await Run.Writes.WaitAsync(block, item, actual => Condition.Evaluate(actual, op, expected), timeout, cancellationToken).ConfigureAwait(false);
+                var written = Target(tag, itemName) + " " + Condition.Describe(op) + " " + expected;
+                return taken != null
+                    ? ("matched", written + " (클라이언트가 쓴 값 " + taken + ")")
+                    : ("timeout", written + " 를 클라이언트가 " + timeout + "ms 동안 새로 쓰지 않았다(지금 값 " + device.ReadItem(block, item) + ").");
+            }
+
             if (also != null) return await WaitAllAsync(tag, itemName, op, expected, also, OptionalText(context, "match"), timeout, cancellationToken).ConfigureAwait(false);
 
             var matched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

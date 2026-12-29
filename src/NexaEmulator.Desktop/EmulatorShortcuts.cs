@@ -9,6 +9,7 @@ namespace NexaEmulator.Desktop
         Help,
         OpenSettings,
         NewWorkflow,
+        FromLog,
         Save,
         Find,
         Run,
@@ -49,6 +50,7 @@ namespace NexaEmulator.Desktop
                 {
                     case Key.O: return EmulatorCommand.OpenSettings;
                     case Key.N: return EmulatorCommand.NewWorkflow;
+                    case Key.M: return EmulatorCommand.FromLog;
                     case Key.F: return EmulatorCommand.Find;
                     case Key.S: return editing ? EmulatorCommand.Save : EmulatorCommand.None;
                     case Key.C when focus == KeyFocus.LogGrid: return EmulatorCommand.CopyRow;

@@ -461,10 +461,15 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Add}" AutomationProperties.Name="새 워크플로우" ToolTip="새 워크플로우 (Ctrl+N)" Click="OnNewWorkflow" />
                   <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Refresh}" AutomationProperties.Name="워크플로우 폴더 다시 읽기" ToolTip="워크플로우 폴더 다시 읽기" Click="OnReloadWorkflows" />
-                  <nexa:ButtonWidget x:Name="WorkflowToolsButton" FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.More}" AutomationProperties.Name="여러 워크플로우 한꺼번에 고치기" ToolTip="여러 워크플로우 한꺼번에 고치기"
+                  <nexa:ButtonWidget x:Name="WorkflowToolsButton" FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.More}" AutomationProperties.Name="워크플로우 도구" ToolTip="로그로 만들기, 여러 워크플로우 한꺼번에 고치기"
                           Click="OnWorkflowTools">
                     <nexa:ButtonWidget.ContextMenu>
                       <ContextMenu>
+                        <MenuItem x:Name="FromLogItem" Header="로그로 워크플로우 만들기…" InputGestureText="Ctrl+M" Click="OnFromLog"
+                                  ToolTip="클라이언트 로그나 통신 기록에서 설비 쪽 워크플로우 만들기. 만들기 전에 미리 보기">
+                          <MenuItem.Icon><nexa:IconWidget Data="{x:Static nexa:Icons.FolderOpen}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <Separator />
                         <MenuItem x:Name="FixMissingNamesItem" Header="MAP에 없는 이름 고치기…" Click="OnFixMissingNames"
                                   ToolTip="MAP이 바뀌어 없어진 블록·항목 이름을 모든 워크플로우와 기대 시험 파일에서 모아 새 이름으로 바꾸기. 바꾸기 전에 미리 보기">
                           <MenuItem.Icon><nexa:IconWidget Data="{x:Static nexa:Icons.Settings}" /></MenuItem.Icon>
