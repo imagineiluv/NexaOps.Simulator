@@ -33,7 +33,7 @@ namespace NexaSimulator.Scenarios
         public static IReadOnlyList<(string Key, SmdItem Item)> Choices(SmdMessage message)
         {
             var choices = new List<(string, SmdItem)>();
-            var pairs = Pairs(message).ToList();
+            var pairs = StepValues.Pairs(message).ToList();
             var heads = new HashSet<SmdItem>();
             var keys = new Dictionary<SmdItem, string>();
             foreach (var (head, value) in pairs)
@@ -41,7 +41,7 @@ namespace NexaSimulator.Scenarios
                 var own = StepValues.KeyOf(message, value);
                 var key = head.Value.Trim();
                 // 항목 이름만으로 가려지면 짝의 이름을 쓸 까닭이 없다.
-                if (own == value.Name || key.Length == 0 || key.IndexOfAny(new[] { '{', '}' }) >= 0 || !ReferenceEquals(Find(message, key, out _), value)) continue;
+                if (own == value.Name || key.Length == 0 || key.IndexOfAny(new[] { '{', '}' }) >= 0 || !ReferenceEquals(StepValues.Find(message, key, out _), value)) continue;
                 heads.Add(head);
                 keys[value] = key;
             }
@@ -64,7 +64,7 @@ namespace NexaSimulator.Scenarios
                 if (!known.TryGetValue(name, out var message))
                     return (match.Value + ": 앞 단계에서 '" + name + "'을 이름으로 받지 않는다. 앞에 receive: " + name + "(또는 reply: " + name + ") 단계를 둔다.", "앞 단계에서 받지 않는 메시지: " + name);
                 var key = match.Groups["item"].Value.Trim();
-                if (Find(message, key, out var problem) is null && !TakesAnyPair(message)) return (match.Value + ": " + problem, "받은 메시지의 항목을 찾지 못함: " + key);
+                if (StepValues.Find(message, key, out var problem) is null && !TakesAnyPair(message)) return (match.Value + ": " + problem, "받은 메시지의 항목을 찾지 못함: " + key);
             }
 
             return IsIn(Pattern.Replace(text, string.Empty)) ? ("받은 값은 {received:메시지/항목}으로 적는다: " + text, "받은 값 표기가 다름: " + text) : ((string, string)?)null;
@@ -87,35 +87,21 @@ namespace NexaSimulator.Scenarios
         }
 
         /// <summary>정의에 적힌 그 항목의 형식. 어떤 짝이 올지 정의로 알 수 없으면 null.</summary>
-        internal static string? FormatOf(SmdMessage definition, string key) => Find(definition, key, out _)?.Format;
+        internal static string? FormatOf(SmdMessage definition, string key) => StepValues.Find(definition, key, out _)?.Format;
 
         /// <summary>받은 본문에서 값 항목을 찾는다. 없으면 <see cref="SmdException"/>.</summary>
         internal static Item Locate(SmdMessage definition, Item? body, string key)
         {
-            var item = Find(definition, key, out var problem);
-            var paired = item is null ? TakesAnyPair(definition) : Pairs(definition).Any(p => ReferenceEquals(p.Value, item) && Same(p.Head.Value.Trim(), key));
+            var item = StepValues.Find(definition, key, out var problem);
+            var paired = item is null ? TakesAnyPair(definition) : StepValues.Pairs(definition).Any(p => ReferenceEquals(p.Value, item) && Same(p.Head.Value.Trim(), key));
             if (item is null && !paired) throw new SmdException(problem);
             var found = paired ? PairIn(body, key) : At(body, item!);
             if (found is null || found.Format == SecsFormat.List) throw new SmdException("받은 " + definition.Name + "에 '" + key + "'의 값이 없다.");
             return found;
         }
 
-        /// <summary>항목 이름이나 자리로 찾고, 없으면 짝의 이름으로 찾는다.</summary>
-        private static SmdItem? Find(SmdMessage message, string key, out string problem)
-        {
-            var item = StepValues.Find(message, key, out problem);
-            if (item != null) return item;
-            var pairs = Pairs(message).Where(p => Same(p.Head.Value.Trim(), key)).ToList();
-            return pairs.Count == 1 ? pairs[0].Value : null;
-        }
-
-        /// <summary>이름과 값이 짝인 것: 글 항목 하나와 값 항목 하나로 된 리스트.</summary>
-        private static IEnumerable<(SmdItem Head, SmdItem Value)> Pairs(SmdMessage message) =>
-            StepValues.Leaves(message).Where(i => i.Parent is { } list && list.Children.Count == 2 && ReferenceEquals(list.Children[0], i) && i.Format == "A" && !list.Children[1].IsList)
-                .Select(i => (i, i.Parent!.Children[1]));
-
         /// <summary>짝이 되풀이되는 리스트라 어떤 이름이 올지 정의로는 알 수 없는지.</summary>
-        private static bool TakesAnyPair(SmdMessage message) => Pairs(message).Any(p => p.Head.Parent!.Parent is { } list && !list.Fixed && list.Children.Count == 1);
+        private static bool TakesAnyPair(SmdMessage message) => StepValues.Pairs(message).Any(p => p.Head.Parent!.Parent is { } list && !list.Fixed && list.Children.Count == 1);
 
         private static Item? PairIn(Item? body, string key)
         {

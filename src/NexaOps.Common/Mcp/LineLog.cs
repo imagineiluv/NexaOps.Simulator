@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace NexaEmulator.Mcp
+namespace NexaOps.Common.Mcp
 {
     /// <summary><see cref="LineLog.Read"/>가 돌려준 줄들.</summary>
-    internal sealed class LogPage
+    public sealed class LogPage
     {
         public LogPage(IReadOnlyList<string> lines, long next, bool more, bool earlier, bool dropped)
         {
@@ -36,7 +36,7 @@ namespace NexaEmulator.Mcp
     /// 콘솔 줄을 받아 최근 것만 번호를 붙여 둔다. MCP가 띄운 장치의 진행 기록을 에이전트가 이어 읽는다(<c>since</c>).
     /// 여러 스레드에서 써도 된다.
     /// </summary>
-    internal sealed class LineLog : System.IO.TextWriter
+    public sealed class LineLog : System.IO.TextWriter
     {
         private readonly object _gate = new object();
         private readonly Queue<KeyValuePair<long, string>> _lines = new Queue<KeyValuePair<long, string>>();

@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NexaEmulator.Mcp;
 using NexaEmulator.Runtime;
+using NexaOps.Common.Mcp;
 using Xunit;
 
 namespace NexaEmulator.Tests

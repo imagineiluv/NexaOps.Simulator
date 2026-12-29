@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -118,6 +119,19 @@ namespace NexaSimulator.Secs
     /// <remarks>이벤트는 통신 스레드에서 난다.</remarks>
     public sealed class SecsSession : IAsyncDisposable
     {
+        /// <summary>붙은 뒤 이 시간 안에 끝나면 연결 직후 끊긴 것으로 본다.</summary>
+        private static readonly TimeSpan EarlyEnd = TimeSpan.FromSeconds(30);
+
+        /// <summary>이번 연결에서 알린 상대의 Device ID. S9F1을 받은 것은 -1.</summary>
+        private readonly HashSet<int> _doubted = new HashSet<int>();
+
+        /// <summary>이번 연결이 붙은 때(접속한 쪽은 TCP, 기다린 쪽은 Select). 붙지 못했으면 null.</summary>
+        private volatile Stopwatch? _reached;
+
+        /// <summary>Device ID가 같은 메시지를 받은 적이 있는지. 있으면 끊겨도 Device ID를 의심하지 않는다.</summary>
+        private volatile bool _deviceIdMatched;
+        private bool _toldEarlyEnd;
+
         /// <summary>답을 기다리는 요청을 이만큼만 기억한다.</summary>
         private const int MaxWaiting = 100;
 
@@ -218,6 +232,9 @@ namespace NexaSimulator.Secs
 
         /// <summary>연결되어 있는지.</summary>
         public bool IsConnected => _open is not null;
+
+        /// <summary>Device ID가 상대와 다르거나 다를 수 있음. 다른 값은 연결마다 한 번, 짐작은 한 번만 알린다.</summary>
+        public event Action<DeviceIdDoubt>? DeviceIdDoubted;
 
         /// <summary>연결 상태가 바뀜. 연결됐는지와 설명.</summary>
         public event Action<bool, string>? StateChanged;
@@ -368,6 +385,32 @@ namespace NexaSimulator.Secs
             }
 
             Message?.Invoke(entry);
+            if (entry.Direction == LogDirection.Received && entry.SessionId is ushort peer) CheckDeviceId(entry, peer);
+        }
+
+        /// <summary>받은 메시지의 Device ID가 설정과 다르거나 상대가 S9F1로 답했으면 알린다.</summary>
+        private void CheckDeviceId(LogEntry entry, ushort peer)
+        {
+            var refused = entry.Stream == 9 && entry.Function == 1;
+            if (peer == Settings.DeviceId && !refused)
+            {
+                _deviceIdMatched = true;
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (!_doubted.Add(peer == Settings.DeviceId ? -1 : peer)) return;
+            }
+
+            DeviceIdDoubted?.Invoke(peer == Settings.DeviceId ? DeviceIdDoubt.Refused(peer) : DeviceIdDoubt.Different(Settings.DeviceId, peer));
+        }
+
+        /// <summary>방금 끝난 연결이 메시지를 하나도 받지 못하고 붙자마자 끝났는지. 이쪽에서 끊은 것은 아니다.</summary>
+        private bool EndedEarly()
+        {
+            if (_toldEarlyEnd || _dropped || _deviceIdMatched || !(_reached is { } reached) || reached.Elapsed > EarlyEnd) return false;
+            lock (_gate) return _doubted.Count == 0;
         }
 
         /// <summary>예외를 화면에 보일 글로 바꾼다.</summary>
@@ -433,6 +476,8 @@ namespace NexaSimulator.Secs
                 if (!taken)
                 {
                     string reason;
+                    _reached = null;
+                    lock (_gate) _doubted.Clear();
                     try
                     {
                         var hold = HoldSelect;
@@ -446,11 +491,17 @@ namespace NexaSimulator.Secs
                     }
 
                     if (stop.IsCancellationRequested) return;
+                    var early = EndedEarly();
                     if (_dropped) reason = "연결을 끊었다.";
                     _dropped = false;
                     StateChanged?.Invoke(false, passive
                         ? reason + " 다시 기다린다."
                         : reason + " " + wait.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + "초 뒤 다시 접속한다.");
+                    if (early)
+                    {
+                        _toldEarlyEnd = true;
+                        DeviceIdDoubted?.Invoke(DeviceIdDoubt.EndedEarly(Settings.DeviceId));
+                    }
                 }
 
                 try
@@ -480,6 +531,12 @@ namespace NexaSimulator.Secs
                 LinktestInterval = TimeSpan.FromSeconds(Settings.LinkTest),
             }));
             var tap = new TapTransport(hsms, OnSeen, OnWireCompleted, Settings.DeviceId);
+            // 기다리는 쪽은 TCP만 붙었다 끊기는 일(포트 확인 등)이 흔해서 Select까지 온 것만 붙은 것으로 본다.
+            var reached = Settings.Mode == ConnectionMode.Active ? ConnectionState.Connected : ConnectionState.Selected;
+            tap.StateChanged += (_, e) =>
+            {
+                if (e.Current == reached) _reached ??= Stopwatch.StartNew();
+            };
             await using var connection = new SecsConnection(
                 tap, new SecsIICodec(), SystemTimeProvider.Instance,
                 new SecsConnectionOptions { SessionId = Settings.DeviceId, T3 = TimeSpan.FromSeconds(Settings.T3), ReplyS9OnDecodeError = true });
@@ -690,13 +747,18 @@ namespace NexaSimulator.Secs
                     // identity before it can complete a primary transaction, while preserving the invalid frame in the log.
                     if (InvalidSecondary(frame.Span))
                     {
-                        Tell(LogDirection.Received, frame.Span, "Invalid secondary session or W bit.");
+                        Tell(LogDirection.Received, frame.Span, WhyDiscarded(BinaryPrimitives.ReadUInt16BigEndian(frame.Span)));
                         continue;
                     }
                     Tell(LogDirection.Received, frame.Span);
                     yield return frame;
                 }
             }
+
+            private string WhyDiscarded(ushort peer) => peer == _deviceId
+                ? "W 비트가 붙어 " + LogEntry.DiscardedMark
+                : "Device ID가 달라 " + LogEntry.DiscardedMark + ": 상대 " + peer.ToString(CultureInfo.InvariantCulture) +
+                    ", 이쪽 설정 " + _deviceId.ToString(CultureInfo.InvariantCulture);
 
             private bool InvalidSecondary(ReadOnlySpan<byte> frame) => frame.Length >= HeaderSize &&
                 frame[4] == 0 && frame[5] == 0 && (frame[3] & 1) == 0 &&

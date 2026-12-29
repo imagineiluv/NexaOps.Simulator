@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace NexaEmulator.Mcp
+namespace NexaOps.Common.Mcp
 {
     /// <summary>도구 하나를 부른 결과. 글 하나로 돌려준다.</summary>
     public sealed class McpToolResult
@@ -48,7 +48,7 @@ namespace NexaEmulator.Mcp
 
         public JsonObject InputSchema { get; }
 
-        /// <summary>장치 메모리·실행 상태를 바꾸지 않는다(MCP readOnlyHint).</summary>
+        /// <summary>시뮬레이터의 값과 실행 상태를 바꾸지 않는다(MCP readOnlyHint).</summary>
         public bool ReadOnly { get; }
 
         public Func<JsonObject, CancellationToken, Task<McpToolResult>> Call { get; }
@@ -65,13 +65,13 @@ namespace NexaEmulator.Mcp
 
         public static IReadOnlyList<string> SupportedProtocolVersions { get; } = new[] { "2025-06-18", "2025-03-26", "2024-11-05" };
 
-        internal const int ParseError = -32700;
-        internal const int InvalidRequest = -32600;
-        internal const int MethodNotFound = -32601;
-        internal const int InvalidParams = -32602;
+        public const int ParseError = -32700;
+        public const int InvalidRequest = -32600;
+        public const int MethodNotFound = -32601;
+        public const int InvalidParams = -32602;
 
         /// <summary>끝낼 때 돌고 있는 도구 호출이 멈추기를 기다리는 시간.</summary>
-        internal static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(15);
+        public static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(15);
 
         // 한글을 \uXXXX로 바꾸지 않는다(기록을 사람이 읽고, 줄도 짧다). 줄바꿈은 늘 \n으로 적히므로 한 메시지는 한 줄이다.
         private static readonly JsonSerializerOptions WriteOptions = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -103,7 +103,7 @@ namespace NexaEmulator.Mcp
             await session.CloseAsync().ConfigureAwait(false);
         }
 
-        internal static string Serialize(JsonNode node) => node.ToJsonString(WriteOptions);
+        public static string Serialize(JsonNode node) => node.ToJsonString(WriteOptions);
 
         private sealed class Session
         {
@@ -228,7 +228,7 @@ namespace NexaEmulator.Mcp
                         {
                             ["title"] = tool.Title,
                             ["readOnlyHint"] = tool.ReadOnly,
-                            // 바꾸는 것은 에뮬레이터 메모리와 실행뿐이고, 밖으로 나가지 않는다.
+                            // 바꾸는 것은 시뮬레이터 안의 값과 실행뿐이고, 밖으로 나가지 않는다.
                             ["destructiveHint"] = false,
                             ["openWorldHint"] = false,
                         },

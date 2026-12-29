@@ -215,8 +215,10 @@ namespace NexaSimulator.Desktop
                         ", 정의 없음 " + _viewerRows.Count(r => r.Check == SecsCheck.Unknown);
             }
 
-            var unreadable = _viewerRows.Count(r => r.Check == SecsCheck.Unreadable);
+            var unreadable = _viewerRows.Count(r => r.Check == SecsCheck.Unreadable && !r.Entry.IsDiscarded);
             if (unreadable > 0) text += ", 읽지 못함 " + unreadable;
+            var discarded = _viewerRows.Count(r => r.Entry.IsDiscarded);
+            if (discarded > 0) text += ", 버림 " + discarded;
             var miscounted = _viewerRows.Count(r => r.Entry.Problem is null && r.Entry.Notes.Count > 0);
             if (miscounted > 0) text += " · 적힌 개수와 내용이 다름 " + miscounted;
             var requests = _viewerRows.Where(r => r.Pair.Kind == PairKind.Request).ToList();

@@ -133,6 +133,34 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task The_console_warns_when_the_peer_has_another_device_id()
+        {
+            var folder = NewFolder();
+            try
+            {
+                var port = FreePort();
+                var yaml = Path.Combine(folder, "simulator.yaml");
+                File.WriteAllText(yaml, "secs:\n  - name: EQ01\n    port: " + port + "\n    deviceId: 3\nlogs:\n  enabled: false\n");
+                var output = new SafeWriter();
+                using var stop = new CancellationTokenSource();
+                var run = HeadlessRunner.RunAsync(new HeadlessOptions { SettingsPath = yaml }, output, stop.Token);
+                await TestSupport.EventuallyAsync(() => output.ToString().Contains("[EQ01] 장비 · 받는 곳"), "띄워야 한다");
+                using (var peer = await Within(SecsSessionTests.SelectFromRawPeerAsync(port)))
+                {
+                    await SecsSessionTests.WriteRawFrameAsync(peer.GetStream(), 5, 1, 1, 0, 901, new byte[0]);
+                    await TestSupport.EventuallyAsync(() => output.ToString().Contains("[EQ01] 경고: Device ID 다름: 상대 5, 이쪽 설정 3."), "경고를 적어야 한다:\n" + output);
+                }
+
+                stop.Cancel();
+                Assert.Equal(HeadlessExitCode.Ok, await Within(run));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public async Task A_link_whose_smd_cannot_be_read_is_not_started()
         {
             var folder = NewFolder();

@@ -106,13 +106,19 @@ namespace NexaSimulator.Desktop
         public static string[] DefaultFormatFolders() => SecsCommands.DefaultFormatFolders();
 
         /// <summary>알린다(메시지 상자 대신). 상태 줄에 보이고, 성공·경고·오류는 창 위 알림 막대에도 띄운다.</summary>
-        private void Notify(NoticeLevel level, string title, string? detail = null)
+        private void Notify(NoticeLevel level, string title, string? detail = null) => Notify(level, title, detail, null, null);
+
+        /// <summary>알림 막대에 단추 하나를 붙여 알린다.</summary>
+        private void Notify(NoticeLevel level, string title, string? detail, string? action, Action? run)
         {
             StatusText.Text = DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
             StatusText.SetResourceReference(
                 TextBlock.ForegroundProperty,
                 level == NoticeLevel.Error ? "Nx.Danger" : level == NoticeLevel.Warning ? "Nx.Warning" : "Nx.TextMuted");
-            if (level != NoticeLevel.Info) NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
+            if (level == NoticeLevel.Info) return;
+            NoticeBar.ActionText = action;
+            NoticeBar.ActionCommand = run is null ? null : new RelayCommand(run);
+            NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
         }
 
         private DialogAnswer Ask(DialogQuestion question)

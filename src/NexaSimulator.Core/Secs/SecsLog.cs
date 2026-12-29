@@ -77,6 +77,11 @@ namespace NexaSimulator.Secs
         public string? Problem { get; }
         public string? RawProblem { get; }
 
+        internal const string DiscardedMark = "응답으로 쓰지 않음";
+
+        /// <summary>본문은 읽었지만 Device ID나 W 비트가 틀려 버린 응답인지.</summary>
+        public bool IsDiscarded => Problem?.IndexOf(DiscardedMark, StringComparison.Ordinal) >= 0;
+
         /// <summary>본문은 읽었지만 로그에 적힌 개수와 내용이 다른 곳(<c>&lt;L [3]</c>인데 항목이 2개). 없으면 비어 있다.</summary>
         public IReadOnlyList<string> Notes { get; }
 

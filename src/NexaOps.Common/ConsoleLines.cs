@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace NexaOps.Common
 {
@@ -10,10 +11,15 @@ namespace NexaOps.Common
     /// </summary>
     public sealed class ConsoleLines
     {
+        private static readonly Regex TimePrefix = new Regex(@"^\d\d:\d\d:\d\d\.\d\d\d ", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
         private readonly TextWriter _output;
         private readonly object _gate = new object();
 
         public ConsoleLines(TextWriter output) => _output = output;
+
+        /// <summary>출력에서 줄 앞의 시각을 뺀다. 에이전트와 화면의 알림에는 시각이 자리만 차지한다.</summary>
+        public static string WithoutTimes(string text) => TimePrefix.Replace(text.Replace("\r\n", "\n"), string.Empty).TrimEnd();
 
         public void Write(string? device, string? level, string text, DateTimeOffset? at = null)
         {
