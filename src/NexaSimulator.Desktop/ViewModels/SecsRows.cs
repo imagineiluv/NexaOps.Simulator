@@ -187,16 +187,16 @@ namespace NexaSimulator.Desktop.ViewModels
                 switch (Pair.Kind)
                 {
                     case PairKind.ErrorRequest:
-                    case PairKind.ErrorReply: return "S9 오류 본문의 원 헤더(MHEAD)가 이 거래와 일치한다.";
-                    case PairKind.UnmatchedError: return "S9 오류의 원 요청을 로그에서 확인할 수 없다.";
-                    case PairKind.Disconnected: return "응답을 관측하기 전에 이 접속이 끝났다.";
-                    case PairKind.Uncertain: return "로그 정보로 거래를 하나로 식별할 수 없다.";
+                    case PairKind.ErrorReply: return "S9 오류 본문의 원 헤더(MHEAD)가 이 거래와 일치.";
+                    case PairKind.UnmatchedError: return "S9 오류의 원 요청을 로그에서 확인 불가.";
+                    case PairKind.Disconnected: return "응답을 관측하기 전에 이 접속이 끝남.";
+                    case PairKind.Uncertain: return "로그 정보로 거래를 하나로 식별 불가.";
                     case PairKind.InferredRequest:
-                    case PairKind.InferredReply: return "방향이나 System Bytes가 없어 같은 접속의 유일한 후보로 추정했다.";
-                    case PairKind.Request: return "응답을 받았다" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간은 모른다)." : ". 요청에서 응답까지 걸린 시간이다.");
-                    case PairKind.Reply: return "요청에 맞는 응답이다" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간은 모른다)." : ". 요청에서 이 응답까지 걸린 시간이다.");
-                    case PairKind.NoReply: return _noReplyTip ?? "응답을 바란 요청(W)인데 로그에 응답이 없다.";
-                    case PairKind.NoRequest: return "로그에 이 응답의 요청이 없다(로그가 중간부터 시작했을 수 있다).";
+                    case PairKind.InferredReply: return "방향이나 System Bytes가 없어 같은 접속의 유일한 후보로 추정.";
+                    case PairKind.Request: return "응답 받음" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간 모름)." : ". 요청에서 응답까지 걸린 시간.");
+                    case PairKind.Reply: return "요청에 맞는 응답" + (Pair.Elapsed is null ? "(시각을 읽지 못해 걸린 시간 모름)." : ". 요청에서 이 응답까지 걸린 시간.");
+                    case PairKind.NoReply: return _noReplyTip ?? "응답을 바란 요청(W)인데 로그에 응답 없음.";
+                    case PairKind.NoRequest: return "로그에 이 응답의 요청 없음(로그가 중간부터 시작했을 수 있음).";
                     default: return null;
                 }
             }

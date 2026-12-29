@@ -93,7 +93,7 @@ namespace NexaSimulator.Desktop
             var writer = (EquipmentRole)Enum.Parse(typeof(EquipmentRole), doc.Attribute("writer")!.Value);
             var format = Input.Formats.First(f => f.Name == doc.Attribute("format")!.Value);
             var entries = SecsLog.Read(source, format);
-            if (entries.Count != (int)doc.Attribute("count")!) throw new FormatException("로그 형식이 변경되었습니다.");
+            if (entries.Count != (int)doc.Attribute("count")!) throw new FormatException("로그 형식이 바뀜.");
             var restored = entries.Select(en => new SendLogRow(en, _host.Smd, writer, _host.Role)).ToArray();
             foreach (var item in doc.Elements("row"))
             {

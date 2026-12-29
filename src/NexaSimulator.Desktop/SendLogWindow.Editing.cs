@@ -157,7 +157,7 @@ namespace NexaSimulator.Desktop
             var f = SelectedField;
             if (f == null || f.Invalid || f.Dynamic || (f.Type != "B" && f.Type != "U1"))
             {
-                ChangeSummary.Text = "B 또는 U1 항목을 선택하세요.";
+                ChangeSummary.Text = "B 또는 U1 항목 선택 필요.";
                 return;
             }
             var hex = f.Value.IndexOf("0x", StringComparison.OrdinalIgnoreCase) < 0;
@@ -167,7 +167,7 @@ namespace NexaSimulator.Desktop
         private void OnPaste(object sender, RoutedEventArgs e)
         {
             try { PasteFields(Clipboard.GetText()); }
-            catch (System.Runtime.InteropServices.ExternalException) { ChangeSummary.Text = "클립보드를 열 수 없습니다."; }
+            catch (System.Runtime.InteropServices.ExternalException) { ChangeSummary.Text = "클립보드를 열지 못함."; }
         }
 
         public void PasteFields(string text)
@@ -184,7 +184,7 @@ namespace NexaSimulator.Desktop
                     : cells.Length == 1 && index < fields.Length ? new[] { fields[index++] } : Array.Empty<LogField>();
                 if (matches.Length != 1 || values.ContainsKey(matches[0]))
                 {
-                    ChangeSummary.Text = "항목 중복, 누락 또는 범위 초과 · 변경하지 않았습니다.";
+                    ChangeSummary.Text = "항목 중복, 누락 또는 범위 초과 · 변경 안 함.";
                     return;
                 }
                 values[matches[0]] = cells.Last();

@@ -297,7 +297,7 @@ namespace NexaSimulator.Tests
                     Assert.Equal(2, send.History.Count);
                     Assert.Contains("LOT008", send.History[1].Detail);
                     Assert.Contains("HCACK 1", TransmissionRecord.Report(send.History));
-                    Assert.Contains("응답이 다릅니다", Box(send, "ReplyBox").Text);
+                    Assert.Contains("응답 본문 다름", Box(send, "ReplyBox").Text);
                     Assert.Equal("LOT007", send.Rows[2].Fields[1].Value);
                 });
             }

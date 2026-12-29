@@ -34,7 +34,7 @@ namespace NexaSimulator.Desktop.ViewModels
                 if (values.Length != 1 || arg != "") throw new FormatException("입력 변수 확인 필요 · " + key);
                 return values[0][1];
             });
-            if (result.Contains("{") || result.Contains("}")) throw new FormatException("입력 변수의 괄호를 확인하세요.");
+            if (result.Contains("{") || result.Contains("}")) throw new FormatException("입력 변수의 괄호 확인 필요.");
             return result;
         }
     }
@@ -96,7 +96,7 @@ namespace NexaSimulator.Desktop.ViewModels
                 catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
                 {
                     Error = Name + " (" + Type + ") · " + (ex is FormatException && ex.Message.StartsWith("입력")
-                        ? ex.Message : "형식 또는 허용 범위를 확인하세요.");
+                        ? ex.Message : "형식이나 허용 범위 확인 필요.");
                 }
             }
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
@@ -111,10 +111,10 @@ namespace NexaSimulator.Desktop.ViewModels
             if (format == SecsFormat.ASCII || format == SecsFormat.JIS8)
             {
                 if (item.GetString() != text)
-                    throw new FormatException("입력한 문자를 이 형식으로 보낼 수 없습니다.");
+                    throw new FormatException("입력한 문자는 이 형식으로 전송 불가.");
             }
             else if (item.Count != _source.Item.Count)
-                throw new FormatException("입력할 값은 " + _source.Item.Count + "개입니다.");
+                throw new FormatException("입력할 값 " + _source.Item.Count + "개 필요.");
             return item;
         }
     }

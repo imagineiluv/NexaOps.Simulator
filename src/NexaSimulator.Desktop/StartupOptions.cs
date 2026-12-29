@@ -19,13 +19,13 @@ namespace NexaSimulator.Desktop
             "                          [--address 주소] [--port 포트] [--device 번호] [--connect]\n" +
             "\n" +
             "  파일.smd       띄우면서 여는 SMD. 없으면 지난번에 열었던 파일.\n" +
-            "  --profile 이름 창 배치와 연결 설정을 이름마다 따로 기억한다(예: host, equipment). 창 제목에 이름이 보인다.\n" +
+            "  --profile 이름 창 배치와 연결 설정을 이름마다 따로 기억(예: host, equipment). 창 제목에 이름 표시.\n" +
             "  --role         역할: host 또는 equipment.\n" +
-            "  --mode         접속 방식: active(먼저 붙는다) 또는 passive(기다린다).\n" +
+            "  --mode         접속 방식: active(먼저 접속) 또는 passive(접속 대기).\n" +
             "  --address      Active면 붙을 주소, Passive면 받을 주소.\n" +
             "  --port         포트(1~65535).\n" +
             "  --device       Device ID(0~32767).\n" +
-            "  --connect      띄우자마자 연결을 시작한다.";
+            "  --connect      띄우자마자 연결 시작.";
 
         /// <summary>띄우면서 열 SMD. 없으면 null.</summary>
         public string? SmdPath { get; set; }
@@ -58,14 +58,14 @@ namespace NexaSimulator.Desktop
             var options = new StartupOptions();
             string Value(ref int index, string option, string example)
             {
-                if (index + 1 >= args.Count) throw new ArgumentException(option + " 뒤에 값을 적는다(예: " + option + " " + example + ").");
+                if (index + 1 >= args.Count) throw new ArgumentException(option + " 뒤에 값 필요(예: " + option + " " + example + ").");
                 return args[++index];
             }
 
             int Whole(string text, string option, int min, int max)
             {
                 if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value < min || value > max)
-                    throw new ArgumentException(option + " '" + text + "'는 " + min.ToString(CultureInfo.InvariantCulture) + "~" + max.ToString(CultureInfo.InvariantCulture) + " 안의 수가 아니다.");
+                    throw new ArgumentException(option + " '" + text + "' 사용 불가. " + min.ToString(CultureInfo.InvariantCulture) + "~" + max.ToString(CultureInfo.InvariantCulture) + " 사이의 수 필요.");
                 return value;
             }
 
@@ -78,7 +78,7 @@ namespace NexaSimulator.Desktop
                     {
                         var name = Value(ref i, arg, "host").Trim();
                         if (name.Length == 0 || name.Length > 40 || !name.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'))
-                            throw new ArgumentException("--profile '" + name + "'는 글자·숫자·-·_만 쓴 40자 이하의 이름이 아니다.");
+                            throw new ArgumentException("--profile '" + name + "' 사용 불가. 글자·숫자·-·_만 쓴 40자 이하의 이름 필요.");
                         options.Profile = name;
                         break;
                     }
@@ -86,7 +86,7 @@ namespace NexaSimulator.Desktop
                     case "--role":
                     {
                         var role = Value(ref i, arg, "host").ToLowerInvariant();
-                        if (role != "host" && role != "equipment") throw new ArgumentException("--role은 host 또는 equipment다('" + args[i] + "').");
+                        if (role != "host" && role != "equipment") throw new ArgumentException("--role은 host 또는 equipment만 가능('" + args[i] + "').");
                         options.Role = role == "host" ? EquipmentRole.Host : EquipmentRole.Equipment;
                         break;
                     }
@@ -94,14 +94,14 @@ namespace NexaSimulator.Desktop
                     case "--mode":
                     {
                         var mode = Value(ref i, arg, "active").ToLowerInvariant();
-                        if (mode != "active" && mode != "passive") throw new ArgumentException("--mode는 active 또는 passive다('" + args[i] + "').");
+                        if (mode != "active" && mode != "passive") throw new ArgumentException("--mode는 active 또는 passive만 가능('" + args[i] + "').");
                         options.Mode = mode == "active" ? ConnectionMode.Active : ConnectionMode.Passive;
                         break;
                     }
 
                     case "--address":
                         options.Address = Value(ref i, arg, "127.0.0.1").Trim();
-                        if (options.Address.Length == 0) throw new ArgumentException("--address가 비었다.");
+                        if (options.Address.Length == 0) throw new ArgumentException("--address에 주소 필요.");
                         break;
                     case "--port":
                         options.Port = Whole(Value(ref i, arg, "5000"), arg, 1, 65535);
@@ -115,7 +115,7 @@ namespace NexaSimulator.Desktop
                     default:
                         if (arg.StartsWith("-", StringComparison.Ordinal)) throw new ArgumentException("알 수 없는 옵션 '" + arg + "'.");
                         if (string.IsNullOrWhiteSpace(arg)) break;
-                        if (options.SmdPath != null) throw new ArgumentException("SMD 파일은 하나만 준다('" + options.SmdPath + "', '" + arg + "').");
+                        if (options.SmdPath != null) throw new ArgumentException("SMD 파일은 하나만 가능('" + options.SmdPath + "', '" + arg + "').");
                         options.SmdPath = arg;
                         break;
                 }

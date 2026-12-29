@@ -76,15 +76,15 @@ namespace NexaSimulator.Desktop
             {
                 ShowSmd(SmdFile.Load(path), Path.GetFullPath(path), dirty: false);
                 if (quiet) return true;
-                var opened = "SMD를 열었다: " + Path.GetFileName(path) + " (메시지 " + _smd.Messages.Count + "개)";
+                var opened = "SMD 열기: " + Path.GetFileName(path) + " (메시지 " + _smd.Messages.Count + "개)";
                 var problems = SmdLint.Check(_smd).Where(p => !p.IsNote).ToList();
                 if (problems.Count == 0) Notify(NoticeLevel.Info, opened);
-                else Notify(NoticeLevel.Warning, opened + ". 정의에 고칠 곳이 " + problems.Count + "군데 있다.", ProblemLines(problems));
+                else Notify(NoticeLevel.Warning, opened + ". 정의에 고칠 곳 " + problems.Count + "군데.", ProblemLines(problems));
                 return true;
             }
             catch (Exception ex) when (ex is SmdException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "SMD를 열지 못했다: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "SMD를 열지 못함: " + Path.GetFileName(path), ex.Message);
                 return false;
             }
         }
@@ -133,7 +133,7 @@ namespace NexaSimulator.Desktop
         {
             if (!ApplyPendingBodyText())
             {
-                Notify(NoticeLevel.Error, "SMD를 저장하지 못했다. 본문 글을 읽지 못했다.", EditorErrorText.Text);
+                Notify(NoticeLevel.Error, "SMD를 저장하지 못함. 본문 글의 형식 확인 필요.", EditorErrorText.Text);
                 return false;
             }
 
@@ -150,14 +150,14 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "SMD를 저장하지 못했다: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "SMD를 저장하지 못함: " + Path.GetFileName(path), ex.Message);
                 return false;
             }
 
             _smdPath = Path.GetFullPath(path);
             _smdDirty = false;
             ShowSmdName();
-            Notify(NoticeLevel.Success, "SMD를 저장했다: " + Path.GetFileName(path));
+            Notify(NoticeLevel.Success, "SMD 저장: " + Path.GetFileName(path));
             return true;
         }
 
@@ -168,22 +168,22 @@ namespace NexaSimulator.Desktop
         {
             if (!ApplyPendingBodyText())
             {
-                Notify(NoticeLevel.Error, "SMD를 검사하지 못했다. 본문 글을 읽지 못했다.", EditorErrorText.Text);
+                Notify(NoticeLevel.Error, "SMD를 검사하지 못함. 본문 글의 형식 확인 필요.", EditorErrorText.Text);
                 return new SmdProblem[0];
             }
 
             var found = SmdLint.Check(_smd);
             var problems = found.Where(p => !p.IsNote).ToList();
             var notes = found.Where(p => p.IsNote).ToList();
-            var checkedText = "메시지 " + _smd.Messages.Count + "개를 검사했다. ";
+            var checkedText = "메시지 " + _smd.Messages.Count + "개 검사. ";
             if (found.Count == 0)
             {
-                Notify(NoticeLevel.Success, checkedText + "고칠 곳이 없다.");
+                Notify(NoticeLevel.Success, checkedText + "고칠 곳 없음.");
                 return found;
             }
 
-            var title = checkedText + (problems.Count == 0 ? "고칠 곳은 없고 " : "고칠 곳이 " + problems.Count + "군데 있" + (notes.Count == 0 ? "다." : "고 ")) +
-                        (notes.Count == 0 ? string.Empty : "알아 둘 것이 " + notes.Count + "건 있다.");
+            var title = checkedText + (problems.Count == 0 ? "고칠 곳 없음" : "고칠 곳 " + problems.Count + "군데") +
+                        (notes.Count == 0 ? string.Empty : ", 알아 둘 것 " + notes.Count + "건") + ".";
             var lines = ProblemLines(problems);
             if (notes.Count > 0) lines += (lines.Length > 0 ? "\n" : string.Empty) + "알아 둘 것:\n" + ProblemLines(notes);
             Notify(problems.Count == 0 ? NoticeLevel.Success : NoticeLevel.Warning, title, lines);
@@ -221,7 +221,7 @@ namespace NexaSimulator.Desktop
         {
             if (!ConfirmDiscardSmd()) return;
             ShowSmd(SmdFile.Create(), null, dirty: false);
-            Notify(NoticeLevel.Info, "빈 SMD를 열었다.");
+            Notify(NoticeLevel.Info, "빈 SMD 열기");
         }
 
         private void OnOpenSmd(object sender, RoutedEventArgs e)
@@ -266,8 +266,8 @@ namespace NexaSimulator.Desktop
 
             if (MessageGrid.SelectedItem is not null) MessageGrid.ScrollIntoView(MessageGrid.SelectedItem);
             MessageEmptyText.Text = shown.Count > 0 ? string.Empty
-                : _smd.Messages.Count == 0 ? "메시지가 없다.\n아래 '표준 메시지 넣기'나 + 단추로 만들거나,\n로그 뷰어에서 로그로 SMD를 만든다."
-                : "맞는 메시지가 없다.";
+                : _smd.Messages.Count == 0 ? "메시지 없음.\n아래 '표준 메시지 넣기'나 + 단추로 추가,\n또는 로그 뷰어에서 로그로 SMD 만들기."
+                : "맞는 메시지 없음.";
             ShowMessage(MessageGrid.SelectedItem as SmdMessage);
         }
 
@@ -313,7 +313,7 @@ namespace NexaSimulator.Desktop
             _loading = true;
             PresetBox.SelectedIndex = -1;
             _loading = false;
-            AfterMessageAdded(preset.AddTo(_smd), "표준 메시지를 넣었다: " + preset.Label + " — 본문 값은 예시다.");
+            AfterMessageAdded(preset.AddTo(_smd), "표준 메시지 추가: " + preset.Label + ". 본문 값은 예시라 확인 필요.");
         }
 
         private void OnCopyMessage(object sender, RoutedEventArgs e)
@@ -363,7 +363,7 @@ namespace NexaSimulator.Desktop
             if (_bodyTextPending && _message is not null && !ReferenceEquals(_message, message) && _smd.Messages.Contains(_message))
             {
                 var name = _message.Name;
-                if (!ApplyBodyText()) Notify(NoticeLevel.Warning, "'" + name + "'의 본문 글은 읽지 못해 버렸다.", EditorErrorText.Text);
+                if (!ApplyBodyText()) Notify(NoticeLevel.Warning, "'" + name + "'의 본문 글은 읽지 못해 적용 안 함.", EditorErrorText.Text);
             }
 
             _bodyTextPending = false;
@@ -464,7 +464,7 @@ namespace NexaSimulator.Desktop
                 {
                     if (_smd.Messages.Any(m => m != message && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
                                                 string.Equals(m.Group, message.Group, StringComparison.OrdinalIgnoreCase)))
-                        throw new SmdException("같은 이름의 메시지가 이미 있다: " + name);
+                        throw new SmdException("같은 이름의 메시지가 이미 있음: " + name);
                     message.Name = name;
                     changed = true;
                 }
@@ -486,7 +486,7 @@ namespace NexaSimulator.Desktop
                 changed |= SetFlag(NoLoggingCheck, message.NoLogging, v => message.NoLogging = v);
                 var delayText = MessageDelayBox.Text.Trim();
                 if (!int.TryParse(delayText.Length == 0 ? "0" : delayText, NumberStyles.None, CultureInfo.InvariantCulture, out var delay) || delay > SmdMessage.MaxReplyDelayMs)
-                    throw new SmdException("응답 지연은 0부터 " + SmdMessage.MaxReplyDelayMs + "까지의 수(밀리초)여야 한다.");
+                    throw new SmdException("응답 지연은 0부터 " + SmdMessage.MaxReplyDelayMs + "까지의 수(밀리초) 필요.");
                 if (delay != message.ReplyDelayMs)
                 {
                     message.ReplyDelayMs = delay;
@@ -582,7 +582,7 @@ namespace NexaSimulator.Desktop
                 ItemValueBox.Text = item?.Value ?? string.Empty;
                 ItemValueBox.IsEnabled = item is not null && !item.IsList;
                 ItemCountBox.IsEnabled = item is not null && !item.IsList;
-                ItemHintText.Text = item is null ? "본문에서 항목을 고르면 여기서 고친다." : HintFor(item.Format);
+                ItemHintText.Text = item is null ? "본문에서 항목을 고르면 여기서 수정." : HintFor(item.Format);
             }
             finally
             {
@@ -594,12 +594,12 @@ namespace NexaSimulator.Desktop
         {
             switch (format)
             {
-                case "L": return "리스트. '고정'을 끄고 항목을 하나만 두면 그 항목이 되풀이되는 가변 리스트로 본다. 로그에서 만든 가변 리스트는 항목이 여럿이어도 되풀이로 본다.";
+                case "L": return "리스트. '고정'을 끄고 항목을 하나만 두면 그 항목이 되풀이되는 가변 리스트. 로그에서 만든 가변 리스트는 항목이 여럿이어도 되풀이로 처리.";
                 case "A":
-                case "J": return "글자 그대로 적는다.";
-                case "B": return "바이트를 빈칸으로 나눠 적는다. 예: 0x00 0xFF 또는 0 255";
-                case "BOOLEAN": return "True나 False를 빈칸으로 나눠 적는다.";
-                case "X": return "형식이 정해지지 않은 항목. 보낼 때는 글자(A)로 보낸다.";
+                case "J": return "글자 그대로 입력.";
+                case "B": return "바이트는 빈칸으로 구분. 예: 0x00 0xFF 또는 0 255";
+                case "BOOLEAN": return "True, False는 빈칸으로 구분.";
+                case "X": return "형식이 정해지지 않은 항목. 보낼 때는 글자(A)로 전송.";
                 default: return "숫자는 빈칸으로 구분. 예: 1 2 3";
             }
         }
@@ -639,7 +639,7 @@ namespace NexaSimulator.Desktop
                     int? count = null;
                     if (countText.Length > 0)
                     {
-                        if (!int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)) throw new SmdException("개수는 0 이상의 수여야 한다.");
+                        if (!int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)) throw new SmdException("개수는 0 이상의 수 필요.");
                         count = parsed;
                     }
 
@@ -686,7 +686,7 @@ namespace NexaSimulator.Desktop
                         return;
                     }
 
-                    var parent = target.Parent ?? throw new SmdException("맨 위 항목이 리스트가 아니라 항목을 더 넣을 수 없다. 맨 위 항목의 형식을 L로 바꾼다.");
+                    var parent = target.Parent ?? throw new SmdException("맨 위 항목이 리스트가 아니라 항목 추가 불가. 맨 위 항목의 형식을 L로 변경 필요.");
                     var after = parent.Children.IndexOf(target);
                     added = parent.Add(format);
                     while (parent.Children.IndexOf(added) > after + 1) parent.Move(added, -1);
@@ -787,7 +787,7 @@ namespace NexaSimulator.Desktop
         private void OnApplyBodyText(object sender, RoutedEventArgs e)
         {
             // 개수 표기가 내용과 달랐으면 적용하면서 이미 알렸다.
-            if (ApplyBodyText() && !_bodyTextCountsDiffered) Notify(NoticeLevel.Info, "글을 본문에 적용했다.");
+            if (ApplyBodyText() && !_bodyTextCountsDiffered) Notify(NoticeLevel.Info, "글을 본문에 적용");
         }
 
         /// <summary>적용하지 않은 본문 글이 있으면 적용한다. 읽지 못하면 까닭을 보이고 거짓을 돌려준다.</summary>
@@ -815,7 +815,7 @@ namespace NexaSimulator.Desktop
                     }
                     catch (FormatException ex)
                     {
-                        throw new SmdException("본문 글을 읽지 못했다: " + ex.Message, ex);
+                        throw new SmdException("본문 글을 읽지 못함: " + ex.Message, ex);
                     }
 
                     // 글에는 자리표시가 값으로 보인다. 고치지 않은 자리는 자리표시를 되살린다.
@@ -833,7 +833,7 @@ namespace NexaSimulator.Desktop
                 // 사양서나 로그에서 옮겨 적은 글이 앞뒤가 안 맞는다. 어느 쪽이 맞는지는 사람이 본다.
                 _bodyTextCountsDiffered = true;
                 Notify(NoticeLevel.Warning,
-                    "글을 본문에 적용했다. 적힌 개수와 내용이 다른 곳이 " + countNotes.Count + "군데 있다(내용대로 읽었다).",
+                    "글을 본문에 적용. 적힌 개수와 내용이 다른 곳 " + countNotes.Count + "군데(내용대로 읽음).",
                     string.Join("\n", countNotes.Take(12)));
             }
 

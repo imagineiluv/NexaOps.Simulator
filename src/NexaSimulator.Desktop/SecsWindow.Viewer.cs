@@ -46,13 +46,13 @@ namespace NexaSimulator.Desktop
 
             FormatBox.ItemsSource = _formats;
             FormatBox.SelectedIndex = 0;
-            FormatBox.ToolTip = "파일을 열면 가장 잘 읽히는 형식을 고른다. 다른 형식으로 다시 읽으려면 여기서 바꾼다.\n형식 파일(*.json)을 두는 곳: " + folders.FirstOrDefault();
+            FormatBox.ToolTip = "파일을 열면 가장 잘 읽히는 형식을 자동 선택. 다른 형식으로 다시 읽으려면 여기서 변경.\n형식 파일(*.json)을 두는 곳: " + folders.FirstOrDefault();
             WriterBox.SelectedIndex = _layout["secs.viewer.writer"] == "host" ? 1 : 0;
             ValuesBox.IsChecked = _layout["secs.viewer.values"] == "1";
             if (double.TryParse(_layout["secs.viewer.body"], NumberStyles.Float, CultureInfo.InvariantCulture, out var width) && width >= ViewerBodyColumn.MinWidth)
                 ViewerBodyColumn.Width = new GridLength(Math.Min(width, 900));
             ShowViewerSummary();
-            if (problems.Count > 0) Notify(NoticeLevel.Warning, "읽지 못한 로그 형식 파일이 " + problems.Count + "개 있다.", string.Join("\n", problems));
+            if (problems.Count > 0) Notify(NoticeLevel.Warning, "읽지 못한 로그 형식 파일 " + problems.Count + "개.", string.Join("\n", problems));
         }
 
         private void SaveViewerLayout()
@@ -76,7 +76,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "로그를 열지 못했다: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "로그를 열지 못함: " + Path.GetFileName(path), ex.Message);
                 return false;
             }
 
@@ -92,12 +92,12 @@ namespace NexaSimulator.Desktop
             RefreshViewer();
             if (file.Entries.Count == 0)
             {
-                Notify(NoticeLevel.Warning, "메시지를 찾지 못했다: " + _viewerTitle,
-                    "줄에 S6F11 같은 표기가 있어야 읽는다. 첫 줄이 다르게 생긴 로그는 형식 파일(JSON)을 형식 폴더에 더한다.");
+                Notify(NoticeLevel.Warning, "메시지를 찾지 못함: " + _viewerTitle,
+                    "S6F11 같은 표기가 있는 줄 필요. 첫 줄이 다르게 생긴 로그는 형식 폴더에 형식 파일(JSON) 추가.");
             }
             else
             {
-                Notify(NoticeLevel.Info, "로그를 열었다: " + _viewerTitle + " (형식 " + file.Format.Name + ", 메시지 " + file.Entries.Count + "개)");
+                Notify(NoticeLevel.Info, "로그 열기: " + _viewerTitle + " (형식 " + file.Format.Name + ", 메시지 " + file.Entries.Count + "개)");
             }
 
             return true;
@@ -142,7 +142,7 @@ namespace NexaSimulator.Desktop
             if (_loading || _viewerText is null || !(FormatBox.SelectedItem is LogFormat format)) return;
             _viewerEntries = SecsLog.Read(_viewerText, format);
             RefreshViewer();
-            Notify(NoticeLevel.Info, "형식 '" + format.Name + "'으로 다시 읽었다(메시지 " + _viewerEntries.Count + "개).");
+            Notify(NoticeLevel.Info, "형식 '" + format.Name + "'으로 다시 읽음(메시지 " + _viewerEntries.Count + "개)");
         }
 
         private void OnViewerValuesChanged(object sender, RoutedEventArgs e)
@@ -196,18 +196,18 @@ namespace NexaSimulator.Desktop
         {
             if (_viewerTitle is null)
             {
-                ViewerSummaryText.Text = "형식 " + _formats.Count + "개를 쓸 수 있다: " + string.Join(", ", _formats.Select(f => f.Name));
+                ViewerSummaryText.Text = "사용 가능한 형식 " + _formats.Count + "개: " + string.Join(", ", _formats.Select(f => f.Name));
                 MakeSmdButton.IsEnabled = SendViewerLogButton.IsEnabled = false;
                 return;
             }
 
-            var text = _viewerTitle + " — 메시지 " + _viewerRows.Count + "개(보냄 " + _viewerRows.Count(r => r.Entry.Direction == LogDirection.Sent) +
+            var text = _viewerTitle + ": 메시지 " + _viewerRows.Count + "개(보냄 " + _viewerRows.Count(r => r.Entry.Direction == LogDirection.Sent) +
                        ", 받음 " + _viewerRows.Count(r => r.Entry.Direction == LogDirection.Received) + ")";
             var unknownDirection = _viewerRows.Count(r => r.Entry.Direction == LogDirection.Unknown);
             if (unknownDirection > 0) text += ", 방향 모름 " + unknownDirection;
             if (_smd.Messages.Count == 0)
             {
-                text += " · 비교할 SMD가 없다";
+                text += " · 비교할 SMD 없음";
             }
             else
             {
