@@ -53,7 +53,7 @@
               <DataGridTextColumn Header="메시지" Width="110" Binding="{Binding Message}" nexa:TableAppearance.TextKind="Code" />
               <DataGridTextColumn Header="변경값" Width="*" MinWidth="150" Binding="{Binding Changes}" nexa:TableAppearance.TextKind="Code" />
               <DataGridTextColumn Header="결과" Width="190" Binding="{Binding Status}" />
-              <nexa:TableStatusColumn Header="비교" Width="130" Binding="{Binding Comparison}" ElementStyle="{StaticResource ComparisonBadge}" />
+              <nexa:TableStatusColumn Header="비교" MinWidth="130" Width="130" Binding="{Binding Comparison}" ElementStyle="{StaticResource ComparisonBadge}" />
               <DataGridTextColumn Header="소요 시간" Width="100" Binding="{Binding Duration}" />
             </DataGrid.Columns>
           </DataGrid>
