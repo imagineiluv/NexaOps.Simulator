@@ -140,11 +140,11 @@ namespace NexaSimulator.Scenarios
         public void Validate()
         {
             var kind = StartKind;
-            if (Steps.Count == 0) throw new FormatException("steps에 단계가 하나도 없다.");
+            if (Steps.Count == 0) throw new FormatException("steps에 단계 없음. 하나 이상 필요.");
             SecsStep.ValidateAll(Steps, What);
-            if (Flat(Steps).Any(s => !string.IsNullOrWhiteSpace(s.Link))) throw new FormatException("시나리오의 단계에는 link를 적지 않는다. 시나리오는 그것을 켠 연결에서 돈다.");
+            if (Flat(Steps).Any(s => !string.IsNullOrWhiteSpace(s.Link))) throw new FormatException("시나리오의 단계에는 link 사용 불가. 시나리오는 그것을 켠 연결에서 실행.");
             if (kind == ScenarioStart.Received && (!Steps[0].IsReceive || Steps[0].DelayValue > TimeSpan.Zero))
-                throw new FormatException("start: received는 첫 단계의 메시지를 받으면 시작한다. 첫 단계를 delay 없는 receive로 적는다.");
+                throw new FormatException("start: received는 첫 단계의 메시지를 받으면 시작. 첫 단계는 delay 없는 receive 필요.");
         }
 
         /// <summary>송신하지 않고 실행 때와 같은 그래프를 컴파일한다.</summary>
@@ -187,7 +187,7 @@ namespace NexaSimulator.Scenarios
             if (word == "every" && words.Length == 2)
             {
                 var every = DurationText.Parse(words[1], TimeSpan.Zero, "start: every");
-                if (every < MinEvery) throw new FormatException("start: every의 간격은 " + DurationText.Format(MinEvery) + "보다 짧을 수 없다.");
+                if (every < MinEvery) throw new FormatException("start: every의 간격은 " + DurationText.Format(MinEvery) + " 이상 필요.");
                 return (ScenarioStart.Every, every);
             }
 
@@ -201,7 +201,7 @@ namespace NexaSimulator.Scenarios
                 }
             }
 
-            throw new FormatException("start '" + text + "'는 manual, connected, received, every 10s 가운데 하나여야 한다.");
+            throw new FormatException("start '" + text + "' 사용 불가. manual, connected, received, every 10s 가운데 하나 필요.");
         }
 
         private static IEnumerable<SecsStep> Flat(IEnumerable<SecsStep> steps) => steps.SelectMany(s => s.Steps is null ? new[] { s } : new[] { s }.Concat(Flat(s.Steps)));
@@ -252,7 +252,7 @@ namespace NexaSimulator.Scenarios
         /// <summary>읽은 것을 <paramref name="scenarios"/>에 넣고 문제를 돌려준다(없으면 빈 목록).</summary>
         public static IReadOnlyList<string> Load(string folder, SmdFile smd, ICollection<Scenario> scenarios)
         {
-            if (!Directory.Exists(folder)) return new[] { "폴더가 없다: " + folder };
+            if (!Directory.Exists(folder)) return new[] { "폴더 없음: " + folder };
             var problems = new List<string>();
             foreach (var file in ScenarioFile.LoadFolder(folder))
             {
@@ -267,7 +267,7 @@ namespace NexaSimulator.Scenarios
             }
 
             var twice = scenarios.GroupBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-            if (twice != null) problems.Add("이름 '" + twice.Key + "'이 두 번 나온다(" + string.Join(", ", twice.Select(s => Path.GetFileName(s.Path))) + ").");
+            if (twice != null) problems.Add("이름 '" + twice.Key + "' 중복(" + string.Join(", ", twice.Select(s => Path.GetFileName(s.Path))) + ").");
             return problems;
         }
     }

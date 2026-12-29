@@ -50,19 +50,19 @@ namespace NexaSimulator.Secs
                 void Problem(string text) => found.Add(new SmdProblem(message, false, text));
                 void Note(string text) => found.Add(new SmdProblem(message, true, text));
 
-                if (copies.TryGetValue(message, out var same)) Note("내용까지 똑같은 메시지가 " + same + "개 있다.");
+                if (copies.TryGetValue(message, out var same)) Note("내용까지 똑같은 메시지 " + same + "개.");
                 var direction = message.Direction.Replace(" ", string.Empty);
                 // 빈 방향은 양쪽이 보낸다는 뜻으로 쓴다. 적었는데 모르는 글이면 잘못 적은 것이다.
                 if (direction.Length > 0 && !KnownDirections.Contains(direction))
-                    Problem("방향 '" + message.Direction + "'을 모른다(H->E, H<-E, H<->E 가운데 하나). 양쪽이 보내는 것으로 본다.");
-                if (!message.IsPrimary && message.Wait) Problem("응답 메시지(짝수 Function)에 W가 켜져 있다.");
+                    Problem("모르는 방향 '" + message.Direction + "'(H->E, H<-E, H<->E 가운데 하나 필요). 양쪽이 보내는 것으로 처리.");
+                if (!message.IsPrimary && message.Wait) Problem("응답 메시지(짝수 Function)에 W가 켜져 있음.");
 
                 if (message.IsPrimary)
                 {
                     var reply = "S" + message.Stream + "F" + (message.Function + 1);
                     var hasReply = file.Messages.Any(m => m.Stream == message.Stream && m.Function == message.Function + 1);
-                    if (message.Wait && !hasReply) Note("W가 켜져 있는데 응답 정의(" + reply + ")가 없다.");
-                    if (!message.Wait && hasReply) Note("응답 정의(" + reply + ")가 있는데 W가 꺼져 있다.");
+                    if (message.Wait && !hasReply) Note("W가 켜져 있는데 응답 정의(" + reply + ") 없음.");
+                    if (!message.Wait && hasReply) Note("응답 정의(" + reply + ")가 있는데 W가 꺼져 있음.");
                 }
 
                 if (message.Body is not null) Check(message.Body, Problem, Note);
@@ -77,9 +77,9 @@ namespace NexaSimulator.Secs
             {
                 var repeats = item.Repeats;
                 if (!repeats && item.Count is int declared && declared != item.Children.Count)
-                    problem(item.Path + ": 개수는 " + declared + "로 적혀 있는데 항목이 " + item.Children.Count + "개다.");
+                    problem(item.Path + ": 개수는 " + declared + "로 적혀 있는데 항목은 " + item.Children.Count + "개.");
                 if (!item.Fixed && !repeats)
-                    note(item.Path + ": 가변 리스트인데 항목이 " + item.Children.Count + "개다. 항목 수가 꼭 같아야 하는 것으로 본다.");
+                    note(item.Path + ": 가변 리스트인데 항목이 " + item.Children.Count + "개. 항목 수가 정확히 같아야 하는 것으로 처리.");
                 foreach (var child in item.Children) Check(child, problem, note);
                 return;
             }
@@ -103,7 +103,7 @@ namespace NexaSimulator.Secs
             {
                 var text = item.Format == "A" || item.Format == "J";
                 problem(item.Path + ": 값은 " + (text ? "글자가 " : "수가 ") + actual.ToString(CultureInfo.InvariantCulture) + "개인데 개수는 " +
-                        (item.Fixed ? "고정 " : "최대 ") + count + "이다. 이대로 보내면 이 정의와 다르다고 나온다.");
+                        (item.Fixed ? "고정 " : "최대 ") + count + ". 이대로 보내면 이 정의와 다름으로 표시됨.");
             }
         }
     }

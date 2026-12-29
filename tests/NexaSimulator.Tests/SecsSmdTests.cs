@@ -199,7 +199,7 @@ namespace NexaSimulator.Tests
 
             var problems = Of("Event", false);
             Assert.Equal(3, problems.Length);
-            Assert.Contains("개수는 3로 적혀 있는데 항목이 2개다", problems[0]);
+            Assert.Contains("개수는 3로 적혀 있는데 항목은 2개", problems[0]);
             Assert.Contains("LOTID", problems[1]);
             Assert.Contains("글자가 6개인데 개수는 최대 4", problems[1]);
             Assert.Contains("CEID", problems[2]);
@@ -252,7 +252,7 @@ namespace NexaSimulator.Tests
             var copy = Assert.Single(SmdLint.Check(file));
             Assert.True(copy.IsNote);
             Assert.Same(file.Messages[1], copy.Message);
-            Assert.Contains("똑같은 메시지가 3개", copy.Text);
+            Assert.Contains("똑같은 메시지 3개", copy.Text);
 
             // 설명을 고쳐도 그룹은 남는다.
             file.Messages[0].Description = "시작";
@@ -269,11 +269,11 @@ namespace NexaSimulator.Tests
             // 내용은 적힌 대로 읽는다.
             Assert.Equal(Item.L(Item.U4(7), Item.L(Item.A("LOT01"), Item.A("AB"), Item.B(1)), Item.U2(1, 2, 3, 4)), read.Item);
             Assert.Equal(5, notes.Count);
-            Assert.Equal("L/L[2]: 개수 표기는 2인데 항목이 3개다.", notes[2]);
-            Assert.Equal("L/L[2]/A[2]: 개수 표기는 3인데 글자가 2개다.", notes[0]);
-            Assert.Equal("L/L[2]/B[3]: 개수 표기는 2인데 값이 1개다.", notes[1]);
-            Assert.Equal("L/U2[3]: 개수 표기는 1..3인데 값이 4개다.", notes[3]);
-            Assert.Equal("L: 개수 표기는 4인데 항목이 3개다.", notes[4]);
+            Assert.Equal("L/L[2]: 개수 표기는 2인데 항목은 3개.", notes[2]);
+            Assert.Equal("L/L[2]/A[2]: 개수 표기는 3인데 글자는 2개.", notes[0]);
+            Assert.Equal("L/L[2]/B[3]: 개수 표기는 2인데 값은 1개.", notes[1]);
+            Assert.Equal("L/U2[3]: 개수 표기는 1..3인데 값은 4개.", notes[3]);
+            Assert.Equal("L: 개수 표기는 4인데 항목은 3개.", notes[4]);
 
             // 맞는 표기, 바이트 수로 적은 표기, 범위 표기, 길이 바이트 수를 붙인 표기, 한글, 값인 쉼표는 짚지 않는다.
             foreach (var text in new[]

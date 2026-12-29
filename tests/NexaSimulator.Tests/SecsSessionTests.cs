@@ -200,9 +200,9 @@ namespace NexaSimulator.Tests
                 peer.Start();
 
                 // TCP는 붙지만 Select가 없어서 상대가 시간 초과를 본다(접속한 쪽은 T6, 기다린 쪽은 T7).
-                await TestSupport.EventuallyAsync(() => holderStates.Any(s => s.Contains("Select 없이 붙어 있던 연결이 끊겼다")), "붙들고 있던 연결이 끝나지 않았다");
-                await TestSupport.EventuallyAsync(() => peerStates.Any(s => s.Contains(mode == ConnectionMode.Passive ? "T6 시간이 지났다" : "T7 시간이 지났다")), "상대가 시간 초과를 보지 못했다");
-                Assert.Contains(holderStates, s => s.StartsWith("TCP만 붙였다"));
+                await TestSupport.EventuallyAsync(() => holderStates.Any(s => s.Contains("Select 없이 붙어 있던 연결 끊김")), "붙들고 있던 연결이 끝나지 않았다");
+                await TestSupport.EventuallyAsync(() => peerStates.Any(s => s.Contains(mode == ConnectionMode.Passive ? "T6 시간 초과" : "T7 시간 초과")), "상대가 시간 초과를 보지 못했다");
+                Assert.Contains(holderStates, s => s.StartsWith("TCP만 연결"));
                 Assert.False(holder.IsConnected);
                 Assert.False(peer.IsConnected);
                 Assert.False(both.IsCompleted);

@@ -57,9 +57,9 @@ namespace NexaSimulator.Scenarios
             }
 
             problem = message.Name + (wanted.Length == 0 || found.Count == 0
-                ? "에 값이 있는 항목 '" + wanted + "'가 없다." + (items.Count == 0 ? string.Empty : " 있는 항목: " + Some(items.Select(i => i.Name.Length > 0 ? i.Name : i.Path))) +
+                ? "에 값이 있는 항목 '" + wanted + "' 없음." + (items.Count == 0 ? string.Empty : " 있는 항목: " + Some(items.Select(i => i.Name.Length > 0 ? i.Name : i.Path))) +
                   (pairs.Count == 0 ? string.Empty : " 짝의 이름: " + Some(pairs.Select(p => p.Head.Value.Trim())))
-                : "에 항목 '" + wanted + "'가 " + found.Count + "개 있다. 자리까지 적는다: " + Some(found.Select(i => i.Path)));
+                : "에 항목 '" + wanted + "'가 " + found.Count + "개 있음. 자리까지 입력 필요: " + Some(found.Select(i => i.Path)));
             return null;
         }
 

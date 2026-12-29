@@ -51,11 +51,11 @@ namespace NexaSimulator.Scenarios
         public static StepCondition Parse(string text)
         {
             var match = Shape.Match(text ?? string.Empty);
-            if (!match.Success) throw new FormatException("if는 \"{received:메시지/항목} == 값\"으로 적는다(==, !=, >, >=, <, <=): " + text);
+            if (!match.Success) throw new FormatException("if는 \"{received:메시지/항목} == 값\"으로 입력 필요(==, !=, >, >=, <, <=): " + text);
             var condition = new StepCondition(match.Groups["message"].Value, match.Groups["item"].Value, match.Groups["operator"].Value, match.Groups["value"].Value);
-            if (condition.Value.StartsWith("=", StringComparison.Ordinal)) throw new FormatException("if의 견주는 표시는 ==, !=, >, >=, <, <= 가운데 하나다: " + text);
-            if (ReceivedValues.IsIn(condition.Value)) throw new FormatException("if의 오른쪽에는 정한 값만 적는다. 받은 값은 왼쪽에 하나만 쓴다: " + text);
-            if (condition.IsOrder && !IsNumber(condition.Value)) throw new FormatException("if에서 크기를 견주려면 오른쪽에 수를 적는다: " + text);
+            if (condition.Value.StartsWith("=", StringComparison.Ordinal)) throw new FormatException("if의 비교 표시는 ==, !=, >, >=, <, <= 가운데 하나 필요: " + text);
+            if (ReceivedValues.IsIn(condition.Value)) throw new FormatException("if의 오른쪽에는 정한 값만 가능. 받은 값은 왼쪽에 하나만 사용: " + text);
+            if (condition.IsOrder && !IsNumber(condition.Value)) throw new FormatException("if에서 크기를 비교하려면 오른쪽에 수 필요: " + text);
             return condition;
         }
 
@@ -73,7 +73,7 @@ namespace NexaSimulator.Scenarios
             if (format is null || format == "A" || format == "J" || Value.Length == 0) return null;
             var words = Value.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             if (words.All(w => IsNumber(w) || (format == "BOOLEAN" && bool.TryParse(w, out _)))) return null;
-            return (Item + "(" + format + ")을 '" + Value + "'과 견줄 수 없다. 수를 적는다.", "견줄 값의 형식이 다름: " + Value);
+            return (Item + "(" + format + ")을 '" + Value + "'과 비교 불가. 수 입력 필요.", "비교할 값의 형식이 다름: " + Value);
         }
 
         /// <summary>받은 값으로 조건을 본다. 받지 않았거나 견줄 수 없으면 <see cref="SmdException"/>.</summary>
@@ -85,7 +85,7 @@ namespace NexaSimulator.Scenarios
             var text = found.Format == SecsFormat.ASCII || found.Format == SecsFormat.JIS8;
             if (IsOrder)
             {
-                if (!(Compare(actual, Value) is { } order)) throw new SmdException("받은 " + Message + "의 " + Item + " 값 '" + actual + "'은 수 하나가 아니어서 크기를 견줄 수 없다.");
+                if (!(Compare(actual, Value) is { } order)) throw new SmdException("받은 " + Message + "의 " + Item + " 값 '" + actual + "'은 수 하나가 아니라 크기 비교 불가.");
                 return Operator == ">" ? order > 0 : Operator == ">=" ? order >= 0 : Operator == "<" ? order < 0 : order <= 0;
             }
 

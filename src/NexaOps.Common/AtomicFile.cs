@@ -28,7 +28,7 @@ namespace NexaOps.Common
             if (bytes is null) throw new ArgumentNullException(nameof(bytes));
             var full = Path.GetFullPath(path);
             var directory = Path.GetDirectoryName(full);
-            if (string.IsNullOrEmpty(directory)) throw new IOException("폴더를 알 수 없는 경로다: " + path);
+            if (string.IsNullOrEmpty(directory)) throw new IOException("폴더를 알 수 없는 경로: " + path);
             Directory.CreateDirectory(directory);
 
             // 점으로 시작하고 .tmp로 끝나 *.workflow·*.yaml 찾기에 걸리지 않는다.

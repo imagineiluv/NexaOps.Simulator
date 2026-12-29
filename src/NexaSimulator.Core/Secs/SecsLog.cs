@@ -204,9 +204,9 @@ namespace NexaSimulator.Secs
             try
             {
                 using var document = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (document.RootElement.ValueKind != JsonValueKind.Object) throw new FormatException("{ … } 모양이 아니다.");
-                var name = Text(document.RootElement, "name") ?? throw new FormatException("name이 없다.");
-                var header = Text(document.RootElement, "header") ?? throw new FormatException("header가 없다.");
+                if (document.RootElement.ValueKind != JsonValueKind.Object) throw new FormatException("{ … } 모양이 아님.");
+                var name = Text(document.RootElement, "name") ?? throw new FormatException("name 없음.");
+                var header = Text(document.RootElement, "header") ?? throw new FormatException("header 없음.");
                 var hex = Find(document.RootElement, "systemBytesHex");
                 var format = new LogFormat(
                     name, header,
@@ -214,7 +214,7 @@ namespace NexaSimulator.Secs
                     hex is null || hex.Value.ValueKind != JsonValueKind.False);
 
                 var groups = Compile(format.Header).GetGroupNames();
-                if (!groups.Contains("s") || !groups.Contains("f")) throw new FormatException("header에 (?<s>…)와 (?<f>…)가 있어야 한다.");
+                if (!groups.Contains("s") || !groups.Contains("f")) throw new FormatException("header에 (?<s>…)와 (?<f>…) 필요.");
                 foreach (var pattern in new[] { format.Sent, format.Received, format.BodyPrefix })
                 {
                     if (pattern is not null) Compile(pattern);
@@ -246,7 +246,7 @@ namespace NexaSimulator.Secs
         {
             var value = Find(root, name);
             if (value is null || value.Value.ValueKind == JsonValueKind.Null) return null;
-            if (value.Value.ValueKind != JsonValueKind.String) throw new FormatException(name + "은 글이어야 한다.");
+            if (value.Value.ValueKind != JsonValueKind.String) throw new FormatException(name + "은 문자열 필요.");
             return value.Value.GetString();
         }
     }
@@ -394,7 +394,7 @@ namespace NexaSimulator.Secs
                     }
                     catch (FormatException ex)
                     {
-                        entry = entry.WithBody(null, "본문을 읽지 못했다: " + ex.Message, rawProblem: body.ToString());
+                        entry = entry.WithBody(null, "본문을 읽지 못함: " + ex.Message, rawProblem: body.ToString());
                     }
                 }
 
@@ -420,7 +420,7 @@ namespace NexaSimulator.Secs
                 {
                     if (separateBody)
                     {
-                        const string unresolved = "본문의 SystemBytes/연결을 확인할 수 없다.";
+                        const string unresolved = "본문의 SystemBytes/연결 확인 불가.";
                         foreach (var i in candidates)
                         {
                             var original = entries[i];

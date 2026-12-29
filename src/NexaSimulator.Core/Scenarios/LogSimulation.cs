@@ -159,7 +159,7 @@ namespace NexaSimulator.Scenarios
             var message = File.Add(name, entry.Stream, entry.Function, entry.Wait, direction);
             message.SetBody(entry.Body?.Item, entry.Body);
             if (!Equals(message.Body?.ToItem(), entry.Body?.Item))
-                throw new FormatException(entry.SxFy + " 원본 본문을 그대로 변환할 수 없습니다.");
+                throw new FormatException(entry.SxFy + " 원본 본문을 그대로 변환 불가.");
             _messages.Add(key, message);
             return message;
         }

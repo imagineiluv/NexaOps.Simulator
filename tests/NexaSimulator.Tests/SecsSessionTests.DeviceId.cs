@@ -240,7 +240,7 @@ namespace NexaSimulator.Tests
             var ends = new ConcurrentQueue<string>();
             equipment.StateChanged += (connected, text) =>
             {
-                if (!connected && text.EndsWith("다시 기다린다.")) ends.Enqueue(text);
+                if (!connected && text.EndsWith("다시 접속 대기.")) ends.Enqueue(text);
             };
             try
             {
@@ -255,7 +255,7 @@ namespace NexaSimulator.Tests
                 Assert.Equal(9, (await Within(ReadRawFrameAsync(wire)))[5]); // Separate.req를 받은 상대는 소켓을 닫는다.
                 peer.Close();
                 await TestSupport.EventuallyAsync(() => ends.Count == 2, "끊기지 않았다");
-                Assert.StartsWith("연결을 끊었다.", ends.Last());
+                Assert.StartsWith("연결 끊음.", ends.Last());
                 Assert.Empty(doubts);
             }
             finally

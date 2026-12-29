@@ -52,7 +52,7 @@ namespace NexaSimulator.Secs
             {
                 if (entry.Problem is not null)
                 {
-                    notes.Add((entry.Time + " " + entry.SxFy).Trim() + ": 본문을 읽지 못해 뺐다.");
+                    notes.Add((entry.Time + " " + entry.SxFy).Trim() + ": 본문을 읽지 못해 제외.");
                     continue;
                 }
 
@@ -87,8 +87,8 @@ namespace NexaSimulator.Secs
             }
 
             foreach (var many in groups.GroupBy(g => (g.Stream, g.Function, g.Direction)).Where(g => g.Count() > 1))
-                notes.Add("S" + many.Key.Stream + "F" + many.Key.Function + " (" + many.Key.Direction + "): 구조가 다른 것이 " + many.Count() + "가지라 따로 적었다.");
-            if (groups.Any(g => g.Direction == "H<->E")) notes.Add("로그에 방향이 없는 메시지는 H<->E로 적었다.");
+                notes.Add("S" + many.Key.Stream + "F" + many.Key.Function + " (" + many.Key.Direction + "): 구조가 다른 것이 " + many.Count() + "가지라 따로 정의.");
+            if (groups.Any(g => g.Direction == "H<->E")) notes.Add("로그에 방향이 없는 메시지는 H<->E로 처리.");
             return new SmdFromLogResult(file, used, notes, counts);
         }
 
