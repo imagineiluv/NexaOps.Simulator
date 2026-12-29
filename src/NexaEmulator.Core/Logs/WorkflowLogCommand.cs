@@ -64,9 +64,12 @@ namespace NexaEmulator.Logs
             if (device is null)
                 return Fail(options.ReplayDevice != null ? "설정에 장치 '" + options.ReplayDevice + "'가 없다. 있는 장치: " + names : "어느 장치의 워크플로우인지 --device로 고른다. 있는 장치: " + names);
 
-            var entries = WorkflowFromLog.EntriesOf(log, device.Name);
+            var drivers = log.Devices;
+            if (options.LogDriver != null && !drivers.Contains(options.LogDriver, StringComparer.OrdinalIgnoreCase))
+                return Fail("로그에 드라이버 '" + options.LogDriver + "'의 줄이 없다. 로그의 드라이버: " + (drivers.Count == 0 ? "(적혀 있지 않음)" : string.Join(", ", drivers)));
+            var entries = WorkflowFromLog.EntriesOf(log, options.LogDriver ?? device.Name);
             if (entries is null)
-                return Fail("로그에 드라이버가 여럿인데(" + string.Join(", ", log.Devices) + ") 장치 '" + device.Name + "'와 같은 이름이 없다. 설정의 장치 이름을 드라이버 이름과 같게 하거나 --device로 고른다.");
+                return Fail("로그에 드라이버가 여럿인데(" + string.Join(", ", drivers) + ") 장치 '" + device.Name + "'와 같은 이름이 없다. 이 장치의 것을 --log-driver로 고른다(예: --log-driver " + drivers[0] + ").");
             try
             {
                 entries = PlcLog.Select(entries, options.ReplayFrom, options.ReplayTo);

@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,8 +26,11 @@ namespace NexaEmulator.Desktop
     /// </summary>
     public partial class FromLogWindow : Window
     {
-        /// <summary>파일이 이보다 길면 글 상자에는 앞부분만 보인다(읽는 것은 전체다).</summary>
+        /// <summary>글이 이보다 길면 글 상자에는 앞부분만 보인다(읽는 것은 전체다). 읽는 동안 창이 멈추지 않게 다른 스레드에서 읽는다.</summary>
         public const int ShownTextLimit = 200000;
+
+        /// <summary>로그 값이 이보다 많으면 순서도 다른 스레드에서 만든다.</summary>
+        private const int QuickEntryLimit = 5000;
 
         private readonly string _device;
         private readonly TagCatalog _catalog;
@@ -39,9 +44,13 @@ namespace NexaEmulator.Desktop
         private readonly HashSet<string> _off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private string _text = string.Empty;
+        private string? _title;
         private PlcLogFile? _log;
         private LogSteps? _found;
         private bool _loading;
+
+        /// <summary>하고 있는 읽기. 새 일을 시작하거나 창을 닫으면 그만둔다.</summary>
+        private CancellationTokenSource? _work;
 
         /// <param name="others">이 장치의 워크플로우들. 같은 태그에 저절로 쓰는 것이 있으면 알린다.</param>
         /// <param name="id">만들 워크플로우의 id.</param>
@@ -64,12 +73,13 @@ namespace NexaEmulator.Desktop
             Closed += (s, e) =>
             {
                 _typing.Stop();
+                _work?.Cancel();
                 tags.Save(layout);
                 lines.Save(layout);
             };
-            _typing.Tick += (s, e) => LoadText(LogBox.Text);
+            _typing.Tick += async (s, e) => await LoadTextAsync(LogBox.Text);
             Frame.Description = "장치 " + device + " · 설비가 바꾼 값은 쓰기, 클라이언트가 쓴 값은 기다리기. 트리거는 수동.";
-            ShowLog();
+            _ = ShowLogAsync(); // 아직 로그가 없어 바로 끝난다.
             DesignTheme.Follow(this);
             Loaded += (s, e) => LogBox.Focus();
         }
@@ -84,12 +94,75 @@ namespace NexaEmulator.Desktop
             ScreenFit.Apply(this);
         }
 
-        /// <summary>글을 읽는다. 형식은 가장 잘 읽히는 것을 고른다.</summary>
-        public void LoadText(string text, string? title = null)
+        /// <summary>글을 읽는다. 형식은 가장 잘 읽히는 것을 고른다. 짧은 글은 돌아오기 전에 다 읽는다.</summary>
+        public Task LoadTextAsync(string text) => ReadAsync(null, text.Length > ShownTextLimit, cancel => (text, Detect(text, cancel)));
+
+        public Task LoadFileAsync(string path) => ReadAsync(Path.GetFileName(path), true, cancel =>
+        {
+            var text = PlcLog.ReadText(path);
+            return (text, Detect(text, cancel));
+        });
+
+        private PlcLogFile? Detect(string text, CancellationToken cancel) => string.IsNullOrWhiteSpace(text) ? null : PlcLog.Detect(text, _formats, cancel);
+
+        /// <summary>앞의 일을 그만두고 새 일을 시작한다.</summary>
+        private CancellationToken StartWork()
+        {
+            _work?.Cancel();
+            _work = new CancellationTokenSource();
+            return _work.Token;
+        }
+
+        /// <param name="title">파일 이름. 붙여 넣은 글이면 null.</param>
+        /// <param name="isLong">오래 걸릴 수 있는지. 다른 스레드에서 읽고, 그동안 창에 읽는 중이라고 보인다.</param>
+        private async Task ReadAsync(string? title, bool isLong, Func<CancellationToken, (string Text, PlcLogFile? Log)> read)
         {
             _typing.Stop();
+            var cancel = StartWork();
+            (string Text, PlcLogFile? Log) result;
+            try
+            {
+                if (isLong) ShowReading(true, title);
+                result = isLong ? await Task.Run(() => read(cancel), cancel) : read(cancel);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // 새로 시작한 일이 화면을 맡는다.
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                if (cancel.IsCancellationRequested) return;
+                ShowReading(false);
+                var showing = ShowTagsAsync(); // 앞의 로그로 돌아간다.
+                var work = _work;
+                await showing;
+                if (work == _work) Frame.Note = "로그 파일 열기 실패: " + title + ". " + ex.Message;
+                return;
+            }
+
+            if (cancel.IsCancellationRequested) return;
+            ShowReading(false);
+            await ShowTextAsync(result.Text, result.Log, title);
+        }
+
+        /// <summary>읽는 동안에는 고르는 칸을 막는다. 파일 열기는 열어 둔다(다른 파일을 열면 앞의 읽기를 그만둔다).</summary>
+        private void ShowReading(bool isReading, string? title = null)
+        {
+            ReadingBar.Visibility = isReading ? Visibility.Visible : Visibility.Collapsed;
+            ChoicePanel.IsEnabled = TagPanel.IsEnabled = !isReading;
+            LogBox.IsReadOnly = isReading || _text.Length > ShownTextLimit;
+            LogHint.Visibility = !isReading && LogBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (!isReading) return;
+            Made = null;
+            MakeButton.IsEnabled = false;
+            Frame.Note = title is null ? "로그 읽는 중" : "로그 읽는 중: " + title;
+        }
+
+        private Task ShowTextAsync(string text, PlcLogFile? log, string? title)
+        {
             _text = text;
-            _log = text.Trim().Length == 0 ? null : PlcLog.Detect(text, _formats);
+            _title = title;
+            _log = log;
             _loading = true;
             if (_log != null) FormatBox.SelectedItem = _formats.FirstOrDefault(f => f == _log.Format) ?? _formats[0];
             var cut = text.Length > ShownTextLimit;
@@ -98,29 +171,11 @@ namespace NexaEmulator.Desktop
             LogBox.IsReadOnly = cut; // 앞부분만 고치면 나머지가 사라진다.
             _loading = false;
             SourceText.Text = title is null ? string.Empty : cut ? title + " (앞부분만 표시, 읽기는 전체)" : title;
-            ShowLog();
-        }
-
-        public void LoadFile(string path)
-        {
-            var name = Path.GetFileName(path);
-            Mouse.OverrideCursor = Cursors.Wait;
-            try
-            {
-                LoadText(PlcLog.ReadText(path), name);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                Frame.Note = "로그 파일 열기 실패: " + name + ". " + ex.Message;
-            }
-            finally
-            {
-                Mouse.OverrideCursor = null;
-            }
+            return ShowLogAsync();
         }
 
         /// <summary>읽은 로그의 드라이버를 보이고 순서를 다시 만든다.</summary>
-        private void ShowLog()
+        private Task ShowLogAsync()
         {
             var drivers = _log?.Devices ?? Array.Empty<string>();
             _loading = true;
@@ -130,11 +185,12 @@ namespace NexaEmulator.Desktop
             DriverPanel.Visibility = drivers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             WriterBox.IsEnabled = _log?.Format != PlcLogFormat.Comm;
             LogHint.Visibility = LogBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ShowTags();
+            return ShowTagsAsync();
         }
 
-        private void ShowTags()
+        private async Task ShowTagsAsync()
         {
+            var cancel = StartWork();
             _found = null;
             var problem = _log is null ? null : _log.Entries.Count == 0 ? "태그 값이 적힌 줄 없음. 로그 형식 확인." : null;
             var entries = _log is null ? null : DriverBox.Items.Count > 1 && DriverBox.SelectedItem is null ? null : WorkflowFromLog.EntriesOf(_log, DriverBox.SelectedItem as string ?? _device);
@@ -142,9 +198,27 @@ namespace NexaEmulator.Desktop
             var (from, to) = (Range(FromBox), Range(ToBox));
             if (entries != null && problem is null)
             {
+                var writerIsEquipment = WriterBox.SelectedIndex == 1;
+                LogSteps Resolve() => WorkflowFromLog.Resolve(PlcLog.Select(entries, from, to), _catalog, writerIsEquipment, cancel);
                 try
                 {
-                    _found = WorkflowFromLog.Resolve(PlcLog.Select(entries, from, to), _catalog, WriterBox.SelectedIndex == 1);
+                    if (entries.Count > QuickEntryLimit)
+                    {
+                        TagGrid.IsEnabled = AllBox.IsEnabled = MakeButton.IsEnabled = false;
+                        Made = null;
+                        Frame.Note = "순서 만드는 중";
+                        var found = await Task.Run(Resolve, cancel);
+                        if (cancel.IsCancellationRequested) return;
+                        _found = found;
+                    }
+                    else
+                    {
+                        _found = Resolve();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return; // 새로 시작한 일이 화면을 맡는다.
                 }
                 catch (ArgumentException)
                 {
@@ -152,6 +226,7 @@ namespace NexaEmulator.Desktop
                 }
             }
 
+            TagGrid.IsEnabled = true;
             foreach (var row in TagRows) row.PropertyChanged -= OnTagSwitched;
             var rows = (_found?.Steps ?? Array.Empty<LogStep>()).GroupBy(s => s.Block)
                 .Select(g => new LogTagRow(g.Key, g.Count(s => !s.ByClient), g.Count(s => s.ByClient), !_off.Contains(g.Key.Name))).ToList();
@@ -246,35 +321,37 @@ namespace NexaEmulator.Desktop
             _typing.Start();
         }
 
-        private void OnFormatChanged(object sender, SelectionChangedEventArgs e)
+        private async void OnFormatChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading || _log is null || !(FormatBox.SelectedItem is PlcLogFormat format)) return;
-            try
+            var (text, title) = _typing.IsEnabled ? (LogBox.Text, null) : (_text, _title); // 방금 적은 글을 잃지 않는다.
+            await ReadAsync(title, text.Length > ShownTextLimit, cancel =>
             {
-                _log = new PlcLogFile(format, PlcLog.Read(_text, format));
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                _log = new PlcLogFile(format, Array.Empty<PlcLogEntry>());
-            }
-
-            ShowLog();
+                try
+                {
+                    return (text, new PlcLogFile(format, PlcLog.Read(text, format, cancel)));
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    return (text, new PlcLogFile(format, Array.Empty<PlcLogEntry>()));
+                }
+            });
         }
 
-        private void OnChoiceChanged(object sender, SelectionChangedEventArgs e)
+        private async void OnChoiceChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!_loading) ShowTags();
+            if (!_loading) await ShowTagsAsync();
         }
 
-        private void OnRangeChanged(object sender, TextChangedEventArgs e)
+        private async void OnRangeChanged(object sender, TextChangedEventArgs e)
         {
-            if (!_loading) ShowTags();
+            if (!_loading) await ShowTagsAsync();
         }
 
-        private void OnOpenFile(object sender, RoutedEventArgs e)
+        private async void OnOpenFile(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFileDialog { Filter = "로그 파일 (*.log;*.txt;*.csv)|*.log;*.txt;*.csv|모든 파일 (*.*)|*.*", Title = "로그 열기" };
-            if (dialog.ShowDialog(this) == true) LoadFile(dialog.FileName);
+            if (dialog.ShowDialog(this) == true) await LoadFileAsync(dialog.FileName);
         }
 
         protected override void OnPreviewDragOver(DragEventArgs e)
@@ -285,18 +362,18 @@ namespace NexaEmulator.Desktop
             e.Handled = true;
         }
 
-        protected override void OnPreviewDrop(DragEventArgs e)
+        protected override async void OnPreviewDrop(DragEventArgs e)
         {
             base.OnPreviewDrop(e);
             if (!(e.Data.GetData(DataFormats.FileDrop) is string[] files) || files.Length == 0) return;
             e.Handled = true;
-            LoadFile(files[0]);
+            await LoadFileAsync(files[0]);
         }
 
-        private void OnMake(object sender, RoutedEventArgs e)
+        private async void OnMake(object sender, RoutedEventArgs e)
         {
-            if (_typing.IsEnabled) LoadText(LogBox.Text); // 방금 적은 글까지 읽는다.
-            if (Made != null) DialogResult = true;
+            if (_typing.IsEnabled) await LoadTextAsync(LogBox.Text); // 방금 적은 글까지 읽는다.
+            if (Made != null && IsVisible) DialogResult = true;
         }
     }
 
@@ -338,17 +415,16 @@ namespace NexaEmulator.Desktop
     /// <summary>로그 한 줄이 할 일, 또는 제외한 이유.</summary>
     public sealed class LogLineRow
     {
+        private readonly LogStep? _step;
+        private readonly string _reason = string.Empty;
+
         /// <param name="unchanged">앞 값과 같아 노드로 만들지 않는 줄인지.</param>
         public LogLineRow(LogStep step, bool unchanged) : this(step.Entry, unchanged ? "변화 없음" : step.ByClient ? "기다리기" : "값 쓰기",
-            unchanged ? VisualTone.Neutral : step.ByClient ? VisualTone.Info : VisualTone.Success, step.Block.Name, step.ValuesText)
-        {
-        }
+            unchanged ? VisualTone.Neutral : step.ByClient ? VisualTone.Info : VisualTone.Success, step.Block.Name) => _step = step;
 
-        public LogLineRow(ExcludedLine line) : this(line.Entry, "제외", VisualTone.Danger, line.Entry.Tag, line.Reason)
-        {
-        }
+        public LogLineRow(ExcludedLine line) : this(line.Entry, "제외", VisualTone.Danger, line.Entry.Tag) => _reason = line.Reason;
 
-        private LogLineRow(PlcLogEntry entry, string kind, VisualTone tone, string tag, string text)
+        private LogLineRow(PlcLogEntry entry, string kind, VisualTone tone, string tag)
         {
             Line = entry.Line;
             var time = entry.Time ?? string.Empty;
@@ -357,7 +433,6 @@ namespace NexaEmulator.Desktop
             Kind = kind;
             Tone = tone;
             Tag = tag;
-            Text = text;
         }
 
         public int Line { get; }
@@ -371,6 +446,7 @@ namespace NexaEmulator.Desktop
 
         public string Tag { get; }
 
-        public string Text { get; }
+        /// <summary>값이나 제외한 이유. 줄이 수십만일 수 있어 보일 때 만든다.</summary>
+        public string Text => _step?.ValuesText ?? _reason;
     }
 }

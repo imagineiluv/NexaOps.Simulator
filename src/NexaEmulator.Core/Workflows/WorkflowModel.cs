@@ -157,10 +157,10 @@ namespace NexaEmulator.Workflows
                     if (GetText("writes").Trim().Length > 0) return WritesSummary();
                     return GetText("tag") + (item.Length == 0 ? string.Empty : "." + item) + " ← " + (value.Length == 0 ? "(빈 값)" : value);
                 case "plc.wait":
-                    return Target() + " " + Condition.Describe(GetText("op")) + " " + GetText("value") + AlsoSummary() +
+                    return Target() + " " + Condition.Describe(GetText("op"), GetText("value")) + AlsoSummary() +
                            (GetText("accept") == ClientWriteJournal.Written ? " 새로 쓰기" : string.Empty) + " (" + GetText("timeoutMs") + "ms)";
                 case "plc.check":
-                    return Target() + " " + Condition.Describe(GetText("op")) + " " + GetText("value") + AlsoSummary() + " ?";
+                    return Target() + " " + Condition.Describe(GetText("op"), GetText("value")) + AlsoSummary() + " ?";
                 case "plc.copy":
                     var from = GetText("fromItem");
                     return Target() + " ← " + GetText("fromTag") + (from.Length == 0 ? string.Empty : "." + from);
@@ -570,19 +570,18 @@ namespace NexaEmulator.Workflows
         public string NewNodeId(string typeId)
         {
             var prefix = typeId.Contains(".") ? typeId.Substring(typeId.LastIndexOf('.') + 1) : typeId;
+            return FirstFree(prefix, Nodes.Select(n => n.Id));
+        }
+
+        public string NewEdgeId() => FirstFree("e", Edges.Select(e => e.Id));
+
+        private static string FirstFree(string prefix, IEnumerable<string> usedIds)
+        {
+            var used = new HashSet<string>(usedIds, StringComparer.Ordinal);
             for (var i = 1; ; i++)
             {
                 var id = prefix + i.ToString(CultureInfo.InvariantCulture);
-                if (FindNode(id) is null) return id;
-            }
-        }
-
-        public string NewEdgeId()
-        {
-            for (var i = 1; ; i++)
-            {
-                var id = "e" + i.ToString(CultureInfo.InvariantCulture);
-                if (Edges.All(e => e.Id != id)) return id;
+                if (!used.Contains(id)) return id;
             }
         }
 

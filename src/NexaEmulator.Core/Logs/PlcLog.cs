@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using NexaEmulator.Testing;
 
 namespace NexaEmulator.Logs
@@ -251,7 +252,8 @@ namespace NexaEmulator.Logs
         /// 형식마다 읽어 보고 가장 많이 알아낸 것을 고른다. 같으면 파일로 더한 형식이 내장 형식보다 먼저다.
         /// 자동은 이름 있는 형식이 자동의 절반도 알아내지 못했을 때만 쓴다. 자동은 쓰지 못했다고 적은 줄까지 읽어 수가 더 많을 수 있다.
         /// </summary>
-        public static PlcLogFile Detect(string text, IEnumerable<PlcLogFormat>? formats = null)
+        /// <param name="cancellationToken">긴 로그를 그만 읽을 때.</param>
+        public static PlcLogFile Detect(string text, IEnumerable<PlcLogFormat>? formats = null, CancellationToken cancellationToken = default)
         {
             PlcLogFile? best = null;
             var most = -1;
@@ -261,7 +263,7 @@ namespace NexaEmulator.Logs
                 IReadOnlyList<PlcLogEntry> entries;
                 try
                 {
-                    entries = Read(text, format);
+                    entries = Read(text, format, cancellationToken);
                 }
                 catch (RegexMatchTimeoutException)
                 {
@@ -277,7 +279,7 @@ namespace NexaEmulator.Logs
             return best ?? new PlcLogFile(PlcLogFormat.Auto, Array.Empty<PlcLogEntry>());
         }
 
-        public static IReadOnlyList<PlcLogEntry> Read(string text, PlcLogFormat? format = null)
+        public static IReadOnlyList<PlcLogEntry> Read(string text, PlcLogFormat? format = null, CancellationToken cancellationToken = default)
         {
             if (text is null) throw new ArgumentNullException(nameof(text));
             format ??= PlcLogFormat.Auto;
@@ -290,15 +292,31 @@ namespace NexaEmulator.Logs
             var received = PlcLogFormat.Compile(format.Received ?? PlcLogFormat.Auto.Received!, many);
             for (var number = 1; reader.ReadLine() is string line; number++)
             {
-                var entry = isComm ? ReadComm(number, line) : ReadLine(number, line, header!, sent, received);
+                cancellationToken.ThrowIfCancellationRequested();
+                var entry = isComm ? ReadComm(number, line) : ReadLine(number, line, format, header!, sent, received);
                 if (entry != null) entries.Add(entry);
             }
 
             return entries;
         }
 
-        private static PlcLogEntry? ReadLine(int number, string line, Regex header, Regex sent, Regex received)
+        /// <summary>탭으로 나눈 칸을 묶은 큰따옴표를 벗긴다. 클라이언트는 따옴표가 든 칸을 묶고 안의 따옴표는 두 번 적는다.</summary>
+        private static string Unquote(string line)
         {
+            if (line.IndexOf('"') < 0) return line;
+            var fields = line.Split('\t');
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var field = fields[i];
+                if (field.Length >= 2 && field[0] == '"' && field[field.Length - 1] == '"') fields[i] = field.Substring(1, field.Length - 2).Replace("\"\"", "\"");
+            }
+
+            return string.Join("\t", fields);
+        }
+
+        private static PlcLogEntry? ReadLine(int number, string line, PlcLogFormat format, Regex header, Regex sent, Regex received)
+        {
+            if (format == PlcLogFormat.Client) line = Unquote(line);
             var match = header.Match(line);
             if (!match.Success || !match.Groups["tag"].Success || !match.Groups["value"].Success) return null;
             string? Group(string name) => match.Groups[name].Success ? match.Groups[name].Value.Trim() : null;
@@ -313,8 +331,10 @@ namespace NexaEmulator.Logs
             var device = Group("device");
             if (device is null && DevicePattern.Match(line) is { Success: true } driver) device = driver.Groups["device"].Value;
             var item = Group("item");
+            var value = Group("value")!;
+            if (format == PlcLogFormat.ClientCsv && line[match.Groups["value"].Index - 1] == '"') value = value.Replace("\"\"", "\""); // 묶은 칸 안의 따옴표
             return new PlcLogEntry(number, time, isSent == isReceived ? PlcLogDirection.Unknown : isSent ? PlcLogDirection.Sent : PlcLogDirection.Received,
-                device ?? string.Empty, Group("tag")!, string.IsNullOrEmpty(item) ? null : item, Group("value")!);
+                device ?? string.Empty, Group("tag")!, string.IsNullOrEmpty(item) ? null : item, value);
         }
 
         /// <summary>에뮬레이터의 통신 기록. "쓰기"는 클라이언트가, "내부 쓰기"는 에뮬레이터(설비)가 쓴 것이다.</summary>

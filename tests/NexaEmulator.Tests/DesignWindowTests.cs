@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -176,8 +177,7 @@ namespace NexaEmulator.Tests
             {
                 var make = Part<Button>(window, "MakeButton");
                 Assert.False(make.IsEnabled);
-                window.LoadFile(TestSupport.Sample("client-example.log"));
-                WpfThread.Settle();
+                WpfThread.Wait(window.LoadFileAsync(TestSupport.Sample("client-example.log")));
                 Assert.True(make.IsEnabled);
                 Assert.Equal((7, 2), (window.Made!.WriteCount, window.Made.WaitCount));
                 Assert.Contains("노드 9개", Part<DialogWidget>(window, "Frame").Note?.ToString() ?? string.Empty);
@@ -203,19 +203,73 @@ namespace NexaEmulator.Tests
                 Part<ComboBox>(window, "WriterBox").SelectedIndex = 0;
 
                 // 드라이버가 여럿이면 이 장치의 것만, 같은 이름이 없으면 고를 때까지 만들지 않는다.
-                window.LoadText("SEND Driver: A, Tag: LOT_START_REQ = 1\nSEND Driver: B, Tag: NOPE = 1");
+                Quick(window.LoadTextAsync("SEND Driver: A, Tag: LOT_START_REQ = 1\nSEND Driver: B, Tag: NOPE = 1"));
                 Assert.False(make.IsEnabled);
                 Part<ComboBox>(window, "DriverBox").SelectedItem = "A";
                 Assert.True(make.IsEnabled);
                 Part<ComboBox>(window, "DriverBox").SelectedItem = "B";
                 Assert.Equal("MAP에 없는 태그", Assert.Single(Lines()).Text);
-                window.LoadText(string.Empty);
+                Quick(window.LoadTextAsync(string.Empty));
                 Assert.Empty(Lines());
             });
 
+            // 짧은 글은 돌아오기 전에 다 읽는다.
+            void Quick(Task task) => Assert.True(task.IsCompleted);
             IEnumerable<LogTagRow> Rows() => (IEnumerable<LogTagRow>)Part<DataGrid>(window, "TagGrid").ItemsSource;
             LogTagRow Tag(string name) => Rows().Single(r => r.Name == name);
             IEnumerable<LogLineRow> Lines() => (IEnumerable<LogLineRow>)Part<DataGrid>(window, "LineGrid").ItemsSource;
+        });
+
+        /// <summary>긴 로그는 다른 스레드에서 읽는다: 그동안 만들 수 없고, 다른 로그를 넣거나 창을 닫으면 앞의 읽기를 그만둔다.</summary>
+        [Fact]
+        public void A_long_log_is_read_while_the_window_stays_alive() => _wpf.Run(() =>
+        {
+            var path = Path.GetTempFileName();
+            var window = new FromLogWindow("EQ01_PLC", Catalog(), Array.Empty<WorkflowModel?>(), "log-1", "로그 재현 1", new[] { PlcLogFormat.Auto }, new LayoutStore());
+            Task? closed = null;
+            try
+            {
+                File.WriteAllLines(path, Enumerable.Range(0, 20000).Select(i => "10:00:01 RECV EQ_STATUS.MODE = " + i % 2));
+                Show(window, () =>
+                {
+                    var (make, bar, tags) = (Part<Button>(window, "MakeButton"), Part<ProgressBar>(window, "ReadingBar"), Part<Grid>(window, "TagPanel"));
+                    Assert.True(window.LoadTextAsync("SEND LOT_START_REQ.REQ = 1").IsCompleted);
+                    Assert.True(make.IsEnabled);
+
+                    var reading = window.LoadFileAsync(path);
+                    Assert.False(reading.IsCompleted);
+                    Assert.Equal((false, Visibility.Visible, false), (make.IsEnabled, bar.Visibility, tags.IsEnabled));
+                    Assert.Null(window.Made);
+                    WpfThread.Wait(reading);
+                    Assert.Equal((Visibility.Collapsed, true, true), (bar.Visibility, tags.IsEnabled, Part<DataGrid>(window, "TagGrid").IsEnabled));
+                    Assert.Equal(20000, Lines().Count());
+                    Assert.Contains("개를 넘음", Note());
+
+                    // 열지 못한 파일은 알리기만 하고 앞의 로그를 그대로 둔다.
+                    WpfThread.Wait(window.LoadFileAsync(path + ".없음"));
+                    Assert.StartsWith("로그 파일 열기 실패", Note());
+                    Assert.Equal((Visibility.Collapsed, 20000), (bar.Visibility, Lines().Count()));
+
+                    // 읽는 중에 다른 로그를 넣으면 나중 것만 남는다.
+                    var first = window.LoadFileAsync(path);
+                    var second = window.LoadFileAsync(TestSupport.Sample("client-example.log"));
+                    WpfThread.Wait(Task.WhenAll(first, second));
+                    Assert.Equal("client-example.log", Part<TextBlock>(window, "SourceText").Text);
+                    Assert.True(make.IsEnabled);
+                    Assert.Equal(Visibility.Collapsed, bar.Visibility);
+
+                    closed = window.LoadFileAsync(path);
+                });
+                WpfThread.Wait(closed!);
+                Assert.Null(window.Made);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+
+            IEnumerable<LogLineRow> Lines() => (IEnumerable<LogLineRow>)Part<DataGrid>(window, "LineGrid").ItemsSource;
+            string Note() => Part<DialogWidget>(window, "Frame").Note?.ToString() ?? string.Empty;
         });
 
         [Fact]

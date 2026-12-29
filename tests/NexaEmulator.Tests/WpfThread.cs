@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using NexaEmulator.Desktop;
@@ -54,6 +55,15 @@ namespace NexaEmulator.Tests
 
         /// <summary>미뤄 둔 화면 일(배치, 바인딩)을 끝낸다. <see cref="Run"/> 안에서 부른다.</summary>
         public static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+        /// <summary>화면 일을 하면서 끝나기를 기다린다. <see cref="Run"/> 안에서 부른다.</summary>
+        public static void Wait(Task task)
+        {
+            var frame = new DispatcherFrame();
+            task.ContinueWith(t => frame.Continue = false, TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+            task.GetAwaiter().GetResult();
+        }
 
         /// <summary>내용을 화면 밖 창에 올려 보고 닫는다. <see cref="Run"/> 안에서 부른다.</summary>
         public static void Show(FrameworkElement content, Action<Window> test)
