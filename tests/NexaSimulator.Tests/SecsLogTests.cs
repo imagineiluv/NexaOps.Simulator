@@ -837,6 +837,104 @@ namespace NexaSimulator.Tests
             Assert.All(entries.Skip(count), entry => Assert.NotNull(entry.Problem));
         }
 
+        /// <summary>시각·방향, SxFy, 본문을 줄을 나누어 적고 리스트를 &lt;/L&gt;로 닫는 로그.</summary>
+        internal const string TaggedLog =
+            "[2026-12-28 10:15:44.400] [Info] [TC -> EQP]\nMessage Send\n(S10F3W) (SB = 6)\n<S10F3 Name=Terminal Display, Single>\n" +
+            "<L 2>\n<A 1 [TID] '1' />\n<A 9 [TEXT] 'S1F1 W ok' />\n</L>\n</S10F3>\n" +
+            "[2026-12-28 10:15:44.431] [Info] [EQP -> TC]\nMessage Receive\n(S10F4) (SB = 6)\n<S10F4 Name=Terminal Display, Single Acknowledge>\n<B 1 [ACKC10] '0' />\n</S10F4>\n" +
+            "\n10:15:45.000] [Info] [TC -> EQP]\nMessage Send\n(S2F41W) (SB = 7)\n<S2F41 Name=OPCALL>\n<L 2>\n<A 6 [RCMD] 'OPCALL' />\n<L 3 [PARAMS]>\n" +
+            "<L 2>\n<A 5 [EQPID] 'EQPID' />\n<A 5 [EQPIDVALUE] 'EQ-01' />\n</L> <L 2>\n<A 8 [SUBEQPID] 'SUBEQPID' />\n<A 0 [SUBEQPIDVALUE] '' />\n</L>\n" +
+            "<L 2>\n<A 5 [COUNT] 'COUNT' />\n<U4 2 [COUNTVALUE]\n'10 20' />\n</L>\n</L>\n</L>\n</S2F41>\n" +
+            "[2026-12-28 10:15:45.020] [Info] [EQP -> TC]\nMessage Receive\n(S1F1W) (SB = 1)\n<S1F1 Name=Are You There>\n</S1F1>\n";
+
+        [Fact]
+        public void Time_and_direction_above_the_message_line_and_lists_with_closing_tags_are_read()
+        {
+            var log = SecsLog.Read(TaggedLog);
+            Assert.All(log, e => Assert.True(e.Problem is null && e.Notes.Count == 0, e.SxFy + ": " + e.Problem + string.Join(", ", e.Notes)));
+            Assert.Equal(
+                new[]
+                {
+                    "2026-12-28 10:15:44.400 보냄 S10F3 W 6 Terminal Display, Single", "2026-12-28 10:15:44.431 받음 S10F4 6 Terminal Display, Single Acknowledge",
+                    "10:15:45.000 보냄 S2F41 W 7 OPCALL", "2026-12-28 10:15:45.020 받음 S1F1 W 1 Are You There",
+                },
+                log.Select(e => e.Time + " " + e.DirectionText + " " + e.SxFy + " " + e.SystemBytes + " " + e.Name));
+
+            Assert.Equal(Item.L(Item.A("1"), Item.A("S1F1 W ok")), log[0].Body!.Item);
+            Assert.Equal(new[] { "TID", "TEXT" }, log[0].Body!.Children.Select(c => c.Name));
+            Assert.Equal((Item.B(0), "ACKC10"), (log[1].Body!.Item, log[1].Body!.Name));
+            Assert.Equal(
+                Item.L(Item.A("OPCALL"), Item.L(
+                    Item.L(Item.A("EQPID"), Item.A("EQ-01")), Item.L(Item.A("SUBEQPID"), Item.A(string.Empty)), Item.L(Item.A("COUNT"), Item.U4(10, 20)))),
+                log[2].Body!.Item);
+            Assert.Equal("PARAMS", log[2].Body!.Children[1].Name);
+            Assert.Null(log[3].Body);
+
+            // 요청과 답이 SystemBytes로 짝지어진다.
+            Assert.Equal(1, SecsPairs.Find(log)[0].Partner);
+        }
+
+        [Fact]
+        public void Message_names_in_the_log_become_definition_names()
+        {
+            string Command(string name) => "10:00:00 SEND\n(S2F41W) (SB=1)\n<S2F41 Name=" + name + ">\n<L 2>\n<A 5 [RCMD] '" + name + "' />\n<L 0>\n</L>\n</L>\n</S2F41>\n";
+            var log = SecsLog.Read(TaggedLog + Command("START") + Command("PAUSE") + Command("START"));
+            var made = SmdFromLog.Build(log, EquipmentRole.Host);
+            Assert.Empty(made.Notes);
+            Assert.Equal(new[] { "S1F1", "S2F41_OPCALL", "S2F41_START", "S2F41_PAUSE", "S10F3", "S10F4" }, made.File.Messages.Select(m => m.Name));
+            Assert.Equal(new[] { "H<-E", "H->E", "H->E", "H->E", "H->E", "H<-E" }, made.File.Messages.Select(m => m.Direction));
+            Assert.Equal(2, made.CountOf(made.File.Messages[2]));
+            Assert.Equal("EQPIDVALUE", made.File.Messages[1].Body!.Children[1].Children[0].Children[1].Name);
+
+            // 열어 둔 SMD에서는 이름까지 맞는 정의를 고르고, 구조만 같은 다른 명령의 이름은 가져오지 않는다.
+            var smd = SmdFile.Create();
+            foreach (var name in new[] { "S2F41_Stop", "S2F41_Start" })
+            {
+                var message = smd.AddCopy(made.File.Messages[2], name);
+                message.Description = name + " 설명";
+            }
+
+            var again = SmdFromLog.Build(log, EquipmentRole.Host, smd).File.Messages.Where(m => m.Function == 41).ToList();
+            Assert.Equal(new[] { "S2F41_OPCALL", "S2F41_Start", "S2F41_PAUSE" }, again.Select(m => m.Name));
+            Assert.Equal("S2F41_Start 설명", again[1].Description);
+            Assert.Equal(again[0].Description, again[2].Description);
+        }
+
+        [Fact]
+        public void A_time_line_belongs_only_to_the_next_message_without_its_own_time()
+        {
+            string Summary(string text) => string.Join(" | ", SecsLog.Read(text).Select(e => (e.Time + " " + e.DirectionText + " " + e.SxFy).Replace("  ", " ").Trim()));
+            Assert.Equal("10:00:00 보냄 S1F1 W | S1F2", Summary("10:00:00 SEND\nS1F1 W\nS1F2\n"));
+            Assert.Equal("10:00:01 S1F1 W | 10:00:02 받음 S1F2", Summary("10:00:00 SEND queue\n10:00:01 S1F1 W\n10:00:02 RECV S1F2\n"));
+            Assert.Equal("S1F1 W", Summary("10:00:00 SEND\n1\n2\n3\n4\n5\nS1F1 W\n"));
+            Assert.Equal("S1F1 W", Summary("SEND\nS1F1 W\n"));
+            Assert.Equal("10:00:00 보냄 S6F11 W", Summary("10:00:00 SEND\nS6F11\n'S6F11'W\n<L>\n"));
+        }
+
+        /// <summary>글자가 깨진 본문은 그럴듯한 틀린 값으로 읽지 않는다.</summary>
+        [Theory]
+        [InlineData("<L 1>\n‹A 1 [TID] '1' />\n</L>")]
+        [InlineData("<L 2>\n<A 3 [ID] 'ABC' |>\n<A 1 [TID] '1' />\n</L>")]
+        [InlineData("<L 2>\n<A 0 [ID] \" /\n<A 1 [TID] '1' />\n</L>")]
+        [InlineData("<L 1>\n<A 1 [TID] '1' />\n")]
+        [InlineData("<L 1>\n<U4 1 [CEID] 'X' />\n</L>")]
+        public void A_damaged_tagged_body_is_reported(string body) => Assert.Contains("본문을 읽지 못함", Assert.Single(SecsLog.Read("SEND S10F3 W\n" + body + "\n")).Problem);
+
+        [Fact]
+        public void Values_that_only_look_like_counts_and_labels_are_kept()
+        {
+            string Value(string text) => SmlText.WriteLine(SmlText.Read(text).Item);
+            Assert.Equal("<A [8] \"12 [abc]\">", Value("<A 12 [abc]>"));
+            Assert.Equal("<U4 [3] 1 2 3>", Value("<U4 1 2 3>"));
+            Assert.Equal("<L [2] <L [0]> <A [1] \"Y\">>", Value("<L 2 [2] <L 0> <A 'Y'>>"));
+            Assert.Equal("<L [2] <L [0]> <L [1] <A [1] \"Y\">>>", Value("<L><L></L><L><A [] 'Y' /></L></L>"));
+
+            // 따옴표가 하나만 남은 값은 적힌 개수와 달라 알린다.
+            var notes = new List<string>();
+            Assert.Equal("EQ-01'", SmlText.Read("<L 1>\n<A 5 [EQPID] EQ-01' >\n</L>", notes).Children[0].Item.GetString());
+            Assert.Contains("EQPID: 개수 표기는 5인데 글자는 6개", Assert.Single(notes));
+        }
+
         private static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";
 
         private static void WithFile(Action<string> test)

@@ -35,6 +35,7 @@ namespace NexaSimulator.Secs
     /// <remarks>
     /// 같은 방향의 같은 SxFy는 구조가 맞으면 정의 하나로 합친다. 개수가 달랐던 리스트는 항목이 되풀이되는 가변 리스트로,
     /// 길이가 달랐던 값은 가장 긴 길이의 가변 항목으로 적는다. 합칠 수 없으면 이름에 _2, _3을 붙여 따로 적는다.
+    /// 로그에 메시지 이름이 있으면 이름이 같은 것끼리만 합치고 그 이름으로 적는다.
     /// 값과 가변 리스트의 항목 수는 로그에서 처음 본 메시지의 것이다. 그대로 보내면 그 메시지가 나간다(빈 리스트였으면 다음에 본 항목을 적는다).
     /// </remarks>
     public static class SmdFromLog
@@ -60,7 +61,7 @@ namespace NexaSimulator.Secs
                 var direction = DirectionOf(entry.Direction, writer);
                 var shape = entry.Body is null ? null : Shape.From(entry.Body);
                 var merged = false;
-                foreach (var group in groups.Where(g => g.Stream == entry.Stream && g.Function == entry.Function && g.Direction == direction))
+                foreach (var group in groups.Where(g => g.Stream == entry.Stream && g.Function == entry.Function && g.Direction == direction && g.Name == entry.Name))
                 {
                     if (!Shape.TryMerge(group.Body, shape, out var body)) continue;
                     group.Body = body;
@@ -70,27 +71,43 @@ namespace NexaSimulator.Secs
                     break;
                 }
 
-                if (!merged) groups.Add(new Group(entry.Stream, entry.Function, direction) { Wait = entry.Wait, Body = shape });
+                if (!merged) groups.Add(new Group(entry.Stream, entry.Function, direction, entry.Name) { Wait = entry.Wait, Body = shape });
             }
 
             var file = SmdFile.Create();
             var counts = new Dictionary<SmdMessage, int>();
             foreach (var group in groups.OrderBy(g => g.Stream).ThenBy(g => g.Function))
             {
-                var known = names?.Messages.FirstOrDefault(m =>
-                    m.Stream == group.Stream && m.Function == group.Function && SmdCheck.Compare(group.Body?.Sample, m.Body).Count == 0);
+                var logged = NameOf(group);
+                var fitting = names?.Messages.Where(m =>
+                    m.Stream == group.Stream && m.Function == group.Function && SmdCheck.Compare(group.Body?.Sample, m.Body).Count == 0).ToList();
+                var known = fitting?.FirstOrDefault(m => logged != null && IsNamed(m, group, logged)) ?? fitting?.FirstOrDefault();
+                // 구조가 같은 정의가 있어도 로그에 적힌 이름과 다르면 다른 메시지다(S2F41 START와 STOP). 항목 이름만 가져온다.
+                var same = known != null && (logged is null || IsNamed(known, group, logged));
                 var message = file.Add(
-                    file.UniqueName(known?.Name ?? "S" + group.Stream + "F" + group.Function), group.Stream, group.Function, group.Wait, group.Direction);
-                message.Description = known?.Description ?? SecsKinds.Find(group.Stream, group.Function)?.NameFor(group.Direction) ?? string.Empty;
+                    file.UniqueName(same ? known!.Name : logged ?? "S" + group.Stream + "F" + group.Function), group.Stream, group.Function, group.Wait, group.Direction);
+                message.Description = (same ? known!.Description : null) ?? SecsKinds.Find(group.Stream, group.Function)?.NameFor(group.Direction) ?? group.Name ?? string.Empty;
                 counts[message] = group.Count;
                 if (group.Body is not null) Fill(message.SetBody(SmlText.TagOf(group.Body.Format))!, group.Body, group.Body.Sample, known?.Body, false);
             }
 
-            foreach (var many in groups.GroupBy(g => (g.Stream, g.Function, g.Direction)).Where(g => g.Count() > 1))
+            foreach (var many in groups.GroupBy(g => (g.Stream, g.Function, g.Direction, g.Name)).Where(g => g.Count() > 1))
                 notes.Add("S" + many.Key.Stream + "F" + many.Key.Function + " (" + many.Key.Direction + "): 구조가 다른 것이 " + many.Count() + "가지라 따로 정의.");
             if (groups.Any(g => g.Direction == "H<->E")) notes.Add("로그에 방향이 없는 메시지는 H<->E로 처리.");
             return new SmdFromLogResult(file, used, notes, counts);
         }
+
+        /// <summary>로그에 적힌 이름으로 지은 정의 이름(<c>S2F41_START</c>). 이름이 없거나 "Terminal Display, Single" 같은 설명 글이면 null.</summary>
+        private static string? NameOf(Group group)
+        {
+            var name = group.Name;
+            if (name is null || !name.All(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' || ch == '.')) return null;
+            var kind = "S" + group.Stream + "F" + group.Function;
+            return name.StartsWith(kind, StringComparison.OrdinalIgnoreCase) ? name : kind + "_" + name;
+        }
+
+        private static bool IsNamed(SmdMessage message, Group group, string logged) =>
+            string.Equals(message.Name, logged, StringComparison.OrdinalIgnoreCase) || string.Equals(message.Name, group.Name, StringComparison.OrdinalIgnoreCase);
 
         private static string DirectionOf(LogDirection direction, EquipmentRole writer)
         {
@@ -125,8 +142,9 @@ namespace NexaSimulator.Secs
 
         private sealed class Group
         {
-            public Group(byte stream, byte function, string direction)
+            public Group(byte stream, byte function, string direction, string? name)
             {
+                Name = name;
                 Stream = stream;
                 Function = function;
                 Direction = direction;
@@ -137,6 +155,9 @@ namespace NexaSimulator.Secs
             public byte Function { get; }
 
             public string Direction { get; }
+
+            /// <summary>로그에 적힌 메시지 이름.</summary>
+            public string? Name { get; }
 
             public bool Wait { get; set; }
 

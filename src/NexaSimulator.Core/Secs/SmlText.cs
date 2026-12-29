@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using NexaGEM.Abstractions;
 
 namespace NexaSimulator.Secs
@@ -34,7 +35,7 @@ namespace NexaSimulator.Secs
 
     /// <summary>
     /// 본문을 SML 표기로 읽고 쓴다. 로그마다 표기가 조금씩 달라 <c>&lt;L[2]</c>, <c>&lt;L [2]</c>, <c>&lt;L,2</c>, <c>이름=&lt;U4 1&gt;</c>,
-    /// 작은따옴표, <c>/* 주석 */</c>을 모두 받는다. 쓰는 표기(<c>&lt;L [2] &lt;A "x"&gt; &lt;U4 1&gt;&gt;</c>)는 NexaGEM의 글 표기와 같다.
+    /// 작은따옴표, <c>/* 주석 */</c>, 닫는 태그를 따로 쓰는 <c>&lt;L 2&gt; &lt;A 3 [LOTID] 'LOT' /&gt; … &lt;/L&gt;</c>를 모두 받는다. 쓰는 표기(<c>&lt;L [2] &lt;A "x"&gt; &lt;U4 1&gt;&gt;</c>)는 NexaGEM의 글 표기와 같다.
     /// </summary>
     public static class SmlText
     {
@@ -250,12 +251,18 @@ namespace NexaSimulator.Secs
 
         private sealed class Reader
         {
+            private static readonly Regex NamedEnd = new Regex(@"</\s*L\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
             private readonly string _text;
             private readonly ICollection<string>? _countNotes;
+
+            /// <summary>리스트를 <c>&lt;/L&gt;</c>로 닫는 글인지. 이 글에서는 개수를 적지 않은 <c>&lt;L&gt;</c>도 여는 태그다.</summary>
+            private readonly bool _closesByName;
 
             public Reader(string text, int position, ICollection<string>? countNotes)
             {
                 _text = text;
+                _closesByName = NamedEnd.IsMatch(text);
                 _countNotes = countNotes;
                 Position = position;
             }
@@ -298,14 +305,14 @@ namespace NexaSimulator.Secs
                 {
                     var children = new List<NamedItem>();
                     Skip();
-                    // <L 2> ... </> 형식에서는 첫 >가 여는 태그의 끝이다. 일반 SML의 <L 0>은 그대로 둔다.
-                    var tagged = Now == '>' && declared.HasValue && OpensTaggedList(taggedParent || declared.Value.Min > 0);
-                    while (tagged ? !AtListEnd : Now != '>' && !AtSelfClose)
+                    // <L 2> ... </L>, <L 2> ... </> 형식에서는 첫 >가 여는 태그의 끝이다. 일반 SML의 <L 0>은 그대로 둔다.
+                    var tagged = Now == '>' && (_closesByName || declared.HasValue) && OpensTaggedList(taggedParent || declared?.Min > 0);
+                    while (tagged ? ListEnd == 0 : Now != '>' && !AtSelfClose)
                     {
                         children.Add(Item(depth + 1, path, children.Count + 1, tagged));
                         Skip();
                     }
-                    if (tagged) Position += 2;
+                    if (tagged) Position += ListEnd - 1;
                     result = new NamedItem(NexaGEM.Abstractions.Item.L(children.Select(c => c.Item)), name, children);
                     if (declared is not null && (children.Count < declared.Value.Min || children.Count > declared.Value.Max))
                         _countNotes?.Add(path + ": 개수 표기는 " + CountText(declared.Value) + "인데 항목은 " + children.Count + "개.");
@@ -335,14 +342,25 @@ namespace NexaSimulator.Secs
                 return result;
             }
 
-            private bool AtListEnd => string.CompareOrdinal(_text, Position, "</>", 0, 3) == 0;
+            /// <summary>지금 자리에 있는 닫는 태그(<c>&lt;/&gt;</c>, <c>&lt;/L&gt;</c>)의 길이. 없으면 0.</summary>
+            private int ListEnd
+            {
+                get
+                {
+                    if (string.CompareOrdinal(_text, Position, "</", 0, 2) != 0) return 0;
+                    if (string.CompareOrdinal(_text, Position, "</>", 0, 3) == 0) return 3;
+                    var end = NamedEnd.Match(_text, Position);
+                    return end.Success && end.Index == Position ? end.Length : 0;
+                }
+            }
+
             private bool AtSelfClose => Position + 1 < _text.Length && _text[Position] == '/' && _text[Position + 1] == '>';
 
             private bool OpensTaggedList(bool allowChildren)
             {
                 var close = Position++;
                 Skip();
-                if (!AtEnd && Now == '<' && (allowChildren || AtListEnd)) return true;
+                if (_closesByName || !AtEnd && Now == '<' && (allowChildren || ListEnd > 0)) return true;
                 Position = close;
                 return false;
             }
@@ -375,11 +393,9 @@ namespace NexaSimulator.Secs
                 return dots >= 0 && last.Length > 0 && last.All(char.IsLetter) ? (min, int.MaxValue) : ((int, int)?)null;
             }
 
-            // <L 2 ...>와 <A 3 CEID ‘102’>처럼 명확한 경우만 개수로 해석한다. <A 1>과 숫자 배열의 첫 값은 보존한다.
+            // <L 2 ...>, <A 3 CEID ‘102’>, <U4 1 [CEID] 102>처럼 명확한 경우만 개수로 해석한다. <A 1>과 숫자 배열의 첫 값은 보존한다.
             private (int Min, int Max)? SkipSpaceCount(SecsFormat format, ref string name)
             {
-                if (format != SecsFormat.List && format != SecsFormat.ASCII && format != SecsFormat.JIS8)
-                    return null;
                 var end = Position;
                 while (end < _text.Length && _text[end] >= '0' && _text[end] <= '9') end++;
                 if (end == Position || end == _text.Length ||
@@ -388,23 +404,33 @@ namespace NexaSimulator.Secs
                 while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
                 if (next == _text.Length) return null;
                 var list = format == SecsFormat.List;
-                if (list && (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')))
-                    return null;
-
-                // <L 5 CPCOUNT ...>의 이름과 첫 자식의 이름(예: LOTID=<A ...>)을 구분한다.
-                var hasName = name.Length == 0 && next > end && (char.IsLetter(_text[next]) || _text[next] == '_');
-                if (!list && name.Length == 0 && next > end && _text[next] == '[')
+                var number = !list && format != SecsFormat.ASCII && format != SecsFormat.JIS8;
+                if (next > end && _text[next] == '[')
                 {
+                    // 개수 뒤의 대괄호는 항목 이름이다. 글 값에는 따옴표가 있어야 이름으로 본다(<A 12 [abc]>는 값일 수 있다).
                     var close = _text.IndexOf(']', next + 1);
                     if (close < 0) return null;
                     var label = _text.Substring(next + 1, close - next - 1).Trim();
                     next = close + 1;
                     while (next < _text.Length && char.IsWhiteSpace(_text[next])) next++;
-                    if (label.Length == 0 || next == _text.Length || !IsQuote(_text[next])) return null;
-                    name = label;
+                    if (next == _text.Length || !list && !number && !_closesByName && !IsQuote(_text[next])) return null;
+                    if (name.Length == 0 && !(list && DeclaredCount(label).HasValue)) name = label;
                     Position = next;
                     return (count, count);
                 }
+
+                if (number)
+                {
+                    if (!IsQuote(_text[next])) return null;
+                    Position = next;
+                    return (count, count);
+                }
+
+                if (list && (_text[next] == '=' || (next == end && _text[next] != '<' && _text[next] != '>')))
+                    return null;
+
+                // <L 5 CPCOUNT ...>의 이름과 첫 자식의 이름(예: LOTID=<A ...>)을 구분한다.
+                var hasName = name.Length == 0 && next > end && (char.IsLetter(_text[next]) || _text[next] == '_');
                 if (!list && !hasName && !IsQuote(_text[next])) return null;
                 if (hasName)
                 {
@@ -480,7 +506,8 @@ namespace NexaSimulator.Secs
 
                 try
                 {
-                    return Build(format, UntilClose());
+                    // 숫자도 따옴표로 감싸는 로그가 있다(<U4 1 [CEID] '102' />).
+                    return Build(format, new string(UntilClose().Select(ch => IsQuote(ch) || ch == '’' || ch == '”' ? ' ' : ch).ToArray()));
                 }
                 catch (OverflowException ex)
                 {
@@ -529,8 +556,12 @@ namespace NexaSimulator.Secs
                 }
 
                 Position++;
+                // 닫는 따옴표가 빠지면 뒤의 항목까지 값으로 읽게 된다. 틀린 값을 만들지 않고 읽지 못한 것으로 둔다.
+                if (_closesByName && UnclosedValue.IsMatch(value.ToString())) throw new FormatException("닫는 따옴표가 없는 값.");
                 return value.ToString();
             }
+
+            private static readonly Regex UnclosedValue = new Regex(@">\s*\n\s*</?\s*[A-Z]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
             private bool ClosesAfter(int index)
             {

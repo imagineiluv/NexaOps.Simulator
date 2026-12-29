@@ -112,6 +112,27 @@ namespace NexaSimulator.Tests
             finally { window.Close(); }
         });
 
+        /// <summary>시각·방향이 SxFy와 다른 줄에 있고 &lt;/L&gt;로 닫는 로그도 붙여 넣어 바로 고르고 고친다.</summary>
+        [Fact]
+        public void A_log_with_split_header_lines_is_ready_to_send() => _wpf.Run(() =>
+        {
+            var window = Open();
+            try
+            {
+                ((ComboBox)window.FindName("RoleBox")).SelectedIndex = 1;
+                var send = window.CreateSendLog(false);
+                send.LoadText(SecsLogTests.TaggedLog);
+                ((RadioButton)send.FindName("HostSender")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(new[] { "S10F3 W True", "S10F4 False", "S2F41 W True", "S1F1 W False" }, send.Rows.Select(r => r.SxFy + " " + r.CanSend));
+                Assert.Equal(new[] { "Terminal Display, Single", "OPCALL" }, new[] { send.Rows[0].Title, send.Rows[2].Title });
+                send.Rows[2].Fields.Single(f => f.Name == "EQPID").Value = "EQ-02";
+                Assert.Equal("EQ-02", send.Rows[2].Entry.Body!.Children[1].Children[0].Children[1].Item.GetString());
+                Assert.Equal("OPCALL", send.Rows[2].Title);
+                send.Close();
+            }
+            finally { window.Close(); }
+        });
+
         [Fact]
         public void Tagged_lists_validate_nested_counts_and_require_a_close()
         {
