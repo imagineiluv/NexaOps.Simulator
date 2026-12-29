@@ -293,7 +293,7 @@ namespace NexaEmulator.Tests
             Assert.Contains("remote:", settings.ToYaml());
 
             settings = EmulatorSettings.Parse("devices:\n  - name: A\n    listenAddress: 127.0.0.1\n    port: 8790\n    mapFile: a.xml\nremote:\n  port: 8790\n");
-            Assert.Contains(SettingsChecker.Check(settings), f => f.Level == CheckLevel.Warning && f.Message == "원격 제어(remote.port 8790)와 포트가 같다. 원격 제어를 켜지 못한다.");
+            Assert.Contains(SettingsChecker.Check(settings), f => f.Level == CheckLevel.Warning && f.Message == "원격 제어(remote.port 8790)와 포트가 같음. 원격 제어는 켜지지 않음.");
         }
 
         [Fact]

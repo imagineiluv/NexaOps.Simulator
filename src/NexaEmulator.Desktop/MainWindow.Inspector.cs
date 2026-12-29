@@ -226,7 +226,7 @@ namespace NexaEmulator.Desktop
                 EdgeHintText.Text = node is null
                     ? "캔버스에서 노드를 고른 뒤 나가는 연결 추가"
                     : NodeName(node.Id) + "에서 나가는 연결. 연결 없는 포트의 갈래는 거기서 끝.";
-                EdgePortBox.ItemsSource = node?.OutputPorts ?? (IReadOnlyList<string>)Array.Empty<string>();
+                EdgePortBox.ItemsSource = node?.OutputPorts.Select(p => new Choice<string>(p, PortRow.Describe(p))).ToList();
                 EdgePortBox.SelectedIndex = node is null ? -1 : 0;
                 EdgeTargetBox.ItemsSource = _editing?.Nodes.Where(n => n != node).Select(n => n.Id).ToList() ?? new List<string>();
                 ShowEdges();
@@ -378,7 +378,7 @@ namespace NexaEmulator.Desktop
         private void OnAddEdge(object sender, RoutedEventArgs e)
         {
             var node = _shownNode;
-            if (_editing is null || node is null || !(EdgePortBox.SelectedItem is string port) || !(EdgeTargetBox.SelectedItem is string target)) return;
+            if (_editing is null || node is null || !(EdgePortBox.SelectedItem is Choice<string> { Value: var port }) || !(EdgeTargetBox.SelectedItem is string target)) return;
             if (_editing.Edges.Any(ed => ed.FromNode == node.Id && ed.FromPort == port && ed.ToNode == target)) return;
             _editing.Edges.Add(new EdgeModel(_editing.NewEdgeId(), node.Id, port, target));
             MarkDirty();

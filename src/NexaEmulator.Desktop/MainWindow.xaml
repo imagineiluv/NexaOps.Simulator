@@ -41,6 +41,9 @@
         </nexa:NexaTheme>
       </ResourceDictionary.MergedDictionaries>
 
+      <!-- 표 머리글 메뉴(GridLayout)가 이 이름으로 찾는다. -->
+      <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
+
       <!-- 하나만 고르는 붙은 단추. 바깥 테두리는 SegmentGroup이 그린다. -->
       <Style x:Key="SegmentGroup" TargetType="Border">
         <Setter Property="BorderThickness" Value="1" />
@@ -70,10 +73,22 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
+              <Grid>
+                <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <!-- 고대비에서는 고른 칸의 바탕색이 옆과 같다. 탭처럼 아래 선으로 보인다. -->
+                <Rectangle x:Name="Mark" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
+                           Fill="{DynamicResource {x:Static nexa:ThemeKeys.Primary}}" />
+              </Grid>
               <ControlTemplate.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
+                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Hover}}" />
                 </Trigger>
@@ -480,7 +495,7 @@
       <Border Style="{StaticResource Nx.SideColumn}">
         <DockPanel Margin="12,14,12,10">
           <TextBlock DockPanel.Dock="Top" Text="장치" Style="{StaticResource Nx.H2}" Margin="0,0,0,10" />
-          <ListBox DockPanel.Dock="Top" x:Name="DeviceList" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource DeviceCardItem}" MaxHeight="300"
+          <ListBox DockPanel.Dock="Top" x:Name="DeviceList" AutomationProperties.Name="장치" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource DeviceCardItem}" MaxHeight="300"
                    SelectionChanged="OnDeviceSelected" PreviewMouseRightButtonDown="OnDeviceListRightButtonDown">
             <ListBox.ItemTemplate>
               <DataTemplate>
@@ -544,7 +559,7 @@
               </Grid>
               <TextBlock DockPanel.Dock="Top" x:Name="WorkflowEmptyText" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Visibility="Collapsed"
                          Margin="2,0,0,8" />
-              <ListBox x:Name="WorkflowList" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource WorkflowCardItem}"
+              <ListBox x:Name="WorkflowList" AutomationProperties.Name="워크플로우" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource WorkflowCardItem}"
                        SelectionChanged="OnWorkflowSelected" KeyDown="OnWorkflowListKeyDown"
                        PreviewMouseRightButtonDown="OnWorkflowListRightButtonDown">
                 <ListBox.ItemTemplate>
@@ -743,6 +758,7 @@
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>
                                 <Button nexa:Appearance.FillMode="Flat" HorizontalContentAlignment="Stretch" Click="OnAddNodeOfType"
+                                        AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Description}"
                                         Padding="10,8">
                                   <DockPanel>
                                     <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="7" Background="{DynamicResource Nx.AccentSoft}"
@@ -871,7 +887,7 @@
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
                           <TextBlock Text="합류" Style="{StaticResource Nx.FormLabel}" />
-                          <ComboBox Grid.Column="1" x:Name="NodeJoinBox" SelectionChanged="OnNodeJoinChanged"
+                          <ComboBox Grid.Column="1" x:Name="NodeJoinBox" AutomationProperties.Name="합류" SelectionChanged="OnNodeJoinChanged"
                                     ToolTip="들어오는 연결이 여럿일 때 모두 기다릴지, 하나만 와도 실행할지 선택" />
                         </Grid>
 
@@ -912,7 +928,7 @@
                     <StackPanel Margin="20,18,20,20">
                       <TextBlock Text="실행 시점 설정" Style="{StaticResource Nx.Muted}" />
                       <TextBlock Text="종류" Style="{StaticResource Nx.FieldLabel}" />
-                      <ComboBox x:Name="TriggerKindBox" SelectionChanged="OnTriggerChanged" />
+                      <ComboBox x:Name="TriggerKindBox" AutomationProperties.Name="트리거 종류" SelectionChanged="OnTriggerChanged" />
                       <TextBlock x:Name="TriggerTagLabel" Text="태그(블록)" Style="{StaticResource Nx.FieldLabel}" />
                       <controls:TagPicker x:Name="TriggerTagBox" Committed="OnTriggerChanged" Picked="OnTriggerTagPicked" AutomationProperties.Name="트리거 태그" />
                       <TextBlock x:Name="TriggerTagHint" Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
@@ -922,9 +938,9 @@
                       <TextBlock x:Name="TriggerItemHint" Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
                       <ItemsControl x:Name="TriggerItemWarnings" Focusable="False" ItemTemplate="{StaticResource FieldWarningTemplate}" />
                       <TextBlock Text="비교" Style="{StaticResource Nx.FieldLabel}" />
-                      <ComboBox x:Name="TriggerOpBox" SelectionChanged="OnTriggerChanged" />
+                      <ComboBox x:Name="TriggerOpBox" AutomationProperties.Name="트리거 비교" SelectionChanged="OnTriggerChanged" />
                       <TextBlock Text="값" Style="{StaticResource Nx.FieldLabel}" />
-                      <TextBox x:Name="TriggerValueBox" LostFocus="OnTriggerChanged" />
+                      <TextBox x:Name="TriggerValueBox" AutomationProperties.Name="트리거 값" LostFocus="OnTriggerChanged" />
                       <ItemsControl x:Name="TriggerValueWarnings" Focusable="False" ItemTemplate="{StaticResource FieldWarningTemplate}" />
                       <controls:TagListEditor x:Name="TriggerAlsoBox" Edited="OnTriggerChanged" Label="함께 볼 조건 (선택)" Margin="0,10,0,0" AutomationProperties.Name="함께 볼 조건"
                                Help="다른 태그의 조건을 ;로 나눠 입력. 예: EQ_STATUS.MODE = 1; EQ_SIGNAL.READY ≠ 0. 묶은 조건이 거짓에서 참으로 바뀔 때 실행(어느 태그가 바뀌어도)." />
@@ -932,7 +948,7 @@
                       <TextBlock Text="조건 묶기" Style="{StaticResource Nx.FieldLabel}" />
                       <ComboBox x:Name="TriggerMatchBox" SelectionChanged="OnTriggerChanged" AutomationProperties.Name="조건 묶기" />
                       <TextBlock Text="간격(ms)" Style="{StaticResource Nx.FieldLabel}" />
-                      <TextBox x:Name="TriggerIntervalBox" LostFocus="OnTriggerChanged" />
+                      <TextBox x:Name="TriggerIntervalBox" AutomationProperties.Name="트리거 간격(ms)" LostFocus="OnTriggerChanged" />
                       <nexa:SwitchWidget x:Name="TriggerAnySourceBox" Margin="0,18,0,0"
                                 Checked="OnTriggerChanged" Unchecked="OnTriggerChanged">
                         <TextBlock Text="에뮬레이터 쪽 쓰기에도 반응(태그 탭 수정 포함)" TextWrapping="Wrap" />
@@ -951,9 +967,9 @@
                     <StackPanel DockPanel.Dock="Top">
                       <TextBlock x:Name="EdgeHintText" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" />
                       <TextBlock Text="나가는 포트" Style="{StaticResource Nx.FieldLabel}" />
-                      <ComboBox x:Name="EdgePortBox" />
+                      <ComboBox x:Name="EdgePortBox" AutomationProperties.Name="나가는 포트" />
                       <TextBlock Text="다음 노드" Style="{StaticResource Nx.FieldLabel}" />
-                      <ComboBox x:Name="EdgeTargetBox" />
+                      <ComboBox x:Name="EdgeTargetBox" AutomationProperties.Name="다음 노드" />
                       <nexa:ButtonWidget Variant="Primary" Click="OnAddEdge" Margin="0,14,0,0" Content="연결 추가" Icon="{x:Static controls:EmulatorIcons.Link}" />
                       <TextBlock Text="이 노드의 연결" Style="{StaticResource Nx.SectionLabel}" Margin="0,22,0,8" />
                     </StackPanel>
@@ -1009,7 +1025,7 @@
               </DockPanel>
             </Border>
             <Border Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
-              <DataGrid x:Name="RunGrid" nexa:TableAppearance.EmptyText="진행 기록 없음. 워크플로우를 실행하면 여기에 표시" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnRunSelected"
+              <DataGrid x:Name="RunGrid" AutomationProperties.Name="워크플로우 진행" nexa:TableAppearance.EmptyText="진행 기록 없음. 워크플로우를 실행하면 여기에 표시" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnRunSelected"
                         ContextMenuOpening="OnLogMenuOpening">
                 <DataGrid.ContextMenu>
                   <ContextMenu>
@@ -1102,7 +1118,7 @@
                 <RowDefinition Height="190" MinHeight="110" />
               </Grid.RowDefinitions>
             <Border Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
-              <DataGrid x:Name="TagGrid" BorderThickness="0" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CellEditEnding="OnTagEdited"
+              <DataGrid x:Name="TagGrid" AutomationProperties.Name="태그" BorderThickness="0" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CellEditEnding="OnTagEdited"
                         ContextMenuOpening="OnTagMenuOpening">
                 <DataGrid.ContextMenu>
                   <!-- 줄은 열 때마다 고른 노드에 맞춰 채운다. -->
@@ -1197,19 +1213,19 @@
                   <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="CommAllChip" Style="{StaticResource Segment}" GroupName="CommFilter" IsChecked="True" Content="전체"
                                  Checked="OnCommFilterChanged" />
-                    <RadioButton x:Name="CommWriteChip" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
+                    <RadioButton x:Name="CommWriteChip" AutomationProperties.Name="쓰기" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
                       <StackPanel Orientation="Horizontal">
                         <Ellipse Style="{StaticResource ChipDot}" Tag="{DynamicResource Nx.Accent}" />
                         <TextBlock Text="쓰기" />
                       </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="CommConnectChip" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
+                    <RadioButton x:Name="CommConnectChip" AutomationProperties.Name="연결" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
                       <StackPanel Orientation="Horizontal">
                         <Ellipse Style="{StaticResource ChipDot}" Tag="{DynamicResource Nx.Success}" />
                         <TextBlock Text="연결" />
                       </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="CommDisconnectChip" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
+                    <RadioButton x:Name="CommDisconnectChip" AutomationProperties.Name="끊김" Style="{StaticResource Segment}" GroupName="CommFilter" Checked="OnCommFilterChanged">
                       <StackPanel Orientation="Horizontal">
                         <Ellipse Style="{StaticResource ChipDot}" Tag="{DynamicResource Nx.Danger}" />
                         <TextBlock Text="끊김" />
@@ -1325,7 +1341,7 @@
             <TextBlock Grid.Row="2" x:Name="CommEmptyText" Panel.ZIndex="1" Style="{StaticResource Nx.Muted}" Margin="24,50,24,8" HorizontalAlignment="Center"
                        VerticalAlignment="Top" TextAlignment="Center" TextWrapping="Wrap" LineHeight="22" IsHitTestVisible="False" />
             <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" ClipToBounds="True">
-              <DataGrid x:Name="CommGrid" nexa:TableAppearance.EmptyText="" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnCommSelected"
+              <DataGrid x:Name="CommGrid" AutomationProperties.Name="통신 기록" nexa:TableAppearance.EmptyText="" CanUserSortColumns="False" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnCommSelected"
                         ContextMenuOpening="OnLogMenuOpening">
                 <DataGrid.ContextMenu>
                   <ContextMenu>
@@ -1391,7 +1407,7 @@
                   <DockPanel Grid.Column="2">
                     <TextBlock DockPanel.Dock="Top" Text="태그 파싱 결과" Style="{StaticResource Nx.Muted}" Margin="0,0,0,6" />
                     <Border CornerRadius="6" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" ClipToBounds="True">
-                      <DataGrid x:Name="ParseGrid" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True">
+                      <DataGrid x:Name="ParseGrid" AutomationProperties.Name="태그 파싱 결과" BorderThickness="0" AutoGenerateColumns="False" IsReadOnly="True">
                         <DataGrid.Columns>
                           <DataGridTemplateColumn Header="항목" Width="1.2*">
                             <DataGridTemplateColumn.CellTemplate>

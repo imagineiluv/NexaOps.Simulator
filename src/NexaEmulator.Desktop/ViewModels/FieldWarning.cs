@@ -62,7 +62,7 @@ namespace NexaEmulator.Desktop.ViewModels
             Property = property;
             Name = name;
             Value = value;
-            Hint = "이 이름으로 고친다";
+            Hint = "이 이름으로 고치기";
             Changes = new Dictionary<string, string> { [property] = value };
         }
 

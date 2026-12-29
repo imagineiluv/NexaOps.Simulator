@@ -59,6 +59,34 @@ namespace NexaEmulator.Tests
             }
         }
 
+        /// <summary>연한 강조 바탕 위의 작은 글자(HEX, 노드 종류)는 두 테마에서, 그리고 메인 창이 쓰는 라이브러리의 바탕 위에서도 4.5:1을 넘는다.</summary>
+        [Fact]
+        public void Small_text_on_the_soft_accent_is_readable() => _wpf.Run(() =>
+        {
+            static double Light(Color color)
+            {
+                static double Linear(byte channel) => channel / 255d <= 0.03928 ? channel / 255d / 12.92 : Math.Pow((channel / 255d + 0.055) / 1.055, 2.4);
+                return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+            }
+
+            static void Reads(object text, object soft, string where)
+            {
+                var a = Light(((SolidColorBrush)text).Color);
+                var b = Light(((SolidColorBrush)soft).Color);
+                var contrast = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+                Assert.True(contrast >= 4.5, where + ": " + contrast.ToString("0.00"));
+            }
+
+            foreach (var name in new[] { "Light", "Dark" })
+            {
+                var colors = (ResourceDictionary)Application.LoadComponent(new Uri("/NexaOps.Common.Wpf;component/Themes/" + name + ".xaml", UriKind.Relative));
+                Reads(colors["Nx.AccentOnSoft"], colors["Nx.AccentSoft"], name);
+                if (SystemParameters.HighContrast) continue;
+                var theme = new NexaTheme { Profile = "nexa-default", Mode = name == "Dark" ? NexaThemeMode.Dark : NexaThemeMode.Light };
+                Reads(colors["Nx.AccentOnSoft"], theme[ThemeKeys.InfoSoft], "메인 창 " + name);
+            }
+        });
+
         /// <summary>넣을 값 석 줄: 바꿈, 같음, 건너뜀.</summary>
         private static TagImportPlan Plan()
         {

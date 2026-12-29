@@ -203,7 +203,7 @@ namespace NexaEmulator.Tests
 
             var (check, checkFailed) = await mcp.CallAsync("emu_check");
             Assert.False(checkFailed);
-            Assert.Contains("[EQ01_PLC] 경고: 포트 0이면", check); // 시험 설정은 빈 포트를 쓴다
+            Assert.Contains("[EQ01_PLC] 경고: 포트 0은 빈 포트", check); // 시험 설정은 빈 포트를 쓴다
             Assert.Contains("오류 0개, 경고 1개.", check);
             Assert.EndsWith("종료 코드 0: 정상", check);
             Assert.DoesNotMatch(new Regex(@"^\d\d:\d\d", RegexOptions.Multiline), check);

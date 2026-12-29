@@ -46,12 +46,12 @@ namespace NexaEmulator.Configuration
         public static IReadOnlyList<SettingsFinding> Check(EmulatorSettings settings)
         {
             var findings = new List<SettingsFinding>();
-            if (settings.Devices.Count == 0) findings.Add(new SettingsFinding(null, CheckLevel.Error, "장치가 하나도 없다."));
+            if (settings.Devices.Count == 0) findings.Add(new SettingsFinding(null, CheckLevel.Error, "장치 없음."));
 
             foreach (var group in settings.Devices.Where(d => !string.IsNullOrWhiteSpace(d.Name))
                          .GroupBy(d => d.Name.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             {
-                foreach (var device in group) findings.Add(new SettingsFinding(device, CheckLevel.Error, "장치 이름 '" + group.Key + "'이 두 번 나온다."));
+                foreach (var device in group) findings.Add(new SettingsFinding(device, CheckLevel.Error, "장치 이름 '" + group.Key + "' 중복."));
             }
 
             var enabled = settings.Devices.Where(d => d.Enabled).ToList();
@@ -60,7 +60,7 @@ namespace NexaEmulator.Configuration
                 for (var j = i + 1; j < enabled.Count; j++)
                 {
                     if (!SharesEndpoint(enabled[i], enabled[j])) continue;
-                    var text = "포트 " + KoreanText.Object(enabled[i].Port) + " " + enabled[i].Name + "와 " + enabled[j].Name + "가 같이 쓴다. 두 번째 장치는 받지 못한다.";
+                    var text = "포트 " + enabled[i].Port + " 중복: " + enabled[i].Name + ", " + enabled[j].Name + ". 두 번째 장치는 접속 못 받음.";
                     findings.Add(new SettingsFinding(enabled[i], CheckLevel.Error, text));
                     findings.Add(new SettingsFinding(enabled[j], CheckLevel.Error, text));
                 }
@@ -70,7 +70,7 @@ namespace NexaEmulator.Configuration
             {
                 // 장치를 먼저 띄우므로 원격 제어가 포트를 못 연다(127.0.0.1이나 0.0.0.0으로 받는 장치만 겹친다).
                 foreach (var device in enabled.Where(d => d.Port == remote.Port && ((d.ListenAddress ?? string.Empty).Trim() == "0.0.0.0" || (d.ListenAddress ?? string.Empty).Trim() == "127.0.0.1")))
-                    findings.Add(new SettingsFinding(device, CheckLevel.Warning, "원격 제어(remote.port " + remote.Port + ")와 포트가 같다. 원격 제어를 켜지 못한다."));
+                    findings.Add(new SettingsFinding(device, CheckLevel.Warning, "원격 제어(remote.port " + remote.Port + ")와 포트가 같음. 원격 제어는 켜지지 않음."));
             }
 
             foreach (var device in settings.Devices) findings.AddRange(CheckDevice(settings, device));
@@ -82,12 +82,12 @@ namespace NexaEmulator.Configuration
             var findings = new List<SettingsFinding>();
             void Add(CheckLevel level, string message) => findings.Add(new SettingsFinding(device, level, message));
 
-            if (string.IsNullOrWhiteSpace(device.Name)) Add(CheckLevel.Error, "이름이 비어 있다.");
-            if (device.Port < 0 || device.Port > 65535) Add(CheckLevel.Error, "포트 " + KoreanText.Topic(device.Port) + " 1~65535 밖이다.");
-            else if (device.Port == 0) Add(CheckLevel.Warning, "포트 0이면 빈 포트를 아무거나 받는다. 클라이언트가 붙을 포트를 적는다.");
+            if (string.IsNullOrWhiteSpace(device.Name)) Add(CheckLevel.Error, "이름 없음.");
+            if (device.Port < 0 || device.Port > 65535) Add(CheckLevel.Error, "포트 " + device.Port + " 사용 불가. 1~65535 사이만 가능.");
+            else if (device.Port == 0) Add(CheckLevel.Warning, "포트 0은 빈 포트를 아무거나 사용. 클라이언트가 접속할 포트 번호 입력.");
             if (string.IsNullOrWhiteSpace(device.ListenAddress) || !IPAddress.TryParse(device.ListenAddress.Trim(), out _))
-                Add(CheckLevel.Error, "받을 주소 '" + device.ListenAddress + "'는 IP 주소가 아니다(예: 0.0.0.0, 127.0.0.1).");
-            if (!device.Enabled) Add(CheckLevel.Info, "꺼져 있다(enabled: false). 띄우지 않는다.");
+                Add(CheckLevel.Error, "받을 주소 '" + device.ListenAddress + "'는 IP 주소가 아님(예: 0.0.0.0, 127.0.0.1).");
+            if (!device.Enabled) Add(CheckLevel.Info, "꺼짐(enabled: false). 시작하지 않음.");
 
             IReadOnlyList<IoTag>? ioTags = null;
             var ioPath = settings.Resolve(device.IoConfigFile);
@@ -95,7 +95,7 @@ namespace NexaEmulator.Configuration
             {
                 if (!File.Exists(ioPath))
                 {
-                    Add(CheckLevel.Error, "IOConfig 파일이 없다: " + ioPath);
+                    Add(CheckLevel.Error, "IOConfig 파일 없음: " + ioPath);
                 }
                 else
                 {
@@ -107,30 +107,30 @@ namespace NexaEmulator.Configuration
                         {
                             var names = IoConfigReader.DriverNames(json);
                             Add(CheckLevel.Warning, string.IsNullOrWhiteSpace(device.IoDriverName)
-                                ? "IOConfig에 블록을 가리키는 태그가 없다."
-                                : "IOConfig에 드라이버 이름 '" + device.IoDriverName + "'의 태그가 없다." +
+                                ? "IOConfig에 블록을 가리키는 태그 없음."
+                                : "IOConfig에 드라이버 이름 '" + device.IoDriverName + "'의 태그 없음." +
                                   (names.Count > 0 ? " 있는 이름: " + string.Join(", ", names) : string.Empty));
                         }
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
                     {
-                        Add(CheckLevel.Error, "IOConfig를 읽지 못했다: " + ex.Message);
+                        Add(CheckLevel.Error, "IOConfig 읽기 실패: " + ex.Message);
                     }
                 }
             }
             else if (!string.IsNullOrWhiteSpace(device.IoDriverName))
             {
-                Add(CheckLevel.Warning, "IOConfig 파일 없이 드라이버 이름만 적었다. 드라이버 이름은 IOConfig에서 태그를 고를 때만 쓴다.");
+                Add(CheckLevel.Warning, "IOConfig 파일 없이 드라이버 이름만 있음. 드라이버 이름은 IOConfig에서 태그를 고를 때만 사용.");
             }
 
             var mapPath = settings.Resolve(device.MapFile);
             if (mapPath is null)
             {
-                Add(CheckLevel.Error, "MAP 파일을 고르지 않았다.");
+                Add(CheckLevel.Error, "MAP 파일 지정 안 됨.");
             }
             else if (!File.Exists(mapPath))
             {
-                Add(CheckLevel.Error, "MAP 파일이 없다: " + mapPath);
+                Add(CheckLevel.Error, "MAP 파일 없음: " + mapPath);
             }
             else
             {
@@ -149,7 +149,7 @@ namespace NexaEmulator.Configuration
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                                            ex is System.Xml.XmlException || ex is JsonException || ex is ArgumentException)
                 {
-                    Add(CheckLevel.Error, "MAP을 읽지 못했다: " + ex.Message);
+                    Add(CheckLevel.Error, "MAP 읽기 실패: " + ex.Message);
                 }
             }
 
@@ -158,11 +158,11 @@ namespace NexaEmulator.Configuration
             {
                 if (File.Exists(folder))
                 {
-                    Add(CheckLevel.Error, "워크플로우 폴더 자리에 파일이 있다: " + folder);
+                    Add(CheckLevel.Error, "워크플로우 폴더 자리에 파일이 있음: " + folder);
                 }
                 else if (!Directory.Exists(folder))
                 {
-                    Add(CheckLevel.Info, "워크플로우 폴더가 아직 없다. 저장할 때 만든다: " + folder);
+                    Add(CheckLevel.Info, "워크플로우 폴더 없음. 저장할 때 생성: " + folder);
                 }
                 else
                 {
@@ -179,19 +179,19 @@ namespace NexaEmulator.Configuration
             var count = InitValues.Find(catalog).Count();
             if (count == 0)
             {
-                if (device.WriteInitValues) add(CheckLevel.Info, "IOConfig에 초기값(initValue)이 있는 태그가 없다. 쓸 것이 없다.");
+                if (device.WriteInitValues) add(CheckLevel.Info, "IOConfig에 초기값(initValue)이 있는 태그 없음. 기록할 값 없음.");
                 return;
             }
 
             if (!device.WriteInitValues)
             {
-                add(CheckLevel.Info, "IOConfig 초기값이 " + count + "개 있다. \"IOConfig 초기값 쓰기\"를 켜면 띄울 때 쓴다.");
+                add(CheckLevel.Info, "IOConfig 초기값 " + count + "개 있음. \"IOConfig 초기값 쓰기\"를 켜면 시작할 때 기록.");
                 return;
             }
 
             var problems = InitValues.Check(catalog);
-            if (problems.Count == 0) add(CheckLevel.Ok, "IOConfig 초기값 " + count + "개를 띄울 때 쓴다.");
-            else add(CheckLevel.Warning, "IOConfig 초기값 " + problems.Count + "개는 쓰지 못한다: " + problems[0] + (problems.Count > 1 ? " 외" : string.Empty));
+            if (problems.Count == 0) add(CheckLevel.Ok, "IOConfig 초기값 " + count + "개. 시작할 때 기록.");
+            else add(CheckLevel.Warning, "IOConfig 초기값 " + problems.Count + "개 기록 불가: " + problems[0] + (problems.Count > 1 ? " 외" : string.Empty));
         }
 
         private static void CheckSnapshot(EmulatorSettings settings, TagCatalog catalog, DeviceSettings device, Action<CheckLevel, string> add)
@@ -200,7 +200,7 @@ namespace NexaEmulator.Configuration
             if (path is null) return;
             if (!File.Exists(path))
             {
-                add(CheckLevel.Warning, "메모리 상태 파일이 없다: " + path + ". 불러오지 않고 띄운다.");
+                add(CheckLevel.Warning, "메모리 상태 파일 없음: " + path + ". 불러오지 않고 시작.");
                 return;
             }
 
@@ -208,12 +208,12 @@ namespace NexaEmulator.Configuration
             {
                 var snapshot = MemorySnapshot.Load(path);
                 var problems = snapshot.Check(catalog);
-                if (problems.Count == 0) add(CheckLevel.Ok, "메모리 상태 파일: 블록 " + snapshot.Blocks.Count + "개를 띄울 때 쓴다.");
-                else add(CheckLevel.Warning, "메모리 상태 파일의 블록 " + problems.Count + "개는 쓰지 못한다: " + problems[0] + (problems.Count > 1 ? " 외" : string.Empty));
+                if (problems.Count == 0) add(CheckLevel.Ok, "메모리 상태 파일: 블록 " + snapshot.Blocks.Count + "개. 시작할 때 기록.");
+                else add(CheckLevel.Warning, "메모리 상태 파일의 블록 " + problems.Count + "개 기록 불가: " + problems[0] + (problems.Count > 1 ? " 외" : string.Empty));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is JsonException)
             {
-                add(CheckLevel.Warning, "메모리 상태 파일을 읽지 못했다: " + ex.Message);
+                add(CheckLevel.Warning, "메모리 상태 파일 읽기 실패: " + ex.Message);
             }
         }
 

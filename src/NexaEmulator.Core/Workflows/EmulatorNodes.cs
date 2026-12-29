@@ -104,29 +104,29 @@ namespace NexaEmulator.Workflows
         private static readonly NodePropertyInfo Value = new NodePropertyInfo("value", "값({태그.항목}은 그 값)", NodePropertyKind.Text, true);
         private static readonly NodePropertyInfo Also = new NodePropertyInfo("also", "함께 볼 조건(;로 나눔. 예: EQ_STATUS.MODE = 1; EQ_SIGNAL.READY ≠ 0)", NodePropertyKind.Conditions, false);
         private static readonly NodePropertyInfo Match = new NodePropertyInfo("match", "조건 묶기(모두 또는 하나라도)", NodePropertyKind.Match, false);
-        private static readonly NodePropertyInfo VariableName = new NodePropertyInfo("name", "변수 이름(예: count. {$count}로 쓴다)", NodePropertyKind.Text, true);
+        private static readonly NodePropertyInfo VariableName = new NodePropertyInfo("name", "변수 이름(예: count. {$count}로 사용)", NodePropertyKind.Text, true);
         private static readonly NodePropertyInfo Args = new NodePropertyInfo("args", "넘길 값(부르기 전에 정할 변수, 한 줄에 하나. 예: port = 02)", NodePropertyKind.Args, false);
 
         private static readonly NodePropertyInfo Workflow = new NodePropertyInfo("workflow", "부를 워크플로우(id나 이름)", NodePropertyKind.Text, true);
 
         public static IReadOnlyList<NodeTypeInfo> All { get; } = new[]
         {
-            new NodeTypeInfo("plc.write", "값 쓰기", "항목에 값을 쓴다. 항목을 비우면 블록 전체에 쉼표로 이은 값을 항목 순서대로 쓴다. 값을 비우면 빈 글자를 쓴다(글자 항목 지우기). " +
-                "여러 항목은 \"쓸 값 목록\"에 한 줄씩 적는다. 블록마다 한 번에 쓰고, 블록은 적은 순서대로 쓴다. 데이터를 먼저, 요청·완료 비트는 마지막에 적는다. " +
-                "값에 {태그.항목}을 넣으면 그 항목의 지금 값으로, {태그.항목+1}은 1을 더한 값으로 바뀐다. {태그.항목+1%}는 항목 폭을 넘으면 돌아간다(65535+1은 0). 중괄호 글자는 {{ }}.",
+            new NodeTypeInfo("plc.write", "값 쓰기", "항목에 값 쓰기. 항목을 비우면 블록 전체에 쉼표로 이은 값을 항목 순서대로 쓰기. 값을 비우면 빈 글자 쓰기(글자 항목 지우기). " +
+                "여러 항목은 \"쓸 값 목록\"에 한 줄씩 입력. 블록마다 한 번에, 입력한 순서대로 쓰기. 데이터를 먼저, 요청·완료 비트는 마지막에 입력. " +
+                "값에 넣은 {태그.항목}은 그 항목의 지금 값, {태그.항목+1}은 1을 더한 값. {태그.항목+1%}는 항목 폭을 넘으면 0부터 다시(65535+1은 0). 중괄호 글자는 {{ }}.",
                 typeof(PlcWriteNode), new[] { "out" },
                 new[] { new NodePropertyInfo("tag", "태그(블록)", NodePropertyKind.Tag, false), new NodePropertyInfo("item", "항목(비우면 블록 전체)", NodePropertyKind.Item, false, null, "tag"),
                     new NodePropertyInfo("value", "값(비우면 빈 글자, {태그.항목}은 그 값)", NodePropertyKind.Text, false),
                     new NodePropertyInfo("writes", "쓸 값 목록(한 줄에 하나. 예: LOT_START_REPLY.RESULT = 1. 태그를 정했으면 RESULT = 1)", NodePropertyKind.Writes, false) }),
-            new NodeTypeInfo("plc.wait", "값 기다리기", "항목 값이 조건을 만족할 때까지 기다린다. 시간이 지나면 timeout 포트로 나간다. " +
-                "함께 볼 조건을 적으면 그 조건들과 묶어서(모두 또는 하나라도) 같은 순간에 만족할 때까지 기다린다.",
+            new NodeTypeInfo("plc.wait", "값 기다리기", "항목 값이 조건을 만족할 때까지 대기. 시간이 지나면 timeout 포트로 나감. " +
+                "함께 볼 조건이 있으면 그 조건들과 묶어서(모두 또는 하나라도) 같은 순간에 만족할 때까지 대기.",
                 typeof(PlcWaitNode), new[] { "matched", "timeout" },
                 new[] { Tag, Item, Op, Value, new NodePropertyInfo("timeoutMs", "제한 시간(ms)", NodePropertyKind.Integer, true, "5000"), Also, Match }),
-            new NodeTypeInfo("plc.check", "값 확인", "항목 값을 한 번 보고 조건에 따라 true 또는 false 포트로 나간다. " +
-                "함께 볼 조건을 적으면 그 조건들과 묶어서(모두 또는 하나라도) 본다.",
+            new NodeTypeInfo("plc.check", "값 확인", "항목 값을 한 번 보고 조건에 따라 true 또는 false 포트로 나감. " +
+                "함께 볼 조건이 있으면 그 조건들과 묶어서(모두 또는 하나라도) 확인.",
                 typeof(PlcCheckNode), new[] { "true", "false" },
                 new[] { Tag, Item, Op, Value, Also, Match }),
-            new NodeTypeInfo("plc.copy", "값 복사", "읽을 항목의 지금 값을 쓸 항목에 그대로 쓴다. 클라이언트가 쓴 ID를 다른 항목으로 되돌려 줄 때 쓴다.",
+            new NodeTypeInfo("plc.copy", "값 복사", "읽을 항목의 지금 값을 쓸 항목에 그대로 쓰기. 클라이언트가 쓴 ID를 다른 항목으로 되돌려 줄 때 사용.",
                 typeof(PlcCopyNode), new[] { "out" },
                 new[]
                 {
@@ -135,41 +135,41 @@ namespace NexaEmulator.Workflows
                     new NodePropertyInfo("tag", "쓸 태그", NodePropertyKind.Tag, true),
                     new NodePropertyInfo("item", "쓸 항목(하나뿐이면 비워도 됨)", NodePropertyKind.Item, false, null, "tag"),
                 }),
-            new NodeTypeInfo("plc.read", "값 읽기", "항목 여러 개의 지금 값을 실행 변수에 넣는다. 한 줄에 하나씩 변수 = 태그.항목을 적고, 블록 전체는 앞글_ = 태그.*로 적는다" +
-                "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽어 한 순간의 값이다. 뒤에서 {$변수}나 조건 $변수 = 값으로 쓴다.",
+            new NodeTypeInfo("plc.read", "값 읽기", "항목 여러 개의 지금 값을 실행 변수에 넣기. 한 줄에 하나씩 변수 = 태그.항목, 블록 전체는 앞글_ = 태그.*로 입력" +
+                "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽은 같은 순간의 값. 뒤에서 {$변수}나 조건 $변수 = 값으로 사용.",
                 typeof(PlcReadNode), new[] { "out" },
                 new[] { new NodePropertyInfo("reads", "읽을 값 목록(한 줄에 하나. 예: lot = LOT_START_REQ.LOT_ID)", NodePropertyKind.Reads, true) }),
-            new NodeTypeInfo("delay", "기다리기", "정한 시간만큼 기다린다.",
+            new NodeTypeInfo("delay", "기다리기", "정한 시간만큼 대기.",
                 typeof(DelayNode), new[] { "out" },
                 new[] { new NodePropertyInfo("ms", "시간(ms)", NodePropertyKind.Integer, true, "500") }),
-            new NodeTypeInfo("log", "기록", "진행 기록에 글을 남긴다.",
+            new NodeTypeInfo("log", "기록", "진행 기록에 글 남기기.",
                 typeof(LogNode), new[] { "out" },
                 new[] { new NodePropertyInfo("message", "내용({태그.항목}은 그 값, {$변수}는 변수 값)", NodePropertyKind.Text, true) }),
-            new NodeTypeInfo("var.set", "변수 정하기", "실행 변수에 값을 넣는다. 값 글의 {태그.항목}·{$변수}·{$변수+1}을 바꿔 넣는다. " +
-                "변수는 이 실행과 이 실행이 부른 워크플로우에서 {$이름}으로 쓰고, 조건에서는 $이름 = 값처럼 본다.",
+            new NodeTypeInfo("var.set", "변수 정하기", "실행 변수에 값 넣기. 값에 넣은 {태그.항목}·{$변수}·{$변수+1}은 그 값으로 바뀜. " +
+                "변수는 이 실행과 이 실행이 부른 워크플로우에서 {$이름}으로, 조건에서는 $이름 = 값으로 사용.",
                 typeof(VarSetNode), new[] { "out" },
-                new[] { VariableName, new NodePropertyInfo("value", "값({$변수+1}처럼 바꿀 수 있다)", NodePropertyKind.Text, false) }),
-            new NodeTypeInfo("var.random", "무작위 수", "최소~최대(둘 다 포함) 사이의 정수 하나를 골라 변수에 넣는다.",
+                new[] { VariableName, new NodePropertyInfo("value", "값({$변수+1}도 가능)", NodePropertyKind.Text, false) }),
+            new NodeTypeInfo("var.random", "무작위 수", "최소~최대(둘 다 포함) 사이의 정수 하나를 골라 변수에 넣기.",
                 typeof(VarRandomNode), new[] { "out" },
                 new[] { VariableName, new NodePropertyInfo("min", "최소", NodePropertyKind.Integer, true, "1"), new NodePropertyInfo("max", "최대", NodePropertyKind.Integer, true, "100") }),
-            new NodeTypeInfo("var.check", "변수 확인", "변수 값을 한 번 보고 조건에 따라 true 또는 false 포트로 나간다. 수끼리는 수로 비교한다.",
+            new NodeTypeInfo("var.check", "변수 확인", "변수 값을 한 번 보고 조건에 따라 true 또는 false 포트로 나감. 수끼리는 수로 비교.",
                 typeof(VarCheckNode), new[] { "true", "false" },
                 new[] { VariableName, Op, new NodePropertyInfo("value", "값({태그.항목}·{$변수}는 그 값)", NodePropertyKind.Text, true) }),
-            new NodeTypeInfo("flow.chance", "확률 갈림", "정한 확률(%)로 yes, 아니면 no 포트로 나간다. 가끔 나는 알람·불량을 흉내 낸다.",
+            new NodeTypeInfo("flow.chance", "확률 갈림", "정한 확률(%)로 yes, 아니면 no 포트로 나감. 가끔 나는 알람·불량 흉내.",
                 typeof(FlowChanceNode), new[] { "yes", "no" },
                 new[] { new NodePropertyInfo("percent", "yes로 갈 확률(0~100%)", NodePropertyKind.Integer, true, "50") }),
-            new NodeTypeInfo("flow.call", "워크플로우 호출", "같은 장치의 다른 워크플로우(id나 이름)를 실행하고 끝날 때까지 기다린다. 성공하면 out, 아니면 failed. " +
-                "부른 워크플로우는 이 실행의 변수를 같이 쓴다(트리거·정지와 관계없이 돈다). 호출은 " + WorkflowEngine.MaxCallDepth + "단계까지.",
+            new NodeTypeInfo("flow.call", "워크플로우 호출", "같은 장치의 다른 워크플로우(id나 이름)를 실행하고 끝날 때까지 대기. 성공하면 out, 아니면 failed. " +
+                "부른 워크플로우는 이 실행의 변수를 같이 사용(트리거·정지와 관계없이 실행). 호출은 " + WorkflowEngine.MaxCallDepth + "단계까지.",
                 typeof(FlowCallNode), new[] { "out", "failed" },
                 new[] { Workflow, Args }),
-            new NodeTypeInfo("flow.repeat", "반복", "다른 워크플로우를 정한 횟수만큼(또는 조건이 참인 동안) 차례로 부른다. 연결선은 되돌아갈 수 없어 반복할 부분은 따로 둔다. " +
-                "차례(1부터)는 변수에 넣는다. \"돌 값\"을 적으면 횟수 대신 그 값들을 차례로 변수에 넣는다(포트 01, 02를 돌 때). 다 돌면 done, 한 번이라도 실패하면 failed.",
+            new NodeTypeInfo("flow.repeat", "반복", "다른 워크플로우를 정한 횟수만큼(또는 조건이 참인 동안) 차례로 부르기. 연결선은 되돌아갈 수 없으므로 반복할 부분은 따로 두기. " +
+                "차례(1부터)는 변수에 저장. \"돌 값\"이 있으면 횟수 대신 그 값들을 차례로 변수에 저장(포트 01, 02를 돌 때). 다 돌면 done, 한 번이라도 실패하면 failed.",
                 typeof(FlowRepeatNode), new[] { "done", "failed" },
                 new[]
                 {
                     Workflow,
                     new NodePropertyInfo("count", "횟수(0이면 조건이 참인 동안, 최대 " + FlowRepeatNode.MaxIterations + "번)", NodePropertyKind.Integer, false, "3"),
-                    new NodePropertyInfo("items", "돌 값(쉼표로 나눔. 예: 01,02,03. 적으면 횟수는 보지 않는다)", NodePropertyKind.Text, false),
+                    new NodePropertyInfo("items", "돌 값(쉼표로 나눔. 예: 01,02,03. 입력하면 횟수 무시)", NodePropertyKind.Text, false),
                     new NodePropertyInfo("while", "돌 때마다 먼저 볼 조건(;로 나눔. 예: $index <= 10; EQ_STATUS.MODE = 1)", NodePropertyKind.Conditions, false),
                     Match,
                     new NodePropertyInfo("index", "차례나 돌 값을 넣을 변수(비우면 index)", NodePropertyKind.Text, false),

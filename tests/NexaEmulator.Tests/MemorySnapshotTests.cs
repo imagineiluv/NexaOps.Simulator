@@ -121,7 +121,7 @@ namespace NexaEmulator.Tests
                 var settings = EmulatorSettings.Load(yaml);
 
                 Assert.Contains(SettingsChecker.CheckDevice(settings, settings.Devices[0]),
-                    f => f.Level == CheckLevel.Warning && f.Message.StartsWith("메모리 상태 파일의 블록 1개는 쓰지 못한다: NO_SUCH", StringComparison.Ordinal));
+                    f => f.Level == CheckLevel.Warning && f.Message.StartsWith("메모리 상태 파일의 블록 1개 기록 불가: NO_SUCH", StringComparison.Ordinal));
                 Assert.Contains("snapshotFile: run.memory.json", settings.ToYaml());
 
                 await using (var host = await EmulatorHost.StartAsync(settings))
@@ -136,7 +136,7 @@ namespace NexaEmulator.Tests
 
                 settings.Devices[0].SnapshotFile = "missing.memory.json";
                 Assert.Contains(SettingsChecker.CheckDevice(settings, settings.Devices[0]),
-                    f => f.Level == CheckLevel.Warning && f.Message.StartsWith("메모리 상태 파일이 없다", StringComparison.Ordinal));
+                    f => f.Level == CheckLevel.Warning && f.Message.StartsWith("메모리 상태 파일 없음", StringComparison.Ordinal));
                 await using (var host = await EmulatorHost.StartAsync(settings))
                 {
                     Assert.Null(host.Devices[0].Error);

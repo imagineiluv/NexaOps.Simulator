@@ -75,7 +75,7 @@ namespace NexaEmulator.Tests
             var output = new SafeWriter();
             var code = await HeadlessRunner.RunAsync(new HeadlessOptions { SettingsPath = TestSupport.Sample("emulator-ioconfig.yaml"), CheckOnly = true }, output, CancellationToken.None);
             Assert.Equal(HeadlessExitCode.Ok, code);
-            Assert.Contains("[EQ01_PLC] 참고: IOConfig 초기값이 1개 있다.", output.ToString());
+            Assert.Contains("[EQ01_PLC] 참고: IOConfig 초기값 1개 있음.", output.ToString());
             Assert.Contains(" 문제 없음.", output.ToString());
 
             output = new SafeWriter();
