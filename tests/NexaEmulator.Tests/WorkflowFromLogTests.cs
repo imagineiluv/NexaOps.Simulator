@@ -92,6 +92,29 @@ namespace NexaEmulator.Tests
             Assert.Equal(4, Assert.Single(made.Unchanged).Entry.Line - 1);
         }
 
+        /// <summary>따옴표가 든 값: 클라이언트는 칸을 큰따옴표로 묶고 안의 따옴표를 두 번 적는다.</summary>
+        [Theory]
+        [InlineData("2026-12-29 10:00:01.1000\tInfo\tMain\t\"[INFO] (SEND-EQ) [Driver: EQ01_PLC  , Tag: LOT_START_REQ_BLOCK = 1,A \"\"B\"\",24  , Address: D2000]\"\t\tUtility")]
+        [InlineData("2026-12-29 10:00:01.1000\tInfo\tMain\t\"[INFO] (RECV-EQ) Driver:EQ01_PLC, Tag:LOT_START_REQ_BLOCK = 1,A \"\"B\"\",24\"\t\tServer")]
+        [InlineData("2026-12-29,10:00:01.100,Dw,,EQ01_PLC,LOT_START_REQ_BLOCK(D2000),\"1,A \"\"B\"\",24\",,,")]
+        public void Doubled_quotes_in_a_quoted_column_are_one_quote(string line)
+        {
+            var log = PlcLog.Detect(line);
+            Assert.NotSame(PlcLogFormat.Auto, log.Format);
+            var entry = Assert.Single(log.Entries);
+            Assert.Equal(("EQ01_PLC", "LOT_START_REQ_BLOCK", "1,A \"B\",24"), (entry.Device, entry.Tag, entry.Value));
+        }
+
+        [Fact]
+        public void Reading_can_be_stopped()
+        {
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            var entries = PlcLog.Detect("SEND LOT_START_REQ.REQ = 1").Entries;
+            Assert.ThrowsAny<OperationCanceledException>(() => PlcLog.Detect("SEND LOT_START_REQ.REQ = 1", null, stop.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() => WorkflowFromLog.Resolve(entries, Catalog(), false, stop.Token));
+        }
+
         [Fact]
         public void Values_that_do_not_change_are_not_written_again()
         {
@@ -277,6 +300,32 @@ namespace NexaEmulator.Tests
             });
         }
 
+        /// <summary>글자만 쓴 줄은 로그와 다른 LOT이어도 지나간다. 지운 줄은 지울 때 지나간다.</summary>
+        [Fact]
+        public async Task A_line_with_only_text_waits_for_any_new_text()
+        {
+            var made = Build("10:00:01 SEND LOT_START_REQ.LOT_ID = LOT-1\n10:00:02 SEND LOT_START_REQ.LOT_ID = \n10:00:02.01 RECV LOT_START_REPLY.REPLY = 1").Model;
+            var waits = made.Nodes.Where(n => n.TypeId == "plc.wait").ToList();
+            Assert.Equal(new[] { ("LOT_ID", "ne", ""), ("LOT_ID", "eq", "") }, waits.Select(w => (w.GetText("item"), w.GetText("op"), w.GetText("value"))));
+            Assert.Equal("LOT_START_REQ.LOT_ID ≠ (빈 값) 새로 쓰기 (30000ms)", waits[0].Summary());
+            Assert.Empty(made.CheckTags(Catalog()));
+            Assert.Empty(made.Compile().Errors);
+
+            await WithEngine(made, async (device, client, run, events) =>
+            {
+                var running = run();
+                await TestSupport.EventuallyAsync(() => Has(events, RunEventKind.NodeStarted, "wait1"), "기다리기가 시작돼야 한다");
+                var item = Catalog().FindBlock("LOT_START_REQ")!.FindItem("LOT_ID")!;
+                var text = ItemCodec.Encode(item.Representation, "LOT-0002", item.Points, item.Multiplier).ToArray();
+                await client.WriteWordsAsync(McTestClient.D, 2000 + item.Offset, text);
+                await TestSupport.EventuallyAsync(() => Port(events, "wait1") == "matched", "다른 LOT이어도 지나가야 한다");
+                Assert.False(Has(events, RunEventKind.NodeFinished, "wait2"));
+                await client.WriteWordsAsync(McTestClient.D, 2000 + item.Offset, new ushort[text.Length]);
+                Assert.Equal(WorkflowRunStatus.Succeeded, (await running)!.Status);
+                Assert.Equal("1", device.ReadItem("LOT_START_REPLY", "REPLY"));
+            });
+        }
+
         [Fact]
         public async Task Without_a_new_client_write_the_wait_times_out()
         {
@@ -347,6 +396,19 @@ namespace NexaEmulator.Tests
                 Assert.Equal(HeadlessExitCode.Settings, (await Run(settings, "--workflow-from-log", log, "--device", "NOPE")).Code);
                 Assert.Equal(HeadlessExitCode.Settings, (await Run(settings, "--workflow-from-log", log, "--log-format", "NOPE")).Code);
                 Assert.Equal(HeadlessExitCode.Settings, (await Run(settings, "--workflow-from-log", log, "--tags", "NOPE")).Code);
+
+                // 모듈이 여럿인 CSV: 무엇으로 고르는지 알리고, 고른 모듈의 줄만 쓴다.
+                var csv = Path.Combine(folder, "modules.csv");
+                File.WriteAllText(csv, "2026-12-29,10:00:01.100,Dw,,010,LOT_START_REQ(D2000),\"1,LOT-1,24\",,,\n2026-12-29,10:00:01.200,Dr,,020,LOT_START_REPLY(D2100),\"1,0\",,,\n");
+                (code, output) = await Run(settings, "--workflow-from-log", csv);
+                Assert.Equal(HeadlessExitCode.Settings, code);
+                Assert.Contains("--log-driver 010", output);
+                (code, output) = await Run(settings, "--workflow-from-log", csv, "--log-driver", "030");
+                Assert.Equal(HeadlessExitCode.Settings, code);
+                Assert.Contains("010, 020", output);
+                (code, output) = await Run(settings, "--workflow-from-log", csv, "--log-driver", "020");
+                Assert.True(code == HeadlessExitCode.Ok, output);
+                Assert.Equal("plc.write", Assert.Single(WorkflowModel.Load(Path.Combine(folder, "wf", "log-3.workflow")).Nodes).TypeId);
             }
             finally
             {
@@ -356,6 +418,7 @@ namespace NexaEmulator.Tests
 
         [Theory]
         [InlineData("a.yaml|--out|b.workflow", "--out는 --workflow-from-log와 같이 쓴다.")]
+        [InlineData("a.yaml|--log-driver|010", "--log-driver는 --workflow-from-log와 같이 쓴다.")]
         [InlineData("--workflow-from-log|a.log", "--workflow-from-log는 설정 파일과 같이 쓴다")]
         [InlineData("a.yaml|--workflow-from-log|a.log|--check", "--check는 --workflow-from-log와 같이 쓰지 않는다.")]
         [InlineData("a.yaml|--workflow-from-log|a.log|--log-writer|host", "--log-writer 'host'는 client나 equipment가 아니다.")]

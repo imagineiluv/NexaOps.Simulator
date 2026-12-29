@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NexaEmulator.Runtime;
 using NexaEmulator.Tags;
 using NexaEmulator.Workflows;
@@ -113,7 +114,7 @@ namespace NexaEmulator.Logs
 
         /// <summary>로그 줄을 블록·항목 값으로 푼다.</summary>
         /// <param name="writerIsEquipment">로그를 남긴 쪽이 설비인지(보냄·받음의 뜻이 뒤집힌다). 에뮬레이터 통신 기록에는 쓰지 않는다.</param>
-        public static LogSteps Resolve(IEnumerable<PlcLogEntry> entries, TagCatalog catalog, bool writerIsEquipment = false)
+        public static LogSteps Resolve(IEnumerable<PlcLogEntry> entries, TagCatalog catalog, bool writerIsEquipment = false, CancellationToken cancellationToken = default)
         {
             if (entries is null) throw new ArgumentNullException(nameof(entries));
             if (catalog is null) throw new ArgumentNullException(nameof(catalog));
@@ -121,6 +122,7 @@ namespace NexaEmulator.Logs
             var excluded = new List<ExcludedLine>();
             foreach (var entry in entries)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var byClient = (entry.Direction == PlcLogDirection.Sent) != (writerIsEquipment && entry.Raw is null);
                 var reason = entry.Problem;
                 if (reason is null && entry.Direction == PlcLogDirection.Unknown) reason = "보낸 쪽을 알 수 없음";
@@ -207,7 +209,17 @@ namespace NexaEmulator.Logs
                     var node = Add("plc.wait");
                     Set(node, "tag", step.Block.Name);
                     Set(node, "item", item.Name);
-                    node.Properties["value"] = JsonValues.String(Escape(PlcDevice.NormalizeValue(step.Block, item, value)));
+                    if (item.Representation == ItemRepresentation.A)
+                    {
+                        // 글자는 회차마다 다르다. 무엇이든 쓰면 지나가고, 로그에서 지웠으면 지울 때 지나간다.
+                        Set(node, "op", string.IsNullOrWhiteSpace(value) ? "eq" : "ne");
+                        node.Properties["value"] = JsonValues.String(string.Empty);
+                    }
+                    else
+                    {
+                        node.Properties["value"] = JsonValues.String(Escape(PlcDevice.NormalizeValue(step.Block, item, value)));
+                    }
+
                     Set(node, "timeoutMs", WaitMs.ToString(CultureInfo.InvariantCulture));
                     Set(node, "accept", ClientWriteJournal.Written);
                     plan.WaitCount++;
@@ -280,14 +292,15 @@ namespace NexaEmulator.Logs
         }
 
         /// <summary>
-        /// 기다릴 항목: 클라이언트가 앞과 다르게 쓴 수·비트 항목. 요청 번호나 비트가 여기 든다. 없으면 첫 수·비트 항목, 그것도 없으면 첫 항목.
-        /// 글자 항목(LOT ID 등)은 회차마다 달라 기다리는 데 쓰지 않는다.
+        /// 기다릴 항목: 클라이언트가 앞과 다르게 쓴 수·비트 항목. 요청 번호나 비트가 여기 든다. 없으면 첫 수·비트 항목.
+        /// 글자 항목(LOT ID 등)은 회차마다 달라, 글자만 쓴 줄에서만 고른다(값은 따지지 않는다).
         /// </summary>
         private static (PlcItem Item, string Value) Signal(LogStep step, IReadOnlyDictionary<PlcItem, string> last)
         {
             var signals = step.Values.Where(v => v.Key.Representation != ItemRepresentation.A).ToList();
+            if (signals.Count == 0) signals = step.Values.ToList();
             var changed = signals.Where(v => last.TryGetValue(v.Key, out var old) ? old != v.Value : v.Value.Trim('0').Length > 0).ToList();
-            var chosen = changed.Count > 0 ? changed[0] : signals.Count > 0 ? signals[0] : step.Values[0];
+            var chosen = changed.Count > 0 ? changed[0] : signals[0];
             return (chosen.Key, chosen.Value);
         }
 

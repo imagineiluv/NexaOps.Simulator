@@ -36,17 +36,20 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Height="32">
           <nexa:ButtonWidget x:Name="OpenFileButton" DockPanel.Dock="Right" Click="OnOpenFile" Content="파일 열기"
                              Icon="{x:Static nexa:Icons.FolderOpen}" ToolTip="로그 파일 열기. 창에 끌어다 놓기도 가능" />
+          <ProgressBar x:Name="ReadingBar" DockPanel.Dock="Right" IsIndeterminate="True" Visibility="Collapsed" Height="4" Width="96" Margin="12,0"
+                       VerticalAlignment="Center" BorderThickness="0" Background="{DynamicResource {x:Static nexa:ThemeKeys.Divider}}"
+                       Foreground="{DynamicResource {x:Static nexa:ThemeKeys.Primary}}" AutomationProperties.Name="로그 읽는 중" />
           <TextBlock Style="{StaticResource Section}" Text="로그" />
           <TextBlock x:Name="SourceText" Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" VerticalAlignment="Center" Margin="10,0"
                      TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
         </DockPanel>
-        <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-          <StackPanel Margin="0,0,10,0">
+        <WrapPanel x:Name="ChoicePanel" DockPanel.Dock="Bottom">
+          <StackPanel Margin="0,8,10,0">
             <TextBlock Style="{StaticResource Caption}" Text="로그 형식" />
             <ComboBox x:Name="FormatBox" Width="200" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
                       ToolTip="가장 잘 읽히는 형식을 스스로 선택. 다르게 읽으려면 여기서 변경" />
           </StackPanel>
-          <StackPanel Margin="0,0,10,0">
+          <StackPanel Margin="0,8,10,0">
             <TextBlock Style="{StaticResource Caption}" Text="로그를 남긴 쪽" />
             <ComboBox x:Name="WriterBox" Width="120" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnChoiceChanged" SelectedIndex="0"
                       ToolTip="로그의 보냄·받음이 누구 기준인지. 값을 쓴 쪽(클라이언트, 설비)을 정할 때 사용. 통신 기록에는 쓴 쪽이 적혀 있어 선택 불필요">
@@ -54,7 +57,7 @@
               <ComboBoxItem Content="설비" />
             </ComboBox>
           </StackPanel>
-          <StackPanel x:Name="DriverPanel" Visibility="Collapsed">
+          <StackPanel x:Name="DriverPanel" Margin="0,8,0,0" Visibility="Collapsed">
             <TextBlock Style="{StaticResource Caption}" Text="드라이버" />
             <ComboBox x:Name="DriverBox" Width="140" AutomationProperties.Name="드라이버" SelectionChanged="OnChoiceChanged"
                       ToolTip="로그에 드라이버가 여럿일 때 이 장치의 것 선택" />
@@ -71,7 +74,7 @@
 
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="로그 칸 너비" />
 
-      <Grid Grid.Column="2">
+      <Grid x:Name="TagPanel" Grid.Column="2">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="2*" MinHeight="100" />

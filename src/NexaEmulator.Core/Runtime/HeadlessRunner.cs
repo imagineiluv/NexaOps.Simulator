@@ -74,7 +74,7 @@ namespace NexaEmulator.Runtime
             "        NexaEmulator.Console.exe <설정 파일.yaml> --expect <기대 파일.yaml> [--strict] [--report <결과.xml|.trx>] [--free-ports]\n" +
             "        NexaEmulator.Console.exe --replay <comm-날짜.log> --target 호스트:포트 [--device 장치] [--speed N|max] [--from 시각] [--to 시각]\n" +
             "        NexaEmulator.Console.exe --bench 호스트:포트 [--address D2000] [--count N] [--write] [--connections N] [--requests N | --seconds N] [--interval ms]\n" +
-            "        NexaEmulator.Console.exe <설정 파일.yaml> --workflow-from-log <로그 파일> [--out <새 .workflow>] [--device 장치] [--log-writer client|equipment] [--log-format 이름] [--formats 폴더] [--tags A,B] [--from 시각] [--to 시각]\n" +
+            "        NexaEmulator.Console.exe <설정 파일.yaml> --workflow-from-log <로그 파일> [--out <새 .workflow>] [--device 장치] [--log-driver 이름] [--log-writer client|equipment] [--log-format 이름] [--formats 폴더] [--tags A,B] [--from 시각] [--to 시각]\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --mcp\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --init-agent [--update]\n" +
             "        NexaEmulator.Console.exe <설정 파일.yaml> --install-service [--service-name 이름] [--remote 포트] [--verbose]\n" +
@@ -99,6 +99,7 @@ namespace NexaEmulator.Runtime
             "  --workflow-from-log F  로그 F에서 설비 쪽 워크플로우를 만든다(띄우지 않는다). 설비가 바꾼 값은 쓰기, 클라이언트가 쓴 값은 기다리기가 된다.\n" +
             "                트리거는 수동이다. 이미 있는 파일은 덮어쓰지 않는다. 클라이언트 로그와 이 프로그램의 comm-날짜.log를 읽는다.\n" +
             "  --out F       만들 파일. 없으면 그 장치의 워크플로우 폴더에 log-1.workflow처럼 빈 번호로 만든다.\n" +
+            "  --log-driver N  로그에 드라이버(CSV는 모듈)가 여럿일 때 쓸 것. 없으면 --device와 같은 이름.\n" +
             "  --log-writer  로그를 남긴 쪽(client 또는 equipment). 기본 client. 보냄·받음이 누구 기준인지 정한다.\n" +
             "  --log-format N  로그 형식 이름. 없으면 가장 잘 읽히는 형식.  --formats D  형식 파일(*.json)을 더 찾을 폴더.\n" +
             "  --tags A,B    이 태그(블록)만 쓴다. --device는 장치가 여럿일 때, --from·--to는 로그의 일부만 쓸 때.\n" +
@@ -177,6 +178,9 @@ namespace NexaEmulator.Runtime
 
         /// <summary>형식 파일을 더 찾을 폴더.</summary>
         public string? LogFormatFolder { get; set; }
+
+        /// <summary>로그에 적힌 드라이버(CSV는 모듈) 가운데 쓸 것. 없으면 장치와 같은 이름.</summary>
+        public string? LogDriver { get; set; }
 
         /// <summary>로그를 남긴 쪽이 설비인지. 아니면 클라이언트.</summary>
         public bool LogWriterIsEquipment { get; set; }
@@ -311,6 +315,9 @@ namespace NexaEmulator.Runtime
                         break;
                     case "--formats":
                         options.LogFormatFolder = Value(ref i, arg, "log-formats");
+                        break;
+                    case "--log-driver":
+                        options.LogDriver = Value(ref i, arg, "EQ01_PLC");
                         break;
                     case "--log-writer":
                     {
@@ -460,11 +467,11 @@ namespace NexaEmulator.Runtime
             }
 
             if (given.Contains("--update") && !options.InitAgent) throw new ArgumentException("--update는 --init-agent와 같이 쓴다(이미 쓴 키트를 새 내용으로 바꾼다).");
-            foreach (var option in new[] { "--out", "--log-format", "--formats", "--log-writer", "--tags" })
+            foreach (var option in new[] { "--out", "--log-format", "--formats", "--log-driver", "--log-writer", "--tags" })
                 if (given.Contains(option) && options.WorkflowFromLogPath is null) throw new ArgumentException(option + "는 --workflow-from-log와 같이 쓴다.");
             if (options.WorkflowFromLogPath != null)
             {
-                var allowed = new[] { "--workflow-from-log", "--out", "--log-format", "--formats", "--log-writer", "--tags", "--device", "--from", "--to" };
+                var allowed = new[] { "--workflow-from-log", "--out", "--log-format", "--formats", "--log-driver", "--log-writer", "--tags", "--device", "--from", "--to" };
                 var other = given.FirstOrDefault(o => !allowed.Contains(o));
                 if (other != null) throw new ArgumentException(other + "는 --workflow-from-log와 같이 쓰지 않는다.");
                 if (options.SettingsPath.Length == 0) throw new ArgumentException("--workflow-from-log는 설정 파일과 같이 쓴다(태그를 그 장치의 MAP에서 찾는다).");

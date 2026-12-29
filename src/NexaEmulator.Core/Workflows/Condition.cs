@@ -23,6 +23,9 @@ namespace NexaEmulator.Workflows
             }
         }
 
+        /// <summary>"≠ (빈 값)"처럼 비교와 값.</summary>
+        internal static string Describe(string op, string expected) => Describe(op) + " " + (expected.Trim().Length == 0 ? "(빈 값)" : expected);
+
         /// <summary>eq, ne, gt, ge, lt, le 또는 ==, !=, &gt;, &gt;=, &lt;, &lt;=, 화면에 보이는 ≠, ≥, ≤를 받는다.</summary>
         public static string Normalize(string? op)
         {

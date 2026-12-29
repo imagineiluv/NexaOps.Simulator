@@ -514,7 +514,7 @@ namespace NexaEmulator.Workflows
             var actual = Run.Device.ReadItem(tag, item);
             var result = Condition.Evaluate(actual, op, expected);
             return Task.FromResult<(string?, string)>((result ? "true" : "false",
-                Target(tag, item) + " = " + actual + " (" + Condition.Describe(op) + " " + expected + " → " + (result ? "참" : "거짓") + ")"));
+                Target(tag, item) + " = " + actual + " (" + Condition.Describe(op, expected) + " → " + (result ? "참" : "거짓") + ")"));
         }
     }
 
@@ -561,7 +561,7 @@ namespace NexaEmulator.Workflows
             {
                 if (also != null) throw new InvalidOperationException(ClientWriteJournal.AlsoProblem);
                 var taken = await Run.Writes.WaitAsync(block, item, actual => Condition.Evaluate(actual, op, expected), timeout, cancellationToken).ConfigureAwait(false);
-                var written = Target(tag, itemName) + " " + Condition.Describe(op) + " " + expected;
+                var written = Target(tag, itemName) + " " + Condition.Describe(op, expected);
                 return taken != null
                     ? ("matched", written + " (클라이언트가 쓴 값 " + taken + ")")
                     : ("timeout", written + " 를 클라이언트가 " + timeout + "ms 동안 새로 쓰지 않음(지금 값 " + device.ReadItem(block, item) + ").");
@@ -597,7 +597,7 @@ namespace NexaEmulator.Workflows
                 var done = await Task.WhenAny(matched.Task, delay).ConfigureAwait(false);
                 timer.Cancel();
                 cancellationToken.ThrowIfCancellationRequested();
-                var condition = Target(tag, itemName) + " " + Condition.Describe(op) + " " + expected;
+                var condition = Target(tag, itemName) + " " + Condition.Describe(op, expected);
                 if (done == matched.Task) return ("matched", condition + " (값 " + await matched.Task.ConfigureAwait(false) + ")");
                 return ("timeout", condition + " 를 " + timeout + "ms 동안 기다렸지만 오지 않음(지금 값 " + device.ReadItem(block, item) + ").");
             }

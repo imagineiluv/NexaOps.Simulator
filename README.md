@@ -816,7 +816,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 | 로그 | 워크플로우 |
 | --- | --- |
 | 설비가 바꾼 값(클라이언트의 RECV) | `plc.write`. 100ms 안에 이어진 값은 순서가 바뀌지 않는 한 노드 하나로 묶는다. |
-| 클라이언트가 쓴 값(SEND) | `plc.wait`(`accept: written`, 30초). 앞과 달라진 첫 수·비트 항목을 기다린다. LOT ID 같은 글자는 회차마다 달라 기다리는 데 쓰지 않는다. |
+| 클라이언트가 쓴 값(SEND) | `plc.wait`(`accept: written`, 30초). 앞과 달라진 첫 수·비트 항목을 기다린다. LOT ID 같은 글자는 회차마다 달라 값을 따지지 않는다. 글자만 쓴 줄은 빈 값이 아닌 글을 새로 쓰면 지나가고, 로그에서 지웠으면 지울 때 지나간다. |
 | 설비 값 앞에 빈 시간 | 100ms 이상이면 `delay`(100ms 단위로 반올림) |
 
 로그 형식은 스스로 알아본다. 맞는 것이 없을 때만 흔한 표기를 찾는 "자동"으로 읽는다.
@@ -824,7 +824,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 | 형식 | 알아보는 줄 |
 | --- | --- |
 | 클라이언트 로그 | `(SEND-EQ) [Driver: EQ01_PLC, Tag: LOT_START_REQ_BLOCK = 1,LOT-1,24, Address: D2000]`. 대괄호와 Address는 없어도 된다. `READ-EQ`는 클라이언트가 읽은 값이다. |
-| 클라이언트 표준 로그(CSV) | `날짜,시각,Dw,분류,모듈,태그(D주소),값,…`. `Dw`는 쓰기, `Dr`은 읽기다. 장치 이름 대신 모듈 번호가 적히므로, 모듈이 여럿이면 "드라이버" 칸에서 고른다. |
+| 클라이언트 표준 로그(CSV) | `날짜,시각,Dw,분류,모듈,태그(D주소),값,…`. `Dw`는 쓰기, `Dr`은 읽기다. 장치 이름 대신 모듈 번호가 적히므로, 모듈이 여럿이면 "드라이버" 칸(콘솔은 `--log-driver 010`)에서 고른다. |
 | 에뮬레이터 통신 기록 | 이 프로그램의 `comm-날짜.log` |
 
 - 앞 값과 같은 설비 값은 노드로 만들지 않는다("변화 없음"). 클라이언트가 읽기만 한 값과 자기가 쓴 값을 다시 읽은 것이 여기 든다.
@@ -835,7 +835,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 - 노드가 1000개를 넘으면 만들지 않는다. 태그나 시각을 골라 줄인다.
 - 요청과 응답의 짝을 규칙(`write` 트리거)으로 바꾸지는 않는다. 로그에 있던 순서를 한 번 재현한다.
 
-콘솔에서는 `--workflow-from-log 로그`로 만든다. `--out 파일`, `--device 장치`, `--log-writer client|equipment`(기본 client), `--log-format 이름`, `--formats 폴더`, `--tags A,B`, `--from`·`--to`를 같이 쓸 수 있다. 만들지 못하면 종료 코드 2다.
+콘솔에서는 `--workflow-from-log 로그`로 만든다. `--out 파일`, `--device 장치`, `--log-driver 이름`(로그에 드라이버가 여럿일 때), `--log-writer client|equipment`(기본 client), `--log-format 이름`, `--formats 폴더`, `--tags A,B`, `--from`·`--to`를 같이 쓸 수 있다. 만들지 못하면 종료 코드 2다.
 
 알아보지 못하는 로그는 형식 파일(JSON)을 `%LOCALAPPDATA%\NexaEmulator\log-formats`에 둔다. 예제는 `samples\log-formats\example-vendor.json`이다.
 
