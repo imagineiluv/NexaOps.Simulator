@@ -162,6 +162,12 @@ namespace NexaSimulator.Secs
         /// <summary>설명.</summary>
         public string Description { get => Header("Description"); set => SetHeader("Description", value ?? string.Empty); }
 
+        /// <summary>
+        /// 그룹 이름(<c>Description</c>의 <c>PairName</c>). 다른 도구가 요청과 응답을 묶을 때 적는다. 없으면 빈 글.
+        /// 같은 메시지 이름이 그룹마다 되풀이될 수 있다.
+        /// </summary>
+        public string Group => Element.Element("Header")!.Element("Description")?.Attribute("PairName")?.Value.Trim() ?? string.Empty;
+
         /// <summary>Stream(0~127).</summary>
         public byte Stream { get => Number("Stream", 127); set => SetHeader("Stream", Text(value, 127, "Stream")); }
 

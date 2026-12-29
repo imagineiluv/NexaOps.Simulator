@@ -698,7 +698,7 @@ namespace NexaSimulator.Desktop
                 if (step != null)
                 {
                     MessageCaption.Text = step.IsReceive ? "받을 메시지" : "보낼 메시지";
-                    if (step.IsSend) Fill(MessageBox, Sendable(_link.Role).Select(ChoiceOf), step.Send);
+                    if (step.IsSend) Fill(MessageBox, ChoicesOf(Sendable(_link.Role)), step.Send);
                     if (step.IsReceive) Fill(MessageBox, ReceiveChoices(), step.Receive);
                     RepeatBox.Text = (step.Repeat ?? 0).ToString(CultureInfo.InvariantCulture);
                     if (step.IsIf) ShowCondition(step);
@@ -799,7 +799,7 @@ namespace NexaSimulator.Desktop
                 ReplyField.Visibility = sending?.Wait == true ? Visibility.Visible : Visibility.Collapsed;
                 if (sending?.Wait == true)
                 {
-                    var replies = smd.Messages.Where(m => m.Stream == sending.Stream && m.Function == sending.Function + 1).Select(ChoiceOf);
+                    var replies = ChoicesOf(smd.Messages.Where(m => m.Stream == sending.Stream && m.Function == sending.Function + 1));
                     var number = "S" + sending.Stream + "F" + (sending.Function + 1);
                     Fill(ReplyBox, new[] { new ScenarioChoice(null, "아무 답이나"), new ScenarioChoice(number, number + " (번호만 확인)") }.Concat(replies), step!.Reply);
                 }
@@ -808,7 +808,7 @@ namespace NexaSimulator.Desktop
                     ? smd.Messages.Where(m => m.Stream == request.Stream && (m.Function == request.Function + 1 || m.Function == 0)).ToList()
                     : new List<SmdMessage>();
                 AnswerField.Visibility = numbered != null && Find(step!.Receive)?.Wait != false ? Visibility.Visible : Visibility.Collapsed;
-                if (numbered != null) Fill(AnswerBox, new[] { new ScenarioChoice(null, "자동 응답에 맡김") }.Concat(answers.Select(ChoiceOf)), step!.Answer);
+                if (numbered != null) Fill(AnswerBox, new[] { new ScenarioChoice(null, "자동 응답에 맡김") }.Concat(ChoicesOf(answers)), step!.Answer);
 
                 // 정의에 적힌 값과 견주는 것은 SMD의 이름으로 골랐을 때만 된다.
                 var compared = step is null ? null : step.IsReceive ? step.Receive : step.Reply;
@@ -862,13 +862,27 @@ namespace NexaSimulator.Desktop
         /// <summary>그쪽이 먼저 보내는 메시지(홀수 Function).</summary>
         private IEnumerable<SmdMessage> Sendable(EquipmentRole role) => _link.Smd.Messages.Where(m => m.IsPrimary && m.IsSentBy(role));
 
+        /// <summary>
+        /// 고를 메시지. 단계에는 이름만 적히고 그 이름의 맨 앞 정의가 쓰이므로, 이름이 같은 것은 하나로 보이고 몇 개 가운데 맨 앞인지 적는다.
+        /// </summary>
+        private IEnumerable<ScenarioChoice> ChoicesOf(IEnumerable<SmdMessage> messages)
+        {
+            var named = _link.Smd.Messages.ToLookup(m => m.Name, StringComparer.OrdinalIgnoreCase);
+            return messages.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Select(name =>
+            {
+                var choice = ChoiceOf(named[name].First());
+                var count = named[name].Count();
+                return count == 1 ? choice : new ScenarioChoice(choice.Value, choice.Label + " (같은 이름 " + count + "개 중 맨 앞)");
+            });
+        }
+
         private static ScenarioChoice ChoiceOf(SmdMessage message) =>
             new ScenarioChoice(message.Name, message.Name.StartsWith(message.SxFy, StringComparison.OrdinalIgnoreCase) ? message.Name : message.SxFy + " " + message.Name);
 
         private IEnumerable<ScenarioChoice> ReceiveChoices()
         {
             var messages = Sendable(Other(_link.Role)).ToList();
-            return messages.Select(ChoiceOf).Concat(messages.Select(m => m.SxFy).Distinct().Select(s => new ScenarioChoice(s, s + " (번호만 확인)")));
+            return ChoicesOf(messages).Concat(messages.Select(m => m.SxFy).Distinct().Select(s => new ScenarioChoice(s, s + " (번호만 확인)")));
         }
 
         /// <summary>고를 것을 채우고 지금 값을 고른다. 목록에 없는 값(지운 메시지, 반대쪽 메시지)도 그대로 보인다.</summary>
