@@ -57,8 +57,9 @@ namespace NexaSimulator.Runtime
     {
         public const string Usage =
             "사용법: NexaSimulator.Console.exe <설정 파일.yaml> [--check [--strict]] [--verbose] [--seconds N] [--remote 포트]\n" +
-            "        NexaSimulator.Console.exe <설정 파일.yaml> --run <시나리오 이름> [--verbose] [--seconds N]\n" +
-            "        NexaSimulator.Console.exe <설정 파일.yaml> --expect <기대 파일.yaml> [--report <결과.xml|.trx>]\n" +
+            "        NexaSimulator.Console.exe <설정 파일.yaml> --run <시나리오 이름> [--partner] [--verbose] [--seconds N]\n" +
+            "        NexaSimulator.Console.exe <설정 파일.yaml> --expect <기대 파일.yaml> [--partner] [--report <결과.xml|.trx>]\n" +
+            "        NexaSimulator.Console.exe <설정 파일.yaml> --mcp\n" +
             "        NexaSimulator.Console.exe --smd-from-log <SECS 로그> [--out <파일.smd>] [--log-format 이름] [--log-writer host] [--names <기존.smd>] [--formats 폴더]\n" +
             "        NexaSimulator.Console.exe --version\n" +
             "\n" +
@@ -74,8 +75,12 @@ namespace NexaSimulator.Runtime
             "  --expect F    기대 시험: 띄운 뒤 기대 파일 F의 secs 단계(붙을 때까지 기다리기, 보내고 답 보기, 받을 때까지 기다리기)를 차례로 한다.\n" +
             "                F에 * ?를 쓰면(예: \"*.expect.yaml\") 맞는 파일을 이름 순으로 하나씩 돌린다(파일마다 새로 띄운다).\n" +
             "                끝나면 닫고, 실패한 단계가 있으면 종료 코드 4, 그 전에 멈추면 8.\n" +
+            "  --partner     클라이언트 없이 시험한다: 연결마다 대신 붙을 상대(연결 이름-partner)를 같이 띄워 이 PC의 빈 포트에서 붙인다.\n" +
+            "                상대는 같은 SMD로 답한다. 상대가 보내게 하려면 기대 파일의 단계에 link: 이름-partner를 적는다. 기록 파일은 남기지 않는다.\n" +
             "  --report F    기대 시험 결과 파일. 확장자 .trx면 TRX, 아니면 JUnit XML(기대 파일이 여럿이면 모두 한 파일에). 쓰지 못하면 종료 코드 9.\n" +
             "  --remote P    원격 제어(HTTP, JSON)를 127.0.0.1:P에서 켠다(설정의 remote보다 앞선다). GET /api가 목록을 보인다.\n" +
+            "  --mcp         MCP 서버(stdio, 한 줄에 JSON 하나)로 돈다. 에이전트가 연결·메시지 찾기·쓰는 법·검사·기대 시험과\n" +
+            "                띄운 연결의 보내기·기록을 도구로 부른다. 입력이 닫히면 끝난다. 설정 파일은 아직 없어도 된다. 다른 선택과 같이 쓰지 않는다.\n" +
             "\n" +
             "  SECS 도구(설정 파일 없이):\n" +
             "  --smd-from-log F  SECS 로그 F의 메시지에서 SMD 정의를 만들어 파일로 쓴다(화면의 \"로그로 SMD 만들기\"와 같다).\n" +
@@ -118,6 +123,18 @@ namespace NexaSimulator.Runtime
 
         /// <summary><c>--remote</c>: 원격 제어 포트(설정의 remote보다 앞선다).</summary>
         public int? RemotePort { get; set; }
+
+        /// <summary><c>--partner</c>: 클라이언트 대신 붙을 상대를 같이 띄운다(<see cref="PartnerLinks"/>).</summary>
+        public bool Partner { get; set; }
+
+        /// <summary><c>--mcp</c>: MCP 서버(stdio)로 돈다. 에이전트가 도구로 부른다.</summary>
+        public bool Mcp { get; set; }
+
+        /// <summary>에이전트가 읽을 기록: 오간 메시지를 본문까지, 시나리오가 끝낸 단계도 적는다(MCP가 띄울 때).</summary>
+        public bool AgentLog { get; set; }
+
+        /// <summary>설정의 remote가 켜져 있어도 원격 제어를 켜지 않는다(MCP가 띄울 때. 같은 설정을 띄워 둔 쪽과 포트가 부딪치지 않게).</summary>
+        public bool NoRemote { get; set; }
 
         /// <summary><c>--smd-from-log</c>: SMD를 만들 SECS 로그 파일.</summary>
         public string? SmdFromLogPath { get; set; }
@@ -186,6 +203,12 @@ namespace NexaSimulator.Runtime
                         break;
                     }
 
+                    case "--partner":
+                        options.Partner = true;
+                        break;
+                    case "--mcp":
+                        options.Mcp = true;
+                        break;
                     case "--run":
                         options.RunName = Value(ref i, arg, "\"LOT 진행\"");
                         break;
@@ -246,8 +269,17 @@ namespace NexaSimulator.Runtime
                 return options;
             }
 
+            if (options.Mcp && !options.Help && !options.ShowVersion)
+            {
+                var other = given.FirstOrDefault(o => o != "--mcp") ?? (options.Verbose ? "-v" : null);
+                if (other != null) throw new ArgumentException(other + "는 --mcp와 같이 쓰지 않는다(검사·기대 시험은 MCP 도구로 부른다).");
+                if (options.SettingsPath.Length == 0) throw new ArgumentException("--mcp는 설정 파일과 같이 쓴다.");
+                return options;
+            }
+
             if (!options.Help && !options.ShowVersion && options.SettingsPath.Length == 0) throw new ArgumentException("설정 파일을 준다.");
             if (options.Strict && !options.CheckOnly) throw new ArgumentException("--strict는 --check와 같이 쓴다.");
+            if (options.Partner && options.CheckOnly) throw new ArgumentException("--partner는 --check와 같이 쓰지 않는다(검사는 띄우지 않는다).");
             if (options.ReportPath != null && options.ExpectPath is null) throw new ArgumentException("--report는 --expect와 같이 쓴다.");
             if (options.RunName != null && (options.CheckOnly || options.ExpectPath != null)) throw new ArgumentException("--run은 --check나 --expect와 같이 쓰지 않는다.");
             if (options.ExpectPath != null && options.CheckOnly) throw new ArgumentException("--expect는 --check와 같이 쓰지 않는다(띄워야 본다).");
@@ -318,6 +350,7 @@ namespace NexaSimulator.Runtime
                 }
             }
 
+            if (options.NoRemote) settings.Remote = null;
             if (options.RemotePort is int remotePort)
             {
                 // 포트만 바꾼다. 설정의 토큰은 그대로 쓴다.
@@ -363,10 +396,12 @@ namespace NexaSimulator.Runtime
             {
                 try
                 {
+                    // 상대의 포트는 띄울 때마다 새로 고른다(기대 파일이 여럿이면 파일마다 새로 띄운다).
+                    if (options.Partner) settings = PartnerLinks.Add(settings);
                     host = SimulatorHost.Start(settings, link =>
                     {
                         link.Scenarios.AutoStart = options.RunName is null;
-                        Watch(link, console, options.Verbose, options.Verbose || options.RunName != null);
+                        Watch(link, console, options.Verbose || options.AgentLog, options.AgentLog, options.Verbose || options.AgentLog || options.RunName != null);
                     });
                 }
                 catch (Exception ex)
@@ -592,7 +627,7 @@ namespace NexaSimulator.Runtime
 
                 var session = settings.ToSession();
                 console.Write(runtime.Name, null,
-                    (settings.IsHost ? "호스트" : "장비") + " · " +
+                    (settings.IsPartner ? "상대 · " : string.Empty) + (settings.IsHost ? "호스트" : "장비") + " · " +
                     (session.Mode == ConnectionMode.Active ? "접속할 곳 " : "받는 곳 ") + session.Address + ":" + session.Port.ToString(CultureInfo.InvariantCulture) +
                     " · 정의 " + runtime.Link.Smd.Messages.Count + "개" +
                     (runtime.Link.Scenarios.Scenarios.Count == 0 ? string.Empty : " · 시나리오 " + runtime.Link.Scenarios.Scenarios.Count + "개(저절로 시작 " + runtime.Link.Scenarios.Scenarios.Count(s => s.IsAutomatic) + "개)"));
@@ -604,9 +639,9 @@ namespace NexaSimulator.Runtime
 
         /// <summary>
         /// 연결의 상태와, 정의와 형식이 다른 메시지와, 시나리오의 시작·끝을 적는다. <paramref name="verbose"/>면 오간 메시지를 모두,
-        /// <paramref name="steps"/>면 시나리오가 끝낸 단계도 적는다.
+        /// <paramref name="bodies"/>면 그 본문까지, <paramref name="steps"/>면 시나리오가 끝낸 단계도 적는다.
         /// </summary>
-        private static void Watch(SecsLink link, ConsoleLines console, bool verbose, bool steps)
+        private static void Watch(SecsLink link, ConsoleLines console, bool verbose, bool bodies, bool steps)
         {
             var name = link.Name;
             link.Scenarios.Started += run => console.Write(name, null, "시나리오 " + run.Scenario.DisplayName + " 시작(" + run.Reason + ")");
@@ -627,14 +662,15 @@ namespace NexaSimulator.Runtime
             {
                 var entry = message.Entry;
                 var title = entry.DirectionText + " " + entry.SxFy + (message.Name.Length > 0 ? " " + message.Name : string.Empty);
+                var body = bodies && entry.Body != null ? " " + SmlText.WriteLine(entry.Body.Item) : string.Empty;
                 if (message.Differences.Count > 0)
-                    console.Write(name, "경고", title + "의 형식이 SMD 정의와 다르다: " + string.Join(" / ", message.Differences));
+                    console.Write(name, "경고", title + "의 형식이 SMD 정의와 다르다: " + string.Join(" / ", message.Differences) + body);
                 else if (entry.IsDiscarded)
                     console.Write(name, "경고", title + ": " + entry.Problem);
                 else if (entry.Problem != null)
                     console.Write(name, "경고", title + "의 본문을 읽지 못했다: " + entry.Problem);
                 else if (verbose)
-                    console.Write(name, null, title);
+                    console.Write(name, null, title + body);
             };
         }
     }

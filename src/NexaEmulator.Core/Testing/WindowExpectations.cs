@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NexaEmulator.Mcp;
 using NexaEmulator.Runtime;
+using NexaOps.Common;
 
 namespace NexaEmulator.Testing
 {
@@ -16,8 +17,6 @@ namespace NexaEmulator.Testing
     /// </summary>
     public static class WindowExpectations
     {
-        private static readonly Regex TimePrefix = new Regex(@"^\d\d:\d\d:\d\d\.\d\d\d ", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-
         private static readonly Regex ResultLine = new Regex(@"(통과|실패): |^기대 시험 |^기대 파일 |^── 기대 파일 |기대 \d+개 중 ", RegexOptions.CultureInvariant);
 
         /// <summary>기대 파일 하나를, 또는 <c>*.expect.yaml</c>처럼 고른 파일을 이름 순으로 모두 돌린다. 장치는 빈 포트에 따로 띄운다.</summary>
@@ -41,7 +40,7 @@ namespace NexaEmulator.Testing
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, AgentKit.ExpectPattern);
 
         /// <summary>줄 앞의 시각(HH:mm:ss.fff)을 뗀다. 줄 끝은 \n.</summary>
-        public static string WithoutTimes(string text) => TimePrefix.Replace(text.Replace("\r\n", "\n"), string.Empty).TrimEnd();
+        public static string WithoutTimes(string text) => ConsoleLines.WithoutTimes(text);
 
         /// <summary>출력에서 결과 줄(기대마다 통과·실패, 파일마다·모은 줄)만 시각 없이 남긴다.</summary>
         public static string ResultLines(string output) =>

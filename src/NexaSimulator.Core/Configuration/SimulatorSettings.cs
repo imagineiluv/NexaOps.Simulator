@@ -252,6 +252,10 @@ namespace NexaSimulator.Configuration
         [YamlIgnore]
         public bool Listens => !Same(Mode, "active");
 
+        /// <summary>클라이언트 대신 붙인 상대인지(<see cref="Runtime.PartnerLinks"/>). 설정 파일에는 적지 않는다.</summary>
+        [YamlIgnore]
+        public bool IsPartner { get; set; }
+
         /// <summary>자동 응답 방식.</summary>
         public AutoReplyMode ReplyMode() =>
             Same(AutoReply, "off") ? AutoReplyMode.Off : Same(AutoReply, "marked") ? AutoReplyMode.Marked : AutoReplyMode.All;

@@ -36,6 +36,7 @@ namespace NexaSimulator.Scenarios
 
         /// <summary>
         /// 이름이나 자리로 값이 있는 항목을 찾는다(대소문자 구분 없이). 자리는 뒤쪽만 적어도 된다(예: RPT/LOTID).
+        /// 그런 항목이 없으면 이름과 값이 짝인 것(S2F41의 CPNAME·CPVAL)의 이름으로 그 값을 찾는다(예: LOTID).
         /// 없거나 여럿이면 null이고 <paramref name="problem"/>에 까닭을 적는다.
         /// </summary>
         public static SmdItem? Find(SmdMessage message, string key, out string problem)
@@ -48,8 +49,16 @@ namespace NexaSimulator.Scenarios
                 exact = items.Where(i => Same(i.Path + "@" + Position(i), wanted)).ToList();
             var found = exact.Count == 1 ? exact : items.Where(i => Same(i.Name, wanted) || i.Path.EndsWith("/" + wanted, StringComparison.OrdinalIgnoreCase)).ToList();
             if (wanted.Length > 0 && found.Count == 1) return found[0];
+            var pairs = Pairs(message).ToList();
+            if (wanted.Length > 0 && found.Count == 0)
+            {
+                var named = pairs.Where(p => Same(p.Head.Value.Trim(), wanted)).ToList();
+                if (named.Count == 1) return named[0].Value;
+            }
+
             problem = message.Name + (wanted.Length == 0 || found.Count == 0
-                ? "에 값이 있는 항목 '" + wanted + "'가 없다." + (items.Count == 0 ? string.Empty : " 있는 항목: " + Some(items.Select(i => i.Name.Length > 0 ? i.Name : i.Path)))
+                ? "에 값이 있는 항목 '" + wanted + "'가 없다." + (items.Count == 0 ? string.Empty : " 있는 항목: " + Some(items.Select(i => i.Name.Length > 0 ? i.Name : i.Path))) +
+                  (pairs.Count == 0 ? string.Empty : " 짝의 이름: " + Some(pairs.Select(p => p.Head.Value.Trim())))
                 : "에 항목 '" + wanted + "'가 " + found.Count + "개 있다. 자리까지 적는다: " + Some(found.Select(i => i.Path)));
             return null;
         }
@@ -67,6 +76,11 @@ namespace NexaSimulator.Scenarios
 
         /// <summary>값이 있는(리스트가 아닌) 항목을 앞에서부터.</summary>
         public static IEnumerable<SmdItem> Leaves(SmdMessage message) => message.Body is null ? Enumerable.Empty<SmdItem>() : Leaves(message.Body);
+
+        /// <summary>이름과 값이 짝인 것: 글 항목 하나와 값 항목 하나로 된 리스트.</summary>
+        internal static IEnumerable<(SmdItem Head, SmdItem Value)> Pairs(SmdMessage message) =>
+            Leaves(message).Where(i => i.Parent is { } list && list.Children.Count == 2 && ReferenceEquals(list.Children[0], i) && i.Format == "A" && !list.Children[1].IsList)
+                .Select(i => (i, i.Parent!.Children[1]));
 
         /// <summary><c>{n}</c>을 되풀이 번호로 바꾼다. <c>{now}</c>와 <c>{seq}</c>는 보낼 때 바뀐다.</summary>
         public static string Fill(string text, long round) =>

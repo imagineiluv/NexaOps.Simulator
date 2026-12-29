@@ -72,8 +72,6 @@
     <Compile Include="Configuration\SettingsChecker.cs" />
     <Compile Include="Mcp\AgentKit.cs" />
     <Compile Include="Mcp\EmulatorTools.cs" />
-    <Compile Include="Mcp\LineLog.cs" />
-    <Compile Include="Mcp\McpServer.cs" />
     <Compile Include="Mcp\RemoteApi.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Runtime\CommFaults.cs" />
