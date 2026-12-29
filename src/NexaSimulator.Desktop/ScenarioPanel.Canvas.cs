@@ -251,7 +251,7 @@ namespace NexaSimulator.Desktop
             }
             if (problem != null || HasFieldProblem || Row?.Scenario == null)
             {
-                RunHint.Text = problem?.Text ?? "입력값을 확인하세요.";
+                RunHint.Text = problem?.Text ?? "입력값 확인 필요.";
                 return;
             }
             try

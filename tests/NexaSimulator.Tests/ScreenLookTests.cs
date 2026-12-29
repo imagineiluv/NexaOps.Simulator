@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using System.Xml.Linq;
 using NexaFramework.Design;
@@ -87,6 +88,22 @@ namespace NexaSimulator.Tests
             var unset = Elements().Where(x => x.Element.Name.LocalName == "DataGrid" && x.File != "TransmissionWindow.xaml" && !Has(x.Element, "TableAppearance.EmptyText"))
                 .Select(x => x.File + ": " + First(x.Element)).ToList();
             Assert.True(unset.Count == 0, string.Join("\n", unset));
+        }
+
+        /// <summary>화면의 글은 두 제품 모두 명사형으로 끝낸다. "~합니다", "~하세요", "~했다"로 끝나는 글이 섞이면 말투가 창마다 달라진다.</summary>
+        [Fact]
+        public void 화면의_글은_명사형으로_끝난다()
+        {
+            var folder = Path.Combine(TestSupport.RepoRoot(), "src", "NexaSimulator.Desktop");
+            var ending = new Regex("(니다|세요|까요|(?<!마|보)다)(?=[.!?(]|$)", RegexOptions.Multiline);
+            var texts = Elements().SelectMany(x => x.Element.Attributes().Select(a => (x.File, Text: a.Value)))
+                .Concat(Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar))
+                    .SelectMany(f => File.ReadAllLines(f).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal))
+                        .SelectMany(line => Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"").Cast<Match>())
+                        .Select(m => (File: Path.GetFileName(f), Text: m.Groups[1].Value.Replace("\\n", "\n")))))
+                .Concat(File.ReadAllLines(Path.Combine(folder, "Help.txt")).Select(line => (File: "Help.txt", Text: line)));
+            var spoken = texts.Where(t => ending.IsMatch(t.Text)).Select(t => t.File + ": " + t.Text).ToList();
+            Assert.True(spoken.Count == 0, string.Join("\n", spoken));
         }
 
         /// <summary>창이 좁아지면 표가 칸을 줄인다. 상태를 알리는 칸은 줄이지 않는다("맞음"이 ".."로 보이면 색만 남는다).</summary>

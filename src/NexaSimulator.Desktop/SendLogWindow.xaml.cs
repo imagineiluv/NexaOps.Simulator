@@ -32,7 +32,7 @@ namespace NexaSimulator.Desktop
             var name = AckReceipt.Name(reply.Stream, reply.Function);
             if (name == null) return new SendOutcome(sf + " 받음" + took, "muted", "응답 수신 · 결과 코드 미판정", reply);
             if (!AckReceipt.TryRead(reply, out var code))
-                return new SendOutcome(sf + " 확인 필요", "warning", name + " 형식을 확인하세요.", reply);
+                return new SendOutcome(sf + " 확인 필요", "warning", name + " 형식 확인 필요.", reply);
             if (code == 4 && sf == "S2F42") return new SendOutcome("HCACK 4 · 접수", "accent", "접수됨 · 완료 여부는 별도 확인", reply);
             if (code != 0) return new SendOutcome(name + " " + code, "warning", sf + " 처리 결과 확인 필요", reply);
             return new SendOutcome(sf + " 받음" + took, "success", name + " 0", reply);
@@ -109,7 +109,7 @@ namespace NexaSimulator.Desktop
             if (_draft == null || (replace == null && !_draft.Fields.Any(f => f.Dynamic))) return Entry;
             try { return _draft.Snapshot(replace, value, pass); }
             catch (Exception ex) when (ex is OverflowException || ex is ArgumentException || ex is FormatException)
-            { throw new FormatException(SxFy + " " + pass + "회차 · 입력값의 형식 또는 범위를 확인하세요."); }
+            { throw new FormatException(SxFy + " " + pass + "회차 · 입력값의 형식이나 범위 확인 필요."); }
         }
         public int Changes => _draft?.Fields.Count(f => f.Modified) ?? 0;
         public string? Error => _draft?.Fields.FirstOrDefault(f => f.Error != null)?.Error;
@@ -468,10 +468,10 @@ namespace NexaSimulator.Desktop
             StateDot.SetResourceReference(Shape.FillProperty, connected ? "Nx.Success" : _host.IsStarted ? "Nx.Warning" : "Nx.TextSubtle");
             StateText.Text = (connected ? "연결됨" : _host.IsStarted ? "연결 중 · 상대 기다림" : "연결 안 함") + (_summary is null ? string.Empty : " · " + _summary);
             if (Practice) StateText.Text = "연습 모드 · 실제 전송 없음" + (_summary == null ? "" : " · " + _summary);
-            else if (_summary == null && !_host.IsStarted && picked > 0) StateText.Text = "연결 전에도 전송값을 미리 볼 수 있습니다.";
+            else if (_summary == null && !_host.IsStarted && picked > 0) StateText.Text = "연결 전에도 전송값 미리보기 가능";
             if (Blocked) StateText.Text = _rows.Any(r => r.Error != null || (r.Blocked && !r.CanSend))
-                ? "입력 오류 또는 선택한 요청의 본문 오류를 수정하거나 원복하세요."
-                : "보내려던 요청의 형식이 SMD 정의와 다릅니다. 고치거나, 그대로 보내려면 체크하세요.";
+                ? "입력 오류나 선택한 요청의 본문 오류 수정 또는 원복 필요."
+                : "보내려던 요청의 형식이 SMD 정의와 다름. 수정 필요. 그대로 보내려면 체크.";
             if (_pending != null) StateText.Text += " · 전송한 요청의 응답 대기 중";
             if (_host.ReplayNotice is string receiptNotice) StateText.Text += " · " + receiptNotice;
             StateText.ToolTip = StateText.Text;
@@ -488,7 +488,7 @@ namespace NexaSimulator.Desktop
                 {
                     var checkedRow = new SendLogRow(r.Entry, _host.Smd, Input.Writer, _host.Role);
                     if (!checkedRow.CanSend || (checkedRow.DiffersOnlyFromSmd && !r.Row.DiffersOnlyFromSmd) || checkedRow.Name != r.Name)
-                        throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않습니다.");
+                        throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않음.");
                 }
             }
             catch (FormatException ex) { _summary = ex.Message; ShowState(); return null; }
@@ -664,7 +664,7 @@ namespace NexaSimulator.Desktop
                 row.PropertyChanged += OnRowChanged;
                 row.Edited += OnEdited;
             }
-            if (requireSelection) _summary = "원문이 바뀌었습니다. 보낼 요청을 다시 선택하세요.";
+            if (requireSelection) _summary = "원문이 바뀜. 보낼 요청 다시 선택 필요.";
             EditTabs.SelectedIndex = 0;
             RowGrid.ItemsSource = _rows;
             RowGrid.SelectedItem = _rows.FirstOrDefault(r => r.IsPicked) ?? _rows.FirstOrDefault();
@@ -821,7 +821,7 @@ namespace NexaSimulator.Desktop
             var row = Current;
             EditTitle.Text = row == null ? "값 편집" : row.SxFy + "  ·  " + row.Title;
             BodyBox.Text = row?.Error ?? row?.BodyText ?? "";
-            NoValues.Text = row == null ? "메시지를 선택하세요." : row.Fields.Count == 0 ? "편집할 값이 없습니다." : "조건에 맞는 값이 없습니다.";
+            NoValues.Text = row == null ? "메시지 선택 필요." : row.Fields.Count == 0 ? "편집할 값 없음." : "조건에 맞는 값 없음.";
             NoValues.Visibility = FieldGrid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ResetButton.IsEnabled = row?.Changes > 0;
             ApplyButton.IsEnabled = row?.CanSend == true && FieldGrid.SelectedItem is LogField f &&
@@ -832,12 +832,12 @@ namespace NexaSimulator.Desktop
             var issue = row?.Error ?? (row?.LeftOut == SendLogRow.BrokenBody || row?.LeftOut == "읽지 못함"
                 ? row.CheckTip : guessed || different ? null : row?.LeftOut);
             EditHint.SetResourceReference(ForegroundProperty, issue != null ? "Nx.Danger" : different ? "Nx.Warning" : "Nx.TextSubtle");
-            EditHint.Text = issue == null ? different ? (row!.IsPicked ? "형식 다른 채로 전송 · " : "형식 다름 · 체크하면 그대로 전송 · ") + row.CheckTip : guessed && !row!.IsPicked ? "로그에 방향 없음 · 상대 쪽 추정 · 체크하면 전송 대상" : "보낼 값만 수정하세요. 원본과 항목 형식은 유지됩니다."
+            EditHint.Text = issue == null ? different ? (row!.IsPicked ? "형식 다른 채로 전송 · " : "형식 다름 · 체크하면 그대로 전송 · ") + row.CheckTip : guessed && !row!.IsPicked ? "로그에 방향 없음 · 상대 쪽 추정 · 체크하면 전송 대상" : "보낼 값만 수정. 원본과 항목 형식은 그대로 유지."
                 : "전송 제외 · " + issue;
             if (Practice && issue == null && row?.CanSend == true)
                 EditHint.Text = row.Changes == 0
-                    ? "LOTID를 LOT010으로 바꾸고 ‘전송값 미리보기’를 눌러 3회차까지 확인하세요."
-                    : "‘전송값 미리보기’를 눌러 회차별 LOTID를 확인하세요.";
+                    ? "LOTID를 LOT010으로 바꾸고 ‘미리보기’를 눌러 3회차까지 확인."
+                    : "‘미리보기’를 눌러 회차별 LOTID 확인.";
             EditHint.ToolTip = EditHint.Text;
             ChangeSummary.Text = row == null ? "" : "현재 요청 변경 " + row.Changes + "개" +
                 (HasChanges ? "  ·  원문 보호 중" : "") + (row.IsPicked ? "  ·  전송 선택됨" : "");
@@ -845,7 +845,7 @@ namespace NexaSimulator.Desktop
             var actual = row?.Reply;
             var compare = old != null && actual != null
                 ? (old.Stream == actual.Stream && old.Function == actual.Function && Equals(old.Body?.Item, actual.Root)
-                    ? "응답 본문 일치" : "응답이 다릅니다") : "응답 비교";
+                    ? "응답 본문 일치" : "응답 본문 다름") : "응답 비교";
             ReplyBox.Text = compare + "\n\n기록된 응답\n" + (old?.ToText() ?? "없음") +
                 "\n\n이번 응답\n" + (actual == null ? row?.ResultText ?? "" : "S" + actual.Stream + "F" + actual.Function +
                 "\n" + (actual.Root == null ? "" : SmlText.Write(actual.Root)));
@@ -891,7 +891,7 @@ namespace NexaSimulator.Desktop
                 catch (Exception ex) when (ex is ArgumentException || ex is FormatException || ex is OverflowException) { continue; }
                 if (target.Value != field.Value) targets.Add(target);
             }
-            if (targets.Count == 0) { ChangeSummary.Text = "변경할 수 있는 동일 항목이 없습니다."; return; }
+            if (targets.Count == 0) { ChangeSummary.Text = "바꿀 수 있는 같은 항목 없음."; return; }
             if (!_host.Confirm(Questions.ApplyToOthers(source.SxFy, field.Name, field.Value, targets.Count, selected.Count - targets.Count))) return;
             MultiEdit(() => { foreach (var target in targets) target.Value = field.Value; });
         }
@@ -902,7 +902,7 @@ namespace NexaSimulator.Desktop
             Recheck();
             if (Blocked) { ShowState(); return; }
             var rows = _rows.Where(r => r.IsPicked && r.CanSend).ToArray();
-            if (rows.Length == 0) { ChangeSummary.Text = "저장할 요청을 체크하세요."; return; }
+            if (rows.Length == 0) { ChangeSummary.Text = "저장할 요청 체크 필요."; return; }
             var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "SECS 로그 (*.log)|*.log", FileName = "requests.log" };
             if (dialog.ShowDialog(this) != true) return;
             try

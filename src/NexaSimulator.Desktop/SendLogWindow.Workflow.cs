@@ -62,9 +62,9 @@ namespace NexaSimulator.Desktop
             {
                 var text = Clipboard.GetText();
                 if (!string.IsNullOrWhiteSpace(text)) { Input.LoadText(text, "붙여넣은 로그"); return; }
-                _summary = "먼저 다른 프로그램에서 로그를 복사하세요.";
+                _summary = "먼저 다른 프로그램에서 로그 복사 필요.";
             }
-            catch (System.Runtime.InteropServices.ExternalException) { _summary = "클립보드를 열 수 없습니다."; }
+            catch (System.Runtime.InteropServices.ExternalException) { _summary = "클립보드를 열지 못함."; }
             ShowState();
         }
 
@@ -109,7 +109,7 @@ namespace NexaSimulator.Desktop
         {
             if (IsSending) return;
             Input.Flush();
-            if (HasChanges) { ChangeSummary.Text = "수정값을 저장하고 원복한 뒤 형식을 바꾸세요."; return; }
+            if (HasChanges) { ChangeSummary.Text = "수정값을 저장하고 원복한 뒤 형식 변경 가능."; return; }
             var dialog = new LogFormatWindow(Input.SourceTextValue ?? "", Input.Formats) { Owner = this };
             if (dialog.ShowDialog() != true || dialog.Result == null) return;
             _host.AddFormat(dialog.Result);
@@ -158,7 +158,7 @@ namespace NexaSimulator.Desktop
                 chosen.Add(entry);
             }
             var leftText = string.Join(", ", left.GroupBy(r => r).Select(g => g.Key + " " + g.Count()));
-            if (chosen.Count == 0) { ChangeSummary.Text = "사용할 요청이 없습니다." + (left.Count == 0 ? string.Empty : " 제외: " + leftText); return; }
+            if (chosen.Count == 0) { ChangeSummary.Text = "사용할 요청 없음." + (left.Count == 0 ? string.Empty : " 제외: " + leftText); return; }
             var received = chosen.Count(c => c.Direction == LogDirection.Received);
             if (!_host.Confirm(Questions.MakeScenario(chosen.Count - received, received, left.Count, leftText, redefined))) return;
             if (_host.MakeScenario(chosen, all, true))

@@ -116,7 +116,7 @@ namespace NexaSimulator.Desktop
                 files = new ScenarioFile[0];
             }
 
-            foreach (var run in _engine.Running) run.Stop("다른 폴더의 시나리오를 열었다.");
+            foreach (var run in _engine.Running) run.Stop("다른 시나리오 폴더 열기");
             _folder = full;
             FolderText.Text = Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar)) + " 폴더";
             FolderText.ToolTip = full;
@@ -212,7 +212,7 @@ namespace NexaSimulator.Desktop
                 return false;
             }
 
-            if (row.IsRunning) row.Run!.Stop("시나리오를 삭제했다.");
+            if (row.IsRunning) row.Run!.Stop("시나리오 삭제");
             var index = _rows.IndexOf(row);
             _loading = true;
             _rows.Remove(row);
@@ -327,7 +327,7 @@ namespace NexaSimulator.Desktop
             EditorPanel.Visibility = scenario is null ? Visibility.Collapsed : Visibility.Visible;
             EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             EditorEmptyText.Visibility = scenario is null && _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            EditorEmptyText.Text = row?.Error is { } error ? "시나리오를 읽지 못함.\n" + error : "왼쪽에서 시나리오를 선택하세요.";
+            EditorEmptyText.Text = row?.Error is { } error ? "시나리오를 읽지 못함.\n" + error : "왼쪽에서 시나리오 선택.";
             CopyButton.IsEnabled = scenario != null;
             DeleteButton.IsEnabled = row != null;
             _loading = true;
@@ -1052,7 +1052,7 @@ namespace NexaSimulator.Desktop
             if (!(Row?.Scenario is { } scenario)) return false;
             if (Row.IsRunning)
             {
-                Row.Run!.Stop("사람이 중지했다.");
+                Row.Run!.Stop("사람이 중지");
                 return true;
             }
 
@@ -1077,7 +1077,7 @@ namespace NexaSimulator.Desktop
                 return (number is null ? string.Empty : number + "번 단계: ") + first.Text + (row.Problems.Count > 1 ? " (외 " + (row.Problems.Count - 1).ToString(CultureInfo.InvariantCulture) + "곳)" : string.Empty);
             }
 
-            return _link.IsConnected || row.Scenario!.Steps[0].IsWait ? null : "연결 안 됨. 시뮬레이터 탭에서 연결하세요.";
+            return _link.IsConnected || row.Scenario!.Steps[0].IsWait ? null : "연결 안 됨. 시뮬레이터 탭에서 연결 필요.";
         }
 
         /// <summary>실행 단추와 그 옆의 글. 연결 상태가 바뀌어도 부른다.</summary>

@@ -269,7 +269,7 @@
               <DockPanel Margin="0,4,0,8">
                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" Text="자동 응답" VerticalAlignment="Center" Margin="0,0,10,0" />
                 <ComboBox x:Name="AutoReplyBox" AutomationProperties.Name="자동 응답" SelectionChanged="OnAutoReplyChanged"
-                          ToolTip="받은 요청(W)에 SMD의 응답 메시지를 스스로 보낼지. 끄면 응답 메시지를 골라 손으로 보낸다">
+                          ToolTip="받은 요청(W)에 SMD의 응답 메시지 자동 전송. 끄면 응답 메시지를 골라 직접 보내기">
                   <ComboBoxItem Content="정의가 있으면 모두" />
                   <ComboBoxItem Content="자동 응답을 켠 메시지만" />
                   <ComboBoxItem Content="하지 않음" />
@@ -328,7 +328,7 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="PresetBox" AutomationProperties.Name="표준 메시지 넣기" DisplayMemberPath="Label" SelectionChanged="OnPresetPicked"
-                      MaxDropDownHeight="420" ToolTip="자주 쓰는 표준 메시지(S1F13, S2F41, S6F11 등)를 SMD에 넣는다. 본문 값은 예시다" />
+                      MaxDropDownHeight="420" ToolTip="자주 쓰는 표준 메시지(S1F13, S2F41, S6F11 등)를 SMD에 넣기. 본문 값은 예시" />
             <TextBlock Text="표준 메시지 넣기…" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
             <nexa:ButtonWidget x:Name="ConvertButton" Grid.Column="1" Margin="8,0,0,0" Click="OnConvert" ToolTip="로그로 시뮬레이터 또는 SMD 만들기 (Ctrl+M)" Content="로그 변환…" Icon="{x:Static controls:SimulatorIcons.Shuffle}" />
           </Grid>
@@ -406,10 +406,10 @@
                     <StackPanel Style="{StaticResource Field}">
                       <TextBlock Style="{StaticResource Caption}" Text="링크 테스트" />
                       <TextBox x:Name="LinkTestBox" Width="64" AutomationProperties.Name="링크 테스트 간격" FontFamily="{StaticResource Nx.MonoFont}"
-                               ToolTip="링크 테스트를 보내는 간격(초). 0이면 보내지 않는다" />
+                               ToolTip="링크 테스트를 보내는 간격(초). 0이면 보내지 않음" />
                     </StackPanel>
                     <CheckBox x:Name="S1F13Box" Content="S1F13 먼저 보내기" VerticalAlignment="Bottom" Margin="4,0,10,12"
-                              ToolTip="연결되자마자 통신 시작 요청(S1F13)을 먼저 보낸다" />
+                              ToolTip="연결되자마자 통신 시작 요청(S1F13) 먼저 보내기" />
                   </WrapPanel>
                 </StackPanel>
                 <StackPanel>
@@ -418,14 +418,14 @@
                     <StackPanel Style="{StaticResource Field}">
                       <TextBlock Style="{StaticResource Caption}" Text="응답 지연(ms)" />
                       <TextBox x:Name="ReplyDelayBox" Width="72" AutomationProperties.Name="응답 지연" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnReplyDelayChanged"
-                               ToolTip="자동 응답을 이만큼 늦춘다(밀리초). 상대의 T3 시간 초과를 볼 때 쓴다. 연결 중에도 바꿀 수 있다. 0이면 바로 답한다" />
+                               ToolTip="자동 응답을 이만큼 지연(밀리초). 상대의 T3 시간 초과를 확인할 때 사용. 연결 중에도 변경 가능. 0이면 바로 응답" />
                     </StackPanel>
                     <StackPanel Style="{StaticResource Field}">
                       <TextBlock Style="{StaticResource Caption}" Text="틀린 응답" />
                       <ComboBox x:Name="ReplyFaultBox" Width="172" AutomationProperties.Name="틀린 응답" SelectionChanged="OnReplyFaultChanged"
-                                ToolTip="자동 응답을 일부러 틀리게 보낸다. 상대가 틀린 응답을 어떻게 다루는지 볼 때 쓴다. 연결 중에도 바꿀 수 있다">
+                                ToolTip="자동 응답을 일부러 틀리게 보내기. 상대가 틀린 응답을 어떻게 처리하는지 확인할 때 사용. 연결 중에도 변경 가능">
                         <ComboBoxItem Content="없음" />
-                        <ComboBoxItem Content="틀린 SystemBytes" ToolTip="요청과 다른 SystemBytes로 답한다. 상대는 답을 못 받은 것으로 보고 T3이 지난다" />
+                        <ComboBoxItem Content="틀린 SystemBytes" ToolTip="요청과 다른 SystemBytes로 응답. 상대는 답을 못 받은 것으로 보고 T3 시간 초과" />
                         <ComboBoxItem Content="S9F1 모르는 Device ID" />
                         <ComboBoxItem Content="S9F3 모르는 Stream" />
                         <ComboBoxItem Content="S9F5 모르는 Function" />
@@ -434,7 +434,7 @@
                       </ComboBox>
                     </StackPanel>
                     <CheckBox x:Name="HoldSelectBox" Content="Select 안 함" VerticalAlignment="Bottom" Margin="4,0,10,12" Click="OnHoldSelectChanged"
-                              ToolTip="다음 연결부터 TCP만 붙이고 Select를 하지 않는다(Passive면 Select 요청에 답하지 않고, Active면 보내지 않는다). 상대의 T7 시간 초과를 볼 때 쓴다" />
+                              ToolTip="다음 연결부터 TCP만 연결하고 Select 안 함(Passive면 Select 요청에 무응답, Active면 보내지 않음). 상대의 T7 시간 초과를 확인할 때 사용" />
                   </WrapPanel>
                 </StackPanel>
               </WrapPanel>
@@ -450,16 +450,16 @@
               <Border Style="{StaticResource Nx.Card}" Padding="14,10,14,12">
                 <Grid>
                   <StackPanel x:Name="EditorEmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Nx.H2}" TextAlignment="Center" Text="어떤 메시지로 시작할까요?"/>
+                    <TextBlock Style="{StaticResource Nx.H2}" TextAlignment="Center" Text="시작할 메시지 고르기"/>
                     <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0"
-                               Text="보유한 로그를 열어 값을 바꾸거나, 예제로 전송 과정을 연습하세요.&#x0a;연습에는 장비 연결과 SMD 파일이 필요 없습니다." />
+                               Text="가지고 있는 로그를 열어 값을 바꾸거나 예제로 전송 과정 연습.&#x0a;연습에는 장비 연결과 SMD 파일 불필요." />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,12">
                     <Button x:Name="PracticeButton" Content="예제로 연습" nexa:Appearance.Variant="Primary" Margin="0,0,8,0" Click="OnPractice"/>
-                    <nexa:ButtonWidget x:Name="EmptySendLogButton" HorizontalAlignment="Center" Click="OnSendLog" ToolTip="로그에서 요청을 선택하고 편집합니다 (Ctrl+L)" Content="내 로그 열기 · Ctrl+L" Icon="{x:Static nexa:Icons.FolderOpen}" />
+                    <nexa:ButtonWidget x:Name="EmptySendLogButton" HorizontalAlignment="Center" Click="OnSendLog" ToolTip="로그에서 요청을 골라 편집 (Ctrl+L)" Content="내 로그 열기 · Ctrl+L" Icon="{x:Static nexa:Icons.FolderOpen}" />
                     </StackPanel>
                     <Button Content="로그로 시뮬레이터 만들기 · Ctrl+M" HorizontalAlignment="Center" Margin="0,0,0,12" Click="OnConvert"/>
                     <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap"
-                               Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’를 사용하세요."/>
+                               Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’ 사용."/>
                   </StackPanel>
                   <DockPanel x:Name="EditorPanel" Visibility="Collapsed">
                     <!-- 머리: 이름, SxFy, 방향, 설명 / 그 아래에 켜고 끄는 것 -->
@@ -491,13 +491,13 @@
                       </Grid>
                       <WrapPanel Margin="0,2,0,8">
                         <CheckBox x:Name="WaitBox" Content="W(답 대기)" VerticalAlignment="Center" Margin="0,0,18,0" Click="OnHeaderEdited"
-                                  AutomationProperties.Name="W 비트" ToolTip="W 비트: 보내고 답을 기다린다(요청 메시지)" />
+                                  AutomationProperties.Name="W 비트" ToolTip="W 비트: 보내고 답 대기(요청 메시지)" />
                         <CheckBox x:Name="AutoReplyCheck" Content="자동 응답" VerticalAlignment="Center" Margin="0,0,18,0" Click="OnHeaderEdited"
-                                  ToolTip="이 요청을 받으면 응답을 스스로 보낸다('자동 응답을 켠 메시지만'일 때 쓴다)" />
+                                  ToolTip="이 요청을 받으면 응답 자동 전송('자동 응답을 켠 메시지만'일 때 사용)" />
                         <CheckBox x:Name="NoLoggingCheck" Content="기록 안 함" VerticalAlignment="Center" Margin="0,0,18,0" Click="OnHeaderEdited"
-                                  ToolTip="이 메시지는 주고받은 메시지 목록과 기록 파일에 남기지 않는다(자주 오가는 확인 메시지)" />
+                                  ToolTip="이 메시지는 주고받은 메시지 목록과 기록 파일에 남기지 않음(자주 오가는 확인 메시지)" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                                    ToolTip="이 요청에만 자동 응답을 이만큼 늦춘다(밀리초). 연결 설정의 응답 지연에 더한다. 0이면 늦추지 않는다">
+                                    ToolTip="이 요청에만 자동 응답을 이만큼 지연(밀리초). 연결 설정의 응답 지연에 더함. 0이면 지연 없음">
                           <TextBlock Style="{StaticResource Nx.Muted}" Text="이 요청의 응답 지연" VerticalAlignment="Center" Margin="0,0,8,0" />
                           <TextBox x:Name="MessageDelayBox" Width="64" Padding="8,3" AutomationProperties.Name="이 요청의 응답 지연" FontFamily="{StaticResource Nx.MonoFont}"
                                    LostFocus="OnHeaderEdited" />
@@ -523,24 +523,24 @@
                       <Border Style="{StaticResource SegmentGroup}" Margin="12,0,0,0">
                         <StackPanel Orientation="Horizontal">
                           <RadioButton x:Name="ItemsViewButton" Style="{StaticResource Segment}" Content="항목" GroupName="SecsBodyView" IsChecked="True"
-                                       Checked="OnBodyViewChanged" ToolTip="본문을 항목 목록으로 보고 고친다" />
+                                       Checked="OnBodyViewChanged" ToolTip="본문을 항목 목록으로 보고 수정" />
                           <RadioButton x:Name="TextViewButton" Style="{StaticResource Segment}" Content="글" GroupName="SecsBodyView"
-                                       Checked="OnBodyViewChanged" ToolTip="본문을 글로 보고 고친다. 로그의 본문을 붙여 넣을 때 쓴다" />
+                                       Checked="OnBodyViewChanged" ToolTip="본문을 글로 보고 수정. 로그의 본문을 붙여 넣을 때 사용" />
                         </StackPanel>
                       </Border>
                       <StackPanel x:Name="ItemTools" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                         <ComboBox x:Name="NewItemFormatBox" Width="96" AutomationProperties.Name="넣을 항목의 형식" FontFamily="{StaticResource Nx.MonoFont}"
                                   ToolTip="넣을 항목의 형식" />
                         <nexa:ButtonWidget x:Name="AddItemButton" FillMode="Subtle" Margin="8,0,4,0" Click="OnAddItem" AutomationProperties.Name="항목 넣기"
-                                ToolTip="항목 넣기: 고른 것이 리스트면 그 안에, 아니면 바로 뒤에 넣는다. 본문이 없으면 본문을 만든다" Content="항목 넣기" Icon="{x:Static nexa:Icons.Add}" />
+                                ToolTip="항목 넣기: 고른 것이 리스트면 그 안에, 아니면 바로 뒤에. 본문이 없으면 본문 생성" Content="항목 넣기" Icon="{x:Static nexa:Icons.Add}" />
                         <nexa:ButtonWidget x:Name="DuplicateItemButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnDuplicateItem" AutomationProperties.Name="고른 항목 복제" ToolTip="고른 항목 복제 (Ctrl+D)" />
                         <nexa:ButtonWidget x:Name="MoveItemUpButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronUp}" Click="OnMoveItemUp" AutomationProperties.Name="항목 위로" ToolTip="위로 (Alt+↑)" />
                         <nexa:ButtonWidget x:Name="MoveItemDownButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronDown}" Click="OnMoveItemDown" AutomationProperties.Name="항목 아래로" ToolTip="아래로 (Alt+↓)" />
                         <nexa:ButtonWidget x:Name="DeleteItemButton" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDeleteItem"
-                                AutomationProperties.Name="고른 항목 삭제" ToolTip="고른 항목 삭제(맨 위 항목이면 본문을 없앤다) (Delete)" />
+                                AutomationProperties.Name="고른 항목 삭제" ToolTip="고른 항목 삭제(맨 위 항목이면 본문까지 삭제) (Delete)" />
                       </StackPanel>
                       <nexa:ButtonWidget x:Name="ApplyBodyTextButton" DockPanel.Dock="Right" HorizontalAlignment="Right" FillMode="Subtle" Click="OnApplyBodyText"
-                              IsEnabled="False" Visibility="Collapsed" ToolTip="적은 글로 본문을 바꾼다(Ctrl+Enter). 다른 메시지를 고르거나 보낼 때도 적용한다" Content="글을 본문에 적용" Icon="{x:Static nexa:Icons.Check}" />
+                              IsEnabled="False" Visibility="Collapsed" ToolTip="입력한 글을 본문에 적용(Ctrl+Enter). 다른 메시지를 고르거나 보낼 때도 자동 적용" Content="글을 본문에 적용" Icon="{x:Static nexa:Icons.Check}" />
                     </DockPanel>
 
                     <Grid>
@@ -604,7 +604,7 @@
                               </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock x:Name="ItemEmptyText" Style="{StaticResource Nx.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                                       TextWrapping="Wrap" IsHitTestVisible="False" Text="본문이 없다(머리만 보낸다).&#x0a;+ 단추로 항목을 넣는다." />
+                                       TextWrapping="Wrap" IsHitTestVisible="False" Text="본문 없음(헤더만 전송).&#x0a;+ 단추로 항목 넣기." />
                           </Grid>
                         </Border>
 
@@ -620,12 +620,12 @@
                               </Grid.ColumnDefinitions>
                               <TextBlock Style="{StaticResource Nx.FormLabel}" Text="형식" />
                               <ComboBox Grid.Column="1" x:Name="ItemFormatBox" AutomationProperties.Name="항목 형식" FontFamily="{StaticResource Nx.MonoFont}"
-                                        SelectionChanged="OnItemEdited" ToolTip="리스트(L)와 다른 형식 사이를 바꾸면 안의 항목이나 값이 지워진다" />
+                                        SelectionChanged="OnItemEdited" ToolTip="리스트(L)와 다른 형식 사이를 바꾸면 안의 항목이나 값 삭제됨" />
                               <TextBlock Grid.Column="2" Style="{StaticResource Nx.FormLabel}" Text="개수" Margin="10,0,6,0" />
                               <TextBox Grid.Column="3" x:Name="ItemCountBox" AutomationProperties.Name="개수" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnItemEdited"
-                                       ToolTip="글자면 길이, 숫자면 값의 수, 리스트면 항목 수. 받은 메시지를 정의와 비교할 때 쓴다" />
+                                       ToolTip="글자면 길이, 숫자면 값의 수, 리스트면 항목 수. 받은 메시지를 정의와 비교할 때 사용" />
                               <CheckBox Grid.Column="4" x:Name="ItemFixedBox" Content="고정" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnItemEdited"
-                                        ToolTip="켜면 개수가 꼭 같아야 한다. 끄면 그 개수까지(리스트는 항목 하나가 되풀이되는 가변 리스트)" />
+                                        ToolTip="켜면 개수가 정확히 같아야 함. 끄면 그 개수까지(리스트는 항목 하나가 되풀이되는 가변 리스트)" />
                             </Grid>
                             <Grid Style="{StaticResource Nx.FormRow}">
                               <Grid.ColumnDefinitions>
@@ -642,7 +642,7 @@
                               </Grid.ColumnDefinitions>
                               <TextBlock Style="{StaticResource Nx.FormLabel}" Text="값" VerticalAlignment="Top" Margin="0,7,0,0" />
                               <TextBox Grid.Column="1" x:Name="ItemValueBox" MinHeight="32" MaxHeight="120" AutomationProperties.Name="값"
-                                       ToolTip="보낼 때 값으로 바뀌는 자리표시를 쓸 수 있다: {now} 지금 시각(yyyyMMddHHmmss), {now:HHmmss} 형식을 정한 시각, {seq} 보낼 때마다 1씩 늘어나는 번호"
+                                       ToolTip="보낼 때 값으로 바뀌는 자리표시 사용 가능: {now} 지금 시각(yyyyMMddHHmmss), {now:HHmmss} 형식을 정한 시각, {seq} 보낼 때마다 1씩 늘어나는 번호"
                                        FontFamily="{StaticResource Nx.MonoFont}" VerticalScrollBarVisibility="Auto" TextChanged="OnItemEdited" />
                             </Grid>
                             <TextBlock x:Name="ItemHintText" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" FontSize="{StaticResource Nx.FontSmall}" />
@@ -653,7 +653,7 @@
                       <!-- 글로 -->
                       <DockPanel x:Name="TextView" Visibility="Collapsed">
                         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="&lt;L 이름=&lt;A &quot;값&quot;&gt; &lt;U4 1 2&gt; &lt;B 0x00&gt;&gt; 꼴로 적는다. 이름과 [개수]는 빼도 된다. 비우면 본문이 없다." />
+                                   Text="&lt;L 이름=&lt;A &quot;값&quot;&gt; &lt;U4 1 2&gt; &lt;B 0x00&gt;&gt; 꼴로 입력. 이름과 [개수]는 생략 가능. 비우면 본문 없음." />
                         <TextBox x:Name="BodyTextBox" Style="{StaticResource BodyBox}" AutomationProperties.Name="본문 글" TextChanged="OnBodyTextChanged"
                                  PreviewKeyDown="OnBodyTextKeyDown" />
                       </DockPanel>
@@ -670,20 +670,20 @@
                   <DockPanel DockPanel.Dock="Top" Margin="14,6,8,6">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                       <nexa:ButtonWidget x:Name="ResendButton" FillMode="Subtle" IsEnabled="False" Click="OnResend" AutomationProperties.Name="다시 보내기"
-                              ToolTip="고른 메시지를 그대로 다시 보낸다(받은 메시지도 이쪽에서 보낸다) (Ctrl+R)" Content="다시 보내기" Icon="{x:Static nexa:Icons.Refresh}" />
+                              ToolTip="고른 메시지를 그대로 다시 보내기(받은 메시지도 이쪽에서 전송) (Ctrl+R)" Content="다시 보내기" Icon="{x:Static nexa:Icons.Refresh}" />
                       <nexa:ButtonWidget x:Name="LiveToSmdButton" FillMode="Subtle" Margin="8,0,0,0" IsEnabled="False" Click="OnLiveToSmd" AutomationProperties.Name="SMD에 넣기"
-                              ToolTip="고른 메시지를 SMD의 새 정의로 넣는다" Content="SMD에 넣기" Icon="{x:Static nexa:Icons.Add}" />
+                              ToolTip="고른 메시지를 SMD의 새 정의로 넣기" Content="SMD에 넣기" Icon="{x:Static nexa:Icons.Add}" />
                       <nexa:ButtonWidget x:Name="LiveToScenarioButton" FillMode="Subtle" Margin="8,0,0,0" IsEnabled="False" Click="OnLiveToScenario" AutomationProperties.Name="시나리오로"
                               ToolTip="고른 메시지를 같은 순서로 주고받는 시나리오 만들기. Ctrl·Shift로 여러 줄 선택" Content="시나리오로" Icon="{x:Static controls:SimulatorIcons.List}" />
-                      <nexa:ButtonWidget x:Name="ToViewerButton" FillMode="Subtle" Margin="8,0,0,0" Click="OnLiveToViewer" ToolTip="이 목록을 로그 뷰어 탭으로 보낸다(찾기, SMD 만들기)" Content="로그 뷰어로" Icon="{x:Static controls:SimulatorIcons.Call}" />
-                      <nexa:ButtonWidget x:Name="ClearLiveButton" FillMode="Flat" Margin="4,0,0,0" Icon="{x:Static nexa:Icons.Delete}" Click="OnClearLive" AutomationProperties.Name="목록 지우기" ToolTip="목록 지우기(기록 파일은 그대로 둔다)" />
+                      <nexa:ButtonWidget x:Name="ToViewerButton" FillMode="Subtle" Margin="8,0,0,0" Click="OnLiveToViewer" ToolTip="이 목록을 로그 뷰어 탭으로 보내기(찾기, SMD 만들기)" Content="로그 뷰어로" Icon="{x:Static controls:SimulatorIcons.Call}" />
+                      <nexa:ButtonWidget x:Name="ClearLiveButton" FillMode="Flat" Margin="4,0,0,0" Icon="{x:Static nexa:Icons.Delete}" Click="OnClearLive" AutomationProperties.Name="목록 지우기" ToolTip="목록 지우기(기록 파일은 그대로 유지)" />
                     </StackPanel>
                     <TextBlock Text="주고받은 메시지" Style="{StaticResource Nx.H2}" />
                     <TextBlock x:Name="LiveCountText" common:TrimmedToolTip.IsEnabled="True" Style="{StaticResource Nx.Muted}" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="보냄 0 · 받음 0" />
                     <nexa:StatusBadgeWidget x:Name="LiveDifferentPill" Tone="Warning" Margin="10,0,0,0" Visibility="Collapsed"
-                        ToolTip="SMD 정의와 형식(형식, 길이, 리스트의 항목 수)이 달랐던 메시지 수. 목록의 'SMD와 비교' 칸에 '다름'으로 보인다" />
+                        ToolTip="SMD 정의와 형식(형식, 길이, 리스트의 항목 수)이 달랐던 메시지 수. 목록의 'SMD' 칸에 '다름'으로 표시" />
                     <nexa:ButtonWidget x:Name="OpenLogFolderButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Click="OnOpenLogFolder"
-                            AutomationProperties.Name="기록 폴더 열기" ToolTip="기록 파일이 있는 폴더를 연다" />
+                            AutomationProperties.Name="기록 폴더 열기" ToolTip="기록 파일이 있는 폴더 열기" />
                     <TextBlock x:Name="LiveFileText" Style="{StaticResource Nx.Muted}" Margin="16,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Right"
                                TextTrimming="CharacterEllipsis" />
                   </DockPanel>
@@ -737,7 +737,7 @@
                       </DataGrid>
                       <TextBlock x:Name="LiveEmptyText" Style="{StaticResource Nx.Muted}" Margin="24,56,24,8" HorizontalAlignment="Center" VerticalAlignment="Top"
                                  TextAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False"
-                                 Text="연결하면 주고받은 메시지가 여기에 쌓인다." />
+                                 Text="연결하면 주고받은 메시지를 여기에 표시." />
                       <Border Grid.Column="1" Background="{DynamicResource Nx.Border}" />
                       <GridSplitter Grid.Column="1" Style="{StaticResource Nx.ColumnSplitter}" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Center" Margin="-3,0" AutomationProperties.Name="본문 너비" />
                       <TextBox Grid.Column="2" x:Name="LiveBodyBox" Style="{StaticResource BodyPane}" IsReadOnly="True" AutomationProperties.Name="고른 메시지의 본문" />
@@ -762,36 +762,36 @@
               <WrapPanel Margin="0,0,0,-8" VerticalAlignment="Top">
                 <Grid Width="200" Margin="0,0,12,8">
                   <TextBox x:Name="ViewerSearchBox" nexa:Appearance.Placeholder="SxFy, 이름, 본문 검색…" AutomationProperties.Name="로그 찾기" Padding="30,6,8,6" TextChanged="OnViewerFilterChanged"
-                           ToolTip="SxFy, 이름, 본문의 글로 찾는다. 낱말을 띄어 쓰면 모두 맞는 것만 보인다" />
+                           ToolTip="SxFy, 이름, 본문의 글로 찾기. 낱말을 띄어 쓰면 모두 맞는 것만 표시" />
                   <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="11,0,0,0" HorizontalAlignment="Left"
                                    Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
                   <TextBlock Style="{StaticResource Nx.FormLabel}" Text="로그 형식" Margin="0,0,8,0" />
                   <ComboBox x:Name="FormatBox" Width="150" AutomationProperties.Name="로그 형식" DisplayMemberPath="Name" SelectionChanged="OnFormatChanged"
-                            ToolTip="파일을 열면 가장 잘 읽히는 형식을 고른다. 다른 형식으로 다시 읽으려면 여기서 바꾼다" />
+                            ToolTip="파일을 열면 가장 잘 읽히는 형식을 자동 선택. 다른 형식으로 다시 읽으려면 여기서 변경" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
                   <TextBlock Style="{StaticResource Nx.FormLabel}" Text="남긴 쪽" Margin="0,0,8,0" />
                   <ComboBox x:Name="WriterBox" Width="90" AutomationProperties.Name="로그를 남긴 쪽" SelectionChanged="OnWriterChanged"
-                            ToolTip="로그의 보냄·받음이 누구 기준인지. SMD의 방향(H->E, H&lt;-E)과 맞출 때 쓴다">
+                            ToolTip="로그의 보냄·받음이 누구 기준인지. SMD의 방향(H->E, H&lt;-E)과 맞출 때 사용">
                     <ComboBoxItem Content="장비" />
                     <ComboBoxItem Content="호스트" />
                   </ComboBox>
                 </StackPanel>
                 <nexa:SwitchWidget x:Name="ProblemsOnlyBox" Content="SMD와 다른 것만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
-                                   ToolTip="정의와 다르거나, 정의가 없거나, 읽지 못한 메시지만 보인다" />
+                                   ToolTip="정의와 다르거나, 정의가 없거나, 읽지 못한 메시지만 표시" />
                 <nexa:SwitchWidget x:Name="UnpairedOnlyBox" Content="짝 없는 것만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
-                                   ToolTip="무응답, 접속 종료, 판정 불가, 원 요청 미확인 행을 보인다" />
+                                   ToolTip="무응답, 접속 종료, 판정 불가, 원 요청 미확인 행만 표시" />
                 <nexa:SwitchWidget x:Name="ErrorsOnlyBox" Content="S9 오류만" Margin="0,0,12,8" MinHeight="33" Click="OnViewerFilterChanged"
-                                   ToolTip="S9 오류와 연결된 원 요청을 함께 보인다" />
+                                   ToolTip="S9 오류와 연결된 원 요청만 함께 표시" />
                 <nexa:SwitchWidget x:Name="ValuesBox" Content="값도 비교" Margin="0,0,12,8" MinHeight="33" Click="OnViewerValuesChanged"
-                                   ToolTip="SMD와 비교할 때 정의에 적힌 값과도 견준다(예: 응답의 ACK가 0인지). 값이 비었거나 자리표시인 항목, 되풀이되는 리스트 안의 항목은 보지 않는다" />
+                                   ToolTip="SMD와 비교할 때 정의에 적힌 값과도 비교(예: 응답의 ACK가 0인지). 값이 비었거나 자리표시인 항목, 되풀이되는 리스트 안의 항목은 제외" />
               </WrapPanel>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                <nexa:ButtonWidget x:Name="OpenLogButton" FillMode="Subtle" Click="OnOpenLog" ToolTip="로그 파일을 연다. 창에 끌어다 놓아도 된다" Content="로그 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
+                <nexa:ButtonWidget x:Name="OpenLogButton" FillMode="Subtle" Click="OnOpenLog" ToolTip="로그 파일 열기. 창에 끌어다 놓기도 가능" Content="로그 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
                 <nexa:ButtonWidget x:Name="EditViewerButton" FillMode="Subtle" Click="OnEditViewerRows" Margin="8,0,0,0" Content="선택한 요청 편집" Icon="{x:Static nexa:Icons.Edit}"
-                                   ToolTip="선택한 행만 편집합니다. 응답은 일치하는 원 요청으로 이동합니다." />
+                                   ToolTip="선택한 행만 편집. 응답은 일치하는 원 요청으로 이동." />
                 <nexa:ButtonWidget x:Name="SendViewerLogButton" FillMode="Subtle" Click="OnSendViewerLog" Margin="8,0,0,0" Content="전체 로그로 보내기…" Icon="{x:Static controls:SimulatorIcons.Send}"
                                    ToolTip="읽은 메시지를 형식 확인 후 바로 전송 (Ctrl+L). 보낼 것을 고르는 창 표시" />
                 <nexa:ButtonWidget x:Name="MakeSmdButton" Variant="Primary" Click="OnMakeSmd" Margin="8,0,0,0" Content="SMD 만들기…" Icon="{x:Static nexa:Icons.File}"
@@ -849,7 +849,7 @@
                 </DataGrid>
                 <TextBlock x:Name="ViewerEmptyText" Style="{StaticResource Nx.Muted}" Margin="24,70,24,8" HorizontalAlignment="Center" VerticalAlignment="Top"
                            TextAlignment="Center" TextWrapping="Wrap" LineHeight="22" IsHitTestVisible="False"
-                           Text="로그 파일을 여기에 끌어다 놓거나 '로그 열기'를 누른다.&#x0a;줄에 SxFy가 있고 본문이 &lt;L …&gt; 꼴이면 업체가 달라도 읽는다. 첫 줄이 다르게 생긴 로그는 형식 파일(JSON)을 더한다." />
+                           Text="로그 파일을 여기에 끌어다 놓기, 또는 '로그 열기'.&#x0a;줄에 SxFy가 있고 본문이 &lt;L …&gt; 꼴이면 업체가 달라도 읽기 가능. 첫 줄이 다르게 생긴 로그는 형식 파일(JSON) 추가 필요." />
                 <Border Grid.Column="1" Background="{DynamicResource Nx.Border}" />
                 <GridSplitter Grid.Column="1" Style="{StaticResource Nx.ColumnSplitter}" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Center" Margin="-3,0" AutomationProperties.Name="본문 너비" />
                 <TextBox Grid.Column="2" x:Name="ViewerBodyBox" Style="{StaticResource BodyPane}" TextWrapping="Wrap" IsReadOnly="True" AutomationProperties.Name="고른 메시지의 본문" />

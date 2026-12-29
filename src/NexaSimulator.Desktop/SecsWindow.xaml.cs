@@ -182,7 +182,7 @@ namespace NexaSimulator.Desktop
         {
             _closed = true;
             StopSession();
-            _engine.StopAll("창을 닫았다.");
+            _engine.StopAll("창 닫음");
             _logWriter.Dispose();
         }
 

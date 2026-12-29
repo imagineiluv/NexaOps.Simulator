@@ -128,7 +128,7 @@ namespace NexaSimulator.Desktop
             public async Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null)
             {
                 var session = _window._session;
-                if (session is null || !_window._connected) throw new InvalidOperationException("연결되어 있지 않다.");
+                if (session is null || !_window._connected) throw new InvalidOperationException("연결 안 됨.");
                 return await session.SendAsync(stream, function, wait, body, name);
             }
         }

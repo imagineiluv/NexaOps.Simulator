@@ -336,11 +336,11 @@ namespace NexaSimulator.Tests
                 Assert.True(window.OpenSmd(SampleSmd()));
                 Assert.DoesNotContain("고칠 곳", status.Text);
                 Assert.DoesNotContain(window.CheckSmd(), p => !p.IsNote);
-                Assert.Contains("메시지 " + window.Smd.Messages.Count + "개를 검사했다", status.Text);
+                Assert.Contains("메시지 " + window.Smd.Messages.Count + "개 검사", status.Text);
 
                 // 리스트는 3개라고 적혀 있는데 항목이 2개인 파일: 열 때 알린다.
                 Assert.True(window.OpenSmd(smd));
-                Assert.Contains("고칠 곳이 1군데 있다", status.Text);
+                Assert.Contains("고칠 곳 1군데", status.Text);
                 Assert.True(bar.IsOpen);
                 Assert.Equal(VisualTone.Warning, bar.Tone);
                 Assert.Contains("S6F11 Event", bar.Detail);
@@ -353,7 +353,7 @@ namespace NexaSimulator.Tests
                 Press(window, "CheckSmdButton");
                 Assert.Equal(string.Empty, Box(window, "MessageSearchBox").Text);
                 Assert.Equal("Event", ((SmdMessage)messages.SelectedItem).Name);
-                Assert.Contains("메시지 2개를 검사했다. 고칠 곳이 1군데 있다.", status.Text);
+                Assert.Contains("메시지 2개 검사. 고칠 곳 1군데.", status.Text);
 
                 // 항목을 하나 더 넣으면 개수가 맞는다.
                 var body = window.Smd.Messages[1].Body!;
@@ -361,21 +361,21 @@ namespace NexaSimulator.Tests
                 Press(window, "AddItemButton");
                 Assert.Equal(3, body.Children.Count);
                 Assert.Empty(window.CheckSmd());
-                Assert.Contains("고칠 곳이 없다", status.Text);
+                Assert.Contains("고칠 곳 없음", status.Text);
 
                 // 글로 적은 본문: 개수 표기가 내용과 다르면 적용은 하되 알린다.
                 ((RadioButton)window.FindName("TextViewButton")).IsChecked = true;
                 Box(window, "BodyTextBox").Text = "<L [3] CEID=<U4 [1] 7> LOTID=<A [9] \"LOT001\">>";
                 Press(window, "ApplyBodyTextButton");
                 Assert.Equal(Item.L(Item.U4(7), Item.A("LOT001")), window.Smd.Messages[1].Body!.ToItem());
-                Assert.Contains("적힌 개수와 내용이 다른 곳이 2군데 있다", status.Text);
+                Assert.Contains("적힌 개수와 내용이 다른 곳 2군데", status.Text);
                 Assert.Contains("L: 개수 표기는 3인데 항목이 2개다.", bar.Detail);
                 Assert.Contains("L/LOTID: 개수 표기는 9인데 글자가 6개다.", bar.Detail);
 
                 // 개수가 맞는 글이면 전처럼 조용히 적용한다.
                 Box(window, "BodyTextBox").Text = "<L [2] CEID=<U4 [1] 8> LOTID=<A [6] \"LOT002\">>";
                 Press(window, "ApplyBodyTextButton");
-                Assert.Contains("글을 본문에 적용했다.", status.Text);
+                Assert.Contains("글을 본문에 적용", status.Text);
                 Assert.DoesNotContain("다른 곳", status.Text);
                 Assert.Empty(window.CheckSmd().Where(p => !p.IsNote));
             }
@@ -671,7 +671,7 @@ namespace NexaSimulator.Tests
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 4, "보낸 메시지와 답이 보이지 않는다");
                 _wpf.Run(() =>
                 {
-                    Assert.Contains("S6F12을 받았다", ((TextBlock)window.FindName("StatusText")).Text);
+                    Assert.Contains("S6F12 받음", ((TextBlock)window.FindName("StatusText")).Text);
                     var rows = Grid(window, "LiveGrid").Items.Cast<SecsLogRow>().ToArray();
                     Assert.Equal(new[] { "받음", "보냄", "보냄", "받음" }, rows.Select(r => r.DirectionText));
                     Assert.Equal(new[] { "S1F1_AreYouThere", "S1F2_OnLineData", "S6F11_LotStarted", "S6F12_EventReportAck" }, rows.Select(r => r.Name));
@@ -689,11 +689,11 @@ namespace NexaSimulator.Tests
                 {
                     ((ComboBox)window.FindName("AutoReplyBox")).SelectedIndex = 2;
                     Grid(window, "MessageGrid").SelectedItem = window.Smd.Messages.First(m => m.Name == "S2F18_DateTimeData");
-                    Assert.Contains("요청을 보낸 뒤에", ((TextBlock)window.FindName("SendHintText")).Text);
+                    Assert.Contains("요청을 받은 뒤", ((TextBlock)window.FindName("SendHintText")).Text);
                 });
                 var asked = host.SendAsync(2, 17, true, null);
                 await TestSupport.EventuallyAsync(
-                    () => On(() => ((TextBlock)window.FindName("SendHintText")).Text.Contains("S2F17 요청에 이 메시지로 답한다")), "받은 요청이 보내기 설명에 나오지 않는다");
+                    () => On(() => ((TextBlock)window.FindName("SendHintText")).Text.Contains("S2F17 요청에 이 메시지로 답하기")), "받은 요청이 보내기 설명에 나오지 않는다");
                 _wpf.Run(() => send = window.SendSelectedAsync());
                 await Within(send);
                 Assert.Equal(Item.A("2026010112000000"), (await Within(asked))!.Root);
@@ -710,7 +710,7 @@ namespace NexaSimulator.Tests
                     Assert.True(bar.IsOpen);
                     Assert.Equal(VisualTone.Warning, bar.Tone);
                     Assert.StartsWith("받은 S2F41", bar.Title);
-                    Assert.Contains("형식이 SMD 정의와 다르다", bar.Title);
+                    Assert.Contains("형식이 SMD 정의와 다름", bar.Title);
                     Assert.Contains("개", bar.Detail);
                     Assert.Equal("형식 다름 1", ((StatusBadgeWidget)window.FindName("LiveDifferentPill")).Text);
                     Assert.Equal(Visibility.Visible, ((FrameworkElement)window.FindName("LiveDifferentPill")).Visibility);
@@ -808,7 +808,7 @@ namespace NexaSimulator.Tests
                 await Within(failed);
                 _wpf.Run(() =>
                 {
-                    Assert.Contains("보내지 못했다", ((NoticeBarWidget)window.FindName("NoticeBar")).Title);
+                    Assert.Contains("보내지 못함", ((NoticeBarWidget)window.FindName("NoticeBar")).Title);
                     Assert.Equal(3, window.LiveCount);
                 });
             }
@@ -895,7 +895,7 @@ namespace NexaSimulator.Tests
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 6, "다시 보낸 메시지와 답이 보이지 않는다");
                 _wpf.Run(() =>
                 {
-                    Assert.Contains("S1F2을 받았다", ((TextBlock)window.FindName("StatusText")).Text);
+                    Assert.Contains("S1F2 받음", ((TextBlock)window.FindName("StatusText")).Text);
                     var rows = Grid(window, "LiveGrid").Items.Cast<SecsLogRow>().ToArray();
                     Assert.Equal(new[] { "보냄", "받음" }, rows.Skip(4).Select(r => r.DirectionText));
                     Assert.Equal("S1F1 W", rows[4].SxFy);
@@ -962,13 +962,13 @@ namespace NexaSimulator.Tests
 
             string Refused(params string[] args) => Assert.Throws<ArgumentException>(() => StartupOptions.Parse(args)).Message;
             Assert.Contains("알 수 없는 옵션 '--secs'", Refused("--secs"));
-            Assert.Contains("--role은 host 또는 equipment다('both')", Refused("--role", "both"));
-            Assert.Contains("--mode는 active 또는 passive다('listen')", Refused("--mode", "listen"));
-            Assert.Contains("--port '0'는 1~65535 안의 수가 아니다", Refused("--port", "0"));
-            Assert.Contains("--device '40000'는 0~32767 안의 수가 아니다", Refused("--device", "40000"));
-            Assert.Contains("--profile 'a/b'는 글자·숫자·-·_만 쓴 40자 이하의 이름이 아니다", Refused("--profile", "a/b"));
-            Assert.Contains("--port 뒤에 값을 적는다(예: --port 5000)", Refused("--port"));
-            Assert.Contains("SMD 파일은 하나만 준다('a.smd', 'b.smd')", Refused("a.smd", "b.smd"));
+            Assert.Contains("--role은 host 또는 equipment만 가능('both')", Refused("--role", "both"));
+            Assert.Contains("--mode는 active 또는 passive만 가능('listen')", Refused("--mode", "listen"));
+            Assert.Contains("--port '0' 사용 불가. 1~65535 사이의 수 필요", Refused("--port", "0"));
+            Assert.Contains("--device '40000' 사용 불가. 0~32767 사이의 수 필요", Refused("--device", "40000"));
+            Assert.Contains("--profile 'a/b' 사용 불가. 글자·숫자·-·_만 쓴 40자 이하의 이름 필요", Refused("--profile", "a/b"));
+            Assert.Contains("--port 뒤에 값 필요(예: --port 5000)", Refused("--port"));
+            Assert.Contains("SMD 파일은 하나만 가능('a.smd', 'b.smd')", Refused("a.smd", "b.smd"));
             Assert.Contains("--profile", StartupOptions.Usage);
         }
 
@@ -1156,7 +1156,7 @@ namespace NexaSimulator.Tests
                 Assert.Contains("틀린 SystemBytes", status.Text);
                 hold.IsChecked = true;
                 hold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert.Contains("Select를 하지 않는다", status.Text);
+                Assert.Contains("Select 안 함", status.Text);
 
                 // 메시지마다 다른 응답 지연은 SMD에 적힌다.
                 var start = window.Smd.Messages.First(m => m.Name == "S2F41_Start");
@@ -1199,7 +1199,7 @@ namespace NexaSimulator.Tests
                 Box(window, "PortBox").Text = "70000";
                 Assert.False(window.StartSession());
                 Assert.False(window.IsStarted);
-                Assert.Contains("연결 설정이 틀렸다", ((TextBlock)window.FindName("StatusText")).Text);
+                Assert.Contains("연결 설정 확인 필요", ((TextBlock)window.FindName("StatusText")).Text);
 
                 Box(window, "PortBox").Text = "five";
                 Assert.False(window.StartSession());

@@ -140,7 +140,7 @@ namespace NexaSimulator.Desktop
                 SendS1F13 = S1F13Box.IsChecked == true,
             };
             if (!ushort.TryParse(DeviceIdBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var device))
-                throw new ArgumentException("Device ID는 0~32767 사이의 수여야 한다.");
+                throw new ArgumentException("Device ID는 0~32767 사이의 수 필요.");
             settings.DeviceId = device;
             var problem = settings.Problem();
             if (problem is not null) throw new ArgumentException(problem);
@@ -150,7 +150,7 @@ namespace NexaSimulator.Desktop
         private static int Number(TextBox box, string name)
         {
             if (int.TryParse(box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value)) return value;
-            throw new ArgumentException(name + "에는 수를 적는다.");
+            throw new ArgumentException(name + "에 수 입력 필요.");
         }
 
         // ───── 연결 ─────
@@ -172,7 +172,7 @@ namespace NexaSimulator.Desktop
             }
             catch (ArgumentException ex)
             {
-                Notify(NoticeLevel.Error, "연결 설정이 틀렸다.", ex.Message);
+                Notify(NoticeLevel.Error, "연결 설정 확인 필요.", ex.Message);
                 return false;
             }
 
@@ -242,11 +242,11 @@ namespace NexaSimulator.Desktop
             _doubt = null;
             _connected = false;
             _stateText = string.Empty;
-            _engine.StopAll("연결을 멈췄다.");
+            _engine.StopAll("연결 중지");
             // 기다리지 않는다. 멈추는 중의 예외는 세션이 삼킨다.
             _stopping = session.DisposeAsync().AsTask();
             ShowState();
-            Notify(NoticeLevel.Info, "연결을 멈췄다.");
+            Notify(NoticeLevel.Info, "연결 중지");
         }
 
         /// <summary>Device ID가 다르거나 다를 수 있다고 알린다. 상대의 값을 알면 맞추는 단추를 붙인다.</summary>
@@ -404,13 +404,13 @@ namespace NexaSimulator.Desktop
             if (message is null) return;
             if (session is null || !_connected)
             {
-                Notify(NoticeLevel.Warning, "연결되어 있지 않다.", "먼저 '연결 시작'을 누르고 상대가 붙기를 기다린다.");
+                Notify(NoticeLevel.Warning, "연결 안 됨.", "먼저 '연결 시작'을 누르고 상대의 접속 대기.");
                 return;
             }
 
             if (!ApplyPendingBodyText())
             {
-                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + "을 보내지 못했다.", EditorErrorText.Text);
+                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", EditorErrorText.Text);
                 return;
             }
 
@@ -423,7 +423,7 @@ namespace NexaSimulator.Desktop
             catch (SmdException ex)
             {
                 ShowEditorError(ex.Message);
-                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + "을 보내지 못했다.", ex.Message);
+                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", ex.Message);
                 return;
             }
 
@@ -437,21 +437,21 @@ namespace NexaSimulator.Desktop
             try
             {
                 var reply = await session.SendAsync(stream, function, wait, body, name);
-                if (reply is null) Notify(NoticeLevel.Info, what + "을 보냈다.");
-                else if (reply.Function == 0) Notify(NoticeLevel.Warning, what + "을 보냈고, 상대가 S" + reply.Stream + "F0(중단)으로 답했다.");
-                else Notify(NoticeLevel.Info, what + "을 보냈고 S" + reply.Stream + "F" + reply.Function + "을 받았다.");
+                if (reply is null) Notify(NoticeLevel.Info, what + " 보냄");
+                else if (reply.Function == 0) Notify(NoticeLevel.Warning, what + " 보냄. 상대의 답은 S" + reply.Stream + "F0(중단).");
+                else Notify(NoticeLevel.Info, what + " 보냄, S" + reply.Stream + "F" + reply.Function + " 받음");
             }
             catch (InvalidOperationException ex)
             {
-                Notify(NoticeLevel.Warning, what + "을 보내지 못했다.", ex.Message);
+                Notify(NoticeLevel.Warning, what + " 보내지 못함.", ex.Message);
             }
             catch (OperationCanceledException)
             {
-                Notify(NoticeLevel.Warning, what + ": 연결을 멈춰서 그만뒀다.");
+                Notify(NoticeLevel.Warning, what + ": 연결 중지로 전송 취소.");
             }
             catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
             {
-                NotifyLink(NoticeLevel.Warning, what + " " + error + " 오류 응답.", "로그 뷰어의 S9 오류만 필터에서 원 요청과 오류 본문을 확인하세요.");
+                NotifyLink(NoticeLevel.Warning, what + " " + error + " 오류 응답.", "로그 뷰어의 S9 오류만 필터에서 원 요청과 오류 본문 확인.");
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
@@ -460,7 +460,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is SecsException || ex is System.IO.IOException || ex is ObjectDisposedException)
             {
-                NotifyLink(NoticeLevel.Error, what + "을 보내지 못했다.", SecsSession.Explain(ex));
+                NotifyLink(NoticeLevel.Error, what + " 보내지 못함.", SecsSession.Explain(ex));
             }
         }
 
@@ -480,7 +480,7 @@ namespace NexaSimulator.Desktop
             var delay = ReplyDelay();
             if (delay is null)
             {
-                Notify(NoticeLevel.Info, "응답 지연은 0~" + Text(MaxReplyDelayMs) + " 사이의 수(밀리초)다. 고칠 때까지 앞의 값을 쓴다.");
+                Notify(NoticeLevel.Info, "응답 지연은 0~" + Text(MaxReplyDelayMs) + " 사이의 수(밀리초) 필요. 고칠 때까지 앞의 값 사용.");
                 return;
             }
 
@@ -497,9 +497,9 @@ namespace NexaSimulator.Desktop
             var fault = SelectedReplyFault();
             if (_session is not null) _session.ReplyFault = fault;
             ShowFaultChips();
-            Notify(NoticeLevel.Info, fault == ReplyFault.None ? "자동 응답을 바르게 보낸다."
-                : fault == ReplyFault.WrongSystemBytes ? "자동 응답을 틀린 SystemBytes로 보낸다."
-                : "자동 응답 대신 " + fault + "을 보낸다.");
+            Notify(NoticeLevel.Info, fault == ReplyFault.None ? "자동 응답 정상으로 보냄"
+                : fault == ReplyFault.WrongSystemBytes ? "자동 응답을 틀린 SystemBytes로 보냄"
+                : "자동 응답 대신 " + fault + " 보냄");
         }
 
         private void OnHoldSelectChanged(object sender, RoutedEventArgs e)
@@ -507,7 +507,7 @@ namespace NexaSimulator.Desktop
             var hold = HoldSelectBox.IsChecked == true;
             if (_session is not null) _session.HoldSelect = hold;
             ShowFaultChips();
-            Notify(NoticeLevel.Info, hold ? "다음 연결부터 Select를 하지 않는다. 지금 연결은 그대로다('끊기'를 누르면 바로 본다)." : "다음 연결부터 Select를 한다.");
+            Notify(NoticeLevel.Info, hold ? "다음 연결부터 Select 안 함. 지금 연결은 그대로('끊기'를 누르면 바로 적용)." : "다음 연결부터 Select 함");
         }
 
         private void OnMoreChanged(object sender, RoutedEventArgs e) => ShowMore();
@@ -544,7 +544,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
             {
-                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못했다.", ex.Message);
+                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못함.", ex.Message);
             }
         }
 
@@ -554,7 +554,7 @@ namespace NexaSimulator.Desktop
         public bool DropConnection()
         {
             if (_session?.Drop() != true) return false;
-            Notify(NoticeLevel.Info, "연결을 끊었다. 멈추지 않았으므로 곧 다시 붙는다.");
+            Notify(NoticeLevel.Info, "연결 끊음. 중지한 것은 아니라 곧 다시 연결.");
             return true;
         }
 
@@ -586,7 +586,7 @@ namespace NexaSimulator.Desktop
             if (!(LiveGrid.SelectedItem is SecsLogRow row) || row.Entry.Problem is not null) return;
             if (session is null || !_connected)
             {
-                Notify(NoticeLevel.Warning, "연결되어 있지 않다.", "먼저 '연결 시작'을 누르고 상대가 붙기를 기다린다.");
+                Notify(NoticeLevel.Warning, "연결 안 됨.", "먼저 '연결 시작'을 누르고 상대의 접속 대기.");
                 return;
             }
 
@@ -604,12 +604,12 @@ namespace NexaSimulator.Desktop
             var made = SmdFromLog.Build(new[] { row.Entry }, SelectedRole(), _smd).File.Messages.FirstOrDefault();
             if (made is null)
             {
-                Notify(NoticeLevel.Warning, "이 메시지로는 정의를 만들지 못했다.");
+                Notify(NoticeLevel.Warning, "이 메시지로는 정의를 만들지 못함.");
                 return false;
             }
 
             var added = _smd.AddCopy(made, _smd.UniqueName(made.Name));
-            AfterMessageAdded(added, added.SxFy + " " + added.Name + "을 SMD에 넣었다. 이름과 값을 확인한다.");
+            AfterMessageAdded(added, added.SxFy + " " + added.Name + " SMD에 추가됨. 이름과 값 확인 필요.");
             return true;
         }
 
@@ -626,14 +626,14 @@ namespace NexaSimulator.Desktop
             }
 
             var role = _session?.Settings.Role ?? SelectedRole();
-            var text = !connected ? "연결되면 보낼 수 있다."
+            var text = !connected ? "연결 후 보내기 가능"
                 : message.IsPrimary
-                    ? message.Wait ? "보낸 뒤 T3(" + _session!.Settings.T3 + "초) 동안 답 대기" : "답을 기다리지 않고 보낸다."
+                    ? message.Wait ? "보낸 뒤 T3(" + _session!.Settings.T3 + "초) 동안 답 대기" : "답을 기다리지 않고 보내기"
                     : _session!.CanReply(message.Stream, message.Function)
-                        ? message.Function == 0 ? "받은 S" + message.Stream + " 요청을 중단(F0)으로 답한다." : "받은 S" + message.Stream + "F" + (message.Function - 1) + " 요청에 이 메시지로 답한다."
-                        : "응답 메시지다. 상대가 S" + message.Stream + (message.Function == 0 ? string.Empty : "F" + (message.Function - 1)) + " 요청을 보낸 뒤에 보낼 수 있다" +
-                          (SelectedAutoReply() == AutoReplyMode.Off ? "." : "(자동 응답이 먼저 답했으면 보낼 요청이 없다).");
-            if (!message.IsSentBy(role)) text += " 이 메시지의 방향(" + message.Direction + ")은 " + RoleName(role) + "가 보내는 쪽이 아니다.";
+                        ? message.Function == 0 ? "받은 S" + message.Stream + " 요청에 중단(F0)으로 답하기" : "받은 S" + message.Stream + "F" + (message.Function - 1) + " 요청에 이 메시지로 답하기"
+                        : "응답 메시지. 상대의 S" + message.Stream + (message.Function == 0 ? string.Empty : "F" + (message.Function - 1)) + " 요청을 받은 뒤 보내기 가능" +
+                          (SelectedAutoReply() == AutoReplyMode.Off ? "." : "(자동 응답이 먼저 답하면 보낼 요청 없음).");
+            if (!message.IsSentBy(role)) text += (text.EndsWith(".", StringComparison.Ordinal) ? " " : ". ") + RoleName(role) + "가 보내는 방향이 아님(" + message.Direction + ").";
             SendHintText.Text = text;
         }
 
@@ -656,7 +656,7 @@ namespace NexaSimulator.Desktop
                 if (_toldDifferent.Add((sent ? "S " : "R ") + row.SxFy))
                 {
                     NotifyLink(NoticeLevel.Warning,
-                        (sent ? "보낸 " : "받은 ") + ("S" + entry.Stream + "F" + entry.Function + " " + row.Name).Trim() + "의 형식이 SMD 정의와 다르다.",
+                        (sent ? "보낸 " : "받은 ") + ("S" + entry.Stream + "F" + entry.Function + " " + row.Name).Trim() + "의 형식이 SMD 정의와 다름.",
                         string.Join("\n", row.Differences));
                 }
             }
@@ -711,7 +711,7 @@ namespace NexaSimulator.Desktop
         {
             if (_live.Count == 0)
             {
-                Notify(NoticeLevel.Info, "보낼 메시지가 없다. 연결해서 메시지를 주고받은 뒤에 누른다.");
+                Notify(NoticeLevel.Info, "보낼 메시지 없음. 연결해 메시지를 주고받은 뒤 다시 누르기.");
                 return;
             }
 

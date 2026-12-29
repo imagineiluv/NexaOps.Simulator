@@ -17,12 +17,12 @@ namespace NexaSimulator.Desktop.ViewModels
         public LogPlayback(IReadOnlyList<SendLogRow> rows, string repeat, string delay, int timing, bool increment)
         {
             if (!int.TryParse(repeat, out var count) || count < 1 || count > 100)
-                throw new FormatException("반복 횟수는 1~100 사이로 입력하세요.");
+                throw new FormatException("반복 횟수는 1~100 사이의 수 필요.");
             if (!int.TryParse(delay, out var ms) || ms < 0 || ms > 600000)
-                throw new FormatException("대기 시간은 0~600000 ms 사이로 입력하세요.");
+                throw new FormatException("대기 시간은 0~600000 ms 사이의 수 필요.");
             if (count > 1 && rows.Count > 10000 / count)
-                throw new FormatException("반복 전송은 총 10,000건까지 가능합니다.");
-            if (increment && count < 2) throw new FormatException("LOTID 증가에는 2회 이상 반복이 필요합니다.");
+                throw new FormatException("반복 전송은 총 10,000건까지 가능.");
+            if (increment && count < 2) throw new FormatException("LOTID 증가에는 2회 이상 반복 필요.");
 
             var speed = timing == 2 ? 2.0 : timing == 3 ? 0.5 : 1.0;
             var lots = new Dictionary<SendLogRow, (LogField Field, string Prefix, string Digits, ulong Number)>();
@@ -33,19 +33,19 @@ namespace NexaSimulator.Desktop.ViewModels
                     var fields = row.Fields.Where(f => f.Key == "CP:LOTID").ToArray();
                     if (fields.Length == 0) continue;
                     if (fields.Length != 1 || fields[0].Type != "A")
-                        throw new FormatException("LOTID가 중복되었거나 A 형식이 아닙니다.");
+                        throw new FormatException("LOTID가 중복되거나 A 형식이 아님.");
                     var field = fields[0];
-                    if (field.Dynamic) throw new FormatException("LOTID 변수와 자동 증가는 동시에 사용할 수 없습니다.");
+                    if (field.Dynamic) throw new FormatException("LOTID 변수와 자동 증가는 동시 사용 불가.");
                     var start = field.Value.Length;
                     while (start > 0 && field.Value[start - 1] >= '0' && field.Value[start - 1] <= '9') start--;
                     var digits = field.Value.Substring(start);
                     if (!ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
                         number > ulong.MaxValue - (ulong)(count - 1) ||
                         (number + (ulong)(count - 1)).ToString(CultureInfo.InvariantCulture).Length > digits.Length)
-                        throw new FormatException("LOTID 끝에 반복 횟수를 담을 자릿수가 필요합니다. 예: LOT001");
+                        throw new FormatException("LOTID 끝에 반복 횟수를 담을 자릿수 필요. 예: LOT001");
                     lots.Add(row, (field, field.Value.Substring(0, start), digits, number));
                 }
-                if (lots.Count == 0) throw new FormatException("선택한 S2F41에 LOTID가 없습니다.");
+                if (lots.Count == 0) throw new FormatException("선택한 S2F41에 LOTID 없음.");
             }
 
             for (var pass = 0; pass < count; pass++)
@@ -59,7 +59,7 @@ namespace NexaSimulator.Desktop.ViewModels
                     {
                         var gap = SecsPairs.Between(last.Time, entry.Time);
                         if (!gap.HasValue || gap.Value.TotalMilliseconds / speed > int.MaxValue)
-                            throw new FormatException("로그 시각 또는 순서를 확인하거나 고정 간격을 선택하세요.");
+                            throw new FormatException("로그 시각이나 순서 확인 또는 고정 간격 선택 필요.");
                         wait = (int)Math.Round(gap.Value.TotalMilliseconds / speed);
                     }
                     if (pass > 0 && lots.TryGetValue(row, out var lot))

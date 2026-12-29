@@ -181,6 +181,7 @@ namespace NexaEmulator.Tests
             await m.EventuallyAsync("REQUEST_PANELSIZE_BLOCK", 2, "크기가 없으면 NG(2)");
             await m.WriteAsync("PANEL_SIZE_X_BLOCK", 510);
             await m.WriteAsync("PANEL_SIZE_Y_BLOCK", 415);
+            await EndedAsync(main, "panel-size-check");
             await m.WriteAsync("REQUEST_PANELSIZE_BLOCK", 3);
             await m.EventuallyAsync("REQUEST_PANELSIZE_BLOCK", 1, "크기 OK(1)");
             await l.WriteAsync("PANEL_SIZE_X_BLOCK", 510);
@@ -200,6 +201,7 @@ namespace NexaEmulator.Tests
             await u.EventuallyAsync("EES_MODE_CHG_REQUEST_BLOCK", 0, "모드를 바꿨다(0)");
             Assert.Equal(1, await u.ReadAsync("EES_MODE_BLOCK"));
             await u.WriteAsync("EES_MODE_CIM_BLOCK", 7);
+            await EndedAsync(unloader, "ees-mode-change");
             await u.WriteAsync("EES_MODE_CHG_REQUEST_BLOCK", 1);
             await u.EventuallyAsync("EES_MODE_CHG_REQUEST_BLOCK", 2, "모르는 모드는 거절(2)");
             Assert.Equal(1, await u.ReadAsync("EES_MODE_BLOCK"));
@@ -307,6 +309,13 @@ namespace NexaEmulator.Tests
             var summary = await engine.RunAsync(engine.Workflows.Single(w => w.Id == workflowId), "시험");
             Assert.True(summary != null && summary.Status == WorkflowRunStatus.Succeeded, runtime.Device!.Name + "/" + workflowId + ": " + summary?.Fault);
         }
+
+        /// <summary>
+        /// 앞 실행이 끝나기를 기다린다. 답(0, 1, 2)은 실행의 마지막 노드가 쓰므로 답이 보여도 실행은 아직 돌고 있을 수 있고,
+        /// 그때 온 같은 요청은 건너뛴다(whileRunning을 queue로 두지 않은 워크플로우의 정한 동작).
+        /// </summary>
+        private static Task EndedAsync(DeviceRuntime runtime, string workflowId) =>
+            TestSupport.EventuallyAsync(() => !runtime.Engine!.Workflows.Single(w => w.Id == workflowId).IsRunning, runtime.Device!.Name + "/" + workflowId + "의 앞 실행이 끝난다");
 
         /// <summary>클라이언트 PLC 드라이버처럼 블록 이름으로 D 워드를 읽고 쓴다.</summary>
         private sealed class Driver : IDisposable

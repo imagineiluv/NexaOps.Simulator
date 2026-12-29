@@ -82,7 +82,7 @@ namespace NexaSimulator.Desktop.ViewModels
                 "\n송신 완료 관찰 " + receipt.WireWritten + " / 응답 관찰 " + receipt.PeerReplyObserved +
                 "\n응답 코드 " + receipt.AckCode + "\n응답 관찰 UTC " + receipt.ReplyObservedUtc?.ToString("O") +
                 "\n초기 불확실 UTC " + receipt.InitialUncertainUtc?.ToString("O") + " " + receipt.InitialUncertainDetail +
-                "\n" + receipt.Detail + "\n실제 장비/공정 완료를 보증하지 않습니다.";
+                "\n" + receipt.Detail + "\n실제 장비·공정의 완료는 보증 안 함.";
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Detail)));
         }
@@ -106,7 +106,7 @@ namespace NexaSimulator.Desktop.ViewModels
         {
             var html = new StringBuilder("<!doctype html><html lang='ko'><meta charset='utf-8'><title>SECS 전송 기록</title>" +
                 "<style>body{font:14px/1.6 'Malgun Gothic',sans-serif;color:#192d47;margin:32px}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid #d6dfeb;vertical-align:top}th{background:#edf3fc}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:#265bbd}</style>" +
-                "<h1>SECS 전송 기록</h1><p>전송 시각은 로컬 기준입니다. 비교는 응답 SxFy와 본문을 대상으로 합니다.</p>" +
+                "<h1>SECS 전송 기록</h1><p>전송 시각은 이 PC 기준. 비교 대상은 응답 SxFy와 본문.</p>" +
                 "<table><thead><tr><th>시각 / 대상</th><th>회차</th><th>요청</th><th>처리 결과</th><th>응답 비교</th><th>소요 시간</th><th>상세</th></tr></thead><tbody>");
             foreach (var r in records)
             {

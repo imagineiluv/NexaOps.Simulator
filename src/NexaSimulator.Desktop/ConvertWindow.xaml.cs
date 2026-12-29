@@ -122,7 +122,7 @@ namespace NexaSimulator.Desktop
                 var plan = LogSimulation.Build(Input.Entries, Input.Writer, role, _current);
                 if (plan.Scenarios.Count == 0)
                 {
-                    SimulationHint.Text = "재현 가능한 요청이 없습니다. " + plan.Excluded.FirstOrDefault();
+                    SimulationHint.Text = "재현 가능한 요청 없음. " + plan.Excluded.FirstOrDefault();
                     SimulationHint.ToolTip = string.Join("\n", plan.Excluded.Take(20));
                     return;
                 }
@@ -155,7 +155,7 @@ namespace NexaSimulator.Desktop
         private void Build()
         {
             BuildSimulation.IsEnabled = Input.Entries.Count > 0;
-            SimulationHint.Text = "아래 체크와 관계없이 원문 전체에서 새 SMD와 수동 시나리오를 만듭니다.";
+            SimulationHint.Text = "아래 선택과 상관없이 로그 전체로 새 SMD와 수동 시나리오 생성.";
             SimulationHint.ToolTip = null;
             var result = SmdFromLog.Build(Input.Entries, Input.Writer, _current.Messages.Count > 0 ? _current : null);
             foreach (var row in _rows) row.PropertyChanged -= OnRowChanged;
