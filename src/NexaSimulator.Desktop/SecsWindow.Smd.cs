@@ -11,6 +11,7 @@ using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common;
 using NexaSimulator.Desktop.ViewModels;
+using NexaSimulator.Scenarios;
 using NexaSimulator.Secs;
 
 namespace NexaSimulator.Desktop
@@ -39,6 +40,9 @@ namespace NexaSimulator.Desktop
         /// <summary>저장하지 않은 변경이 있는지.</summary>
         public bool IsSmdDirty => _smdDirty;
 
+        /// <summary>옆 칸의 가장 좁은 너비. 그룹 칸이 보이면 더 넓게 둔다.</summary>
+        private const double SideWidth = 264, GroupedSideWidth = 424;
+
         private void InitSmd()
         {
             DirectionBox.ItemsSource = SmdMessage.Directions;
@@ -56,7 +60,7 @@ namespace NexaSimulator.Desktop
 
         private void SaveSmdLayout()
         {
-            _layout["secs.messages"] = Math.Round(MessageColumn.ActualWidth).ToString(CultureInfo.InvariantCulture);
+            _layout["secs.messages"] = Math.Round(MessageColumn.Width.Value).ToString(CultureInfo.InvariantCulture);
             _layout["secs.smd"] = _smdPath;
             _layout["secs.bodyview"] = TextViewButton.IsChecked == true ? "text" : "items";
         }
@@ -241,8 +245,13 @@ namespace NexaSimulator.Desktop
             var words = search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var shown = _smd.Messages.Where(m =>
                 (OnlyMineBox.IsChecked != true || m.IsSentBy(role)) &&
-                words.All(w => (m.Name + " " + m.SxFy + " " + m.Description).IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                words.All(w => (m.Name + " " + m.SxFy + " " + m.Group + " " + m.Description).IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
 
+            // 그룹이 요청의 번호(S1F1)뿐이면 앞 칸과 같은 말이라 보이지 않는다.
+            var grouped = _smd.Messages.Any(m => m.Group.Length > 0 && !SecsStep.TrySxFy(m.Group, out _, out _));
+            GroupColumn.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
+            // 칸이 하나 늘어도 이름이 잘리지 않게 한다. 사람이 정한 너비는 그대로 두어, 그룹이 없는 SMD를 열면 돌아온다.
+            MessageColumn.MinWidth = grouped ? GroupedSideWidth : SideWidth;
             var keep = select ?? _message;
             var before = _loading;
             _loading = true;
@@ -454,7 +463,8 @@ namespace NexaSimulator.Desktop
                 var name = NameBox.Text.Trim();
                 if (name != message.Name)
                 {
-                    if (_smd.Messages.Any(m => m != message && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+                    if (_smd.Messages.Any(m => m != message && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                                                string.Equals(m.Group, message.Group, StringComparison.OrdinalIgnoreCase)))
                         throw new SmdException("같은 이름의 메시지가 이미 있다: " + name);
                     message.Name = name;
                     changed = true;

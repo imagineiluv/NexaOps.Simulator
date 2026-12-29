@@ -461,17 +461,57 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
-        public void Log_simulation_separates_sessions_and_omits_unverified_transactions()
+        public void Log_simulation_separates_sessions_and_reports_what_it_leaves_out()
         {
             var entries = SecsLog.Read("SEND S1F1 W SB=7\nSEND S6F11 SB=2 <U4 1>\nDISCONNECTED\nCONNECTED\n" +
                 "RECV S1F2 SB=7\nSEND S6F11 SB=3 <U4 2>\nSEND S6F11 SB=4 <U4 2>\n" +
                 "SEND S6F11 W SB=5\nRECV S9F7 SB=8 <B 0x00 0x01 0x86 0x0B 0x00 0x00 0x00 0x00 0x00 0x05>");
             var plan = LogSimulation.Build(entries, EquipmentRole.Equipment, EquipmentRole.Equipment);
-            Assert.Equal(4, plan.Excluded.Count);
-            Assert.Equal(2, plan.File.Messages.Count);
-            Assert.Equal(new[] { 1, 2 }, plan.Scenarios.Select(s => s.Steps.Count));
-            Assert.Equal(3, plan.SendCount);
+            // 연결이 끊겨 답을 받지 못한 S1F1도 요청이므로 넣는다. 그 뒤 연결의 답과는 짝짓지 않는다.
+            Assert.Equal(new[] { "단독 응답 또는 오류", "S9 오류로 거부된 요청", "단독 응답 또는 오류" }, plan.Excluded.Select(e => e.Substring(e.IndexOf(" · ") + 3)));
+            Assert.Equal(3, plan.File.Messages.Count);
+            Assert.Equal(new[] { 2, 2 }, plan.Scenarios.Select(s => s.Steps.Count));
+            Assert.Null(plan.Scenarios[0].Steps[0].Reply);
+            Assert.Equal(4, plan.SendCount);
+            Assert.Equal(1, plan.UnansweredCount);
+            Assert.Equal(0, plan.GuessedCount);
             Assert.Equal(0, plan.AnswerCount);
+        }
+
+        /// <summary>방향, 거래 번호, 응답이 없는 로그로도 만든다. 추정한 응답은 이쪽이 보낼 답으로만 쓰고 받은 답은 번호만 본다.</summary>
+        [Fact]
+        public async Task Log_simulation_keeps_requests_without_a_direction_number_or_reply()
+        {
+            var entries = SecsLog.Read("S1F13 W <L [0]>\nS1F14 <L [2] <B 0x00> <L [2] <A 'M'> <A '1'>>>\n" +
+                "S6F11 W <L [1] <U4 1>>\nS6F12 <B 0x00>\nS5F1 W <L [1] <U4 9>>\nS99F1 W <A 'X'>");
+            string Steps(LogSimulation plan) => string.Join("|", Assert.Single(plan.Scenarios).Steps.Select(s =>
+                s.Send != null ? "보내기 " + s.Send + " < " + (s.Reply ?? "-") : "받기 " + s.Receive + " > " + (s.Answer ?? "-")));
+
+            var equipment = LogSimulation.Build(entries, EquipmentRole.Equipment, EquipmentRole.Equipment);
+            Assert.Equal("받기 S1F13_Log1 > S1F14_Log2|보내기 S6F11_Log3 < S6F12|보내기 S5F1_Log5 < -", Steps(equipment));
+            Assert.Contains("보낸 쪽 추정 불가", Assert.Single(equipment.Excluded)); // S99F1은 단서가 없다.
+            Assert.Equal((2, 1, 1), (equipment.SendCount, equipment.ReceiveCount, equipment.AnswerCount));
+            Assert.Equal((1, 5), (equipment.UnansweredCount, equipment.GuessedCount));
+            Assert.False(equipment.Scenarios[0].Steps[1].Values);
+
+            var host = LogSimulation.Build(entries, EquipmentRole.Equipment, EquipmentRole.Host);
+            Assert.Equal("보내기 S1F13_Log1 < S1F14|받기 S6F11_Log3 > S6F12_Log4|받기 S5F1_Log5 > -", Steps(host));
+
+            // 연 SMD에 정의가 있으면 그 방향을 따른다.
+            var known = SmdFile.Create();
+            known.Add("Custom", 99, 1, true, "H->E").SetBody(Item.A("X"));
+            Assert.Empty(LogSimulation.Build(entries, EquipmentRole.Equipment, EquipmentRole.Equipment, known).Excluded);
+
+            // 실제로 돌려 본다.
+            var scenario = Assert.Single(LogSimulation.Build(entries.Take(4).ToList(), EquipmentRole.Equipment, EquipmentRole.Equipment).Scenarios);
+            await using var pair = new Pair(equipment.File, "off", scenario);
+            await pair.ConnectAsync();
+            Assert.NotNull(pair.Engine.Start(scenario));
+            var response = await Within(pair.Host.SendAsync(1, 13, true, Item.L()));
+            Assert.Equal(entries[1].Body!.Item, response!.Root);
+            var run = await pair.EndedAsync();
+            Assert.True(run.State == ScenarioRunState.Done, run.Problem);
+            Assert.Single(pair.HostReceived(6, 11));
         }
 
         [Fact]
