@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
+using NexaFramework.Design.Wpf;
+using NexaOps.Common.Wpf;
 using NexaSimulator.Secs;
 
 namespace NexaSimulator.Desktop
@@ -17,6 +20,8 @@ namespace NexaSimulator.Desktop
         public LogFormatWindow(string text, IReadOnlyList<LogFormat> known)
         {
             InitializeComponent();
+            DesignTheme.Follow(this);
+            SourceInitialized += (s, e) => ScreenFit.Apply(this);
             _known = known;
             Sample.Text = text.Substring(0, Math.Min(text.Length, 64000));
             OnGuess(this, new RoutedEventArgs());
@@ -49,27 +54,28 @@ namespace NexaSimulator.Desktop
                 if (string.IsNullOrWhiteSpace(Tx.Text) || string.IsNullOrWhiteSpace(Rx.Text) ||
                     string.Equals(Tx.Text.Trim(), Rx.Text.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
-                    Status.Text = "송신과 수신 패턴을 서로 다르게 지정하세요.";
+                    Say("송신 패턴과 수신 패턴이 비었거나 같음. 서로 다르게 입력.", isError: true);
                     return null;
                 }
                 var entries = SecsLog.Read(Sample.Text, format);
                 var bad = entries.Count(r => r.Problem != null || r.Direction == LogDirection.Unknown || r.Notes.Count != 0);
-                Status.Text = "인식 " + entries.Count + "건 · 본문 또는 방향 확인 필요 " + bad + "건";
+                Say("인식 " + entries.Count + "건 · 본문 또는 방향 확인 필요 " + bad + "건", entries.Count == 0 || bad != 0);
                 PreviewText.Text = string.Join("\n", entries.Take(60).Select(r => r.DirectionText + "  " + r.SxFy +
                     "  SB " + r.SystemBytesText + "  " + (r.Problem ?? (r.Body == null ? "본문 없음" : SmlText.WriteLine(r.Body.Item)))));
                 if (entries.Count == 0 || bad != 0) return null;
                 return format;
             }
             catch (Exception ex) when (ex is FormatException || ex is RegexMatchTimeoutException || ex is ArgumentException)
-            { Status.Text = ex.Message; return null; }
+            { Say(ex.Message, isError: true); return null; }
         }
 
         private void OnSave(object sender, RoutedEventArgs e)
         {
             var format = Preview();
-            if (format == null) { Status.Text += " · 시작 규칙과 송수신 패턴을 확인하세요."; return; }
-            if (FormatName.Text.Trim().Length == 0 || _known.Any(f => f.Name.Equals(format.Name, StringComparison.OrdinalIgnoreCase)))
-            { Status.Text = "다른 이름을 입력하세요."; return; }
+            if (format == null) { Status.Text = "저장 안 됨. " + Status.Text + " 시작 규칙과 송수신 패턴 확인 필요."; return; }
+            if (FormatName.Text.Trim().Length == 0) { Say("저장 안 됨. 형식 이름 입력 필요.", isError: true); FormatName.Focus(); return; }
+            if (_known.Any(f => f.Name.Equals(format.Name, StringComparison.OrdinalIgnoreCase)))
+            { Say("저장 안 됨. 이미 있는 이름이라 다른 이름 필요.", isError: true); FormatName.Focus(); return; }
             try
             {
                 var folder = SecsCommands.DefaultFormatFolders()[0];
@@ -78,7 +84,13 @@ namespace NexaSimulator.Desktop
                 Result = format;
                 DialogResult = true;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Status.Text = ex.Message; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Say("저장하지 못함. " + ex.Message, isError: true); }
+        }
+
+        private void Say(string text, bool isError)
+        {
+            Status.Text = text;
+            Status.SetResourceReference(TextBlock.ForegroundProperty, isError ? ThemeKeys.DangerText : ThemeKeys.MutedText);
         }
     }
 }

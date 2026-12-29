@@ -1299,7 +1299,7 @@ namespace NexaSimulator.Tests
                 };
                 Press(window, "DeleteMessageButton");
                 Assert.Equal(all, window.Smd.Messages.Count);
-                Assert.Contains("메시지 3개 삭제?", asked);
+                Assert.Contains("메시지 3개 삭제", asked);
                 Assert.Contains(picked[0].Name, asked);
 
                 // 복사하면 고른 것만큼 는다.
@@ -1330,7 +1330,7 @@ namespace NexaSimulator.Tests
                     return MessageBoxResult.Yes;
                 };
                 Assert.True(window.HandleKey(Key.Delete, ModifierKeys.None, grid));
-                Assert.Equal("'" + one.Name + "'(" + one.SxFy + ") 삭제?", asked);
+                Assert.Equal("'" + one.Name + "'(" + one.SxFy + ") 삭제", asked);
                 Assert.Equal(all - 1, window.Smd.Messages.Count);
 
                 // 글 칸에서 누른 Delete는 건드리지 않는다(글자를 지우는 키다).

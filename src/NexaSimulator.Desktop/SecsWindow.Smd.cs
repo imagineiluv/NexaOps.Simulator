@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common;
 using NexaSimulator.Desktop.ViewModels;
@@ -123,9 +124,9 @@ namespace NexaSimulator.Desktop
             // 적용하지 않은 본문 글도 변경이다. 읽지 못하는 글이면 그대로 두고 묻는다.
             var unreadable = _bodyTextPending && !ApplyBodyText();
             if (!_smdDirty && !unreadable) return true;
-            var answer = AskSave("'" + (_smdPath is null ? "새 SMD" : Path.GetFileName(_smdPath)) + "'의 변경을 저장할까?");
-            if (answer == MessageBoxResult.Cancel) return false;
-            return answer != MessageBoxResult.Yes || SaveSmd(_smdPath);
+            var answer = Ask(Questions.SaveSmd(_smdPath is null ? "새 SMD" : Path.GetFileName(_smdPath)));
+            if (answer == DialogAnswer.Cancel) return false;
+            return answer != DialogAnswer.Accept || SaveSmd(_smdPath);
         }
 
         private bool SaveSmd(string? path)
@@ -342,12 +343,7 @@ namespace NexaSimulator.Desktop
         {
             var picked = SelectedMessages();
             if (picked.Count == 0) return;
-            const int Named = 5;
-            var question = picked.Count == 1
-                ? "'" + picked[0].Name + "'(" + picked[0].SxFy + ") 삭제?"
-                : "메시지 " + Text(picked.Count) + "개 삭제?\n" + string.Join(", ", picked.Take(Named).Select(m => m.Name))
-                    + (picked.Count > Named ? " 외 " + Text(picked.Count - Named) + "개" : string.Empty);
-            if (!AskYesNo(question, "메시지 삭제")) return;
+            if (Ask(Questions.DeleteMessages(picked)) != DialogAnswer.Accept) return;
 
             // 지운 자리 바로 아래 줄을 고른다. 없으면 남은 것 가운데 마지막 줄.
             var shown = MessageGrid.Items.Cast<SmdMessage>().ToList();

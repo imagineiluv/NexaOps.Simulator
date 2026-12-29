@@ -72,25 +72,14 @@ namespace NexaSimulator.Tests
             Assert.Empty(names.Where(name => !new[] { "Caption", "Small", "Body", "Subtitle", "Title", "Display" }.Contains(name)));
         }
 
-        /// <summary>메시지 상자는 되돌릴 수 없는 일의 확인(예/아니요)에만 쓴다. 나머지는 알림 막대와 상태 줄에 보인다.</summary>
+        /// <summary>
+        /// 물음은 Questions에 적고 제품과 같은 모양의 창으로 보인다. Windows의 메시지 상자는 명령줄이 틀렸을 때와 우리 창도 뜨지 않을 때(App.xaml.cs)만 쓴다.
+        /// </summary>
         [Fact]
-        public void Message_boxes_only_ask_yes_or_no()
+        public void Only_the_app_start_uses_the_message_box_of_windows()
         {
-            var calls = Files("*.cs")
-                // 명령줄이 틀렸을 때와 처리하지 못한 예외는 알릴 화면이 없어 메시지 상자로 보인다.
-                .Where(f => Path.GetFileName(f) != "App.xaml.cs")
-                .SelectMany(f =>
-                {
-                    var text = File.ReadAllText(f);
-                    return Enumerable.Range(0, text.Length)
-                        .Where(i => string.CompareOrdinal(text, i, "MessageBox.Show(", 0, 16) == 0)
-                        .Select(i => text.Substring(i, text.IndexOf(';', i) - i))
-                        .Select(call => (File: Path.GetFileName(f), Call: call));
-                })
-                .ToList();
-
-            Assert.True(calls.Count >= 1, "확인 상자를 찾지 못했다(찾는 길이 틀렸다)");
-            Assert.Empty(calls.Where(c => !c.Call.Contains("MessageBoxButton.YesNo")).Select(c => c.File + ": " + c.Call.Split('\n')[0].Trim()));
+            var files = Files("*.cs").Where(f => File.ReadAllText(f).Contains("MessageBox.Show(")).Select(Path.GetFileName).ToList();
+            Assert.Equal(new[] { "App.xaml.cs" }, files);
         }
     }
 }

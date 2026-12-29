@@ -5,6 +5,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using NexaFramework.Design.ViewModels;
+using NexaFramework.Design.Wpf;
 using NexaOps.Common;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Configuration;
@@ -92,7 +94,12 @@ namespace NexaSimulator.Desktop
             }
         }
 
-        /// <summary>저장 안 한 변경을 물을 때 대신 답한다(시험용). 없으면 메시지 상자로 묻는다.</summary>
+        // 지금 쓰는 창 위에 묻는다(로그로 보내기 창, 로그 변환 창에서도 부른다).
+        private readonly IDialogs _dialogs = new WindowDialogs();
+
+        /// <summary>
+        /// 물음에 대신 답한다(시험용). 제목과 내용을 받는다. 예는 하기, 취소는 그만두기, 아니요는 저장하지 않고 진행하기(그런 단추가 없으면 그만두기)다.
+        /// </summary>
         public Func<string, MessageBoxResult>? AskOverride { get; set; }
 
         /// <summary>사용자 형식 폴더와 프로그램 옆 예제 폴더(SecsCommands.DefaultFormatFolders).</summary>
@@ -108,16 +115,13 @@ namespace NexaSimulator.Desktop
             if (level != NoticeLevel.Info) NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
         }
 
-        private MessageBoxResult AskSave(string message)
+        private DialogAnswer Ask(DialogQuestion question)
         {
-            if (AskOverride is not null) return AskOverride(message);
-            return MessageBox.Show(DialogOwner, message, "저장 안 한 변경", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-        }
-
-        private bool AskYesNo(string message, string title)
-        {
-            if (AskOverride is not null) return AskOverride(message) == MessageBoxResult.Yes;
-            return MessageBox.Show(DialogOwner, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            if (AskOverride is null) return _dialogs.Ask(question);
+            var answer = AskOverride(question.Detail is null ? question.Title : question.Title + "\n" + question.Detail);
+            return answer == MessageBoxResult.Yes ? DialogAnswer.Accept
+                : answer == MessageBoxResult.No && question.AlternativeText != null ? DialogAnswer.Alternative
+                : DialogAnswer.Cancel;
         }
 
         private void OnTabChanged(object sender, SelectionChangedEventArgs e)

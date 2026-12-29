@@ -225,7 +225,7 @@ namespace NexaSimulator.Tests
                     "SEND S6F11 W SB=5 <U4 1>");
                 send.Rows[4].IsPicked = false;
                 Press(send, "ScenarioButton");
-                Assert.StartsWith("송신 1건 · 수신 대기 1건", asked);
+                Assert.Contains("송신 1건 · 수신 대기 1건", asked);
                 Assert.Contains("제외 5건: 읽지 못한 송신 1, 제외한 요청의 응답 1, 본문이 잘못된 송신 1, 직접 끔 1, 짝 없는 응답 1\n", asked);
                 Assert.Equal(new[] { "S2F41", null }, Steps(ShowScenarios(window)).Select(r => r.Step.Receive));
                 send.Close();

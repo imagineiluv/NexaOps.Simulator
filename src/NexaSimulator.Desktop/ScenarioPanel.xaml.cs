@@ -11,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common;
 using NexaOps.Common.Wpf;
@@ -197,8 +198,7 @@ namespace NexaSimulator.Desktop
         public bool DeleteSelected()
         {
             if (!(Row is { } row)) return false;
-            var file = row.Path is null ? string.Empty : "\n파일도 함께 삭제: " + Path.GetFileName(row.Path);
-            if (!_host!.AskYesNo("시나리오 '" + row.Name + "' 삭제?" + file, "시나리오 삭제")) return false;
+            if (_host!.Ask(Questions.DeleteScenario(row.Name, row.Path, row.IsRunning)) != DialogAnswer.Accept) return false;
             try
             {
                 if (row.Path != null) File.Delete(row.Path);
@@ -261,10 +261,10 @@ namespace NexaSimulator.Desktop
                 var path = row.Path ?? NewPath(row.Name);
                 if (File.Exists(path))
                 {
-                    var warning = row.Stamp != ScenarioRow.StampOf(path) ? "연 뒤에 다른 곳에서 바뀐 파일. 저장하면 그 내용은 지워짐."
-                        : HasComment(File.ReadAllText(path)) ? "파일에 적힌 주석(#)은 저장하면 지워짐."
+                    var question = row.Stamp != ScenarioRow.StampOf(path) ? Questions.OverwriteScenario(path)
+                        : HasComment(File.ReadAllText(path)) ? Questions.SaveWithoutComments(path)
                         : null;
-                    if (warning != null && !_host!.AskYesNo(Path.GetFileName(path) + ": " + warning + "\n저장?", "시나리오 저장")) return false;
+                    if (question != null && _host!.Ask(question) != DialogAnswer.Accept) return false;
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -299,9 +299,9 @@ namespace NexaSimulator.Desktop
         {
             var dirty = _rows.Where(r => r.IsDirty).Select(r => r.Name).ToList();
             if (dirty.Count == 0) return true;
-            var answer = _host!.AskSave("저장 안 한 시나리오 " + dirty.Count.ToString(CultureInfo.InvariantCulture) + "개 저장?\n" + string.Join("\n", dirty.Take(10)));
-            if (answer == MessageBoxResult.Cancel) return false;
-            return answer != MessageBoxResult.Yes || Save();
+            var answer = _host!.Ask(Questions.SaveScenarios(dirty));
+            if (answer == DialogAnswer.Cancel) return false;
+            return answer != DialogAnswer.Accept || Save();
         }
 
         /// <summary>변경을 버리기로 했다. 닫을 때 다시 묻지 않는다.</summary>

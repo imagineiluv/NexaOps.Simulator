@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common;
 using NexaSimulator.Desktop.ViewModels;
@@ -19,9 +20,7 @@ namespace NexaSimulator.Desktop
 
         void Notify(NoticeLevel level, string title, string? detail = null);
 
-        MessageBoxResult AskSave(string message);
-
-        bool AskYesNo(string message, string title);
+        DialogAnswer Ask(DialogQuestion question);
     }
 
     // 시나리오: 화면의 연결로 단계를 돌리고, 주고받은 메시지로 시나리오를 만든다.
@@ -40,9 +39,7 @@ namespace NexaSimulator.Desktop
 
         void IScenarioHost.Notify(NoticeLevel level, string title, string? detail) => Notify(level, title, detail);
 
-        MessageBoxResult IScenarioHost.AskSave(string message) => AskSave(message);
-
-        bool IScenarioHost.AskYesNo(string message, string title) => AskYesNo(message, title);
+        DialogAnswer IScenarioHost.Ask(DialogQuestion question) => Ask(question);
 
         private void InitScenarios(string? folder)
         {

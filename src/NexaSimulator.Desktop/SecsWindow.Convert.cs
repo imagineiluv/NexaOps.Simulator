@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using NexaFramework.Design.ViewModels;
 using NexaOps.Common;
 using NexaSimulator.Secs;
 using NexaSimulator.Scenarios;
@@ -39,7 +40,7 @@ namespace NexaSimulator.Desktop
         {
             if (IsStarted)
             {
-                _convert!.SimulationHint.Text = "연결을 끊은 뒤 다시 시도하세요. 현재 SMD와 역할은 유지됩니다.";
+                _convert!.SimulationHint.Text = "연결 중이라 만들지 못함. 연결을 끊은 뒤 다시 시도. 현재 SMD와 역할은 그대로.";
                 return false;
             }
 
@@ -51,14 +52,13 @@ namespace NexaSimulator.Desktop
                 (plan.GuessedCount == 0 ? string.Empty : "방향 없는 메시지 " + plan.GuessedCount + "건은 보낸 쪽 추정\n") +
                 "제외한 로그 " + plan.Excluded.Count + "건";
             if (plan.Excluded.Count > 0) preview += "\n" + string.Join("\n", plan.Excluded.Take(5));
-            preview += "\n\n현재 SMD를 교체하고 세션별로 요청을 순서대로 구성합니다.\n자동 저장, 연결, 실행은 하지 않습니다. 계속할까요?";
-            if (!AskYesNo(preview, "전체 로그로 시뮬레이터 만들기") || !ConfirmDiscardSmd()) return false;
+            if (Ask(Questions.MakeSimulation(preview)) != DialogAnswer.Accept || !ConfirmDiscardSmd()) return false;
 
             RoleBox.SelectedIndex = host ? 1 : 0;
             ShowSmd(plan.File, null, dirty: true);
             foreach (var scenario in plan.Scenarios) ScenarioPane.AddNew(scenario.Steps, scenario.Name!);
             Tabs.SelectedItem = ScenarioTab;
-            Notify(NoticeLevel.Success, "로그 재현 준비 완료 · SMD와 시나리오를 각각 저장하세요.", preview.Split('\n')[1]);
+            Notify(NoticeLevel.Success, "로그 재현 준비 완료. SMD와 시나리오는 따로 저장 필요.", preview.Split('\n')[1]);
             return true;
         }
 

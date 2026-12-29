@@ -77,7 +77,7 @@ namespace NexaSimulator.Desktop
         private void OnRecover(object sender, RoutedEventArgs e)
         {
             if (DraftPath == null || IsSending || _pending != null) return;
-            if (HasChanges && !_host.Confirm("현재 변경을 버리고 마지막 자동 저장본을 열까요?")) return;
+            if (HasChanges && !_host.Confirm(Questions.OpenDraft())) return;
             try { Recover(); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is CryptographicException ||
                 ex is FormatException || ex is System.Xml.XmlException || ex is ArgumentException || ex is InvalidOperationException)
