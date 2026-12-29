@@ -80,6 +80,15 @@ namespace NexaSimulator.Tests
             Assert.True(bare.Count == 0, string.Join("\n", bare));
         }
 
+        /// <summary>창이 좁아지면 표가 칸을 줄인다. 상태를 알리는 칸은 줄이지 않는다("맞음"이 ".."로 보이면 색만 남는다).</summary>
+        [Fact]
+        public void 상태_칸은_좁아지지_않는다()
+        {
+            var narrow = Elements().Where(x => x.Element.Name.LocalName == "TableStatusColumn" || (x.Element.Name.LocalName == "DataGridTemplateColumn" && (string?)x.Element.Attribute("Header") == "방향"))
+                .Where(x => x.Element.Attribute("MinWidth") is null).Select(x => x.File + ": " + (string?)x.Element.Attribute("Header")).ToList();
+            Assert.True(narrow.Count == 0, string.Join("\n", narrow));
+        }
+
         /// <summary>고대비에서는 고른 칸의 바탕색이 옆 칸과 같으므로 붙은 단추(항목·글, 밝게·어둡게, 호스트·장비)에 선이 따로 있어야 한다.</summary>
         [Theory]
         [InlineData("SecsWindow.xaml")]

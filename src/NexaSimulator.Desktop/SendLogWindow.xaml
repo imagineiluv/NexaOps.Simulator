@@ -239,8 +239,8 @@
                     </Style>
                   </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
-                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="형식" Width="92" Binding="{Binding CheckText}" ToneBinding="{Binding CheckTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
-                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="결과" Width="156" Binding="{Binding ResultText}" ToneBinding="{Binding ResultTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
+                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="형식" MinWidth="92" Width="92" Binding="{Binding CheckText}" ToneBinding="{Binding CheckTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
+                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="결과" MinWidth="156" Width="156" Binding="{Binding ResultText}" ToneBinding="{Binding ResultTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
               </DataGrid.Columns>
             </DataGrid>
             <TextBlock x:Name="EmptyText" Style="{StaticResource Nx.Muted}" Margin="24,64,24,8" HorizontalAlignment="Center" VerticalAlignment="Top" TextAlignment="Center"

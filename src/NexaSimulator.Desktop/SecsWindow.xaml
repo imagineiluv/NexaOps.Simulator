@@ -929,7 +929,7 @@
                 <DataGrid x:Name="ViewerGrid" BorderThickness="0" AutomationProperties.Name="로그" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnViewerSelected">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="시각" Binding="{Binding TimeText}" SortMemberPath="Time" MinWidth="214" Width="214" nexa:TableAppearance.TextKind="Code" />
-                    <DataGridTemplateColumn Header="방향" Width="70" SortMemberPath="DirectionText">
+                    <DataGridTemplateColumn Header="방향" MinWidth="72" Width="72" SortMemberPath="DirectionText">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -942,7 +942,7 @@
                     <DataGridTextColumn Header="SxFy" Binding="{Binding SxFy}" MinWidth="100" Width="100" nexa:TableAppearance.TextKind="Code" />
                     <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="190" />
                     <DataGridTextColumn Header="SystemBytes" Binding="{Binding SystemBytes}" MinWidth="110" Width="110" nexa:TableAppearance.TextKind="Code" />
-                    <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="SMD와 비교" Width="104" SortMemberPath="CheckText" Binding="{Binding CheckText}" ToneBinding="{Binding CheckTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
+                    <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="SMD와 비교" MinWidth="108" Width="108" SortMemberPath="CheckText" Binding="{Binding CheckText}" ToneBinding="{Binding CheckTone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
                     <DataGridTemplateColumn Header="응답" MinWidth="96" Width="96" SortMemberPath="Pair.Elapsed">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -950,7 +950,7 @@
                         </DataTemplate>
                       </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="본문" Binding="{Binding Preview}" Width="*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
+                    <DataGridTextColumn Header="본문" Binding="{Binding Preview}" Width="*" MinWidth="90" nexa:TableAppearance.TextKind="Code" />
                   </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="ViewerEmptyText" Style="{StaticResource Nx.Muted}" Margin="24,70,24,8" HorizontalAlignment="Center" VerticalAlignment="Top"

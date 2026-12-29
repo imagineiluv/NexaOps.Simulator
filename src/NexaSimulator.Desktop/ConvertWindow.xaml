@@ -118,7 +118,7 @@
                 <DataGridTextColumn Header="이름" Binding="{Binding Title}" Width="*" MinWidth="100" />
                 <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="66" nexa:TableAppearance.TextKind="Code" />
                 <DataGridTextColumn Header="건수" Binding="{Binding Count}" Width="56" nexa:TableAppearance.TextKind="Code" />
-                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="지금 SMD" Width="124" SortMemberPath="State" Binding="{Binding State}" ToneBinding="{Binding Tone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
+                <nexa:TableStatusColumn ElementStyle="{StaticResource StateBadge}" Header="지금 SMD" MinWidth="124" Width="124" SortMemberPath="State" Binding="{Binding State}" ToneBinding="{Binding Tone, Converter={x:Static controls:SimulatorIcons.ToTone}}" />
               </DataGrid.Columns>
             </DataGrid>
             <TextBlock x:Name="EmptyText" Style="{StaticResource Nx.Muted}" Margin="24,64,24,8" HorizontalAlignment="Center" VerticalAlignment="Top" TextAlignment="Center"
