@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace NexaEmulator.Desktop.Controls
+namespace NexaOps.Common.Wpf
 {
     /// <summary>
     /// 탭 위의 도구 줄. 첫째 자식은 왼쪽(찾기, 거르기), 둘째 자식은 오른쪽(단추)에 놓는다.

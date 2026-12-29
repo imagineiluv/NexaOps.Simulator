@@ -28,9 +28,6 @@
           <DataTrigger Binding="{Binding Tone}" Value="accent">
             <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
           </DataTrigger>
-          <DataTrigger Binding="{Binding Glyph}" Value="">
-            <Setter Property="Visibility" Value="Collapsed" />
-          </DataTrigger>
         </Style.Triggers>
       </Style>
       <Style x:Key="StateCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
@@ -61,81 +58,69 @@
   </UserControl.Resources>
 
   <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition x:Name="ListColumn" Width="252" MinWidth="194" MaxWidth="380"/>
-      <ColumnDefinition Width="*"/>
-    </Grid.ColumnDefinitions>
-    <Border Style="{StaticResource Nx.SideColumn}" Padding="12,14">
-      <DockPanel>
-        <DockPanel DockPanel.Dock="Top">
-          <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-            <nexa:ButtonWidget x:Name="NewButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Add}" Click="OnNew" ToolTip="새 시나리오 (Ctrl+N)" AutomationProperties.Name="새 시나리오"/>
-            <nexa:ButtonWidget x:Name="OpenButton" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Click="OnOpen" ToolTip="시나리오 열기 (Ctrl+O)" AutomationProperties.Name="시나리오 열기"/>
-            <nexa:ButtonWidget x:Name="FolderButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Call}" Click="OnFolder" AutomationProperties.Name="시나리오 폴더 열기" ToolTip="시나리오 폴더 열기" />
-          </StackPanel>
-          <TextBlock Text="시나리오" Style="{StaticResource Nx.H2}" VerticalAlignment="Center"/>
-        </DockPanel>
-        <TextBlock x:Name="FolderText" DockPanel.Dock="Top" Style="{StaticResource Nx.Muted}" Margin="0,6,0,10" TextTrimming="CharacterEllipsis"/>
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
-          <TextBox x:Name="FlowSearch" AutomationProperties.Name="시나리오 검색" ToolTip="시나리오 이름 검색" Padding="28,4,8,4" TextChanged="OnFlowSearch"/>
-          <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False"/>
-          <TextBlock x:Name="SearchHint" Text="이름으로 찾기…" Margin="29,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False"/>
-        </Grid>
-          <Border Style="{StaticResource Nx.Card}" common:RoundedClip.IsEnabled="True">
-          <DataGrid x:Name="ScenarioGrid" BorderThickness="0" AutomationProperties.Name="시나리오 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="66" HeadersVisibility="None" HorizontalScrollBarVisibility="Disabled" GridLinesVisibility="None" SelectionMode="Single"
-                    CanUserSortColumns="False" SelectionChanged="OnScenarioSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
-            <DataGrid.ContextMenu>
-              <ContextMenu Opened="OnScenarioMenuOpened">
-                <MenuItem x:Name="RunMenuItem" Header="실행" InputGestureText="F5" Click="OnRun">
-                  <MenuItem.Icon>
-                    <nexa:IconWidget Data="{x:Static nexa:Icons.Play}" Size="14" />
-                  </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="EnableMenuItem" Header="자동 시작 끄기" Click="OnToggleEnabled" />
-                <Separator />
-                <MenuItem x:Name="CopyMenuItem" Header="복사" Click="OnCopy">
-                  <MenuItem.Icon>
-                    <nexa:IconWidget Data="{x:Static nexa:Icons.Copy}" Size="14" />
-                  </MenuItem.Icon>
-                </MenuItem>
-                <MenuItem x:Name="DeleteMenuItem" Header="삭제" Click="OnDelete">
-                  <MenuItem.Icon>
-                    <nexa:IconWidget Data="{x:Static nexa:Icons.Delete}" Size="14" />
-                  </MenuItem.Icon>
-                </MenuItem>
-              </ContextMenu>
-            </DataGrid.ContextMenu>
-            <DataGrid.Columns>
-              <DataGridTemplateColumn Width="*">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <Border Padding="0,4">
-                      <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
-                        <TextBlock Text="{Binding StartText}" Style="{StaticResource Nx.Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                    <DockPanel ToolTip="{Binding StateTip}" Margin="0,3,0,0">
-                      <DockPanel.Style>
-                        <Style TargetType="DockPanel">
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding StateText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </DockPanel.Style>
-                      <nexa:IconWidget Style="{StaticResource StateGlyph}" Data="{Binding Glyph, Converter={x:Static controls:SimulatorIcons.FromGlyph}}" />
-                      <TextBlock Style="{StaticResource StateCell}" Text="{Binding StateText}" FontSize="{StaticResource Nx.FontSmall}" />
-                    </DockPanel>
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-            </DataGrid.Columns>
-          </DataGrid>
-          </Border>
+    <!-- 시나리오 목록. 창이 옆 칸으로 옮겨 놓는다(TakeSidePart). 워크플로우 목록(NexaEmulator)과 같은 모양이다. -->
+    <DockPanel x:Name="SidePart" Margin="12,6,12,10">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <nexa:ButtonWidget x:Name="NewButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Add}" Click="OnNew" ToolTip="새 시나리오 (Ctrl+N)" AutomationProperties.Name="새 시나리오" />
+          <nexa:ButtonWidget x:Name="OpenButton" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Click="OnOpen" ToolTip="시나리오 열기 (Ctrl+O)" AutomationProperties.Name="시나리오 열기" />
+          <nexa:ButtonWidget x:Name="FolderButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Call}" Click="OnFolder" AutomationProperties.Name="시나리오 폴더 열기" ToolTip="시나리오 폴더 열기" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="시나리오" Style="{StaticResource Nx.H2}" />
+          <TextBlock x:Name="FolderText" Style="{StaticResource Nx.Muted}" Margin="10,1,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
       </DockPanel>
-    </Border>
-    <GridSplitter Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" AutomationProperties.Name="시나리오 목록 너비"/>
-    <Grid Grid.Column="1">
+      <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+        <TextBox x:Name="FlowSearch" nexa:Appearance.Placeholder="이름으로 찾기…" AutomationProperties.Name="시나리오 검색" ToolTip="시나리오 이름 검색" Padding="28,6,8,6" TextChanged="OnFlowSearch" />
+        <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
+      </Grid>
+      <ListBox x:Name="ScenarioList" AutomationProperties.Name="시나리오 목록" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               ItemContainerStyle="{DynamicResource SideListItem}" SelectionChanged="OnScenarioSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
+        <ListBox.ContextMenu>
+          <ContextMenu Opened="OnScenarioMenuOpened">
+            <MenuItem x:Name="RunMenuItem" Header="실행" InputGestureText="F5" Click="OnRun">
+              <MenuItem.Icon>
+                <nexa:IconWidget Data="{x:Static nexa:Icons.Play}" Size="14" />
+              </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem x:Name="EnableMenuItem" Header="자동 시작 끄기" Click="OnToggleEnabled" />
+            <Separator />
+            <MenuItem x:Name="CopyMenuItem" Header="복사" Click="OnCopy">
+              <MenuItem.Icon>
+                <nexa:IconWidget Data="{x:Static nexa:Icons.Copy}" Size="14" />
+              </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem x:Name="DeleteMenuItem" Header="삭제" Click="OnDelete">
+              <MenuItem.Icon>
+                <nexa:IconWidget Data="{x:Static nexa:Icons.Delete}" Size="14" />
+              </MenuItem.Icon>
+            </MenuItem>
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <DockPanel>
+                <nexa:IconWidget DockPanel.Dock="Left" Style="{StaticResource StateGlyph}" Data="{Binding Glyph, Converter={x:Static controls:SimulatorIcons.FromGlyph}}" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" common:TrimmedToolTip.IsEnabled="True" />
+              </DockPanel>
+              <TextBlock Text="{Binding StartText}" FontSize="{StaticResource Nx.FontSmall}" Foreground="{DynamicResource Nx.TextMuted}" Margin="20,1,0,0" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding StateText}" FontSize="{StaticResource Nx.FontSmall}" Margin="20,1,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding StateTip}">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource StateCell}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding StateText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+    <Grid>
         <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
           <TextBlock Style="{StaticResource Nx.H2}" HorizontalAlignment="Center" Text="시나리오 없음" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,12">
@@ -148,55 +133,52 @@
         <TextBlock x:Name="EditorEmptyText" Style="{StaticResource Nx.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
       <Grid x:Name="EditorPanel" Visibility="Collapsed">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MinWidth="310"/>
-          <ColumnDefinition Width="308" MinWidth="262" MaxWidth="480"/>
+          <ColumnDefinition Width="*" MinWidth="310" />
+          <ColumnDefinition Width="320" MinWidth="280" MaxWidth="560" />
         </Grid.ColumnDefinitions>
         <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="16,10,16,10">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <nexa:ButtonWidget x:Name="CopyButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnCopy" AutomationProperties.Name="고른 시나리오 복사" ToolTip="고른 시나리오 복사" />
-            <nexa:ButtonWidget x:Name="DeleteButton" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDelete" AutomationProperties.Name="고른 시나리오 삭제" ToolTip="고른 시나리오 삭제" />
-              </StackPanel>
-              <TextBox x:Name="NameBox" Style="{StaticResource Nx.TitleBox}" AutomationProperties.Name="시나리오 이름" TextChanged="OnNameChanged"/>
+          <DockPanel DockPanel.Dock="Top" Margin="20,8,16,12">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+              <nexa:ButtonWidget x:Name="DeleteButton" DockPanel.Dock="Right" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDelete" AutomationProperties.Name="고른 시나리오 삭제" ToolTip="고른 시나리오 삭제" />
+              <nexa:ButtonWidget x:Name="CopyButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnCopy" Margin="8,0,0,0" AutomationProperties.Name="고른 시나리오 복사" ToolTip="고른 시나리오 복사" />
+              <TextBox x:Name="NameBox" Style="{StaticResource Nx.TitleBox}" AutomationProperties.Name="시나리오 이름" TextChanged="OnNameChanged" HorizontalAlignment="Left" MinWidth="240" ToolTip="시나리오 이름(누르면 수정)" />
             </DockPanel>
-            <DockPanel Margin="0,6,0,0">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <nexa:ButtonWidget x:Name="CheckWorkflowButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Checklist}" Content="검사" Click="OnCheckGraph" ToolTip="단계와 SMD를 검사하고 실행 없이 워크플로우를 컴파일합니다." Margin="0,0,6,0"/>
-            <nexa:ButtonWidget x:Name="SaveButton" FillMode="Flat" Click="OnSave" AutomationProperties.Name="시나리오 저장"
-                    ToolTip="수정한 시나리오 모두 저장 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" Margin="0,0,8,0" />
-            <Button x:Name="RunButton" DockPanel.Dock="Right" nexa:Appearance.Variant="Primary" Click="OnRun" MinWidth="82" AutomationProperties.Name="실행" ToolTip="실행·중지 (F5)">
+            <common:ToolRowPanel KeepWidth="140">
+              <TextBlock x:Name="RunHint" Style="{StaticResource Nx.Muted}" Margin="7,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               <StackPanel Orientation="Horizontal">
-                <nexa:IconWidget x:Name="RunIcon" Data="{x:Static nexa:Icons.Play}" Size="16" Margin="0,0,6,0" />
-                <TextBlock x:Name="RunText" Text="실행" />
+                <nexa:ButtonWidget x:Name="CheckWorkflowButton" FillMode="Subtle" Icon="{x:Static nexa:Icons.Check}" Content="검사" Click="OnCheckGraph" ToolTip="단계와 SMD 검사. 실행하지 않고 워크플로우만 컴파일" />
+                <nexa:ButtonWidget x:Name="SaveButton" FillMode="Subtle" Click="OnSave" Margin="8,0,0,0" AutomationProperties.Name="시나리오 저장"
+                                   ToolTip="수정한 시나리오 모두 저장 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" />
+                <nexa:ButtonWidget x:Name="RunButton" Variant="Primary" Click="OnRun" Margin="8,0,0,0" Padding="16,6" AutomationProperties.Name="실행" ToolTip="실행·중지 (F5)"
+                                   Content="실행" Icon="{x:Static nexa:Icons.Play}" />
               </StackPanel>
-            </Button>
-              </StackPanel>
-            <TextBlock x:Name="RunHint" Style="{StaticResource Nx.Muted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite" />
-            </DockPanel>
-          </StackPanel>
-          <Grid Background="{DynamicResource Nx.Canvas}" ClipToBounds="True">
+            </common:ToolRowPanel>
+          </DockPanel>
+          <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nx.Border}" Background="{DynamicResource Nx.Canvas}">
+          <Grid ClipToBounds="True">
             <ScrollViewer x:Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           SizeChanged="OnViewport" PreviewMouseWheel="OnCanvasWheel">
               <controls:WorkflowCanvas x:Name="FlowCanvas" HorizontalAlignment="Left" VerticalAlignment="Top"/>
             </ScrollViewer>
             <TextBlock x:Name="StepEmptyText" Text="아래 + 단추로 첫 노드를 추가하세요." Style="{StaticResource Nx.Muted}"
                        IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}"
-                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Padding="6,4" Margin="0,0,0,18" MaxWidth="{Binding ActualWidth, ElementName=CanvasScroll}">
+            <Border Style="{StaticResource FloatingToolbar}">
               <Border.Effect>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.14" Color="{DynamicResource Nx.ShadowColor}"/>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.14" Color="{DynamicResource Nx.ShadowColor}" />
               </Border.Effect>
-              <WrapPanel>
-                <nexa:ButtonWidget x:Name="UndoButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Undo}" ToolTip="단계 되돌리기 (Ctrl+Z)" AutomationProperties.Name="단계 되돌리기" Click="OnUndo" IsEnabled="False"/>
-                <nexa:ButtonWidget x:Name="RedoButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Redo}" ToolTip="단계 다시 하기 (Ctrl+Y)" AutomationProperties.Name="단계 다시 하기" Click="OnRedo" IsEnabled="False"/>
-                <Border Width="1" Margin="6" Background="{DynamicResource Nx.Border}"/>
-                <nexa:ButtonWidget Icon="{x:Static controls:SimulatorIcons.ZoomOut}" ToolTip="축소" AutomationProperties.Name="축소" nexa:Appearance.FillMode="Flat" Click="OnZoomOut"/>
-                <Button x:Name="ZoomLabel" Content="100%" nexa:Appearance.FillMode="Flat" Click="OnActualSize" ToolTip="원래 크기"/>
-                <nexa:ButtonWidget Icon="{x:Static controls:SimulatorIcons.ZoomIn}" ToolTip="확대" AutomationProperties.Name="확대" nexa:Appearance.FillMode="Flat" Click="OnZoomIn"/>
-                <Border Width="1" Margin="6" Background="{DynamicResource Nx.Border}"/>
-                <nexa:ButtonWidget Icon="{x:Static controls:SimulatorIcons.Fit}" Content="화면 맞춤" nexa:Appearance.FillMode="Flat" Click="OnFit"/>
-                <nexa:ButtonWidget Icon="{x:Static controls:SimulatorIcons.Layout}" Content="자동 배치" nexa:Appearance.FillMode="Flat" Click="OnArrange"/>
+              <StackPanel Orientation="Horizontal">
+                <nexa:ButtonWidget x:Name="UndoButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Undo}" ToolTip="되돌리기 (Ctrl+Z)" AutomationProperties.Name="단계 되돌리기" Click="OnUndo" IsEnabled="False" />
+                <nexa:ButtonWidget x:Name="RedoButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Redo}" ToolTip="다시 하기 (Ctrl+Y)" AutomationProperties.Name="단계 다시 하기" Click="OnRedo" IsEnabled="False" />
+                <Border Style="{StaticResource ToolbarSeparator}" />
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.ZoomOut}" ToolTip="작게 (Ctrl+휠)" AutomationProperties.Name="작게" Click="OnZoomOut" />
+                <Button x:Name="ActualSizeButton" nexa:Appearance.FillMode="Flat" Padding="0" BorderThickness="0" Click="OnActualSize" ToolTip="원래 크기" AutomationProperties.Name="원래 크기">
+                  <TextBlock x:Name="ZoomText" Style="{StaticResource ZoomText}" Text="100%" />
+                </Button>
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.ZoomIn}" ToolTip="크게 (Ctrl+휠)" AutomationProperties.Name="크게" Click="OnZoomIn" />
+                <Border Style="{StaticResource ToolbarSeparator}" />
+                <nexa:ButtonWidget x:Name="FitButton" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Fit}" Content="화면 맞춤" ToolTip="화면 맞춤: 노드가 모두 보이게 맞추기" Click="OnFit" />
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Layout}" Content="자동 배치" ToolTip="자동 배치: 실행 순서대로 노드 다시 놓기" Click="OnArrange" />
+                <Border Style="{StaticResource ToolbarSeparator}" />
                 <nexa:ButtonWidget x:Name="AddNodeButton" Icon="{x:Static nexa:Icons.Add}" Variant="Primary" ToolTip="노드 추가" AutomationProperties.Name="노드 추가" Click="OnAddMenu">
                   <nexa:ButtonWidget.ContextMenu>
                     <ContextMenu>
@@ -207,80 +189,131 @@
                     </ContextMenu>
                   </nexa:ButtonWidget.ContextMenu>
                 </nexa:ButtonWidget>
-              </WrapPanel>
+              </StackPanel>
             </Border>
           </Grid>
+          </Border>
         </DockPanel>
         <Border Grid.Column="1" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1,0,0,0">
           <TabControl x:Name="InspectorTabs" Padding="0">
             <TabItem Header="속성">
-              <DockPanel Margin="14,12">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="-9,0,0,10">
-              <nexa:ButtonWidget x:Name="DuplicateStepButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnDuplicateStep" AutomationProperties.Name="고른 단계 복제" ToolTip="고른 단계 복제 (Ctrl+D)" />
-              <nexa:ButtonWidget x:Name="MoveUpButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronUp}" Click="OnMoveUp" AutomationProperties.Name="단계 위로" ToolTip="위로 (Alt+↑)" />
-              <nexa:ButtonWidget x:Name="MoveDownButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronDown}" Click="OnMoveDown" AutomationProperties.Name="단계 아래로" ToolTip="아래로 (Alt+↓)" />
-              <nexa:ButtonWidget x:Name="DeleteStepButton" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDeleteStep" AutomationProperties.Name="고른 단계 삭제" ToolTip="고른 단계 삭제 (Delete)" />
-                </StackPanel>
-            <ScrollViewer  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel x:Name="StepPanel" Margin="0,0,4,0">
-                <TextBlock x:Name="GraphHelp" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"
-                           Text="노드를 선택하면 여기에서 편집할 수 있습니다. 카드를 끌어 위치를 바꾸고 휠로 확대하거나 축소하세요. 실행 순서는 연결 탭에서 변경합니다."/>
-                <TextBlock x:Name="StepTitle" FontWeight="SemiBold" Margin="0,2,0,8" />
-                <TextBlock x:Name="StepProblem" Style="{StaticResource FieldProblem}" Margin="0,0,0,8" />
-                <StackPanel x:Name="MessageField" Margin="0,0,0,8">
-                  <TextBlock x:Name="MessageCaption" Style="{StaticResource Caption}" Text="메시지" />
-                  <ComboBox x:Name="MessageBox" AutomationProperties.Name="메시지" DisplayMemberPath="Label" SelectionChanged="OnMessageChanged" MaxDropDownHeight="360" />
-                </StackPanel>
-                <StackPanel x:Name="ReplyField" Margin="0,0,0,8">
-                  <TextBlock Style="{StaticResource Caption}" Text="확인할 답" />
-                  <ComboBox x:Name="ReplyBox" AutomationProperties.Name="확인할 답" DisplayMemberPath="Label" SelectionChanged="OnReplyChanged" />
-                </StackPanel>
-                <StackPanel x:Name="AnswerField" Margin="0,0,0,8">
-                  <TextBlock Style="{StaticResource Caption}" Text="보낼 답" />
-                  <ComboBox x:Name="AnswerBox" AutomationProperties.Name="보낼 답" DisplayMemberPath="Label" SelectionChanged="OnAnswerChanged" />
-                </StackPanel>
-                <CheckBox x:Name="ValuesBox" Content="SMD에 적힌 값과도 비교" Margin="0,0,0,10" Click="OnValuesChanged" ToolTip="끄면 형식, 길이, 항목 수만 비교" />
-                <StackPanel x:Name="RepeatField" Margin="0,0,0,8">
-                  <TextBlock Style="{StaticResource Caption}" Text="되풀이 횟수(0이면 중지할 때까지)" />
-                  <TextBox x:Name="RepeatBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="되풀이 횟수" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnRepeatChanged" />
-                  <TextBlock x:Name="RepeatProblem" Style="{StaticResource FieldProblem}" />
-                </StackPanel>
-                <StackPanel x:Name="ConditionField" Margin="0,0,0,8">
-                  <TextBlock Style="{StaticResource Caption}" Text="앞에서 받은 값" />
-                  <ComboBox x:Name="ConditionItemBox" AutomationProperties.Name="앞에서 받은 값" DisplayMemberPath="Label" SelectionChanged="OnConditionItemChanged" MaxDropDownHeight="360" Margin="0,0,0,8" />
-                  <Grid>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="StepPanel" Margin="20,18,20,20">
+                <TextBlock x:Name="GraphHelp" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Visibility="Collapsed"
+                           Text="노드를 누르면 여기에 속성 표시. 카드를 끌면 이동, Delete 키로 삭제. 빈 곳을 끌면 화면 이동, 휠로 확대·축소. 실행 순서는 연결 탭에서 변경." />
+                <StackPanel x:Name="StepDetails">
+                <DockPanel>
+                  <nexa:IconWidget DockPanel.Dock="Left" x:Name="StepIcon" Size="20" Foreground="{DynamicResource Nx.Accent}" Margin="0,0,10,0" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,-4,-8,-4">
+                    <nexa:ButtonWidget x:Name="DuplicateStepButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnDuplicateStep" AutomationProperties.Name="고른 단계 복제" ToolTip="고른 단계 복제 (Ctrl+D)" />
+                    <nexa:ButtonWidget x:Name="MoveUpButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronUp}" Click="OnMoveUp" AutomationProperties.Name="단계 위로" ToolTip="위로 (Alt+↑)" />
+                    <nexa:ButtonWidget x:Name="MoveDownButton" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronDown}" Click="OnMoveDown" AutomationProperties.Name="단계 아래로" ToolTip="아래로 (Alt+↓)" />
+                  </StackPanel>
+                  <TextBlock x:Name="StepTitle" FontSize="{StaticResource Nx.FontTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock x:Name="StepProblem" Style="{StaticResource FieldProblem}" Margin="0,8,0,0" />
+                <Border Style="{StaticResource Nx.Divider}" />
+                <Grid x:Name="MessageField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="MessageCaption" Style="{StaticResource Nx.FormLabel}" Text="메시지" />
+                  <ComboBox Grid.Column="1" x:Name="MessageBox" AutomationProperties.Name="메시지" DisplayMemberPath="Label" SelectionChanged="OnMessageChanged" MaxDropDownHeight="360" />
+                </Grid>
+                <Grid x:Name="ReplyField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="확인할 답" />
+                  <ComboBox Grid.Column="1" x:Name="ReplyBox" AutomationProperties.Name="확인할 답" DisplayMemberPath="Label" SelectionChanged="OnReplyChanged" />
+                </Grid>
+                <Grid x:Name="AnswerField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="보낼 답" />
+                  <ComboBox Grid.Column="1" x:Name="AnswerBox" AutomationProperties.Name="보낼 답" DisplayMemberPath="Label" SelectionChanged="OnAnswerChanged" />
+                </Grid>
+                <nexa:SwitchWidget x:Name="ValuesBox" Content="SMD에 적힌 값과도 비교" Margin="0,4,0,12" Click="OnValuesChanged" ToolTip="끄면 형식, 길이, 항목 수만 비교" />
+                <Grid x:Name="RepeatField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="되풀이 횟수" />
+                  <TextBox Grid.Column="1" x:Name="RepeatBox" AutomationProperties.Name="되풀이 횟수" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnRepeatChanged" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="0이면 중지할 때까지" />
+                  <TextBlock x:Name="RepeatProblem" Grid.Row="2" Grid.Column="1" Style="{StaticResource FieldProblem}" />
+                </Grid>
+                <StackPanel x:Name="ConditionField">
+                  <Grid Style="{StaticResource Nx.FormRow}">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="136" />
+                      <ColumnDefinition Width="104" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,8,0">
-                      <TextBlock Style="{StaticResource Caption}" Text="비교" />
-                      <ComboBox x:Name="ConditionOperatorBox" AutomationProperties.Name="비교" DisplayMemberPath="Label" SelectionChanged="OnConditionOperatorChanged" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1">
-                      <TextBlock Style="{StaticResource Caption}" Text="비교할 값" />
-                      <TextBox x:Name="ConditionValueBox" AutomationProperties.Name="비교할 값" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnConditionValueChanged" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource Nx.FormLabel}" Text="앞에서 받은 값" />
+                    <ComboBox Grid.Column="1" x:Name="ConditionItemBox" AutomationProperties.Name="앞에서 받은 값" DisplayMemberPath="Label" SelectionChanged="OnConditionItemChanged" MaxDropDownHeight="360" />
                   </Grid>
-                  <TextBlock x:Name="ConditionProblem" Style="{StaticResource FieldProblem}" />
-                  <TextBlock Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" TextWrapping="Wrap" Margin="0,6,0,0"
+                  <Grid Style="{StaticResource Nx.FormRow}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="104" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Nx.FormLabel}" Text="비교" />
+                    <ComboBox Grid.Column="1" x:Name="ConditionOperatorBox" AutomationProperties.Name="비교" DisplayMemberPath="Label" SelectionChanged="OnConditionOperatorChanged" />
+                  </Grid>
+                  <Grid Style="{StaticResource Nx.FormRow}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="104" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Nx.FormLabel}" Text="비교할 값" />
+                    <TextBox Grid.Column="1" x:Name="ConditionValueBox" AutomationProperties.Name="비교할 값" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnConditionValueChanged" />
+                  </Grid>
+                  <TextBlock x:Name="ConditionProblem" Style="{StaticResource FieldProblem}" Margin="104,-4,0,8" />
+                  <TextBlock Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
                              Text="맞으면 안의 단계 실행, 아니면 건너뜀. 반대 경우의 단계는 비교가 '다름'인 조건으로 따로 묶기." />
                 </StackPanel>
-                <StackPanel x:Name="WithinField" Margin="0,0,0,8">
-                  <TextBlock Style="{StaticResource Caption}" Text="기다리는 시간(0이면 제한 없음)" />
-                  <TextBox x:Name="WithinBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="기다리는 시간" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnWithinChanged"
-                           ToolTip="예: 500ms, 10s, 1m" />
-                  <TextBlock x:Name="WithinProblem" Style="{StaticResource FieldProblem}" />
-                </StackPanel>
-                <StackPanel x:Name="DelayField" Margin="0,0,0,8">
-                  <TextBlock x:Name="DelayCaption" Style="{StaticResource Caption}" Text="시작 전 쉬는 시간" />
-                  <TextBox x:Name="DelayBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="쉬는 시간" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnDelayChanged"
-                           ToolTip="예: 500ms, 10s, 1m" />
-                  <TextBlock x:Name="DelayProblem" Style="{StaticResource FieldProblem}" />
-                </StackPanel>
-                <Button x:Name="UngroupButton" Content="묶음 풀기" HorizontalAlignment="Left" Click="OnUngroup" ToolTip="안의 단계는 그대로 두고 묶음만 없애기" />
+                <Grid x:Name="WithinField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock Style="{StaticResource Nx.FormLabel}" Text="기다리는 시간" />
+                  <TextBox Grid.Column="1" x:Name="WithinBox" AutomationProperties.Name="기다리는 시간" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnWithinChanged" ToolTip="예: 500ms, 10s, 1m" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="0이면 제한 없음" />
+                  <TextBlock x:Name="WithinProblem" Grid.Row="2" Grid.Column="1" Style="{StaticResource FieldProblem}" />
+                </Grid>
+                <Grid x:Name="DelayField" Style="{StaticResource Nx.FormRow}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock x:Name="DelayCaption" Style="{StaticResource Nx.FormLabel}" Text="시작 전 쉬는 시간" />
+                  <TextBox Grid.Column="1" x:Name="DelayBox" AutomationProperties.Name="쉬는 시간" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnDelayChanged" ToolTip="예: 500ms, 10s, 1m" />
+                  <TextBlock x:Name="DelayProblem" Grid.Row="2" Grid.Column="1" Style="{StaticResource FieldProblem}" />
+                </Grid>
+                <Button x:Name="UngroupButton" Content="묶음 풀기" HorizontalAlignment="Left" Margin="0,4,0,8" Click="OnUngroup" ToolTip="안의 단계는 그대로 두고 묶음만 없애기" />
                 <StackPanel x:Name="SetField">
-                  <TextBlock Style="{StaticResource Caption}" Text="보낼 값(빈 칸이면 SMD 값)" />
+                  <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,6" Text="보낼 값(빈 칸이면 SMD 값)" />
                   <ItemsControl x:Name="ValueList" AutomationProperties.Name="보낼 값" Focusable="False">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
@@ -315,50 +348,53 @@
                   <TextBlock Style="{StaticResource Nx.Muted}" FontSize="{StaticResource Nx.FontSmall}" TextWrapping="Wrap" Margin="0,2,0,0"
                              Text="{}{n}: 되풀이 번호, {n:000}: 세 자리로, {now}: 지금 시각, ↓ 단추: 앞 단계에서 받은 값" />
                 </StackPanel>
+                <nexa:ButtonWidget x:Name="DeleteStepButton" FillMode="Outline" Variant="Danger" HorizontalAlignment="Left" Margin="0,14,0,0" Content="단계 삭제" Icon="{x:Static nexa:Icons.Delete}"
+                                   Click="OnDeleteStep" AutomationProperties.Name="고른 단계 삭제" ToolTip="고른 단계 삭제 (Delete)" />
+                </StackPanel>
               </StackPanel>
-            </ScrollViewer>
-              </DockPanel>
+              </ScrollViewer>
             </TabItem>
             <TabItem Header="트리거">
-              <StackPanel Margin="16,16">
-            <StackPanel Style="{StaticResource Field}">
-              <TextBlock Style="{StaticResource Caption}" Text="시작" />
-              <ComboBox x:Name="StartBox" Width="216" AutomationProperties.Name="시작하는 때" SelectionChanged="OnStartChanged">
-                <ComboBoxItem Content="직접 실행" />
-                <ComboBoxItem Content="연결될 때마다" />
-                <ComboBoxItem Content="첫 메시지를 받을 때마다" />
-                <ComboBoxItem Content="일정 간격마다" />
-              </ComboBox>
-            </StackPanel>
-            <StackPanel x:Name="EveryField" Style="{StaticResource Field}" Visibility="Collapsed">
-              <TextBlock Style="{StaticResource Caption}" Text="간격" />
-              <TextBox x:Name="EveryBox" Width="72" AutomationProperties.Name="시작 간격" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnEveryChanged"
-                       ToolTip="예: 500ms, 10s, 1m. 100ms 이상" />
-            </StackPanel>
-            <CheckBox x:Name="EnabledBox" Content="자동 시작" VerticalAlignment="Bottom" Margin="4,0,10,13" Click="OnEnabledChanged" ToolTip="끄면 '실행'을 누를 때만 시작" />
-            <TextBlock x:Name="StartProblem" Style="{StaticResource FieldProblem}" VerticalAlignment="Bottom" Margin="0,0,0,14" />
-              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="20,18,20,20">
+                  <TextBlock Text="실행 시점 설정" Style="{StaticResource Nx.Muted}" />
+                  <TextBlock Text="종류" Style="{StaticResource Nx.FieldLabel}" />
+                  <ComboBox x:Name="StartBox" AutomationProperties.Name="시작하는 때" SelectionChanged="OnStartChanged">
+                    <ComboBoxItem Content="직접 실행" />
+                    <ComboBoxItem Content="연결될 때마다" />
+                    <ComboBoxItem Content="첫 메시지를 받을 때마다" />
+                    <ComboBoxItem Content="일정 간격마다" />
+                  </ComboBox>
+                  <StackPanel x:Name="EveryField" Visibility="Collapsed">
+                    <TextBlock Text="간격" Style="{StaticResource Nx.FieldLabel}" />
+                    <TextBox x:Name="EveryBox" AutomationProperties.Name="시작 간격" FontFamily="{StaticResource Nx.MonoFont}" TextChanged="OnEveryChanged"
+                             ToolTip="예: 500ms, 10s, 1m. 100ms 이상" />
+                  </StackPanel>
+                  <TextBlock x:Name="StartProblem" Style="{StaticResource FieldProblem}" />
+                  <nexa:SwitchWidget x:Name="EnabledBox" Content="자동 시작" Margin="0,18,0,0" Click="OnEnabledChanged" ToolTip="끄면 '실행'을 누를 때만 시작" />
+                </StackPanel>
+              </ScrollViewer>
             </TabItem>
             <TabItem Header="연결">
-              <DockPanel Margin="14,12">
-                <TextBlock Style="{StaticResource Nx.Muted}" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
+              <DockPanel Margin="20,18,20,20">
+                <TextBlock Style="{StaticResource Nx.Muted}" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,12"
                            Text="위에서 아래로 실행. 여러 단계를 골라 되풀이나 조건으로 묶기 가능."/>
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                   <Button Content="위로" Click="OnMoveUp" IsEnabled="{Binding IsEnabled, ElementName=MoveUpButton}" Margin="0,0,6,0"/>
                   <Button Content="아래로" Click="OnMoveDown" IsEnabled="{Binding IsEnabled, ElementName=MoveDownButton}" Margin="0,0,6,0"/>
                   <Button Content="속성 열기" Click="OnInspect" IsEnabled="{Binding IsEnabled, ElementName=DuplicateStepButton}"/>
                 </StackPanel>
-                <WrapPanel DockPanel.Dock="Top" Margin="-13,0,0,8">
-              <nexa:ButtonWidget x:Name="AddSendButton" FillMode="Flat" Click="OnAddSend" AutomationProperties.Name="보내기 추가" ToolTip="메시지를 보내고 답을 확인하는 단계 추가" Content="보내기 추가" Icon="{x:Static controls:SimulatorIcons.Sent}" />
-              <nexa:ButtonWidget x:Name="AddReceiveButton" FillMode="Flat" Click="OnAddReceive" AutomationProperties.Name="받기 추가" ToolTip="메시지를 기다렸다가 답하는 단계 추가" Content="받기 추가" Icon="{x:Static controls:SimulatorIcons.Received}" />
-              <nexa:ButtonWidget x:Name="AddDelayButton" FillMode="Flat" Click="OnAddDelay" AutomationProperties.Name="쉬기 추가" ToolTip="정한 시간만큼 쉬는 단계 추가" Content="쉬기 추가" Icon="{x:Static controls:SimulatorIcons.Clock}" />
-              <nexa:ButtonWidget x:Name="GroupButton" FillMode="Flat" Click="OnGroup" AutomationProperties.Name="되풀이로 묶기"
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,-8,6">
+              <nexa:ButtonWidget x:Name="AddSendButton" FillMode="Subtle" Margin="0,0,8,8" Click="OnAddSend" AutomationProperties.Name="보내기 추가" ToolTip="메시지를 보내고 답을 확인하는 단계 추가" Content="보내기 추가" Icon="{x:Static controls:SimulatorIcons.Sent}" />
+              <nexa:ButtonWidget x:Name="AddReceiveButton" FillMode="Subtle" Margin="0,0,8,8" Click="OnAddReceive" AutomationProperties.Name="받기 추가" ToolTip="메시지를 기다렸다가 답하는 단계 추가" Content="받기 추가" Icon="{x:Static controls:SimulatorIcons.Received}" />
+              <nexa:ButtonWidget x:Name="AddDelayButton" FillMode="Subtle" Margin="0,0,8,8" Click="OnAddDelay" AutomationProperties.Name="쉬기 추가" ToolTip="정한 시간만큼 쉬는 단계 추가" Content="쉬기 추가" Icon="{x:Static controls:SimulatorIcons.Clock}" />
+              <nexa:ButtonWidget x:Name="GroupButton" FillMode="Subtle" Margin="0,0,8,8" Click="OnGroup" AutomationProperties.Name="되풀이로 묶기"
                       ToolTip="고른 단계를 묶어 여러 번 되풀이. Ctrl·Shift로 여러 줄 선택" Content="되풀이로 묶기" Icon="{x:Static controls:SimulatorIcons.Repeat}" />
-              <nexa:ButtonWidget x:Name="GroupIfButton" FillMode="Flat" Click="OnGroupIf" AutomationProperties.Name="조건으로 묶기"
+              <nexa:ButtonWidget x:Name="GroupIfButton" FillMode="Subtle" Margin="0,0,8,8" Click="OnGroupIf" AutomationProperties.Name="조건으로 묶기"
                       ToolTip="고른 단계를 묶어 앞에서 받은 값이 맞을 때만 실행. Ctrl·Shift로 여러 줄 선택" Content="조건으로 묶기" Icon="{x:Static controls:SimulatorIcons.Branch}" />
                 </WrapPanel>
                 <Border BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" common:RoundedClip.IsEnabled="True">
-                <DataGrid x:Name="StepGrid" BorderThickness="0" AutomationProperties.Name="단계 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="48" SelectionMode="Extended" HorizontalScrollBarVisibility="Disabled"
+                <DataGrid x:Name="StepGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutomationProperties.Name="단계 목록" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="48" SelectionMode="Extended" HorizontalScrollBarVisibility="Disabled"
                           CanUserSortColumns="False" SelectionChanged="OnStepSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
                   <DataGrid.ContextMenu>
                     <ContextMenu Opened="OnStepMenuOpened">
@@ -400,7 +436,7 @@
             </TabItem>
           </TabControl>
         </Border>
-        <GridSplitter Grid.Column="1" HorizontalAlignment="Left" Style="{StaticResource Nx.ColumnSplitter}" AutomationProperties.Name="속성 너비"/>
+        <GridSplitter Grid.Column="1" HorizontalAlignment="Left" Margin="-3,0,0,0" Style="{StaticResource Nx.ColumnSplitter}" AutomationProperties.Name="속성 칸 너비" />
       </Grid>
     </Grid>
   </Grid>

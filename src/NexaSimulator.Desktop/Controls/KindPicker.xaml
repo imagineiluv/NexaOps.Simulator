@@ -11,7 +11,7 @@
     <nexa:ButtonWidget x:Name="OpenButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Search}" HorizontalAlignment="Right" FontSize="{StaticResource Nx.FontSmall}"
             Focusable="False" Width="28" MinWidth="0" Padding="0" Click="OnOpenClick" AutomationProperties.Name="메시지 종류 모두 보기" ToolTip="모두 보기 (Ctrl+Space)" />
     <Popup x:Name="List" PlacementTarget="{Binding ElementName=Box}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" Focusable="False">
-      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="8" Margin="0,4,8,8" Padding="4" Width="380">
+      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" Margin="0,4,8,8" Padding="4" Width="380">
         <Border.Effect>
           <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.18" />
         </Border.Effect>

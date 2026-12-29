@@ -22,16 +22,11 @@
             <nexa:ThemeAlias Key="Nx.TextSubtle" For="{x:Static nexa:ThemeKeys.MutedText}" />
           </nexa:NexaTheme.Aliases>
         </nexa:NexaTheme>
+        <ResourceDictionary Source="/NexaOps.Common.Wpf;component/Themes/Shared.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <!-- GridLayout이 머리글 메뉴에 쓰는 이름이다. 이 창에서는 이 창의 테마로 보인다. -->
       <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
-
-      <Style x:Key="Cell" TargetType="TextBlock">
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="nexa:TrimmedText.ShowsToolTip" Value="True" />
-      </Style>
     </ResourceDictionary>
   </Window.Resources>
 
@@ -126,15 +121,17 @@
         </DockPanel>
       </nexa:CardWidget>
 
-      <DataGrid x:Name="RowsGrid" AutomationProperties.Name="바꿀 곳" AutoGenerateColumns="False" CanUserAddRows="False"
-                CanUserDeleteRows="False" IsReadOnly="True" MinHeight="96" nexa:TableAppearance.EmptyText="바꿀 곳 없음">
-        <DataGrid.Columns>
-          <DataGridTextColumn x:Name="FileColumn" Header="파일" Binding="{Binding File}" Width="*" MinWidth="110" />
-          <DataGridTextColumn Header="자리" Binding="{Binding Change.Where}" Width="*" MinWidth="110" />
-          <DataGridTextColumn Header="지금" Binding="{Binding Change.Before}" Width="1.6*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
-          <DataGridTextColumn Header="바꾼 뒤" Binding="{Binding Change.After}" Width="1.6*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
-        </DataGrid.Columns>
-      </DataGrid>
+      <Border Style="{StaticResource Pane}" MinHeight="96">
+        <DataGrid x:Name="RowsGrid" BorderThickness="0" AutomationProperties.Name="바꿀 곳" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserDeleteRows="False" IsReadOnly="True" nexa:TableAppearance.EmptyText="바꿀 곳 없음">
+          <DataGrid.Columns>
+            <DataGridTextColumn x:Name="FileColumn" Header="파일" Binding="{Binding File}" Width="*" MinWidth="110" />
+            <DataGridTextColumn Header="자리" Binding="{Binding Change.Where}" Width="*" MinWidth="110" />
+            <DataGridTextColumn Header="지금" Binding="{Binding Change.Before}" Width="1.6*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
+            <DataGridTextColumn Header="바꾼 뒤" Binding="{Binding Change.After}" Width="1.6*" MinWidth="120" nexa:TableAppearance.TextKind="Code" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
     </DockPanel>
     <nexa:DialogWidget.Buttons>
       <Button x:Name="CancelButton" Content="취소" IsCancel="True" />

@@ -27,7 +27,7 @@
       <ItemsControl x:Name="Items" Focusable="False" controls:TagPicker.Picked="OnCellPicked" controls:TagPicker.Committed="OnCellCommitted">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Background="{DynamicResource Nx.SurfaceAlt}" CornerRadius="6" Padding="6" Margin="0,0,0,6">
+            <Border Background="{DynamicResource Nx.SurfaceAlt}" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" Padding="6" Margin="0,0,0,6">
               <StackPanel>
                 <DockPanel>
                   <nexa:ButtonWidget DockPanel.Dock="Right" FillMode="Flat" MinWidth="24" Width="26" Icon="{x:Static nexa:Icons.Close}" Click="OnRemove" ToolTip="이 줄 빼기" AutomationProperties.Name="이 줄 빼기" />

@@ -652,7 +652,7 @@ namespace NexaSimulator.Tests
                 host.Start();
                 await Within(up.Task);
                 await TestSupport.EventuallyAsync(() => On(() => window.IsConnected), "창이 연결되지 않았다");
-                _wpf.Run(() => Assert.Equal("연결됨", ((TextBlock)window.FindName("StateText")).Text));
+                _wpf.Run(() => Assert.Equal("연결됨", ((StatusBadgeWidget)window.FindName("StateText")).Text));
 
                 // 호스트가 물으면 SMD에 적힌 답을 스스로 보낸다.
                 var reply = await Within(host.SendAsync(1, 1, true, null));
@@ -712,7 +712,7 @@ namespace NexaSimulator.Tests
                     Assert.StartsWith("받은 S2F41", bar.Title);
                     Assert.Contains("형식이 SMD 정의와 다르다", bar.Title);
                     Assert.Contains("개", bar.Detail);
-                    Assert.Equal("형식 다름 1", ((TextBlock)window.FindName("LiveDifferentText")).Text);
+                    Assert.Equal("형식 다름 1", ((StatusBadgeWidget)window.FindName("LiveDifferentPill")).Text);
                     Assert.Equal(Visibility.Visible, ((FrameworkElement)window.FindName("LiveDifferentPill")).Visibility);
                     bar.Close();
                 });
@@ -720,7 +720,7 @@ namespace NexaSimulator.Tests
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 9, "두 번째 메시지가 보이지 않는다");
                 _wpf.Run(() =>
                 {
-                    Assert.Equal("형식 다름 2", ((TextBlock)window.FindName("LiveDifferentText")).Text);
+                    Assert.Equal("형식 다름 2", ((StatusBadgeWidget)window.FindName("LiveDifferentPill")).Text);
                     Assert.False(((NoticeBarWidget)window.FindName("NoticeBar")).IsOpen);
                 });
             }
@@ -1097,9 +1097,9 @@ namespace NexaSimulator.Tests
 
                 Box(window, "ReplyDelayBox").Text = "300";
                 Assert.Equal(Visibility.Visible, Shown(window, "DelayChip"));
-                Assert.Equal("응답 지연 300ms", ((TextBlock)window.FindName("DelayChipText")).Text);
+                Assert.Equal("응답 지연 300ms", ((StatusBadgeWidget)window.FindName("DelayChip")).Text);
                 ((ComboBox)window.FindName("ReplyFaultBox")).SelectedIndex = (int)ReplyFault.S9F7;
-                Assert.Equal("틀린 응답: S9F7 틀린 데이터", ((TextBlock)window.FindName("FaultChipText")).Text);
+                Assert.Equal("틀린 응답: S9F7 틀린 데이터", ((StatusBadgeWidget)window.FindName("FaultChip")).Text);
                 var hold = (CheckBox)window.FindName("HoldSelectBox");
                 hold.IsChecked = true;
                 hold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

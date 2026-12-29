@@ -49,74 +49,14 @@
       </Style>
       <!-- 표 머리글 메뉴(GridLayout)가 이 이름으로 찾는다. -->
       <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
-
-      <!-- 하나만 고르는 붙은 단추. 바깥 테두리는 SegmentGroup이 그린다. -->
-      <Style x:Key="SegmentGroup" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Nx.BorderStrong}" />
-        <Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" />
-        <Setter Property="Padding" Value="2" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-      </Style>
-      <!-- 서로 붙은 것과 상태 줄처럼 낮은 곳의 초점 테두리. 바깥에 그리면 잘리므로 안쪽에 그린다. -->
-      <Style x:Key="FocusInside">
-        <Setter Property="Control.Template">
-          <Setter.Value>
-            <ControlTemplate>
-              <Rectangle RadiusX="3" RadiusY="3" StrokeThickness="2" SnapsToDevicePixels="True"
-                         Stroke="{DynamicResource {x:Static nexa:ThemeKeys.FocusRing}}" />
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-      <Style x:Key="Segment" TargetType="RadioButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInside}" />
-        <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.MutedText}}" />
-        <Setter Property="Padding" Value="10,0" />
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="MinWidth" Value="30" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="RadioButton">
-              <Grid>
-                <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <!-- 고대비에서는 고른 칸의 바탕색이 옆과 같다. 탭처럼 아래 선으로 보인다. -->
-                <Rectangle x:Name="Mark" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
-                           Fill="{DynamicResource {x:Static nexa:ThemeKeys.Primary}}" />
-              </Grid>
-              <ControlTemplate.Triggers>
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
-                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
-                  </MultiDataTrigger.Conditions>
-                  <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Hover}}" />
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Selected}}" />
-                  <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SelectedText}}" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-
-    
     </ResourceDictionary>
   </Window.Resources>
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0" Padding="20,12">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="CloseButton" Content="닫기" IsCancel="True" Click="OnClose" MinWidth="72" Margin="0,0,8,0" />
           <Button x:Name="HistoryButton" Content="전송 이력" IsEnabled="False" Click="OnHistory" ToolTip="회차별 전송 결과와 HTML 보고서" Margin="0,0,8,0"/>
-          <Button x:Name="CloseButton" nexa:Appearance.FillMode="Flat" Content="닫기" IsCancel="True" Click="OnClose" Margin="0,0,8,0" />
           <Button x:Name="LocateButton" Content="오류 위치로" Click="OnLocate" Visibility="Collapsed" Margin="0,0,8,0"/>
           <Button x:Name="PreviewButton" Content="미리보기" Click="OnPreview" Margin="0,0,8,0" ToolTip="실제 송신 없이 회차별 값과 본문을 확인합니다."/>
           <Button x:Name="ConnectButton" Content="연결 시작" Click="OnConnect" Margin="0,0,8,0" ToolTip="메인 창의 연결 설정으로 연결 시작" />
@@ -149,17 +89,19 @@
         <TextBlock Text="오류 시 중지" Style="{StaticResource Nx.Muted}" VerticalAlignment="Center" Margin="22,0,0,0"/>
       </StackPanel>
     </Border>
-    <DockPanel DockPanel.Dock="Top" Background="{DynamicResource Nx.Surface}" LastChildFill="False" Margin="0,0,0,0">
-      <Button Click="OnToggleSource" x:Name="ToggleSource" nexa:Appearance.FillMode="Flat" Margin="20,8,6,8" Content="원문 접기"/>
-      <Button x:Name="FormatWizardButton" nexa:Appearance.FillMode="Flat" Click="OnFormatWizard" Margin="0,8,6,8" Content="업체 형식 등록…"/>
-      <Button Click="OnRecover" Margin="0,8,6,8" Content="작업 복구" x:Name="RecoverButton" nexa:Appearance.FillMode="Flat" ToolTip="이 PC에 저장된 마지막 편집본 열기"/>
-      <Button Click="OnScenario" Margin="0,8,6,8" Content="시나리오 만들기…" x:Name="ScenarioButton" nexa:Appearance.FillMode="Flat"/>
-      <Button x:Name="UndoButton" Click="OnUndo" Margin="0,8,4,8" nexa:Appearance.FillMode="Flat" Content="실행 취소" ToolTip="Ctrl+Z"/>
-      <Button x:Name="RedoButton" Click="OnRedo" Margin="0,8,6,8" nexa:Appearance.FillMode="Flat" Content="다시 실행" ToolTip="Ctrl+Y"/>
-      <StackPanel x:Name="SenderPicker" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,20,0" VerticalAlignment="Center"
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,0,0,1" Padding="20,12">
+    <DockPanel LastChildFill="False">
+      <TextBlock Text="로그로 보내기" Style="{DynamicResource {x:Static nexa:TextStyles.Title}}" VerticalAlignment="Center" Margin="0,0,14,0" />
+      <Button Click="OnToggleSource" x:Name="ToggleSource" nexa:Appearance.FillMode="Flat" Margin="0,0,4,0" Content="원문 접기"/>
+      <Button x:Name="FormatWizardButton" nexa:Appearance.FillMode="Flat" Click="OnFormatWizard" Margin="0,0,4,0" Content="업체 형식 등록…"/>
+      <Button Click="OnRecover" Margin="0,0,4,0" Content="작업 복구" x:Name="RecoverButton" nexa:Appearance.FillMode="Flat" ToolTip="이 PC에 저장된 마지막 편집본 열기"/>
+      <Button Click="OnScenario" Margin="0,0,4,0" Content="시나리오 만들기…" x:Name="ScenarioButton" nexa:Appearance.FillMode="Flat"/>
+      <Button x:Name="UndoButton" Click="OnUndo" Margin="0,0,4,0" nexa:Appearance.FillMode="Flat" Content="실행 취소" ToolTip="Ctrl+Z"/>
+      <Button x:Name="RedoButton" Click="OnRedo" Margin="0,0,4,0" nexa:Appearance.FillMode="Flat" Content="다시 실행" ToolTip="Ctrl+Y"/>
+      <StackPanel x:Name="SenderPicker" DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center"
                   ToolTipService.ShowOnDisabled="True"
                   ToolTip="로그 전체에 적용됩니다. SEND는 선택한 쪽, RECV는 반대쪽이 보냈습니다. 방향이 없는 메시지에는 적용되지 않습니다. 시뮬레이터 역할은 메인 화면에서 설정합니다.">
-        <TextBlock Text="SEND 보낸 쪽" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <TextBlock Style="{StaticResource Nx.FormLabel}" Text="SEND 보낸 쪽" Margin="0,0,8,0" />
         <Border Style="{StaticResource SegmentGroup}">
           <StackPanel Orientation="Horizontal">
             <RadioButton x:Name="HostSender" Style="{StaticResource Segment}" GroupName="Sender" Content="호스트" Click="OnSenderClick"/>
@@ -169,7 +111,8 @@
       </StackPanel>
       <TextBlock x:Name="DraftStatus" DockPanel.Dock="Right" Margin="8,0,20,0" Style="{StaticResource Nx.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
-    <Grid Margin="20,10,20,10">
+    </Border>
+    <Grid Margin="20,16,20,12">
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="SourceColumn" Width="33*" MinWidth="300" />
         <ColumnDefinition Width="14" />
@@ -213,7 +156,7 @@
               <RowDefinition Height="32*" MinHeight="96" />
               <RowDefinition Height="68*" MinHeight="286" />
             </Grid.RowDefinitions>
-            <DataGrid x:Name="RowGrid" BorderThickness="0,0,0,1" AutomationProperties.Name="보낼 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="32" SelectionMode="Extended"
+            <DataGrid x:Name="RowGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0,0,0,1" AutomationProperties.Name="보낼 메시지" AutoGenerateColumns="False" IsReadOnly="True" RowHeight="32" SelectionMode="Extended"
                       SelectionChanged="OnRowSelected" PreviewKeyDown="OnGridKeyDown" CanUserAddRows="False" CanUserSortColumns="False"
                       PreviewMouseRightButtonDown="OnGridRightButtonDown">
               <DataGrid.ContextMenu>
@@ -261,9 +204,11 @@
                 <TabItem Header="값 편집" FontWeight="Normal">
                   <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4">
-                      <TextBlock Text="찾기" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                      <TextBox x:Name="SearchField" Width="108" TextChanged="OnSearch" AutomationProperties.Name="항목명 또는 값 검색"/>
-                      <CheckBox x:Name="OnlyEdited" Margin="10,0" Content="변경만" Click="OnSearch" VerticalAlignment="Center"/>
+                      <Grid Width="160">
+                        <TextBox x:Name="SearchField" nexa:Appearance.Placeholder="항목, 값으로 찾기…" Padding="28,6,8,6" TextChanged="OnSearch" AutomationProperties.Name="항목명 또는 값 검색"/>
+                        <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
+                      </Grid>
+                      <nexa:SwitchWidget x:Name="OnlyEdited" Margin="12,0" Content="변경만" Click="OnSearch" VerticalAlignment="Center"/>
                       <Button Content="붙여넣기" Click="OnPaste" ToolTip="여러 줄의 값 또는 엑셀의 항목명과 값 두 열을 붙여넣습니다."/>
                       <Button Content="HEX/DEC" Click="OnHex" Margin="4,0" ToolTip="B, U1 바이트 배열 표시 전환"/>
                       <ComboBox Width="112" x:Name="Suggestions" SelectionChanged="OnSuggestion" AutomationProperties.Name="최근 값과 명령" ToolTip="현재 항목의 최근 값 또는 명령 선택"/>
@@ -271,7 +216,7 @@
                     </StackPanel>
                     <Grid>
                     <Border BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" common:RoundedClip.IsEnabled="True">
-                    <DataGrid x:Name="FieldGrid" BorderThickness="0" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" CanUserSortColumns="False"
+                    <DataGrid x:Name="FieldGrid" nexa:TableAppearance.EmptyText="" BorderThickness="0" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" CanUserSortColumns="False"
                               RowHeight="42" SelectionMode="Single" HeadersVisibility="Column" SelectionChanged="OnFieldSelected" AutomationProperties.Name="보낼 값 편집">
                       <DataGrid.Columns>
                         <DataGridTextColumn Header="항목" Binding="{Binding Name}" Width="1.1*"/>

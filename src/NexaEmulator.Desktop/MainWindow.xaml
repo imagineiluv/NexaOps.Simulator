@@ -39,68 +39,11 @@
             <nexa:ThemeAlias Key="Nx.Edge" For="{x:Static nexa:ThemeKeys.MutedText}" />
           </nexa:NexaTheme.Aliases>
         </nexa:NexaTheme>
+        <ResourceDictionary Source="/NexaOps.Common.Wpf;component/Themes/Shared.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <!-- 표 머리글 메뉴(GridLayout)가 이 이름으로 찾는다. -->
       <Style x:Key="Nx.ContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}" />
-
-      <!-- 하나만 고르는 붙은 단추. 바깥 테두리는 SegmentGroup이 그린다. -->
-      <Style x:Key="SegmentGroup" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static nexa:ThemeKeys.ControlBorder}}" />
-        <Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" />
-        <Setter Property="Padding" Value="2" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-      </Style>
-      <!-- 서로 붙은 것과 상태 줄처럼 낮은 곳의 초점 테두리. 바깥에 그리면 잘리므로 안쪽에 그린다. -->
-      <Style x:Key="FocusInside">
-        <Setter Property="Control.Template">
-          <Setter.Value>
-            <ControlTemplate>
-              <Rectangle RadiusX="3" RadiusY="3" StrokeThickness="2" SnapsToDevicePixels="True"
-                         Stroke="{DynamicResource {x:Static nexa:ThemeKeys.FocusRing}}" />
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-      <Style x:Key="Segment" TargetType="RadioButton">
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInside}" />
-        <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.MutedText}}" />
-        <Setter Property="Padding" Value="10,0" />
-        <Setter Property="MinHeight" Value="26" />
-        <Setter Property="MinWidth" Value="30" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="RadioButton">
-              <Grid>
-                <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <!-- 고대비에서는 고른 칸의 바탕색이 옆과 같다. 탭처럼 아래 선으로 보인다. -->
-                <Rectangle x:Name="Mark" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
-                           Fill="{DynamicResource {x:Static nexa:ThemeKeys.Primary}}" />
-              </Grid>
-              <ControlTemplate.Triggers>
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
-                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
-                  </MultiDataTrigger.Conditions>
-                  <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Hover}}" />
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="Face" Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.Selected}}" />
-                  <Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SelectedText}}" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
 
     <!-- 상태 표시: 색만으로 구분하지 않도록 모양(✓ ⏸ ✕ ! ▶)을 같이 쓰고, 읽어 주는 이름과 풍선 도움말을 단다. -->
     <Style x:Key="StatusGlyph" TargetType="{x:Type nexa:IconWidget}">
@@ -247,12 +190,6 @@
       <Setter Property="Fill" Value="{Binding Tag, RelativeSource={RelativeSource Self}}" />
     </Style>
 
-    <Style x:Key="Cell" TargetType="TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-      <Setter Property="common:TrimmedToolTip.IsEnabled" Value="True" />
-    </Style>
-
     <!-- 칸 아래 경고: 노란 글과, 누르면 그 이름으로 고치는 단추 -->
     <DataTemplate x:Key="FieldWarningTemplate">
       <StackPanel Margin="0,4,0,0">
@@ -281,13 +218,6 @@
                               CatalogSource="{Binding CatalogSource}" Label="{Binding Label}" Help="{Binding DisplayName}"
                               AutomationProperties.Name="{Binding Info.DisplayName}" />
     </DataTemplate>
-
-    <Style x:Key="ToolbarSeparator" TargetType="Border">
-      <Setter Property="Width" Value="1" />
-      <Setter Property="Height" Value="20" />
-      <Setter Property="Margin" Value="6,0" />
-      <Setter Property="Background" Value="{DynamicResource Nx.Border}" />
-    </Style>
 
     <!-- 장치 카드의 오른쪽 단추 메뉴. -->
     <ContextMenu x:Key="DeviceMenu" x:Shared="False">
@@ -424,7 +354,7 @@
           <Popup x:Name="NoticePopup" PlacementTarget="{Binding ElementName=NoticeButton}" Placement="Top" VerticalOffset="-6" StaysOpen="False"
                  AllowsTransparency="True" PopupAnimation="Fade" Closed="OnNoticePopupClosed">
             <Border Width="480" MaxHeight="460" Margin="8" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}"
-                    BorderThickness="1" CornerRadius="8" PreviewKeyDown="OnNoticePopupKey">
+                    BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" PreviewKeyDown="OnNoticePopupKey">
               <Border.Effect>
                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.18" />
               </Border.Effect>
@@ -665,7 +595,7 @@
                   <TextBox x:Name="WorkflowNameBox" AutomationProperties.Name="워크플로우 이름" Style="{StaticResource Nx.TitleBox}" TextChanged="OnWorkflowNameChanged" HorizontalAlignment="Left"
                            MinWidth="240" ToolTip="워크플로우 이름(누르면 수정)" />
                 </DockPanel>
-                <controls:ToolRowPanel KeepWidth="140">
+                <common:ToolRowPanel KeepWidth="140">
                   <TextBlock x:Name="WorkflowInfoText" Style="{StaticResource Nx.Muted}" Margin="7,0,0,0" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" common:TrimmedToolTip.IsEnabled="True" />
                   <StackPanel Orientation="Horizontal">
@@ -676,7 +606,7 @@
                     <nexa:ButtonWidget x:Name="RunButton" Variant="Primary" Click="OnRunWorkflow" Margin="8,0,0,0" Padding="16,6"
                             ToolTip="트리거와 관계없이 지금 한 번 실행" Content="실행" Icon="{x:Static nexa:Icons.Play}" />
                   </StackPanel>
-                </controls:ToolRowPanel>
+                </common:ToolRowPanel>
               </DockPanel>
 
               <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nx.Border}"
@@ -722,9 +652,7 @@
                   </StackPanel>
 
                   <!-- 떠 있는 도구 막대 -->
-                  <Border x:Name="CanvasToolbar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
-                          Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1"
-                          CornerRadius="10" Padding="6,4">
+                  <Border x:Name="CanvasToolbar" Style="{StaticResource FloatingToolbar}">
                     <Border.Effect>
                       <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.14" Color="{DynamicResource Nx.ShadowColor}" />
                     </Border.Effect>
@@ -733,7 +661,7 @@
                       <nexa:ButtonWidget x:Name="RedoButton" FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.Redo}" AutomationProperties.Name="다시 하기" ToolTip="다시 하기 (Ctrl+Y)" Click="OnRedo" IsEnabled="False" />
                       <Border Style="{StaticResource ToolbarSeparator}" />
                       <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.ZoomOut}" AutomationProperties.Name="작게" ToolTip="작게 (Ctrl+휠)" Click="OnZoomOut" />
-                      <TextBlock x:Name="ZoomText" Text="100%" Width="44" TextAlignment="Center" VerticalAlignment="Center" FontSize="{StaticResource Nx.FontSmall}" />
+                      <TextBlock x:Name="ZoomText" Style="{StaticResource ZoomText}" Text="100%" />
                       <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.ZoomIn}" AutomationProperties.Name="크게" ToolTip="크게 (Ctrl+휠)" Click="OnZoomIn" />
                       <Border Style="{StaticResource ToolbarSeparator}" />
                       <nexa:ButtonWidget x:Name="FitButton" FillMode="Flat" Click="OnFitCanvas" AutomationProperties.Name="화면 맞춤" ToolTip="화면 맞춤: 노드가 모두 보이게 맞추기" Content="화면 맞춤" Icon="{x:Static controls:EmulatorIcons.Fit}" />
@@ -747,7 +675,7 @@
                   <Popup x:Name="AddNodePopup" PlacementTarget="{Binding ElementName=AddNodeButton}" Placement="Top" VerticalOffset="-8"
                          StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
                     <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1"
-                            CornerRadius="10" Padding="6" Margin="10" Width="300">
+                            CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" Padding="6" Margin="10" Width="300">
                       <Border.Effect>
                         <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.18" />
                       </Border.Effect>
@@ -761,7 +689,7 @@
                                         AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Description}"
                                         Padding="10,8">
                                   <DockPanel>
-                                    <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="7" Background="{DynamicResource Nx.AccentSoft}"
+                                    <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" Background="{DynamicResource Nx.AccentSoft}"
                                             Margin="0,0,12,0" VerticalAlignment="Top">
                                       <nexa:IconWidget Data="{Binding Glyph, Converter={x:Static controls:EmulatorIcons.FromGlyph}}" HorizontalAlignment="Center"
                                                  Foreground="{DynamicResource Nx.Accent}" />
@@ -812,7 +740,7 @@
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
                           <TextBlock Text="노드 유형" Style="{StaticResource Nx.FormLabel}" />
-                          <Border Grid.Column="1" Background="{DynamicResource Nx.SurfaceAlt}" CornerRadius="6" Padding="9,0" MinHeight="32">
+                          <Border Grid.Column="1" Background="{DynamicResource Nx.SurfaceAlt}" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CornerRadius}}" Padding="9,0" MinHeight="32">
                             <TextBlock x:Name="NodeTypeText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        ToolTip="노드 유형은 변경 불가. 다른 유형은 노드를 지우고 새로 추가." />
                           </Border>
@@ -1059,7 +987,7 @@
         <!-- ── 태그 ── -->
         <TabItem Header="태그">
           <DockPanel Margin="16,12,16,12">
-            <controls:ToolRowPanel DockPanel.Dock="Top" Margin="0,0,0,12" KeepWidth="300">
+            <common:ToolRowPanel DockPanel.Dock="Top" Margin="0,0,0,12" KeepWidth="300">
               <DockPanel>
                 <Grid DockPanel.Dock="Left" Width="300" VerticalAlignment="Top">
                   <TextBox x:Name="TagSearchBox" nexa:Appearance.Placeholder="블록, 항목, 주소 검색…" AutomationProperties.Name="태그 검색" Padding="30,6,8,6" TextChanged="OnTagSearchChanged" />
@@ -1102,7 +1030,7 @@
                 <nexa:ButtonWidget FillMode="Subtle" x:Name="SaveMemoryButton" Click="OnSaveMemory" ToolTip="지금 블록 값을 모두 파일(*.memory.json)로 저장" Content="상태 저장…" Icon="{x:Static nexa:Icons.Save}" />
                 <nexa:ButtonWidget FillMode="Subtle" x:Name="LoadMemoryButton" Click="OnLoadMemory" Margin="8,0,0,0" ToolTip="저장한 블록 값을 장치 메모리에 쓰기(에뮬레이터 쪽 쓰기)" Content="상태 불러오기…" Icon="{x:Static controls:EmulatorIcons.Import}" />
               </StackPanel>
-            </controls:ToolRowPanel>
+            </common:ToolRowPanel>
             <Border DockPanel.Dock="Bottom" x:Name="TagWarningsCard" Margin="4,8,0,0">
               <DockPanel>
                 <nexa:IconWidget DockPanel.Dock="Left" x:Name="TagWarningsIcon" Data="{x:Static nexa:Icons.Info}" Margin="0,1,10,0"
@@ -1201,7 +1129,7 @@
             </Grid.RowDefinitions>
 
             <!-- 한 줄에 다 들어가지 않으면 단추가 다음 줄로 내려간다. -->
-            <controls:ToolRowPanel Margin="0,0,0,12">
+            <common:ToolRowPanel Margin="0,0,0,12">
               <!-- 좁은 창에서 다음 줄로 넘어가도 줄 사이가 붙지 않게 항목마다 아래 8을 두고 바깥에서 뺀다. -->
               <WrapPanel Orientation="Horizontal" Margin="0,0,0,-8" VerticalAlignment="Top">
                 <Grid Width="180" Margin="0,0,12,8">
@@ -1249,7 +1177,7 @@
                         Icon="{x:Static nexa:Icons.FolderOpen}" AutomationProperties.Name="기록 파일 폴더 열기" ToolTip="기록 파일 폴더 열기" />
                 <nexa:ButtonWidget FillMode="Subtle" Click="OnClearComm" Margin="8,0,0,0" Content="지우기" Icon="{x:Static nexa:Icons.Delete}" />
               </StackPanel>
-            </controls:ToolRowPanel>
+            </common:ToolRowPanel>
 
             <!-- 통신 이상 넣기(도구 줄의 "통신 이상"으로 펼친다): 중계가 고른 요청에 지연·오류 응답·응답 안 함·깨진 응답·부분 응답을 넣고, 주기마다 연결을 끊는다. -->
             <Border Grid.Row="1" x:Name="FaultCard" Style="{StaticResource Nx.Card}" Padding="16,12" Margin="0,0,0,12" Visibility="Collapsed">

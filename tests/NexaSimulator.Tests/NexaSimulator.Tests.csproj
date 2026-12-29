@@ -83,6 +83,7 @@
     <Compile Include="ProgramTests.cs" />
     <Compile Include="QuestionTests.cs" />
     <Compile Include="ScenarioEditTests.cs" />
+    <Compile Include="SameDesignTests.cs" />
     <Compile Include="ScreenLookTests.cs" />
     <Compile Include="ScenarioTests.cs" />
     <Compile Include="SecsLinkTests.cs" />

@@ -41,7 +41,7 @@ namespace NexaSimulator.Desktop
         public bool IsSmdDirty => _smdDirty;
 
         /// <summary>옆 칸의 가장 좁은 너비. 그룹 칸이 보이면 더 넓게 둔다.</summary>
-        private const double SideWidth = 264, GroupedSideWidth = 424;
+        private const double SideWidth = 296, GroupedSideWidth = 424;
 
         private void InitSmd()
         {
@@ -240,7 +240,6 @@ namespace NexaSimulator.Desktop
         private void RefreshMessages(SmdMessage? select)
         {
             var search = MessageSearchBox.Text.Trim();
-            MessageSearchHint.Visibility = MessageSearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             var role = SelectedRole();
             var words = search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var shown = _smd.Messages.Where(m =>

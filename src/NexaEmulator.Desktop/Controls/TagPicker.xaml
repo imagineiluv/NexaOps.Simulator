@@ -12,7 +12,7 @@
     <nexa:ButtonWidget x:Name="OpenButton" FillMode="Flat" HorizontalAlignment="Right" Icon="{x:Static nexa:Icons.Search}"
             Focusable="False" Width="28" MinWidth="0" MinHeight="0" Margin="2" Click="OnOpenClick" ToolTip="찾기: 칸에 이름, 항목, 주소 일부 입력. 누르면 모두 표시 (Ctrl+Space)" AutomationProperties.Name="찾기" />
     <Popup x:Name="List" PlacementTarget="{Binding ElementName=Box}" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" Focusable="False">
-      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="6" Margin="0,4,8,8"
+      <Border Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" Margin="0,4,8,8"
               Padding="4" Width="440">
         <Border.Effect>
           <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.18" />
