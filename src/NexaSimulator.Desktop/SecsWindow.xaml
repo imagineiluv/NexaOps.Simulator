@@ -509,7 +509,7 @@
                     <!-- 보내기 -->
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                       <nexa:ButtonWidget x:Name="SendButton" DockPanel.Dock="Right" Variant="Primary" Click="OnSend" MinWidth="104" VerticalAlignment="Bottom"
-                              AutomationProperties.Name="보내기" ToolTip="단축키 F5, Ctrl+Enter. 목록에서는 Enter, 두 번 누르기" Content="보내기" Icon="{x:Static controls:SimulatorIcons.Send}" />
+                              AutomationProperties.Name="보내기" ToolTip="단축키 F5, Ctrl+Enter. 상대가 이 PC 밖이면 확인 후 전송" Content="보내기" Icon="{x:Static controls:SimulatorIcons.Send}" />
                       <nexa:ButtonWidget x:Name="SendLogButton" DockPanel.Dock="Right" Click="OnSendLog" VerticalAlignment="Bottom" Margin="0,0,8,0"
                               ToolTip="로그 글이나 파일의 메시지를 형식 확인 후 바로 전송 (Ctrl+L)" Content="로그로 보내기…" Icon="{x:Static nexa:Icons.FolderOpen}" />
                       <TextBlock x:Name="EditorErrorText" DockPanel.Dock="Top" Foreground="{DynamicResource Nx.Danger}" TextWrapping="Wrap" Visibility="Collapsed"
