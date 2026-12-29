@@ -87,29 +87,29 @@ namespace NexaEmulator.Tests
         [Theory]
         [InlineData("timeout:\n  seconds: 5\nexpectations:\n  - then: A = 1\n", "2행", "값 한 줄이 필요한 자리에 하위 항목(키: 값) 있음.")]
         [InlineData("expectations:\n  then: A = 1\n", "2행", "목록(- 로 시작하는 줄들)이 필요한 자리에 하위 항목(키: 값) 있음.")]
-        [InlineData("expectations:\n  - then:\n      A.REQ:\n", "3행", "'A.REQ'에 값이 없다. 'A.REQ = 값'처럼 적는다.")]
-        [InlineData("expectations:\n  - then:\n      A.REQ: [1, 2]\n", "3행", "'A.REQ'에 값이 목록으로 적혀 있다.")]
-        [InlineData("expectations:\n  - then:\n      A.REQ: 1; B.REQ = 2\n", "3행", "'A.REQ'의 값에 ;나 줄바꿈이 있다.")]
+        [InlineData("expectations:\n  - then:\n      A.REQ:\n", "3행", "'A.REQ'에 값 없음. 'A.REQ = 값'처럼 입력 필요.")]
+        [InlineData("expectations:\n  - then:\n      A.REQ: [1, 2]\n", "3행", "'A.REQ'의 값이 목록임.")]
+        [InlineData("expectations:\n  - then:\n      A.REQ: 1; B.REQ = 2\n", "3행", "'A.REQ'의 값에 ;나 줄바꿈 있음.")]
         [InlineData("expectations:\n  - expect: A = 1\n", "2행", "모르는 키 'expect'")]
-        [InlineData("expectations:\n  - when: A.REQ = 1\n    then:\n      - action: plc.write\n        writes: \"B.REPLY = 1\"\n", "4행", "조건에 할 일(action)을 적었다.")]
-        [InlineData("client:\n  - wait:\n      tag: A\n      item: REQ\n      value: 0\n      within: 5s\n", "6행", "within은 조건 안이 아니라 그 옆에 적는다")]
-        [InlineData("expectations:\n  - then: { tag: A, item: REQ, value: 1; B = 2 }\n", "2행", "'A.REQ'의 값에 ;나 줄바꿈이 있다.")]
-        [InlineData("expectations:\n  - then: { writes: B.REPLY = 1 }\n", "2행", "'writes: 블록.항목 = 1'이 아니라 'then: 블록.항목 = 1'로 적는다")]
+        [InlineData("expectations:\n  - when: A.REQ = 1\n    then:\n      - action: plc.write\n        writes: \"B.REPLY = 1\"\n", "4행", "조건 자리에 할 일(action) 있음.")]
+        [InlineData("client:\n  - wait:\n      tag: A\n      item: REQ\n      value: 0\n      within: 5s\n", "6행", "within은 조건 안이 아니라 그 옆에 입력 필요")]
+        [InlineData("expectations:\n  - then: { tag: A, item: REQ, value: 1; B = 2 }\n", "2행", "'A.REQ'의 값에 ;나 줄바꿈 있음.")]
+        [InlineData("expectations:\n  - then: { writes: B.REPLY = 1 }\n", "2행", "'writes: 블록.항목 = 1'이 아니라 'then: 블록.항목 = 1'로 입력 필요")]
         public void Wrong_shapes_come_with_an_example_and_the_keys(string yaml, string where, string what)
         {
             var message = Assert.Throws<InvalidDataException>(() => ExpectationFile.Parse(yaml, "e.yaml")).Message;
             Assert.Contains(where, message);
             Assert.Contains(what, message);
-            Assert.Contains("기대는 이렇게 적는다: expectations: [{ device: 장치, when: 블록.항목 = 1, then: 블록.항목 = 0, within: 3s }].", message);
+            Assert.Contains("기대 입력 예: expectations: [{ device: 장치, when: 블록.항목 = 1, then: 블록.항목 = 0, within: 3s }].", message);
             Assert.Contains("기대 name, device, when, then, within, never, match, count / client 단계 device, write, wait, match, within, delay.", message);
         }
 
         /// <summary>읽기는 처음 모르는 키에서 멈춘다. 나머지도 같이 알려야 한 번에 고친다.</summary>
         [Theory]
-        [InlineData("part: expect\nsteps:\n  - action: write\nexpectations:\n  - then: A = 1\n    timeoutMs: 5\nclient:\n  - tag: A\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 모르는 키가 더 있다: 2행 steps, 6행 timeoutMs, 8행 tag. 기대는")]
-        [InlineData("part: expect\nexpectations:\n  - then: A = 1\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 기대는")]
+        [InlineData("part: expect\nsteps:\n  - action: write\nexpectations:\n  - then: A = 1\n    timeoutMs: 5\nclient:\n  - tag: A\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 모르는 키 더 있음: 2행 steps, 6행 timeoutMs, 8행 tag. 기대 입력 예:")]
+        [InlineData("part: expect\nexpectations:\n  - then: A = 1\n", "모르는 키 'part'(대소문자까지 정확히 입력 필요). 기대 입력 예:")]
         [InlineData("part: expect\n- then: A = 1\n", "")]
-        [InlineData("a: 1\nb: 1\nc: 1\nd: 1\ne: 1\nf: 1\ng: 1\nh: 1\ni: 1\nj: 1\nk: 1\n", "2행 b, 3행 c, 4행 d, 5행 e, 6행 f, 7행 g, 8행 h, 9행 i 외 2개. 기대는")]
+        [InlineData("a: 1\nb: 1\nc: 1\nd: 1\ne: 1\nf: 1\ng: 1\nh: 1\ni: 1\nj: 1\nk: 1\n", "2행 b, 3행 c, 4행 d, 5행 e, 6행 f, 7행 g, 8행 h, 9행 i 외 2개. 기대 입력 예:")]
         public void All_unknown_keys_are_told_at_once(string yaml, string expected) =>
             Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => ExpectationFile.Parse(yaml, "e.yaml")).Message);
 
@@ -129,7 +129,7 @@ namespace NexaEmulator.Tests
             const string yaml = "expectations:\n  - then: { OLD.REQ: 1 }\n";
             TagRename rename = (tag, item) => (tag == "OLD" ? "NEW" : tag, item);
             var changes = new List<NameChange>();
-            Assert.Contains("직접 고친다", Assert.Throws<InvalidDataException>(() => ExpectationText.Rewrite(yaml, "e.yaml", _ => true, rename, changes)).Message);
+            Assert.Contains("직접 수정 필요", Assert.Throws<InvalidDataException>(() => ExpectationText.Rewrite(yaml, "e.yaml", _ => true, rename, changes)).Message);
             Assert.Empty(changes);
             var other = yaml.Replace("OLD", "KEEP");
             Assert.Equal(other, ExpectationText.Rewrite(other, "e.yaml", _ => true, rename, changes));
@@ -155,19 +155,19 @@ namespace NexaEmulator.Tests
             var report = await runner.RunAsync(null, CancellationToken.None);
             var idle = report.Results.Single(r => r.Name == "상관없는 신호");
             Assert.Equal(!strict, idle.Passed);
-            Assert.StartsWith("then이 when보다 먼저 참이었다", strict ? Assert.Single(idle.Failures) : idle.Note);
-            Assert.Contains(" — then이 when보다 먼저 참이었다", idle.Summary);
+            Assert.StartsWith("then이 when보다 먼저 참이 됨", strict ? Assert.Single(idle.Failures) : idle.Note);
+            Assert.Contains(" — then이 when보다 먼저 참이 됨", idle.Summary);
             Assert.All(report.Results.Where(r => r != idle), r => Assert.True(r.Passed && r.Note is null, r.Summary));
         }
 
         [Theory]
-        [InlineData("expectations: []\n", "기대가 하나도 없다")]
+        [InlineData("expectations: []\n", "기대 없음")]
         [InlineData("expectations:\n  - when: A = 1\n", "1번째 기대: then")]
-        [InlineData("expectations:\n  - never: A = 1\n    then: B = 1\n", "never는 when·then과 함께 쓰지 않는다")]
+        [InlineData("expectations:\n  - never: A = 1\n    then: B = 1\n", "never는 when·then과 함께 사용 불가")]
         [InlineData("expectations:\n  - then: A = 1\n    within: soon\n", "within 'soon'")]
         [InlineData("timeout: x\nexpectations:\n  - then: A = 1\n", "timeout 'x'")]
         [InlineData("expectations:\n  - then: A ~ 1\n", "1번째 기대: 함께 볼 조건 1번째")]
-        [InlineData("expectations:\n  - name: a\n    then: A = 1\n  - name: A\n    then: B = 1\n", "기대 이름 'a'가 두 번")]
+        [InlineData("expectations:\n  - name: a\n    then: A = 1\n  - name: A\n    then: B = 1\n", "기대 이름 'a' 중복")]
         [InlineData("expectations:\n  - then: A = 1\nrun:\n  - delay: 1s\n", "run의 workflow")]
         [InlineData("expectations:\n  - then: A = 1\n    count: -1\n", "count는 0 이상")]
         [InlineData("expectations:\n  - then: A = 1\n    wrong: 1\n", "3행 5열: 모르는 키 'wrong'")]
@@ -210,10 +210,10 @@ namespace NexaEmulator.Tests
                 "run:\n  - workflow: missing\n");
             using var runner = new ExpectationRunner(file, host);
             var problems = runner.Check();
-            Assert.Contains(problems, p => p.Contains("1번째 기대") && p.Contains("'NO_SUCH'가 없다"));
-            Assert.Contains(problems, p => p.Contains("2번째 기대") && p.Contains("'OTHER'가 없다"));
-            Assert.Contains(problems, p => p.Contains("3번째 기대") && p.Contains("항목 'NOPE'가 없다"));
-            Assert.Contains(problems, p => p.StartsWith("run missing: ") && p.Contains("워크플로우가 없다"));
+            Assert.Contains(problems, p => p.Contains("1번째 기대") && p.Contains("'NO_SUCH' 없음"));
+            Assert.Contains(problems, p => p.Contains("2번째 기대") && p.Contains("'OTHER' 없음"));
+            Assert.Contains(problems, p => p.Contains("3번째 기대") && p.Contains("항목 'NOPE' 없음"));
+            Assert.Contains(problems, p => p.StartsWith("run missing: ") && p.Contains("워크플로우 없음"));
             Assert.Throws<InvalidOperationException>(() => runner.Start());
         }
 
@@ -231,8 +231,8 @@ namespace NexaEmulator.Tests
             const string Steps = "client:\n  - write: OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 5\n  - wait: OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 0\n" +
                                  "expectations:\n  - when: OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 5\n    then: OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 0\n";
             using (var runner = new ExpectationRunner(ExpectationFile.Parse(Steps), host))
-                Assert.EndsWith(": 어느 장치인지 적지 않았다. 파일 맨 위(name 아래)에 한 줄을 넣는다: device: 장치이름 (띄운 장치 LOADER, MAIN, UNLOADER 가운데 하나). " +
-                                "모든 기대와 client 단계에 쓰이고, 다른 장치를 보는 기대나 단계에는 그 안에 device를 따로 적는다.", Assert.Single(runner.Check()));
+                Assert.EndsWith(": 어느 장치인지 알 수 없음. 파일 맨 위(name 아래)에 한 줄 추가 필요: device: 장치이름 (띄운 장치 LOADER, MAIN, UNLOADER 가운데 하나). " +
+                                "모든 기대와 client 단계에 적용. 다른 장치를 보는 기대나 단계에는 그 안에 device를 따로 입력.", Assert.Single(runner.Check()));
 
             var top = ExpectationFile.Parse("name: x\ndevice: UNLOADER\n" + Steps + "    device: MAIN\n");
             Assert.Equal(new[] { "UNLOADER", "UNLOADER", "MAIN" }, top.Client.Select(c => c.Device).Concat(top.Expectations.Select(e => e.Device)));
@@ -245,7 +245,7 @@ namespace NexaEmulator.Tests
                 Assert.All(before.Client.Select(c => c.Device).Concat(before.Expectations.Select(e => e.Device)), d => Assert.Equal("UNLOADER", d));
                 Assert.Equal("OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 5", before.Client[0].Write);
                 Assert.Equal("OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT = 0", before.Expectations[0].Then);
-                Assert.Equal("기대 파일의 UNLOADER.OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT는 장치 UNLOADER의 OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT로 읽었다(장치 이름은 device에 적는다).",
+                Assert.Equal("기대 파일의 UNLOADER.OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT는 장치 UNLOADER의 OPERATOR_CALL_EVENT_BLOCK.OPERATOR_CALL_EVENT로 읽음(장치 이름은 device에 입력).",
                     Assert.Single(runner.Notes).Text);
             }
 
@@ -259,7 +259,7 @@ namespace NexaEmulator.Tests
             }
 
             using (var runner = new ExpectationRunner(ExpectationFile.Parse("device: EQ01\n" + Steps), host))
-                Assert.All(runner.Check(), p => Assert.EndsWith("띄운 장치 중에 'EQ01'가 없다. 띄운 장치: LOADER, MAIN, UNLOADER.", p));
+                Assert.All(runner.Check(), p => Assert.EndsWith("띄운 장치 중에 'EQ01' 없음. 띄운 장치: LOADER, MAIN, UNLOADER.", p));
         }
 
         /// <summary>
@@ -281,8 +281,8 @@ namespace NexaEmulator.Tests
                 Assert.Equal("LOT_START_REQ.QTY = 7", file.Expectations[0].When);
                 Assert.Equal("LOT_START_REPLY.REPLY = {LOT_START_REQ.QTY}", file.Expectations[0].Then);
                 Assert.Equal("LOT_START_REQ.LOT_ID = X", file.Expectations[1].Never);
-                Assert.Equal(new[] { "기대 파일의 QTY는 LOT_START_REQ.QTY로 읽었다(항목 이름만 적으면 그 항목이 있는 블록을 찾는다).",
-                                     "기대 파일의 REPLY는 LOT_START_REPLY.REPLY로 읽었다(항목 이름만 적으면 그 항목이 있는 블록을 찾는다)." },
+                Assert.Equal(new[] { "기대 파일의 QTY는 LOT_START_REQ.QTY로 읽음(항목 이름만 있으면 그 항목이 있는 블록 사용).",
+                                     "기대 파일의 REPLY는 LOT_START_REPLY.REPLY로 읽음(항목 이름만 있으면 그 항목이 있는 블록 사용)." },
                     runner.Notes.Select(n => n.Text));
             }
 
@@ -298,7 +298,7 @@ namespace NexaEmulator.Tests
                 await using var host = await EmulatorHost.StartAsync(EmulatorSettings.Load(yaml));
                 var file = ExpectationFile.Parse("expectations:\n  - then: REQ = 1\n");
                 using var runner = new ExpectationRunner(file, host);
-                Assert.Contains(runner.Check(), p => p.Contains("'REQ'가 없다"));
+                Assert.Contains(runner.Check(), p => p.Contains("'REQ' 없음"));
                 Assert.Equal("REQ = 1", file.Expectations[0].Then);
                 Assert.Empty(runner.Notes);
             }
@@ -329,7 +329,7 @@ namespace NexaEmulator.Tests
             var started = DateTimeOffset.Now;
             var report = await runner.RunAsync(null, CancellationToken.None);
             Assert.True(DateTimeOffset.Now - started < TimeSpan.FromSeconds(10), "모두 정해지면 timeout(20s)을 기다리지 않고 끝난다");
-            Assert.Equal("모두 정해졌다", report.Ending);
+            Assert.Equal("모두 확인함", report.Ending);
             Assert.Equal(4, report.Results.Count);
             Assert.Equal(1, report.FailedCount);
 
@@ -343,9 +343,9 @@ namespace NexaEmulator.Tests
             Assert.True(report.Results[2].Passed);
             var wrong = report.Results[3];
             Assert.False(wrong.Passed);
-            Assert.Contains("300ms 안에 then이 참이 되지 않았다. 마지막 값: EQ01_LOT_START_REPLY.RESULT = 1", wrong.Failures[0]);
+            Assert.Contains("300ms 안에 then이 참이 되지 않음. 마지막 값: EQ01_LOT_START_REPLY.RESULT = 1", wrong.Failures[0]);
             Assert.StartsWith("실패: 틀린 기대(RESULT 9) (0/1) — ", wrong.Summary);
-            Assert.Equal("기대 4개 중 3개 통과, 1개 실패(모두 정해졌다, ", report.Summary.Substring(0, report.Summary.LastIndexOf(", ", StringComparison.Ordinal) + 2));
+            Assert.Equal("기대 4개 중 3개 통과, 1개 실패(모두 확인함, ", report.Summary.Substring(0, report.Summary.LastIndexOf(", ", StringComparison.Ordinal) + 2));
 
             var junit = XDocument.Parse(ExpectationReportWriter.ToJUnit(report));
             var suite = junit.Root!.Element("testsuite")!;
@@ -389,14 +389,14 @@ namespace NexaEmulator.Tests
             runner.Message += (d, m) => { lock (messages) messages.Add(d + " " + m); };
             var report = await runner.RunAsync(null, CancellationToken.None);
 
-            Assert.Equal("제한 시간 1.5s이 지났다", report.Ending);
+            Assert.Equal("제한 시간 1.5s이 지남", report.Ending);
             lock (messages) Assert.Contains("EQ01_PLC 워크플로우 실행: 참고: 워크플로우 기능 모음", messages);
             var never = report.Results[0];
             Assert.False(never.Passed);
-            Assert.Matches(@"^\d\d:\d\d:\d\d\.\d{3}에 참이 됐다: EQ01_SIGNAL\.BUSY = 1 ", never.Failures[0]);
+            Assert.Matches(@"^\d\d:\d\d:\d\d\.\d{3}에 참이 됨: EQ01_SIGNAL\.BUSY = 1 ", never.Failures[0]);
             Assert.Equal("실패: 바쁨 비트를 켜지 않는다 — " + never.Failures[0], never.Summary);
             Assert.False(report.Results[1].Passed);
-            Assert.Equal("when이 2번 참이 돼야 하는데 0번이었다.", report.Results[1].Failures.Single());
+            Assert.Equal("when이 2번 참이 돼야 하지만 0번뿐.", report.Results[1].Failures.Single());
             Assert.True(report.Results[2].Passed);
         }
 
@@ -491,8 +491,8 @@ namespace NexaEmulator.Tests
                 var text = output.ToString();
                 Assert.Contains("기대 시험 연기 시험: 기대 2개, 길어도 10s 본다", text);
                 Assert.Contains("[EQ01_PLC] 통과: 응답은 0에서 시작 (1/1)", text);
-                Assert.Contains("[EQ01_PLC] 실패: 실패: 아무도 쓰지 않는 응답 (0/1) — 시작 뒤 200ms 안에 then이 참이 되지 않았다.", text);
-                Assert.Contains("실패: 기대 2개 중 1개 통과, 1개 실패(모두 정해졌다", text);
+                Assert.Contains("[EQ01_PLC] 실패: 실패: 아무도 쓰지 않는 응답 (0/1) — 시작 뒤 200ms 안에 then이 참이 되지 않음.", text);
+                Assert.Contains("실패: 기대 2개 중 1개 통과, 1개 실패(모두 확인함", text);
                 Assert.Contains("JUnit XML 결과 " + reportPath, text);
                 Assert.EndsWith("끝." + Environment.NewLine, text);
                 var suite = XDocument.Load(reportPath).Root!.Element("testsuite")!;
@@ -556,7 +556,7 @@ namespace NexaEmulator.Tests
         }
 
         /// <summary>
-        /// 읽지 못한 워크플로우를 두고 돌린 기대 시험이 그 말 없이 "when이 0번이었다"로만 실패해, 8B 모델은 워크플로우는 맞고 시험 환경이 잘못됐다고 보았다.
+        /// 읽지 못한 워크플로우를 두고 돌린 기대 시험이 그 말 없이 "when이 0번뿐"로만 실패해, 8B 모델은 워크플로우는 맞고 시험 환경이 잘못됐다고 보았다.
         /// </summary>
         [Fact]
         public async Task A_failed_run_names_the_workflow_that_does_not_run_and_says_that_nobody_wrote()
@@ -581,16 +581,16 @@ namespace NexaEmulator.Tests
                     return output.ToString();
                 }
 
-                const string Hint = "client 단계가 없다. 시험이 신호를 쓰게 하려면 expectations 옆에 적는다: ";
+                const string Hint = "client 단계 없음. 시험이 신호를 쓰게 하려면 expectations 옆에 추가 필요: ";
                 const string Client = "client: [ { device: EQ01_PLC, write: \"LOT_START_REQ.REQ = 1\" } ]";
                 var failed = await RunAsync(Reply);
                 Assert.Contains("[EQ01_PLC] 오류: 돌지 않는 워크플로우 reply.workflow: ", failed);
                 Assert.Contains("'plc.none'", failed);
-                Assert.Contains("0번이었다. 이 기대 파일에는 클라이언트처럼 쓰는 " + Hint + Client, failed);
+                Assert.Contains("0번뿐. 이 기대 파일에는 클라이언트처럼 쓰는 " + Hint + Client, failed);
 
                 failed = await RunAsync(Reply + Client + "\n"); // 알려 준 글 그대로 읽힌다
                 Assert.DoesNotContain(Hint, failed);
-                Assert.Contains("안에 then이 참이 되지 않았다", failed);
+                Assert.Contains("안에 then이 참이 되지 않음", failed);
             }
             finally
             {
@@ -662,7 +662,7 @@ namespace NexaEmulator.Tests
                 var one = await WindowExpectations.RunAsync(yaml, a);
                 Assert.True(one.Passed, one.Output);
                 Assert.Contains("빈 포트로 따로 띄운다", one.Output);
-                Assert.StartsWith("기대 2개 중 2개 통과, 0개 실패(모두 정해졌다", one.Summary);
+                Assert.StartsWith("기대 2개 중 2개 통과, 0개 실패(모두 확인함", one.Summary);
                 Assert.Contains("[EQ01_PLC] 통과: 응답은 0 (1/1)", one.Detail);
                 Assert.DoesNotContain("진행 기록:", one.Detail);
                 Assert.DoesNotContain("클라이언트 쓰기:", one.Detail);
@@ -808,7 +808,7 @@ namespace NexaEmulator.Tests
             Assert.Empty(runner.Check());
             var report = await runner.RunAsync(null, CancellationToken.None);
             Assert.True(report.Passed, string.Join(" / ", report.Results.Where(r => !r.Passed).Select(r => r.Summary)));
-            Assert.Equal("모두 정해졌다", report.Ending);
+            Assert.Equal("모두 확인함", report.Ending);
 
             // 클라이언트 단계(쓰기 → 응답 기다림 → 내리기 → 응답 내림 기다림)가 맨 앞에, 그 쓰기로 일어난 핸드셰이크 기대가 뒤에 나온다.
             Assert.Equal((ExpectationRunner.ClientResultName, ExpectationKind.Client, 4, 4), (report.Results[0].Name, report.Results[0].Kind, report.Results[0].Occurred, report.Results[0].Satisfied));
@@ -848,14 +848,14 @@ namespace NexaEmulator.Tests
             var report = await runner.RunAsync(null, CancellationToken.None);
             Assert.True(DateTimeOffset.Now - started < TimeSpan.FromSeconds(10), "단계가 끝나고 기대가 정해지면 일찍 끝난다");
             Assert.True(report.Passed, string.Join(" / ", report.Results.Where(r => !r.Passed).Select(r => r.Summary)));
-            Assert.Equal("모두 정해졌다", report.Ending);
+            Assert.Equal("모두 확인함", report.Ending);
 
             var client = report.Results[0];
             Assert.Equal("통과: 클라이언트 단계 (5/5)", client.Summary);
             Assert.Equal("EQ01_PLC", client.Device);
             Assert.Contains(client.Log, l => l.EndsWith(" 쓰기: EQ01_LOT_START_REQ.QTY ← 25, .REQ ← 1"));
             Assert.Contains(client.Log, l => l.Contains(" wait 참, ") && l.EndsWith("EQ01_LOT_START_REPLY.REPLY = 1 (= 1 → 참)"));
-            Assert.Contains(client.Log, l => l.EndsWith(" 쉬었다: 100ms"));
+            Assert.Contains(client.Log, l => l.EndsWith(" 대기함: 100ms"));
             Assert.Equal((1, 1), (report.Results[1].Occurred, report.Results[1].Satisfied));
             lock (messages) Assert.Contains("클라이언트 쓰기: EQ01_LOT_START_REQ.REQ ← 0", messages);
 
@@ -890,15 +890,15 @@ namespace NexaEmulator.Tests
             Assert.False(report.Passed);
             var client = Assert.Single(report.Results);
             Assert.Equal((3, 1), (client.Occurred, client.Satisfied));
-            Assert.StartsWith("2번째 단계(wait EQ01_LOT_START_REPLY.RESULT = 1): 500ms 안에 참이 되지 않았다. 마지막 값: ", Assert.Single(client.Failures));
+            Assert.StartsWith("2번째 단계(wait EQ01_LOT_START_REPLY.RESULT = 1): 500ms 안에 참이 되지 않음. 마지막 값: ", Assert.Single(client.Failures));
             Assert.Contains("RESULT", client.Failures[0]);
             Assert.Equal("1", device.ReadItem("EQ01_LOT_START_REQ", "REQ"));
 
             // 제한 시간이 단계보다 먼저 오면 그 단계를 하는 중에 끝났다고 적는다.
             using var slow = new ExpectationRunner(ExpectationFile.Parse("timeout: 300ms\nclient:\n  - wait: EQ01_LOT_START_REQ.QTY = 99\n    within: 10s\n"), host);
             var late = await slow.RunAsync(null, CancellationToken.None);
-            Assert.Equal("제한 시간 300ms이 지났다", late.Ending);
-            Assert.Equal("1번째 단계(wait EQ01_LOT_START_REQ.QTY = 99)을 하는 중에 끝났다(제한 시간이 지났거나 멈췄다).", Assert.Single(late.Results[0].Failures));
+            Assert.Equal("제한 시간 300ms이 지남", late.Ending);
+            Assert.Equal("1번째 단계(wait EQ01_LOT_START_REQ.QTY = 99)을 하는 중에 끝남(제한 시간이 지났거나 멈춤).", Assert.Single(late.Results[0].Failures));
         }
 
         [Fact]
@@ -915,7 +915,7 @@ namespace NexaEmulator.Tests
             var problems = runner.Check();
             Assert.Contains(problems, p => p.StartsWith("1번째 client 단계(write NO_SUCH.TAG = 1) write") && p.Contains("NO_SUCH"));
             Assert.Contains(problems, p => p.StartsWith("2번째 client 단계(wait EQ01_STATUS.NOPE = 1) wait") && p.Contains("NOPE"));
-            Assert.Contains(problems, p => p.StartsWith("3번째 client 단계") && p.Contains("'OTHER'가 없다"));
+            Assert.Contains(problems, p => p.StartsWith("3번째 client 단계") && p.Contains("'OTHER' 없음"));
             Assert.Contains(problems, p => p.StartsWith("4번째 client 단계") && p.Contains("abc"));
             Assert.DoesNotContain(problems, p => p.StartsWith("5번째"));
         }

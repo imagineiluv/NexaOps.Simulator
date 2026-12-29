@@ -36,8 +36,8 @@ namespace NexaEmulator.Tests
             Assert.Equal("P_07_X", NameTemplate.Expand("P_{$port:00}_X", Port("07")));
             Assert.Equal("P_123_X", NameTemplate.Expand("P_{$port:00}_X", Port("123")));
             Assert.Equal("PLAIN", NameTemplate.Expand("PLAIN", null));
-            Assert.Contains("정수가 아니라 자리를", Assert.Throws<FormatException>(() => NameTemplate.Expand("P_{$port:00}", Port("A"))).Message);
-            Assert.Contains("변수 $port가 없다", Assert.Throws<FormatException>(() => NameTemplate.Expand("P_{$port}", null)).Message);
+            Assert.Contains("정수가 아니라 자리", Assert.Throws<FormatException>(() => NameTemplate.Expand("P_{$port:00}", Port("A"))).Message);
+            Assert.Contains("변수 $port 없음", Assert.Throws<FormatException>(() => NameTemplate.Expand("P_{$port}", null)).Message);
             foreach (var wrong in new[] { "P_{A.B}", "P_{$port", "P_$port}", "P_{$1}", "P_{$port:0x}" })
                 Assert.Throws<FormatException>(() => NameTemplate.Expand(wrong, Port("1")));
         }
@@ -60,15 +60,15 @@ namespace NexaEmulator.Tests
 
         /// <summary>항목 칸을 비웠을 때의 설명: 하나뿐인 항목의 이름. 비울 수 없으면 말하지 않는다(경고가 말한다).</summary>
         [Theory]
-        [InlineData("EES_MODE_BLOCK", null, "비워 두면 하나뿐인 항목을 본다: MODE")]
-        [InlineData("ees_mode_block", "  ", "비워 두면 하나뿐인 항목을 본다: MODE")]
+        [InlineData("EES_MODE_BLOCK", null, "비워 두면 하나뿐인 항목 사용: MODE")]
+        [InlineData("ees_mode_block", "  ", "비워 두면 하나뿐인 항목 사용: MODE")]
         [InlineData("EES_MODE_BLOCK", "MODE", "")]
         [InlineData("STATE_BLOCK", null, "")]
         [InlineData("NO_SUCH_BLOCK", null, "")]
         [InlineData("", null, "")]
-        [InlineData("REQ_{$n}_BLOCK", null, "비워 두면 하나뿐인 항목을 본다: REQ")]
-        [InlineData("{$name}_MODE_BLOCK", null, "비워 두면 블록마다 하나뿐인 항목을 본다.")]
-        [InlineData("{$name}_BLOCK", null, "비워 두면 블록마다 하나뿐인 항목을 본다. 항목이 여럿인 블록 1개는 항목을 적어야 볼 수 있다.")]
+        [InlineData("REQ_{$n}_BLOCK", null, "비워 두면 하나뿐인 항목 사용: REQ")]
+        [InlineData("{$name}_MODE_BLOCK", null, "비워 두면 블록마다 하나뿐인 항목 사용.")]
+        [InlineData("{$name}_BLOCK", null, "비워 두면 블록마다 하나뿐인 항목 사용. 항목이 여럿인 블록 1개는 항목 입력 필요.")]
         public void Empty_item_is_explained_with_the_only_item_of_the_block(string tag, string? item, string expected)
         {
             const string map = @"<PLCDriver>
@@ -108,7 +108,7 @@ namespace NexaEmulator.Tests
             Assert.Equal("C-2/25/02/003/{x}", Expand("{PORT_STATE_{$port:00}_BLOCK.CARR_ID}/{PORT_STATE_{$port:00}_BLOCK.QTY+1}/{$port:00}/{$port+1:000}/{{x}}"));
             Assert.Equal("C-2", Expand("{ {$prefix}_{$port:00}_BLOCK.CARR_ID}".Replace("{$prefix}", "PORT_STATE")));
             var missing = Assert.Throws<KeyNotFoundException>(() => ValueTemplate.Expand("{PORT_STATE_{$port:00}_BLOCK.QTY}", device, Port("4")));
-            Assert.Contains("'PORT_STATE_04_BLOCK'가 없다 ($port = 4).", missing.Message);
+            Assert.Contains("'PORT_STATE_04_BLOCK' 없음 ($port = 4).", missing.Message);
             Assert.Throws<FormatException>(() => Expand("{A{B}.C}"));
             Assert.Throws<FormatException>(() => Expand("{PORT_{$port}"));
         }
@@ -129,12 +129,12 @@ namespace NexaEmulator.Tests
             var problems = wrong.FindTagProblems(Catalog());
             Assert.Equal(new[]
             {
-                "tag|노드 write1: 'PORT_STAT_{$port:00}_BLOCK'에 맞는 태그(블록)가 없다.",
-                "value|노드 write1 값: {PORT_STATE_{$port:00}_BLOCK.QTYY}: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에 항목 'QTYY'가 없다.",
-                "item|노드 check1: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에는 항목이 여럿이라 항목을 적어야 한다.",
-                "also|노드 check1 함께 볼 조건: PORT_STATE_{$1}_BLOCK.STATE = 1: 이름 'PORT_STATE_{$1}_BLOCK'의 변수 이름 '1'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).",
-                "writes|노드 write2 쓸 값 목록: QTYY: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에 항목 'QTYY'가 없다.",
-                "writes|노드 write2 쓸 값 목록: NONE_{$port}.A: 'NONE_{$port}'에 맞는 태그(블록)가 없다.",
+                "tag|노드 write1: 'PORT_STAT_{$port:00}_BLOCK'에 맞는 태그(블록) 없음.",
+                "value|노드 write1 값: {PORT_STATE_{$port:00}_BLOCK.QTYY}: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에 항목 'QTYY' 없음.",
+                "item|노드 check1: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에는 항목이 여럿이라 항목 입력 필요.",
+                "also|노드 check1 함께 볼 조건: PORT_STATE_{$1}_BLOCK.STATE = 1: 이름 'PORT_STATE_{$1}_BLOCK'의 변수 이름 '1'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).",
+                "writes|노드 write2 쓸 값 목록: QTYY: 'PORT_STATE_{$port:00}_BLOCK'에 맞는 블록 2개에 항목 'QTYY' 없음.",
+                "writes|노드 write2 쓸 값 목록: NONE_{$port}.A: 'NONE_{$port}'에 맞는 태그(블록) 없음.",
             }, problems.Select(p => p.Property + "|" + p));
         }
 
@@ -213,7 +213,7 @@ namespace NexaEmulator.Tests
             model.Edges.Add(new EdgeModel(model.NewEdgeId(), set.Id, "out", write.Id));
             var (summaries, _) = await RunAsync(device, model);
             Assert.NotEqual(WorkflowRunStatus.Succeeded, summaries[0].Status);
-            Assert.Contains("'PORT_STATE_04_BLOCK'가 없다 ($port = 4)", summaries[0].Fault);
+            Assert.Contains("'PORT_STATE_04_BLOCK' 없음 ($port = 4)", summaries[0].Fault);
         }
 
         [Fact]

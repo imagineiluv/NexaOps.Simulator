@@ -59,7 +59,7 @@ namespace NexaEmulator.Workflows
                     var added = AddCondition(text, block, item, value, out var line);
                     if (added is null) return null;
                     node.SetText(conditions, added);
-                    return name + "의 " + Short(conditions) + "에 더했다: " + line;
+                    return name + "의 " + Short(conditions) + "에 추가함: " + line;
                 }));
 
             var trigger = workflow.Trigger;
@@ -72,7 +72,7 @@ namespace NexaEmulator.Workflows
                     var changed = trigger.Clone();
                     changed.Also = added;
                     workflow.Trigger = changed;
-                    return "트리거의 함께 볼 조건에 더했다: " + line;
+                    return "트리거의 함께 볼 조건에 추가함: " + line;
                 }));
             return targets;
         }
@@ -86,7 +86,7 @@ namespace NexaEmulator.Workflows
             if (node.GetText(tag.Name) == block.Name && (!setItem || node.GetText(itemProperty!.Name) == item.Name)) return null;
             node.SetText(tag, block.Name);
             if (setItem) node.SetText(itemProperty!, item.Name);
-            return name + "의 " + Short(tag) + "를 바꿨다: " + block.Name + (setItem ? "." + item.Name : " (항목은 목록에 적은 그대로)");
+            return name + "의 " + Short(tag) + " 변경함: " + block.Name + (setItem ? "." + item.Name : " (항목은 목록에 적은 그대로)");
         }
 
         /// <summary>조건 글의 끝에 "블록.항목 = 값"을 더한다. 같은 조건이 이미 있으면 null.</summary>

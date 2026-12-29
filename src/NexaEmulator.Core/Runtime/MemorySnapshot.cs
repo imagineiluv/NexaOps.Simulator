@@ -98,15 +98,15 @@ namespace NexaEmulator.Runtime
         {
             using var document = JsonDocument.Parse(json ?? throw new ArgumentNullException(nameof(json)), ReadOptions);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("메모리 상태 파일은 { }로 감싼 JSON이어야 한다.");
+            if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("메모리 상태 파일은 { }로 감싼 JSON 필요.");
             if (!root.TryGetProperty("blocks", out var list) || list.ValueKind != JsonValueKind.Array)
-                throw new InvalidDataException("메모리 상태 파일에 blocks 목록이 없다.");
+                throw new InvalidDataException("메모리 상태 파일에 blocks 목록 없음.");
 
             var blocks = new List<SnapshotBlock>();
             foreach (var entry in list.EnumerateArray())
             {
                 var name = Text(entry, "name");
-                if (string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("blocks의 " + (blocks.Count + 1) + "번째에 name이 없다.");
+                if (string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("blocks의 " + (blocks.Count + 1) + "번째에 name 없음.");
                 var words = Text(entry, "words") is { } wordText ? ParseWords(name!, wordText) : null;
                 var bits = Text(entry, "bits") is { } bitText ? ParseBits(name!, bitText) : null;
                 var items = new List<KeyValuePair<string, string>>();
@@ -221,25 +221,25 @@ namespace NexaEmulator.Runtime
         {
             items = null;
             block = catalog.Blocks.FirstOrDefault(b => string.Equals(b.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
-            if (block is null) return "MAP에 이 블록이 없다.";
+            if (block is null) return "MAP에 이 블록 없음.";
             if (entry.Words != null)
             {
-                if (block.IsBitDevice) return "비트 장치 블록(" + block.Address + ")인데 words로 적었다. bits로 적는다.";
-                return entry.Words.Count == block.Points ? null : "워드가 " + entry.Words.Count + "개인데 블록은 " + block.Points + "워드다.";
+                if (block.IsBitDevice) return "비트 장치 블록(" + block.Address + ")에 words 사용 불가. bits로 입력 필요.";
+                return entry.Words.Count == block.Points ? null : "워드가 " + entry.Words.Count + "개, 블록은 " + block.Points + "워드. 개수 일치 필요.";
             }
 
             if (entry.Bits != null)
             {
-                if (!block.IsBitDevice) return "워드 장치 블록(" + block.Address + ")인데 bits로 적었다. words로 적는다.";
-                return entry.Bits.Count == block.Points ? null : "점이 " + entry.Bits.Count + "개인데 블록은 " + block.Points + "점이다.";
+                if (!block.IsBitDevice) return "워드 장치 블록(" + block.Address + ")에 bits 사용 불가. words로 입력 필요.";
+                return entry.Bits.Count == block.Points ? null : "점이 " + entry.Bits.Count + "개, 블록은 " + block.Points + "점. 개수 일치 필요.";
             }
 
-            if (entry.Items.Count == 0) return "words·bits·items가 모두 없다.";
+            if (entry.Items.Count == 0) return "words·bits·items가 모두 없음.";
             items = new List<KeyValuePair<PlcItem, string>>();
             foreach (var pair in entry.Items)
             {
                 var item = block.Items.FirstOrDefault(i => string.Equals(i.Name, pair.Key, StringComparison.OrdinalIgnoreCase));
-                if (item is null) return "항목 " + pair.Key + "이 블록에 없다.";
+                if (item is null) return "항목 " + pair.Key + "이 블록에 없음.";
                 items.Add(new KeyValuePair<PlcItem, string>(item, pair.Value));
             }
 
@@ -253,7 +253,7 @@ namespace NexaEmulator.Runtime
             for (var i = 0; i < parts.Length; i++)
             {
                 if (!ushort.TryParse(parts[i], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out words[i]))
-                    throw new InvalidDataException("블록 " + block + "의 words에 16진 워드가 아닌 것이 있다: '" + parts[i] + "'");
+                    throw new InvalidDataException("블록 " + block + "의 words에 16진 워드가 아닌 것 있음: '" + parts[i] + "'");
             }
 
             return words;
@@ -262,7 +262,7 @@ namespace NexaEmulator.Runtime
         private static bool[] ParseBits(string block, string text)
         {
             var value = new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
-            if (value.Any(c => c != '0' && c != '1')) throw new InvalidDataException("블록 " + block + "의 bits는 0과 1로만 적는다: '" + text + "'");
+            if (value.Any(c => c != '0' && c != '1')) throw new InvalidDataException("블록 " + block + "의 bits는 0과 1만 가능: '" + text + "'");
             return value.Select(c => c == '1').ToArray();
         }
 

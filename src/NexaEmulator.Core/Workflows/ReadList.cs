@@ -96,7 +96,7 @@ namespace NexaEmulator.Workflows
             }
 
             foreach (var (variable, _, item) in wanted)
-                if (!RunVariables.IsValidName(variable)) throw new FormatException("변수 이름 '" + variable + "'이 틀렸다(항목 " + item.Name + "). 글자·숫자·_로 쓰고 숫자로 시작하지 않는다.");
+                if (!RunVariables.IsValidName(variable)) throw new FormatException("변수 이름 '" + variable + "'이 잘못됨(항목 " + item.Name + "). 글자·숫자·_만 가능, 숫자로 시작 불가.");
 
             var values = new Dictionary<PlcItem, string>();
             foreach (var group in wanted.GroupBy(w => w.Block))
@@ -129,8 +129,8 @@ namespace NexaEmulator.Workflows
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void AddVariable(string name)
             {
-                if (!RunVariables.IsValidName(name)) Add("변수 이름 '" + name + "'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).");
-                else if (!seen.Add(name)) Add("변수 $" + name + "에 두 번 읽는다. 뒤의 값만 남는다.");
+                if (!RunVariables.IsValidName(name)) Add("변수 이름 '" + name + "'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).");
+                else if (!seen.Add(name)) Add("변수 $" + name + "에 두 번 읽음. 뒤의 값만 남음.");
             }
 
             foreach (var entry in entries)
@@ -147,16 +147,16 @@ namespace NexaEmulator.Workflows
                 if (block is null)
                 {
                     var missing = catalog.MissingBlock(entry.Tag);
-                    Add(entry.Source + "의 태그(블록) '" + entry.Tag + "'가 없다." + missing.HintInList(), missing);
+                    Add(entry.Source + "의 태그(블록) '" + entry.Tag + "' 없음." + missing.HintInList(), missing);
                 }
                 else if (entry.Item != null && !entry.IsAll && block.FindItem(entry.Item) is null)
                 {
                     var missing = catalog.MissingItem(block, entry.Tag, entry.Item);
-                    Add(entry.Source + ": 블록 " + block.Name + "에 항목 '" + entry.Item + "'가 없다." + missing.HintInList(), missing);
+                    Add(entry.Source + ": 블록 " + block.Name + "에 항목 '" + entry.Item + "' 없음." + missing.HintInList(), missing);
                 }
                 else if (entry.Item is null && block.Items.Count != 1)
                 {
-                    Add(entry.Source + ": 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + entry.Tag + ".항목'이나 '" + entry.Tag + ".*'처럼 적어야 한다.");
+                    Add(entry.Source + ": 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + entry.Tag + ".항목'이나 '" + entry.Tag + ".*'처럼 입력 필요.");
                 }
 
                 if (!entry.IsAll) AddVariable(entry.Variable);
@@ -175,7 +175,7 @@ namespace NexaEmulator.Workflows
             var dot = line.Value.IndexOf('.');
             var tag = (dot < 0 ? line.Value : line.Value.Substring(0, dot)).Trim();
             var item = dot < 0 ? null : line.Value.Substring(dot + 1).Trim();
-            if (tag.Length == 0 || item?.Length == 0) throw new FormatException("읽을 값 '" + line.Target + "'에 '태그.항목'을 적어야 한다: '" + line.Value + "'");
+            if (tag.Length == 0 || item?.Length == 0) throw new FormatException("읽을 값 '" + line.Target + "'에 '태그.항목' 필요: '" + line.Value + "'");
             return new ReadEntry(variable, tag, item);
         }
     }

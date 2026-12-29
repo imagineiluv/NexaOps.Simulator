@@ -52,9 +52,9 @@ namespace NexaEmulator.Workflows
                 var target = text.Substring(start, at - start).TrimEnd();
                 var number = lines.Count + 1;
                 if (at >= text.Length || text[at] != '=')
-                    throw new FormatException(what + " " + number + "번째 '" + target + "'를 읽지 못했다. '" + example + "'처럼 쓴다(줄바꿈이나 ;로 나눈다).");
-                if (target.Length == 0) throw new FormatException(what + " " + number + "번째에 = 앞의 이름이 없다.");
-                if (target.Any(char.IsWhiteSpace)) throw new FormatException(what + " " + number + "번째 '" + target + "'의 이름에 빈칸이 있다.");
+                    throw new FormatException(what + " " + number + "번째 '" + target + "'를 읽지 못함. '" + example + "'처럼 입력 필요(줄바꿈이나 ;로 구분).");
+                if (target.Length == 0) throw new FormatException(what + " " + number + "번째에 = 앞의 이름 없음.");
+                if (target.Any(char.IsWhiteSpace)) throw new FormatException(what + " " + number + "번째 '" + target + "'의 이름에 빈칸 있음.");
                 at++;
                 while (at < text.Length && !IsSeparator(text[at]) && char.IsWhiteSpace(text[at])) at++;
 
@@ -66,7 +66,7 @@ namespace NexaEmulator.Workflows
                     at++;
                     while (true)
                     {
-                        if (at >= text.Length) throw new FormatException(what + " " + number + "번째 '" + target + "'의 닫는 따옴표가 없다.");
+                        if (at >= text.Length) throw new FormatException(what + " " + number + "번째 '" + target + "'의 닫는 따옴표 없음.");
                         if (text[at] != '"')
                         {
                             unquoted.Append(text[at++]);
@@ -86,7 +86,7 @@ namespace NexaEmulator.Workflows
 
                     var end = at;
                     while (at < text.Length && !IsSeparator(text[at]))
-                        if (!char.IsWhiteSpace(text[at++])) throw new FormatException(what + " " + number + "번째 '" + target + "'의 닫는 따옴표 뒤에 글이 있다.");
+                        if (!char.IsWhiteSpace(text[at++])) throw new FormatException(what + " " + number + "번째 '" + target + "'의 닫는 따옴표 뒤에 글 있음.");
                     value = unquoted.ToString();
                     lines.Add(new AssignmentLine(target, start, value, valueStart, end - valueStart));
                     continue;

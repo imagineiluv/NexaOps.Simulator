@@ -271,7 +271,7 @@ namespace NexaEmulator.Tests
             var problems = model.CheckTags(catalog);
             Assert.Equal(3, problems.Count);
             Assert.Contains(problems, p => p.StartsWith("노드 " + empty.Id + ":") && p.Contains("빈 값은 글자(A) 항목에만"));
-            Assert.Contains(problems, p => p.StartsWith("노드 " + check.Id + ":") && p.Contains("항목을 적어야 한다"));
+            Assert.Contains(problems, p => p.StartsWith("노드 " + check.Id + ":") && p.Contains("항목 입력 필요"));
             Assert.Contains(problems, p => p.StartsWith("노드 " + missing.Id + "(읽을 쪽):") && p.Contains("NO_SUCH_BLOCK"));
             Assert.Throws<KeyNotFoundException>(() => PlcDevice.RequireItem(catalog.FindBlock("EQ01_STATUS")!, null));
         }
@@ -352,7 +352,7 @@ namespace NexaEmulator.Tests
                 await client.WriteWordsAsync(McTestClient.W, 0x1001, 0);
                 await client.WriteWordsAsync(McTestClient.W, 0x1001, 7); // 실행 중: 기억한다
                 await client.WriteWordsAsync(McTestClient.W, 0x1001, 0);
-                await client.WriteWordsAsync(McTestClient.W, 0x1001, 7); // 실행 중: 하나로 합친다
+                await client.WriteWordsAsync(McTestClient.W, 0x1001, 7); // 실행 중: 하나로 합침
                 await TestSupport.EventuallyAsync(() => { lock (events) return events.Count(e => e.Kind == RunEventKind.RunFinished) == 2; }, "두 번 실행된다");
                 await Task.Delay(400); // 세 번째 실행은 없다
 
@@ -364,8 +364,8 @@ namespace NexaEmulator.Tests
                     var runs = events.Where(e => e.Kind == RunEventKind.RunStarted || e.Kind == RunEventKind.RunFinished).ToList();
                     Assert.Equal(new[] { RunEventKind.RunStarted, RunEventKind.RunFinished, RunEventKind.RunStarted, RunEventKind.RunFinished }, runs.Select(e => e.Kind));
                     Assert.Contains("이어서 실행", runs[2].Message);
-                    Assert.Contains(events, e => e.Kind == RunEventKind.Notice && e.Status == "예약" && e.Message.Contains("이어서 실행한다"));
-                    Assert.Contains(events, e => e.Kind == RunEventKind.Notice && e.Message.Contains("하나로 합친다"));
+                    Assert.Contains(events, e => e.Kind == RunEventKind.Notice && e.Status == "예약" && e.Message.Contains("이어서 실행"));
+                    Assert.Contains(events, e => e.Kind == RunEventKind.Notice && e.Message.Contains("하나로 합침"));
                     Assert.DoesNotContain(events, e => e.Kind == RunEventKind.Notice && e.Status == "건너뜀");
                 }
             }
@@ -457,7 +457,7 @@ namespace NexaEmulator.Tests
 
                 var summary = await first;
                 Assert.Equal(WorkflowRunStatus.Canceled, summary!.Status);
-                Assert.Equal("워크플로우를 지웠다.", summary.Fault);
+                Assert.Equal("워크플로우를 지움", summary.Fault);
                 Assert.Equal(new[] { Path.Combine(folder, "gone.workflow") }, deleted);
                 Assert.False(File.Exists(deleted[0]));
                 Assert.Equal(new[] { "keep" }, engine.Workflows.Select(w => w.Id).ToArray());
@@ -519,7 +519,7 @@ namespace NexaEmulator.Tests
                 Assert.Equal(1, Started("slow"));
                 lock (events)
                 {
-                    Assert.Contains(events, e => e.Kind == RunEventKind.RunFinished && e.WorkflowId == "slow" && e.Message == "정지했다.");
+                    Assert.Contains(events, e => e.Kind == RunEventKind.RunFinished && e.WorkflowId == "slow" && e.Message == "정지함");
                     Assert.Contains(events, e => e.Kind == RunEventKind.Notice && e.WorkflowId == "slow" && e.Status == "정지");
                 }
 

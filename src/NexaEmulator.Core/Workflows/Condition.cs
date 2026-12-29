@@ -46,7 +46,7 @@ namespace NexaEmulator.Workflows
                 case "le":
                 case "<=":
                 case "≤": return "le";
-                default: throw new FormatException("비교 연산자 '" + op + "'를 모른다(eq, ne, gt, ge, lt, le).");
+                default: throw new FormatException("알 수 없는 비교 연산자 '" + op + "'(eq, ne, gt, ge, lt, le 가능).");
             }
         }
 
@@ -73,7 +73,7 @@ namespace NexaEmulator.Workflows
             {
                 case "eq": return string.Equals(left, right, StringComparison.Ordinal);
                 case "ne": return !string.Equals(left, right, StringComparison.Ordinal);
-                default: throw new FormatException("'" + left + "'와 '" + right + "'는 숫자가 아니라 크기를 비교할 수 없다.");
+                default: throw new FormatException("'" + left + "'와 '" + right + "'는 숫자가 아니라 크기 비교 불가.");
             }
         }
 

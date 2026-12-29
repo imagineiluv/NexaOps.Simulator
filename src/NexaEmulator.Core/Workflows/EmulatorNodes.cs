@@ -279,7 +279,7 @@ namespace NexaEmulator.Workflows
         public void ThrowIfExceeded()
         {
             if (Exceeded)
-                throw new InvalidOperationException("한 실행에서 노드를 " + _limit.ToString(CultureInfo.InvariantCulture) + "번 넘게 돌려 멈췄다(부른 워크플로우 포함). 반복이 겹치거나 끝나지 않는지 본다.");
+                throw new InvalidOperationException("한 실행에서 노드를 " + _limit.ToString(CultureInfo.InvariantCulture) + "번 넘게 실행해 멈춤(부른 워크플로우 포함). 반복이 겹치거나 끝나지 않는지 확인 필요.");
         }
     }
 
@@ -369,7 +369,7 @@ namespace NexaEmulator.Workflows
                 if (type == typeof(FlowChanceNode)) return new FlowChanceNode(_run);
                 if (type == typeof(FlowCallNode)) return new FlowCallNode(_run);
                 if (type == typeof(FlowRepeatNode)) return new FlowRepeatNode(_run);
-                throw new InvalidOperationException("에뮬레이터가 만들 수 없는 노드 형식이다: " + type);
+                throw new InvalidOperationException("에뮬레이터가 만들 수 없는 노드 형식: " + type);
             }
 
             public ValueTask DisposeAsync() => default;
@@ -400,7 +400,7 @@ namespace NexaEmulator.Workflows
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Run.Emit(RunEventKind.NodeFinished, context.NodeId, "취소", "실행이 취소됐다.");
+                Run.Emit(RunEventKind.NodeFinished, context.NodeId, "취소", "실행이 취소됨");
                 throw;
             }
             catch (Exception ex)
@@ -417,7 +417,7 @@ namespace NexaEmulator.Workflows
         {
             if (context.Properties.TryGetValue(name, out var value)) return Condition.ToText(value);
             if (fallback != null) return fallback;
-            throw new InvalidOperationException("노드 " + context.NodeId + "에 속성 '" + name + "'이 없다.");
+            throw new InvalidOperationException("노드 " + context.NodeId + "에 속성 '" + name + "' 없음.");
         }
 
         protected static string? OptionalText(WorkflowNodeContext context, string name)
@@ -454,7 +454,7 @@ namespace NexaEmulator.Workflows
         {
             var text = Text(context, name);
             if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) || value < 0)
-                throw new InvalidOperationException("노드 " + context.NodeId + "의 " + name + " '" + text + "'는 0 이상의 정수가 아니다.");
+                throw new InvalidOperationException("노드 " + context.NodeId + "의 " + name + " '" + text + "' 사용 불가. 0 이상의 정수 필요.");
             return value;
         }
     }
@@ -473,7 +473,7 @@ namespace NexaEmulator.Workflows
             var writes = OptionalText(context, "writes");
             if (writes != null)
                 return Task.FromResult<(string?, string)>((null, WriteList.Write(Run.Device, tag, WriteList.Combine(tag, item, template, writes), Run.Variables, Resolved)));
-            if (tag is null) throw new InvalidOperationException("쓸 태그나 쓸 값 목록이 없다.");
+            if (tag is null) throw new InvalidOperationException("쓸 태그나 쓸 값 목록 없음.");
             (tag, item) = Names(tag, item);
             var value = Expand(template);
             var shown = Shown(value, template);
@@ -564,7 +564,7 @@ namespace NexaEmulator.Workflows
                 var written = Target(tag, itemName) + " " + Condition.Describe(op) + " " + expected;
                 return taken != null
                     ? ("matched", written + " (클라이언트가 쓴 값 " + taken + ")")
-                    : ("timeout", written + " 를 클라이언트가 " + timeout + "ms 동안 새로 쓰지 않았다(지금 값 " + device.ReadItem(block, item) + ").");
+                    : ("timeout", written + " 를 클라이언트가 " + timeout + "ms 동안 새로 쓰지 않음(지금 값 " + device.ReadItem(block, item) + ").");
             }
 
             if (also != null) return await WaitAllAsync(tag, itemName, op, expected, also, OptionalText(context, "match"), timeout, cancellationToken).ConfigureAwait(false);
@@ -599,7 +599,7 @@ namespace NexaEmulator.Workflows
                 cancellationToken.ThrowIfCancellationRequested();
                 var condition = Target(tag, itemName) + " " + Condition.Describe(op) + " " + expected;
                 if (done == matched.Task) return ("matched", condition + " (값 " + await matched.Task.ConfigureAwait(false) + ")");
-                return ("timeout", condition + " 를 " + timeout + "ms 동안 기다렸지만 오지 않았다(지금 값 " + device.ReadItem(block, item) + ").");
+                return ("timeout", condition + " 를 " + timeout + "ms 동안 기다렸지만 오지 않음(지금 값 " + device.ReadItem(block, item) + ").");
             }
             finally
             {
@@ -646,7 +646,7 @@ namespace NexaEmulator.Workflows
                 timer.Cancel();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (done == matched.Task) return ("matched", await matched.Task.ConfigureAwait(false) + " → " + joined + " 참");
-                return ("timeout", "조건(" + joined + ")을 " + timeout + "ms 동안 기다렸지만 오지 않았다. 지금: " + ConditionList.Evaluate(conditions, match, device, Run.Variables).Text);
+                return ("timeout", "조건(" + joined + ")을 " + timeout + "ms 동안 기다렸지만 오지 않음. 지금: " + ConditionList.Evaluate(conditions, match, device, Run.Variables).Text);
             }
             finally
             {
@@ -738,7 +738,7 @@ namespace NexaEmulator.Workflows
             var name = RunVariables.RequireName(Text(context, "name"), "노드 " + context.NodeId);
             var min = Integer(context, "min");
             var max = Integer(context, "max");
-            if (min > max) throw new InvalidOperationException("노드 " + context.NodeId + "의 최소 " + min + "가 최대 " + max + "보다 크다.");
+            if (min > max) throw new InvalidOperationException("노드 " + context.NodeId + "의 최소 " + min + "가 최대 " + max + "보다 큼.");
             var value = WorkflowRandom.Next(min, max);
             Run.Variables[name] = value.ToString(CultureInfo.InvariantCulture);
             return Task.FromResult<(string?, string)>((null, "$" + name + " = " + value.ToString(CultureInfo.InvariantCulture) + " (" + min + "~" + max + ")"));
@@ -772,7 +772,7 @@ namespace NexaEmulator.Workflows
         protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
         {
             var percent = Integer(context, "percent");
-            if (percent > 100) throw new InvalidOperationException("노드 " + context.NodeId + "의 확률 " + percent + "는 0~100%다.");
+            if (percent > 100) throw new InvalidOperationException("노드 " + context.NodeId + "의 확률 " + percent + " 사용 불가. 0~100% 필요.");
             var roll = WorkflowRandom.Next(0, 99);
             var yes = roll < percent;
             return Task.FromResult<(string?, string)>((yes ? "yes" : "no", "뽑은 수 " + roll + (yes ? " < " : " ≥ ") + percent + "% → " + (yes ? "yes" : "no")));
@@ -788,7 +788,7 @@ namespace NexaEmulator.Workflows
         protected override async Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
         {
             var workflow = Text(context, "workflow").Trim();
-            var call = Run.Call ?? throw new InvalidOperationException("이 실행에서는 다른 워크플로우를 부를 수 없다.");
+            var call = Run.Call ?? throw new InvalidOperationException("이 실행에서는 다른 워크플로우 호출 불가.");
             var passed = ArgumentList.Apply(ArgumentList.Parse(OptionalText(context, "args")), Expand, Run.Variables);
             var summary = await call(workflow, Run, cancellationToken).ConfigureAwait(false);
             var text = workflow + (passed.Length == 0 ? string.Empty : " (" + passed + ")") + " #" + summary.RunId.ToString(CultureInfo.InvariantCulture) + ": " + summary.Status + (summary.Fault is null ? string.Empty : " — " + summary.Fault);
@@ -814,15 +814,15 @@ namespace NexaEmulator.Workflows
             var whileText = OptionalText(context, "while");
             var match = OptionalText(context, "match");
             var index = RunVariables.RequireName(OptionalText(context, "index") ?? "index", "노드 " + context.NodeId);
-            if (count > MaxIterations) throw new InvalidOperationException("노드 " + context.NodeId + "의 횟수 " + count + "는 " + MaxIterations + "번을 넘는다.");
-            if (count == 0 && items is null && whileText is null) throw new InvalidOperationException("노드 " + context.NodeId + ": 횟수가 0이면 돌 때마다 볼 조건(while)을 적는다.");
+            if (count > MaxIterations) throw new InvalidOperationException("노드 " + context.NodeId + "의 횟수 " + count + "는 " + MaxIterations + "번을 넘음.");
+            if (count == 0 && items is null && whileText is null) throw new InvalidOperationException("노드 " + context.NodeId + ": 횟수가 0이면 돌 때마다 볼 조건(while) 필요.");
             var conditions = whileText is null ? null : ConditionList.Parse(whileText);
-            var call = Run.Call ?? throw new InvalidOperationException("이 실행에서는 다른 워크플로우를 부를 수 없다.");
+            var call = Run.Call ?? throw new InvalidOperationException("이 실행에서는 다른 워크플로우 호출 불가.");
             var done = 0;
-            var ending = items is null ? "횟수를 다 돌았다" : "값을 다 돌았다";
+            var ending = items is null ? "횟수만큼 완료" : "값 모두 완료";
             for (var i = 1; (count == 0 && items is null) || i <= count; i++)
             {
-                if (i > MaxIterations) throw new InvalidOperationException("노드 " + context.NodeId + ": 반복이 " + MaxIterations + "번을 넘었다. 조건(while)이 거짓이 되는지 본다.");
+                if (i > MaxIterations) throw new InvalidOperationException("노드 " + context.NodeId + ": 반복이 " + MaxIterations + "번을 넘음. 조건(while)이 거짓이 되는지 확인 필요.");
                 cancellationToken.ThrowIfCancellationRequested();
                 Run.Variables[index] = items is null ? i.ToString(CultureInfo.InvariantCulture) : items[i - 1];
                 if (conditions != null)
@@ -830,7 +830,7 @@ namespace NexaEmulator.Workflows
                     var (ok, text) = ConditionList.Evaluate(ConditionList.Expand(conditions, Run.Device, Run.Variables), match, Run.Device, Run.Variables);
                     if (!ok)
                     {
-                        ending = "조건이 거짓이 됐다: " + text;
+                        ending = "조건이 거짓이 됨: " + text;
                         break;
                     }
                 }
@@ -843,7 +843,7 @@ namespace NexaEmulator.Workflows
                 done++;
             }
 
-            return ("done", workflow + " " + done + "번 돌았다(" + ending + ").");
+            return ("done", workflow + " " + done + "번 실행함(" + ending + ").");
         }
     }
 }

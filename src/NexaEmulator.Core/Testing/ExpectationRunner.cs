@@ -81,7 +81,7 @@ namespace NexaEmulator.Testing
                 var where = "run " + run.Workflow;
                 var device = FindDevice(run.Device, where, problems);
                 if (device is null) continue;
-                if (FindWorkflow(device.Name, run.Workflow!) is null) problems.Add(where + ": 장치 " + device.Name + "에 그런 워크플로우가 없다(id나 이름).");
+                if (FindWorkflow(device.Name, run.Workflow!) is null) problems.Add(where + ": 장치 " + device.Name + "에 그런 워크플로우 없음(id나 이름).");
             }
 
             number = 0;
@@ -106,7 +106,7 @@ namespace NexaEmulator.Testing
         /// <summary>조건을 보기 시작하고 run의 워크플로우를 예약한다. 먼저 <see cref="Check"/>로 문제가 없는지 본다.</summary>
         public void Start()
         {
-            if (_started) throw new InvalidOperationException("이미 시작했다.");
+            if (_started) throw new InvalidOperationException("이미 시작함.");
             var problems = Check();
             if (problems.Count > 0) throw new InvalidOperationException(problems[0]);
             _started = true;
@@ -148,7 +148,7 @@ namespace NexaEmulator.Testing
                     }
                     catch (Exception ex)
                     {
-                        Message?.Invoke(device.Name, "워크플로우 " + entry.Name + "을 실행하지 못했다: " + ex.Message);
+                        Message?.Invoke(device.Name, "워크플로우 " + entry.Name + "을 실행하지 못함: " + ex.Message);
                     }
                 });
             }
@@ -176,20 +176,20 @@ namespace NexaEmulator.Testing
                 {
                     if (!waitsForEnd && (_clientTask is null || _clientTask.IsCompleted) && _trackers.All(t => t.Settled))
                     {
-                        ending = "모두 정해졌다";
+                        ending = "모두 확인함";
                         break;
                     }
                 }
 
                 if (now >= deadline)
                 {
-                    ending = "제한 시간 " + DurationText.Format(timeout) + "이 지났다";
+                    ending = "제한 시간 " + DurationText.Format(timeout) + "이 지남";
                     break;
                 }
 
                 if (stop.IsCancellationRequested)
                 {
-                    ending = "중간에 멈췄다";
+                    ending = "중간에 멈춤";
                     stopped = true;
                     break;
                 }
@@ -267,13 +267,13 @@ namespace NexaEmulator.Testing
                         }
                         catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is ArgumentException)
                         {
-                            ClientFail(where + ": 조건을 보지 못했다: " + ex.Message);
+                            ClientFail(where + ": 조건을 확인하지 못함: " + ex.Message);
                             return;
                         }
 
                         if (!met)
                         {
-                            ClientFail(where + ": " + DurationText.Format(step.WithinValue) + " 안에 참이 되지 않았다. 마지막 값: " + text);
+                            ClientFail(where + ": " + DurationText.Format(step.WithinValue) + " 안에 참이 되지 않음. 마지막 값: " + text);
                             return;
                         }
 
@@ -282,7 +282,7 @@ namespace NexaEmulator.Testing
                     }
                     else
                     {
-                        ClientLog("쉬었다: " + DurationText.Format(step.DelayValue));
+                        ClientLog("대기함: " + DurationText.Format(step.DelayValue));
                     }
 
                     lock (_gate) _clientDone++;
@@ -290,7 +290,7 @@ namespace NexaEmulator.Testing
             }
             catch (OperationCanceledException)
             {
-                ClientFail(where + "을 하는 중에 끝났다(제한 시간이 지났거나 멈췄다).");
+                ClientFail(where + "을 하는 중에 끝남(제한 시간이 지났거나 멈춤).");
             }
             catch (Exception ex)
             {
@@ -400,7 +400,7 @@ namespace NexaEmulator.Testing
                 .ToList();
             var device = devices.Count > 0 ? string.Join(", ", devices) : _host.Devices.FirstOrDefault(d => d.Device != null)?.Name ?? string.Empty;
             var failures = _clientFailures.ToList();
-            if (failures.Count == 0 && _clientDone < _file.Client.Count) failures.Add((_clientDone + 1) + "번째 단계를 하지 못하고 끝났다.");
+            if (failures.Count == 0 && _clientDone < _file.Client.Count) failures.Add((_clientDone + 1) + "번째 단계를 하지 못하고 끝남.");
             return new ExpectationResult(ClientResultName, device, ExpectationKind.Client, failures.Count == 0, _file.Client.Count, _clientDone,
                 (_clientEndedAt ?? endedAt) - _startedAt, failures, _clientLog.ToList());
         }
@@ -435,7 +435,7 @@ namespace NexaEmulator.Testing
             {
                 if (WithoutDevice(tag, item, device) is { } bare)
                 {
-                    Note(device.Name, "기대 파일의 " + tag + "." + item + "는 장치 " + device.Name + "의 " + item + "로 읽었다(장치 이름은 device에 적는다).");
+                    Note(device.Name, "기대 파일의 " + tag + "." + item + "는 장치 " + device.Name + "의 " + item + "로 읽음(장치 이름은 device에 입력).");
                     (tag, item) = bare;
                 }
 
@@ -443,7 +443,7 @@ namespace NexaEmulator.Testing
                 var owners = device.Catalog.Blocks.Select(b => (Block: b, Item: b.FindItem(tag))).Where(p => p.Item != null).ToList();
                 if (owners.Count != 1) return (tag, item);
                 var (block, found) = (owners[0].Block, owners[0].Item!);
-                Note(device.Name, "기대 파일의 " + tag + "는 " + block.Name + "." + found.Name + "로 읽었다(항목 이름만 적으면 그 항목이 있는 블록을 찾는다).");
+                Note(device.Name, "기대 파일의 " + tag + "는 " + block.Name + "." + found.Name + "로 읽음(항목 이름만 있으면 그 항목이 있는 블록 사용).");
                 return (block.Name, found.Name);
             };
             return writes ? WriteList.Rewrite(text!, null, rename) : ConditionList.Rewrite(text!, rename);
@@ -487,7 +487,7 @@ namespace NexaEmulator.Testing
                 ? d.Catalog.FindBlock(n.Tag) != null || d.Catalog.Blocks.Any(b => b.FindItem(n.Tag) != null)
                 : d.Catalog.FindBlock(n.Tag)?.FindItem(n.Item) != null)).ToList();
             if (having.Count != 1) return name;
-            Note(having[0].Name, where + ": device를 적지 않아 " + having[0].Name + "로 읽었다(적은 이름이 모두 있는 장치가 하나다).");
+            Note(having[0].Name, where + ": device가 없어 " + having[0].Name + "로 읽음(적은 이름이 모두 있는 장치는 하나뿐).");
             return having[0].Name;
         }
 
@@ -500,14 +500,14 @@ namespace NexaEmulator.Testing
                 if (running.Count == 1) return running[0].Device;
 
                 // 어디에 어떻게 적는지까지 알린다. "device를 적어야 한다"만 보고 작은 모델은 이름마다 앞에 붙였다. 한 줄이면 다 풀리니 한 번만 알린다.
-                var howTo = ": 어느 장치인지 적지 않았다. 파일 맨 위(name 아래)에 한 줄을 넣는다: device: 장치이름 (띄운 장치 " + names +
-                            " 가운데 하나). 모든 기대와 client 단계에 쓰이고, 다른 장치를 보는 기대나 단계에는 그 안에 device를 따로 적는다.";
+                var howTo = ": 어느 장치인지 알 수 없음. 파일 맨 위(name 아래)에 한 줄 추가 필요: device: 장치이름 (띄운 장치 " + names +
+                            " 가운데 하나). 모든 기대와 client 단계에 적용. 다른 장치를 보는 기대나 단계에는 그 안에 device를 따로 입력.";
                 if (!problems.Any(p => p.EndsWith(howTo, StringComparison.Ordinal))) problems.Add(where + howTo);
                 return null;
             }
 
             var found = running.FirstOrDefault(d => string.Equals(d.Name, name!.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (found is null) problems.Add(where + ": 띄운 장치 중에 '" + name!.Trim() + "'가 없다. 띄운 장치: " + names + ".");
+            if (found is null) problems.Add(where + ": 띄운 장치 중에 '" + name!.Trim() + "' 없음. 띄운 장치: " + names + ".");
             return found?.Device;
         }
 
@@ -592,7 +592,7 @@ namespace NexaEmulator.Testing
                     if (Safe(_never, now, out var text))
                     {
                         _neverHits++;
-                        if (_neverHits == 1) Fail(now, Clock(now) + "에 참이 됐다: " + text);
+                        if (_neverHits == 1) Fail(now, Clock(now) + "에 참이 됨: " + text);
                     }
 
                     return;
@@ -622,7 +622,7 @@ namespace NexaEmulator.Testing
                     if (now > pending.Deadline)
                     {
                         Fail(now, (Spec.Kind == ExpectationKind.Eventually ? "시작" : Clock(pending.Since) + "에 when이 참이 된") + " 뒤 " +
-                                  DurationText.Format(Spec.WithinValue) + " 안에 then이 참이 되지 않았다. 마지막 값: " + thenText);
+                                  DurationText.Format(Spec.WithinValue) + " 안에 then이 참이 되지 않음. 마지막 값: " + thenText);
                         _pending.RemoveAt(i--);
                     }
                     else if (matches)
@@ -639,18 +639,18 @@ namespace NexaEmulator.Testing
             {
                 Evaluate(endedAt);
                 foreach (var pending in _pending)
-                    Fail(endedAt, Clock(pending.Since) + "부터 then을 기다리는 중에 끝났다(" + DurationText.Format(Spec.WithinValue) + "을 다 기다리지 못했다).");
+                    Fail(endedAt, Clock(pending.Since) + "부터 then을 기다리는 중에 끝남(" + DurationText.Format(Spec.WithinValue) + "을 다 기다리지 못함).");
                 _pending.Clear();
                 if (Spec.Kind == ExpectationKind.Response && _occurred < Spec.CountValue)
-                    Fail(endedAt, "when이 " + Spec.CountValue + "번 참이 돼야 하는데 " + _occurred + "번이었다." +
+                    Fail(endedAt, "when이 " + Spec.CountValue + "번 참이 돼야 하지만 " + _occurred + "번뿐." +
                                   (_nobodyWrites && _occurred == 0
-                                      ? " 이 기대 파일에는 클라이언트처럼 쓰는 client 단계가 없다. 시험이 신호를 쓰게 하려면 expectations 옆에 적는다: client: [ { device: " +
+                                      ? " 이 기대 파일에는 클라이언트처럼 쓰는 client 단계 없음. 시험이 신호를 쓰게 하려면 expectations 옆에 추가 필요: client: [ { device: " +
                                         Device.Name + ", write: \"" + Spec.When + "\" } ]"
                                       : string.Empty));
                 if (Spec.Kind == ExpectationKind.Never && _neverHits > 1) _failures[0] += " (모두 " + _neverHits + "번)";
                 // 매번 then이 when보다 먼저 참이었으면 장치가 답하지 않아도 통과한다. 틀린 신호를 보는 기대가 흔히 이렇다.
                 var note = _failures.Count == 0 && _occurred > 0 && _held == _occurred
-                    ? "then이 when보다 먼저 참이었다(장치가 답하지 않아도 통과한다. 장치가 바꾸는 값을 보는지 확인한다)"
+                    ? "then이 when보다 먼저 참이 됨(장치가 답하지 않아도 통과. 장치가 바꾸는 값을 보는지 확인 필요)"
                     : null;
                 if (note != null && _strict)
                 {
@@ -682,7 +682,7 @@ namespace NexaEmulator.Testing
                 }
                 catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException)
                 {
-                    if (log) _log.Add("자리표시를 바꾸지 못했다: " + ex.Message);
+                    if (log) _log.Add("자리표시를 바꾸지 못함: " + ex.Message);
                     return conditions;
                 }
             }
@@ -714,7 +714,7 @@ namespace NexaEmulator.Testing
                 }
                 catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is ArgumentException)
                 {
-                    text = "조건을 보지 못했다: " + ex.Message;
+                    text = "조건을 확인하지 못함: " + ex.Message;
                     if (!_failures.Contains(text)) Fail(now, text);
                     return false;
                 }

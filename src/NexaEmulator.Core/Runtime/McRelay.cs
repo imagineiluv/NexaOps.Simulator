@@ -110,7 +110,7 @@ namespace NexaEmulator.Runtime
                     {
                         // 타이머를 버려도 이미 줄 선 콜백은 돈다. 고장을 바꾼 뒤 늦게 돈 옛 콜백이 새 연결을 끊지 않게 한다.
                         if (Volatile.Read(ref _timerGeneration) != generation) return;
-                        if (plan.Faults.InWindow(SinceApplied)) CloseAll(seconds + "초마다 끊기: 연결을 끊었다.");
+                        if (plan.Faults.InWindow(SinceApplied)) CloseAll(seconds + "초마다 끊기: 연결을 끊음.");
                     }, null, period, period);
                 }
             }
@@ -280,7 +280,7 @@ namespace NexaEmulator.Runtime
                     _client.NoDelay = true;
                     _upstream.NoDelay = true;
                     var target = _relay._target();
-                    await WithinAsync(_upstream.ConnectAsync(target.Address, target.Port), "시뮬레이터(" + target + ")에 붙지 못했다").ConfigureAwait(false);
+                    await WithinAsync(_upstream.ConnectAsync(target.Address, target.Port), "시뮬레이터(" + target + ")에 접속하지 못함").ConfigureAwait(false);
                     var client = _client.GetStream();
                     var upstream = _upstream.GetStream();
                     while (true)
@@ -311,7 +311,7 @@ namespace NexaEmulator.Runtime
                             // 시뮬레이터는 3E만 알아듣는다: 4E는 3E로 바꿔 보내고 응답을 다시 4E로 바꾼다.
                             await upstream.WriteAsync(request.Forward, 0, request.Forward.Length).ConfigureAwait(false);
                             var reading = McRequest.ReadResponseAsync(upstream, request.IsAscii);
-                            await WithinAsync(reading, "시뮬레이터 응답이 오지 않았다: " + request.Describe()).ConfigureAwait(false);
+                            await WithinAsync(reading, "시뮬레이터 응답이 오지 않음: " + request.Describe()).ConfigureAwait(false);
                             var read = await reading.ConfigureAwait(false);
                             if (read is null) break;
                             response = request.ToClient(read);
@@ -320,7 +320,7 @@ namespace NexaEmulator.Runtime
                         if (fault != null && fault.DelayMs > 0)
                         {
                             if (fault.Response == FaultResponse.Normal && Interlocked.Exchange(ref _relay._delayNoticed, 1) == 0)
-                                _relay.Notify(this, "응답 지연 " + fault.DelayMs + "ms를 넣기 시작했다(이후 지연은 따로 적지 않는다): " + request.Describe());
+                                _relay.Notify(this, "응답 지연 " + fault.DelayMs + "ms 넣기 시작(이후 지연은 따로 기록하지 않음): " + request.Describe());
                             await Task.Delay(fault.DelayMs).ConfigureAwait(false);
                         }
 
@@ -338,7 +338,7 @@ namespace NexaEmulator.Runtime
                             await client.WriteAsync(response, 0, half).ConfigureAwait(false);
                             await client.FlushAsync().ConfigureAwait(false);
                             _relay.Notify(this, "응답 " + half.ToString(CultureInfo.InvariantCulture) + "/" + response.Length.ToString(CultureInfo.InvariantCulture) +
-                                                "바이트만 보내고 끊었다: " + request.Describe());
+                                                "바이트만 보내고 끊음: " + request.Describe());
                             break;
                         }
 
@@ -383,7 +383,7 @@ namespace NexaEmulator.Runtime
                 }
 
                 AppLog.Warning("중계 연결 #" + ConnectionId.ToString(CultureInfo.InvariantCulture),
-                    ((int)timeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture) + "ms 안에 " + what + ". 클라이언트 연결(" + (RemoteEndPoint?.ToString() ?? "주소 모름") + ")을 닫는다.");
+                    ((int)timeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture) + "ms 안에 " + what + ". 클라이언트 연결(" + (RemoteEndPoint?.ToString() ?? "주소 모름") + ") 닫음.");
                 _ = work.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 Close();
                 throw new UpstreamTimeoutException();
@@ -562,7 +562,7 @@ namespace NexaEmulator.Runtime
             if (ascii)
             {
                 if (!int.TryParse(Encoding.ASCII.GetString(header, 14, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out length))
-                    throw new InvalidDataException("시뮬레이터 ASCII 응답 길이를 읽지 못했다.");
+                    throw new InvalidDataException("시뮬레이터 ASCII 응답 길이를 읽지 못함.");
             }
             else
             {
@@ -914,7 +914,7 @@ namespace NexaEmulator.Runtime
                 if (read == 0)
                 {
                     if (done == 0 && allowEnd) return false;
-                    throw new IOException("프레임 중간에 연결이 끊겼다.");
+                    throw new IOException("프레임 중간에 연결이 끊김.");
                 }
 
                 done += read;

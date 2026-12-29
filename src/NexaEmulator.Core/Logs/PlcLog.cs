@@ -164,13 +164,13 @@ namespace NexaEmulator.Logs
             try
             {
                 using var document = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (document.RootElement.ValueKind != JsonValueKind.Object) throw new FormatException("{ … } 모양이 아니다.");
+                if (document.RootElement.ValueKind != JsonValueKind.Object) throw new FormatException("{ … } 모양이 아님.");
                 var format = new PlcLogFormat(
-                    Text(document.RootElement, "name") ?? throw new FormatException("name이 없다."),
-                    Text(document.RootElement, "header") ?? throw new FormatException("header가 없다."),
+                    Text(document.RootElement, "name") ?? throw new FormatException("name 없음."),
+                    Text(document.RootElement, "header") ?? throw new FormatException("header 없음."),
                     Text(document.RootElement, "sent"), Text(document.RootElement, "received"));
                 var groups = Compile(format.Header).GetGroupNames();
-                if (!groups.Contains("tag") || !groups.Contains("value")) throw new FormatException("header에 (?<tag>…)와 (?<value>…)가 있어야 한다.");
+                if (!groups.Contains("tag") || !groups.Contains("value")) throw new FormatException("header에 (?<tag>…)와 (?<value>…) 필요.");
                 if (format.Sent != null) Compile(format.Sent);
                 if (format.Received != null) Compile(format.Received);
                 return format;
@@ -191,7 +191,7 @@ namespace NexaEmulator.Logs
             foreach (var property in root.EnumerateObject().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
                 if (property.Value.ValueKind == JsonValueKind.Null) return null;
-                if (property.Value.ValueKind != JsonValueKind.String) throw new FormatException(name + "은 글이어야 한다.");
+                if (property.Value.ValueKind != JsonValueKind.String) throw new FormatException(name + "은 문자열 필요.");
                 return property.Value.GetString();
             }
 
@@ -354,7 +354,7 @@ namespace NexaEmulator.Logs
             static int After((TimeSpan Time, bool HasDate)? bound, TimeSpan time, bool hasDate)
             {
                 if (bound is null) return 0;
-                if (bound.Value.HasDate && !hasDate) throw new ArgumentException("로그에 날짜가 없다. 시간은 HH:mm[:ss]로 적는다.");
+                if (bound.Value.HasDate && !hasDate) throw new ArgumentException("로그에 날짜 없음. 시간은 HH:mm[:ss]로 입력 필요.");
                 return (bound.Value.HasDate ? time : TimeSpan.FromTicks(time.Ticks % TimeSpan.TicksPerDay)).CompareTo(bound.Value.Time);
             }
         }
@@ -364,7 +364,7 @@ namespace NexaEmulator.Logs
             if (text is null) return null;
             var s = text.Trim();
             if (TryTime(s, out var time, out var hasDate) || TryTime(s + ":00", out time, out hasDate)) return (time, hasDate);
-            throw new ArgumentException(option + " '" + s + "'를 읽지 못했다. HH:mm[:ss] 또는 yyyy-MM-dd HH:mm[:ss]로 적는다.");
+            throw new ArgumentException(option + " '" + s + "'를 읽지 못함. HH:mm[:ss] 또는 yyyy-MM-dd HH:mm[:ss]로 입력 필요.");
         }
 
         private static bool TryTime(string? text, out TimeSpan time, out bool hasDate)

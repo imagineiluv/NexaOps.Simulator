@@ -89,7 +89,7 @@ namespace NexaEmulator.Tests
             Assert.Equal("-1 (0xFFFFFFFF)", new DecodedItem(block, block.FindItem("TWO")!, "-1", 1, 2).DisplayText);
 
             // 일부만 쓴 항목은 값이 없다는 글 그대로.
-            Assert.Equal("(일부만 썼다)", new DecodedItem(block, block.FindItem("ONE")!, null, 0, 1).DisplayText);
+            Assert.Equal("(일부만 씀)", new DecodedItem(block, block.FindItem("ONE")!, null, 0, 1).DisplayText);
         }
 
         [Fact]

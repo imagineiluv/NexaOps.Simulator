@@ -56,7 +56,7 @@ namespace NexaEmulator.Runtime
         /// <param name="reads">클라이언트 읽기 요청도 통신 기록에 남긴다.</param>
         public EmulatorLogFiles(string folder, int keepDays = LogSettings.DefaultKeepDays, bool intervalRuns = false, bool reads = false)
         {
-            if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("기록 폴더가 비어 있다.", nameof(folder));
+            if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("기록 폴더가 비어 있음.", nameof(folder));
             if (keepDays < 0) throw new ArgumentOutOfRangeException(nameof(keepDays));
             Folder = Path.GetFullPath(folder);
             KeepDays = keepDays;
@@ -66,7 +66,7 @@ namespace NexaEmulator.Runtime
             DeleteOld(DateTime.Now.Date);
             AppLog.Logged += OnEmulatorLog;
             // 어느 빌드가 남긴 기록인지 알 수 있게 연 때 한 줄 적는다.
-            Enqueue(RunPrefix, DateTimeOffset.Now, "에뮬레이터", "기록 파일", null, "알림", null, null, "열었다: " + EmulatorProduct.Line);
+            Enqueue(RunPrefix, DateTimeOffset.Now, "에뮬레이터", "기록 파일", null, "알림", null, null, "시작함: " + EmulatorProduct.Line);
             _thread = new Thread(Pump) { IsBackground = true, Name = "NexaEmulator 기록 파일" };
             _thread.Start();
         }
@@ -93,7 +93,7 @@ namespace NexaEmulator.Runtime
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
             {
-                AppLog.Warning("기록 파일", "기록 폴더 '" + folder + "'를 쓰지 못해 기록 파일 없이 띄운다: " + ex.Message);
+                AppLog.Warning("기록 파일", "기록 폴더 '" + folder + "'를 쓰지 못해 기록 파일 없이 시작: " + ex.Message);
                 return null;
             }
         }
@@ -261,7 +261,7 @@ namespace NexaEmulator.Runtime
                     {
                         // 줄 하나를 만들지 못해도 기록 스레드는 이어 간다.
                         Interlocked.Increment(ref _dropped);
-                        System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 줄을 만들지 못했다: {0}", ex.Message);
+                        System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 줄을 만들지 못함: {0}", ex.Message);
                         continue;
                     }
 
@@ -345,7 +345,7 @@ namespace NexaEmulator.Runtime
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Trace.TraceWarning("NexaEmulator 오래된 기록 파일을 지우지 못했다 {0}: {1}", path, ex.Message);
+                    System.Diagnostics.Trace.TraceWarning("NexaEmulator 오래된 기록 파일을 지우지 못함 {0}: {1}", path, ex.Message);
                 }
             }
         }
@@ -394,7 +394,7 @@ namespace NexaEmulator.Runtime
             }
 
             Unwritten = left;
-            System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 파일을 {0}초 안에 다 쓰지 못했다. 남은 줄 {1}개는 쓰지 못할 수 있다.",
+            System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 파일을 {0}초 안에 다 쓰지 못함. 남은 줄 {1}개는 기록되지 않을 수 있음.",
                 DisposeWait.TotalSeconds.ToString(CultureInfo.InvariantCulture), left);
         }
 

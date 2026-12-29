@@ -133,7 +133,7 @@ namespace NexaEmulator.Tests
             var plan = Plan();
             Assert.Equal(new[] { "a.workflow", "t.expect.yaml" }, plan.Files.Select(Path.GetFileName));
             Assert.Equal(12, plan.Rows.Count);
-            Assert.StartsWith("c.workflow: 읽지 못해 건너뛴다.", Assert.Single(plan.Notes));
+            Assert.StartsWith("c.workflow: 읽지 못해 건너뜀.", Assert.Single(plan.Notes));
             Assert.Contains("EQ01_STATUS", File.ReadAllText(InFolder("a.workflow")));
 
             // 미리 보는 동안 바뀐 파일은 건드리지 않는다.

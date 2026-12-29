@@ -102,12 +102,12 @@ namespace NexaEmulator.Tests
             }
 
             Assert.Empty(Check(Trigger(also: "PORT_STATE_{$port}_BLOCK.STATE = 1; $port ≠ 03")));
-            Assert.Equal(new[] { "tag|트리거: 'NONE_{$port}'에 맞는 태그(블록)가 없다." }, Check(Trigger("NONE_{$port}")));
+            Assert.Equal(new[] { "tag|트리거: 'NONE_{$port}'에 맞는 태그(블록) 없음." }, Check(Trigger("NONE_{$port}")));
             Assert.Equal(new[]
             {
-                "value|트리거 값: 변수 $x의 값을 알 수 없어 트리거가 걸리지 않는다. 트리거에는 태그에 넣은 변수와 $triggerBlock만 쓴다.",
-                "also|트리거 함께 볼 조건: 변수 $y의 값을 알 수 없어 트리거가 걸리지 않는다. 트리거에는 태그에 넣은 변수와 $triggerBlock만 쓴다.",
-                "also|트리거 함께 볼 조건: 변수 $z의 값을 알 수 없어 트리거가 걸리지 않는다. 트리거에는 태그에 넣은 변수와 $triggerBlock만 쓴다.",
+                "value|트리거 값: 변수 $x의 값을 알 수 없어 트리거가 동작하지 않음. 트리거에는 태그에 넣은 변수와 $triggerBlock만 가능.",
+                "also|트리거 함께 볼 조건: 변수 $y의 값을 알 수 없어 트리거가 동작하지 않음. 트리거에는 태그에 넣은 변수와 $triggerBlock만 가능.",
+                "also|트리거 함께 볼 조건: 변수 $z의 값을 알 수 없어 트리거가 동작하지 않음. 트리거에는 태그에 넣은 변수와 $triggerBlock만 가능.",
             }, Check(Trigger(value: "{$x}", also: "PORT_STATE_{$y}_BLOCK.STATE = 1; $z = 1")));
         }
 

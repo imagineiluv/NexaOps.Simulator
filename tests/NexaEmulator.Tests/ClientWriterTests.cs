@@ -111,7 +111,7 @@ namespace NexaEmulator.Tests
             lock (written) written.Clear();
             Assert.ThrowsAny<Exception>(() => writer.WriteAsync("EQ01_LOT_START_REPLY.REPLY = 1; NO_SUCH.TAG = 1").GetAwaiter().GetResult());
             Assert.ThrowsAny<FormatException>(() => writer.WriteAsync("EQ01_LOT_START_REPLY.REPLY = 1; EQ01_LOT_START_REQ.QTY = abc").GetAwaiter().GetResult());
-            Assert.Contains("쓸 값이 없다", Assert.Throws<FormatException>(() => writer.WriteAsync(" ").GetAwaiter().GetResult()).Message);
+            Assert.Contains("쓸 값 없음", Assert.Throws<FormatException>(() => writer.WriteAsync(" ").GetAwaiter().GetResult()).Message);
             Assert.Equal("0", device.ReadItem("EQ01_LOT_START_REPLY", "REPLY"));
             lock (written) Assert.Empty(written);
         }
@@ -140,7 +140,7 @@ namespace NexaEmulator.Tests
             // 받지 않기 중이면 붙지 않는다.
             device.Suspend();
             var suspended = await Assert.ThrowsAsync<ClientWriteException>(() => writer.WriteAsync("EQ01_LOT_START_REQ.REQ = 1"));
-            Assert.Contains("접속을 받지 않는다", suspended.Message);
+            Assert.Contains("접속을 받지 않음", suspended.Message);
             device.Resume();
             await writer.WriteAsync("EQ01_LOT_START_REQ.REQ = 1");
             Assert.Equal("1", device.ReadItem("EQ01_LOT_START_REQ", "REQ"));

@@ -65,7 +65,7 @@ namespace NexaEmulator.Tests
             Assert.Empty(compact.CheckTags(SampleCatalog()));
         }
 
-        /// <summary>8B 모델은 노드 하나짜리에 "answer -> end"를 적고, 노드 'end'가 없다는 오류에 plc.end 노드를 넣었다 뺐다 하며 헤맸다.</summary>
+        /// <summary>8B 모델은 노드 하나짜리에 "answer -> end"를 적고, 노드 'end' 없음는 오류에 plc.end 노드를 넣었다 뺐다 하며 헤맸다.</summary>
         [Theory]
         [InlineData("\"answer -> end\"", "")]
         [InlineData("\"start -> answer -> 끝\"", "")]
@@ -91,13 +91,13 @@ namespace NexaEmulator.Tests
             var (compiled, errors) = Parse(EndsWith(edges)).Compile();
             Assert.Null(compiled);
             var error = Assert.Single(errors, e => e.Contains("GRAPH_CYCLE"));
-            Assert.Contains("되돌아가는 연결: " + back + ". 워크플로우는 앞으로만 가므로 이 연결을 지운다.", error);
+            Assert.Contains("되돌아가는 연결: " + back + ". 워크플로우는 앞으로만 가므로 이 연결 삭제 필요.", error);
             const string Node = "{ \"id\": \"reset\", \"type\": \"plc.write\", \"properties\": { \"writes\": \"LOT_START_REQ.REQ = 0\" } }";
-            Assert.Contains("예(요청을 0으로 되돌릴 때): nodes에 " + Node + "를 더하고 edges의 이 연결을 " + forward + "로 바꾼다. 여러 번 되풀이하려면 flow.repeat를 쓴다.", error);
+            Assert.Contains("예(요청을 0으로 되돌릴 때): nodes에 " + Node + "를 더하고 edges의 이 연결을 " + forward + "로 변경. 여러 번 되풀이하려면 flow.repeat 사용.", error);
 
             foreach (var (from, to) in back.Split(new[] { ", " }, StringSplitOptions.None).Zip(forward.Split(new[] { ", " }, StringSplitOptions.None), (from, to) => (from, to))) edges = edges.Replace(from, to);
             // 연결만 바꾸고 노드를 더하지 않으면 그 노드가 없다고 해야 한다.
-            Assert.Contains("노드 'reset'가 없다.", ErrorOf(EndsWith(edges)));
+            Assert.Contains("노드 'reset' 없음.", ErrorOf(EndsWith(edges)));
             var (made, left) = Parse(EndsWith(edges).Replace(" ], \"edges\"", ", " + Node + " ], \"edges\"")).Compile();
             Assert.True(made != null, string.Join(" / ", left));
         }
@@ -107,14 +107,14 @@ namespace NexaEmulator.Tests
         {
             var json = EndsWith("\"answer -> check\", \"check.true -> reset\", \"check.false -> answer\"").Replace("\"clear\"", "\"reset\"").Replace("\"on\": \"write\", \"tag\": \"LOT_START_REQ\", \"item\": \"REQ\", \"value\": \"1\"", "\"on\": \"manual\"");
             var (_, errors) = Parse(json).Compile();
-            Assert.Contains("예: nodes에 { \"id\": \"reset2\", \"type\": \"plc.write\", \"properties\": { \"writes\": \"블록.항목 = 값\" } }를 더하고 edges의 이 연결을 \"check.false -> reset2\"로 바꾼다.", Assert.Single(errors, e => e.Contains("GRAPH_CYCLE")));
+            Assert.Contains("예: nodes에 { \"id\": \"reset2\", \"type\": \"plc.write\", \"properties\": { \"writes\": \"블록.항목 = 값\" } }를 더하고 edges의 이 연결을 \"check.false -> reset2\"로 변경.", Assert.Single(errors, e => e.Contains("GRAPH_CYCLE")));
         }
 
         [Theory]
-        [InlineData("\"answr -> end\"", "1번째 연결 'answr -> end': 노드 'answr'가 없다.")]
-        [InlineData("\"check.no -> end\"", "노드 'check'에 나가는 포트 'no'가 없다(있는 포트: true, false).")]
-        [InlineData("\"answer -> ending\"", "노드 'ending'가 없다.")]
-        [InlineData("\"end -> answer\"", "노드 'end'가 없다.")]
+        [InlineData("\"answr -> end\"", "1번째 연결 'answr -> end': 노드 'answr' 없음.")]
+        [InlineData("\"check.no -> end\"", "노드 'check'에 나가는 포트 'no' 없음(있는 포트: true, false).")]
+        [InlineData("\"answer -> ending\"", "노드 'ending' 없음.")]
+        [InlineData("\"end -> answer\"", "노드 'end' 없음.")]
         public void A_start_or_an_end_hides_no_mistake(string edges, string expected) => Assert.Contains(expected, ErrorOf(EndsWith(edges)));
 
         private static string EndsWith(string edges, bool connected = true) =>
@@ -160,7 +160,7 @@ namespace NexaEmulator.Tests
             Assert.Contains("\"properties\":{}", bare);
             Assert.Contains("\"id\":\"bare\"", bare);
             Assert.Contains("\"edges\":[]", bare);
-            Assert.Contains("compact.workflow을 읽지 못했다: 노드 'w'의 op: 비교 연산자 '~'를 모른다",
+            Assert.Contains("compact.workflow을 읽지 못함: 노드 'w'의 op: 알 수 없는 비교 연산자 '~'",
                 ErrorOf(@"{ ""nodes"": [ { ""id"": ""w"", ""typeId"": ""plc.check"", ""properties"": { ""op"": ""~"" } } ] }"));
         }
 
@@ -216,16 +216,16 @@ namespace NexaEmulator.Tests
         }
 
         [Theory]
-        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""plc.wirte"" } ] }", "노드 'a'의 형식 'plc.wirte'를 몰라 포트를 채우지 못했다. 있는 형식: plc.write,")]
+        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""plc.wirte"" } ] }", "노드 'a'의 형식 'plc.wirte'를 몰라 포트를 채우지 못함. 있는 형식: plc.write,")]
         [InlineData(@"{ ""nodes"": [ { ""id"": ""a"" } ] }", "노드 'a'의 형식 (typeId)이 없어")]
-        [InlineData(@"{ ""nodes"": [ { ""typeId"": ""log"" } ] }", "1번째 노드에 id가 없다.")]
+        [InlineData(@"{ ""nodes"": [ { ""typeId"": ""log"" } ] }", "1번째 노드에 id 없음.")]
         [InlineData(@"{ ""nodes"": [ { ""id"": ""c"", ""typeId"": ""plc.check"" }, { ""id"": ""d"", ""typeId"": ""log"" } ], ""edges"": [ ""c -> d"" ] }",
-            "1번째 연결 'c -> d': 노드 'c'는 나가는 포트가 true, false라 edges에 \"c.true -> d\"처럼 포트를 골라 적는다(노드에 적는 것이 아니다).")]
+            "1번째 연결 'c -> d': 노드 'c'는 나가는 포트가 true, false라 edges에 \"c.true -> d\"처럼 포트를 골라 입력 필요(노드에 적는 것이 아님).")]
         [InlineData(@"{ ""nodes"": [ { ""id"": ""c"", ""typeId"": ""plc.check"" }, { ""id"": ""d"", ""typeId"": ""log"" } ], ""edges"": [ ""c.yes -> d"" ] }",
-            "노드 'c'에 나가는 포트 'yes'가 없다(있는 포트: true, false).")]
-        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" } ], ""edges"": [ ""a -> zz"" ] }", "1번째 연결 'a -> zz': 노드 'zz'가 없다.")]
-        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" } ], ""edges"": [ ""a"" ] }", "\"보내는노드.포트 -> 받는노드\"처럼 적는다")]
-        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" }, { ""id"": ""b"", ""typeId"": ""log"" } ], ""edges"": [ ""a -> b.out"" ] }", "받는 쪽 포트는 in 하나다('b.out')")]
+            "노드 'c'에 나가는 포트 'yes' 없음(있는 포트: true, false).")]
+        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" } ], ""edges"": [ ""a -> zz"" ] }", "1번째 연결 'a -> zz': 노드 'zz' 없음.")]
+        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" } ], ""edges"": [ ""a"" ] }", "\"보내는노드.포트 -> 받는노드\"처럼 입력 필요")]
+        [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" }, { ""id"": ""b"", ""typeId"": ""log"" } ], ""edges"": [ ""a -> b.out"" ] }", "받는 쪽 포트는 in 하나뿐('b.out')")]
         [InlineData(@"{ ""nodes"": [ { ""id"": ""a"", ""typeId"": ""log"" } ], ""edges"": [ 1 ] }", "1번째 연결은 \"a.out -> b\" 같은 글이나")]
         [InlineData(@"{ ""nodes"": [], ""graph"": {} }", "NFWF.SCHEMA")]
         [InlineData(@"{ ""nodes"": [], ""trigger"": ""write"" }", "trigger는 { \"on\": \"write\"")]
@@ -233,7 +233,7 @@ namespace NexaEmulator.Tests
         public void Mistakes_are_reported_with_where_and_how_to_fix(string json, string expected)
         {
             var message = ErrorOf(json);
-            Assert.StartsWith("compact.workflow을 읽지 못했다: ", message);
+            Assert.StartsWith("compact.workflow을 읽지 못함: ", message);
             Assert.Contains(expected, message);
         }
 
@@ -258,11 +258,11 @@ namespace NexaEmulator.Tests
             var message = ErrorOf(@"{ ""nodes"": [ { ""id"": ""wait1"", ""type"": ""plc.wait"", ""duration"": 1000, ""tag"": ""LOT_START_REQ"" } ] }");
 
             Assert.Contains("NFWF.SCHEMA", message);
-            Assert.Contains("노드 'wait1'에 적은 duration: 노드의 키가 아니다(plc.wait의 속성: tag, item,", message);
+            Assert.Contains("노드 'wait1'에 적은 duration: 노드의 키가 아님(plc.wait의 속성: tag, item,", message);
             Assert.Contains("timeoutMs", message);
             Assert.Contains("\"properties\": { 속성 }", message);
             // tag는 plc.wait의 속성이라 옮겨졌다. 남은 모르는 키만 알린다.
-            Assert.DoesNotContain("tag: 노드의 키가 아니다", message);
+            Assert.DoesNotContain("tag: 노드의 키가 아님", message);
         }
 
         /// <summary>
@@ -278,16 +278,16 @@ namespace NexaEmulator.Tests
   ""edges"": [ { ""from"": ""wait_for_request"", ""to"": ""send"", ""condition"": ""PORT_STATUS_REQUEST == 3"" } ] }");
 
             Assert.Contains("1번째 연결: 노드 'wait_for_request'는 나가는 포트가 matched, timeout라 edges에 \"wait_for_request.matched -> send\"처럼", message);
-            Assert.Contains("노드 'wait_for_request'에 적은 trigger, timeout, matched: 노드의 키가 아니다(plc.wait의 속성: tag, item,", message);
-            Assert.Contains("노드 'send'에 적은 trigger, target: 노드의 키가 아니다(plc.write의 속성: tag, item, value, writes)", message);
-            Assert.Contains("trigger는 노드가 아니라 맨 위(nodes 옆)에 하나 적는다: \"trigger\": { \"on\": \"write\"", message);
-            Assert.Contains("연결에 적은 condition: 연결의 키가 아니다.", message);
+            Assert.Contains("노드 'wait_for_request'에 적은 trigger, timeout, matched: 노드의 키가 아님(plc.wait의 속성: tag, item,", message);
+            Assert.Contains("노드 'send'에 적은 trigger, target: 노드의 키가 아님(plc.write의 속성: tag, item, value, writes)", message);
+            Assert.Contains("trigger는 노드가 아니라 맨 위(nodes 옆)에 하나 입력 필요: \"trigger\": { \"on\": \"write\"", message);
+            Assert.Contains("연결에 적은 condition: 연결의 키가 아님.", message);
 
             // 연결에 모르는 키만 있어도 적는 법을 알린다(그때는 코덱이 찾는다).
             var edge = ErrorOf(@"{ ""nodes"": [ { ""id"": ""a"", ""type"": ""log"", ""message"": ""1"" }, { ""id"": ""b"", ""type"": ""log"", ""message"": ""2"" } ],
   ""edges"": [ { ""from"": ""a"", ""to"": ""b"", ""condition"": ""x"" } ] }");
             Assert.Contains("NFWF.SCHEMA", edge);
-            Assert.Contains("연결에 적은 condition: 연결의 키가 아니다.", edge);
+            Assert.Contains("연결에 적은 condition: 연결의 키가 아님.", edge);
         }
 
         /// <summary>
@@ -299,7 +299,7 @@ namespace NexaEmulator.Tests
         [InlineData("[ \"check.true -> set -> clear\", \"check.false -> clear\" ]", ", \"joinPolicy\": \"any\"", "Any", null)]
         // 적어 둔 all은 바꾸지 않고 검사가 알린다(보통 모양으로 저장한 파일도 이렇다).
         [InlineData("[ \"check.true -> set -> clear\", \"check.false -> clear\" ]", ", \"joinPolicy\": \"all\"", "All",
-            "노드 'clear'는 돌지 않는다: 들어오는 연결을 모두 기다리는데(joinPolicy all), 'check'는 true와 false 가운데 하나로만 나간다. 그 노드에 \"joinPolicy\": \"any\"를 적는다.")]
+            "노드 'clear'는 실행되지 않음: 들어오는 연결을 모두 기다리지만(joinPolicy all), 'check'는 true와 false 가운데 하나로만 나감. 그 노드에 \"joinPolicy\": \"any\" 추가 필요.")]
         // 같은 포트에서 나뉜 길은 함께 온다: 둘 다 기다린다.
         [InlineData("[ \"check.true -> set -> clear\", \"check.true -> clear\" ]", "", "All", null)]
         // 갈라지지 않았다.
@@ -333,8 +333,8 @@ namespace NexaEmulator.Tests
 
             if (!warns) Assert.Empty(warnings);
             else
-                Assert.Equal("노드 'wait'에서 기다리다 시간이 지나면(timeout) 실행이 끝나 'reset'가 돌지 않는다: 요청 REQ이 그대로 남아 다음 요청에 트리거가 걸리지 않는다. " +
-                             "기다리라는 요구가 없으면 'wait'를 빼고 앞뒤를 바로 잇고, 있으면 edges에 \"wait.timeout -> reset\"도 적는다.", Assert.Single(warnings));
+                Assert.Equal("노드 'wait'에서 기다리다 시간이 지나면(timeout) 실행이 끝나 'reset'가 실행되지 않음: 요청 REQ이 그대로 남아 다음 요청에 트리거가 동작하지 않음. " +
+                             "기다리라는 요구가 없으면 'wait'를 빼고 앞뒤를 바로 잇고, 있으면 edges에 \"wait.timeout -> reset\"도 추가.", Assert.Single(warnings));
         }
 
         /// <summary>갈래 안의 갈래, 셋이 만나는 곳, 갈래가 섞인 곳, 되돌아가는 연결.</summary>
@@ -375,7 +375,7 @@ namespace NexaEmulator.Tests
         {
             var message = ErrorOf(json);
             Assert.Contains(expected, message);
-            Assert.Contains("{ \"on\": \"write\", \"tag\": \"블록\", \"item\": \"항목\", \"value\": \"1\" }처럼 적는다. on은 startup | write | interval | manual", message);
+            Assert.Contains("{ \"on\": \"write\", \"tag\": \"블록\", \"item\": \"항목\", \"value\": \"1\" }처럼 입력 필요. on은 startup | write | interval | manual", message);
         }
     }
 }

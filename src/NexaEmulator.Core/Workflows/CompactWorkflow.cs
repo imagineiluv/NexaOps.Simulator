@@ -105,7 +105,7 @@ namespace NexaEmulator.Workflows
             {
                 // 노드·연결에 잘못 적은 키도 함께 알린다. 하나씩 알리면 고칠 때마다 다음 것이 나온다.
                 if (KeyHint(root, null) is { } hint) errors.Add(hint);
-                throw new InvalidDataException(source + "을 읽지 못했다: " + string.Join(" / ", errors));
+                throw new InvalidDataException(source + "을 읽지 못함: " + string.Join(" / ", errors));
             }
 
             if (!changed) return content;
@@ -120,7 +120,7 @@ namespace NexaEmulator.Workflows
         {
             var unknown = flat.Select(p => p.Key).Where(k => !FlatKeys.Contains(k, StringComparer.Ordinal)).ToList();
             if (unknown.Count > 0)
-                errors.Add("맨 위에 nodes를 적는 축약형에는 " + string.Join(", ", FlatKeys) + "만 적는다(모르는 키: " + string.Join(", ", unknown) + ").");
+                errors.Add("맨 위에 nodes가 있는 축약형에는 " + string.Join(", ", FlatKeys) + "만 가능(모르는 키: " + string.Join(", ", unknown) + ").");
 
             var metadata = new JsonObject { ["id"] = Clone(flat["id"]) ?? Path.GetFileNameWithoutExtension(source) };
             if (flat.ContainsKey("name")) metadata["name"] = Clone(flat["name"]);
@@ -134,7 +134,7 @@ namespace NexaEmulator.Workflows
                 }
                 else
                 {
-                    errors.Add("trigger는 " + TriggerExample + " 같은 객체로 적는다.");
+                    errors.Add("trigger는 " + TriggerExample + " 같은 객체로 입력 필요.");
                 }
             }
 
@@ -173,18 +173,18 @@ namespace NexaEmulator.Workflows
                 if (keys.Count == 0) continue;
                 trigger |= keys.Contains("trigger", StringComparer.Ordinal);
                 var type = EmulatorNodeTypes.Find(Text(node["typeId"]) ?? Text(node["type"]));
-                lines.Add("노드 '" + (Text(node["id"]) ?? "?") + "'에 적은 " + string.Join(", ", keys) + ": 노드의 키가 아니다" +
+                lines.Add("노드 '" + (Text(node["id"]) ?? "?") + "'에 적은 " + string.Join(", ", keys) + ": 노드의 키가 아님" +
                           (type is null ? "." : "(" + type.TypeId + "의 속성: " + string.Join(", ", type.Properties.Select(p => p.Name)) + ")."));
             }
 
             if (lines.Count > 0)
-                lines.Add("노드는 { \"id\": …, \"type\": …, \"properties\": { 속성 } }으로 적고(joinPolicy, label은 골라서), 속성의 뜻은 emu_nodes type으로 본다.");
-            if (trigger) lines.Add("trigger는 노드가 아니라 맨 위(nodes 옆)에 하나 적는다: \"trigger\": " + TriggerExample + ".");
+                lines.Add("노드는 { \"id\": …, \"type\": …, \"properties\": { 속성 } }으로 입력 필요(joinPolicy, label은 선택). 속성의 뜻은 emu_nodes type으로 확인.");
+            if (trigger) lines.Add("trigger는 노드가 아니라 맨 위(nodes 옆)에 하나 입력 필요: \"trigger\": " + TriggerExample + ".");
 
             var extra = (graph["edges"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
                 .SelectMany(e => e.Select(p => p.Key)).Where(k => Wrong(k, EdgeKeys)).Distinct(StringComparer.Ordinal).ToList();
             if (extra.Count > 0)
-                lines.Add("연결에 적은 " + string.Join(", ", extra) + ": 연결의 키가 아니다. 연결은 \"보내는노드.포트 -> 받는노드\"로만 적고, 조건은 trigger의 value나 plc.check·plc.wait 노드로 건다.");
+                lines.Add("연결에 적은 " + string.Join(", ", extra) + ": 연결의 키가 아님. 연결은 \"보내는노드.포트 -> 받는노드\"만 가능. 조건은 trigger의 value나 plc.check·plc.wait 노드로 설정.");
             return lines.Count == 0 ? null : string.Join(" ", lines);
         }
 
@@ -198,7 +198,7 @@ namespace NexaEmulator.Workflows
             var what = new List<string>();
             if (unknown.Count > 0) what.Add("모르는 키 " + string.Join(", ", unknown));
             if (badKind) what.Add("on '" + on + "'");
-            errors.Add("trigger의 " + string.Join(", ", what) + ": " + TriggerExample + "처럼 적는다. on은 " + string.Join(" | ", TriggerKinds) +
+            errors.Add("trigger의 " + string.Join(", ", what) + ": " + TriggerExample + "처럼 입력 필요. on은 " + string.Join(" | ", TriggerKinds) +
                        ", write의 키는 tag, item, op, value, source, also, match, interval은 intervalMs.");
         }
 
@@ -283,7 +283,7 @@ namespace NexaEmulator.Workflows
             var id = Text(node["id"]);
             if (string.IsNullOrWhiteSpace(id))
             {
-                errors.Add(number + "번째 노드에 id가 없다.");
+                errors.Add(number + "번째 노드에 id 없음.");
                 id = "#" + number;
             }
 
@@ -326,7 +326,7 @@ namespace NexaEmulator.Workflows
             {
                 if (type is null)
                 {
-                    errors.Add("노드 '" + id + "'의 형식 " + (typeId is null ? "(typeId)이 없어" : "'" + typeId + "'를 몰라") + " 포트를 채우지 못했다. " +
+                    errors.Add("노드 '" + id + "'의 형식 " + (typeId is null ? "(typeId)이 없어" : "'" + typeId + "'를 몰라") + " 포트를 채우지 못함. " +
                                "있는 형식: " + string.Join(", ", EmulatorNodeTypes.All.Select(t => t.TypeId)) + ".");
                 }
                 else
@@ -420,7 +420,7 @@ namespace NexaEmulator.Workflows
 
                 if (!(edge is JsonObject item))
                 {
-                    errors.Add(where + "은 \"a.out -> b\" 같은 글이나 { \"from\": …, \"to\": … } 객체로 적는다.");
+                    errors.Add(where + "은 \"a.out -> b\" 같은 글이나 { \"from\": …, \"to\": … } 객체로 입력 필요.");
                     changed = true;
                     continue;
                 }
@@ -504,7 +504,7 @@ namespace NexaEmulator.Workflows
             where += " '" + text + "'";
             if (parts.Count < 2 || parts.Any(p => p.Length == 0))
             {
-                errors.Add(where + ": \"보내는노드.포트 -> 받는노드\"처럼 적는다(예: check.true -> ok).");
+                errors.Add(where + ": \"보내는노드.포트 -> 받는노드\"처럼 입력 필요(예: check.true -> ok).");
                 yield break;
             }
 
@@ -544,29 +544,29 @@ namespace NexaEmulator.Workflows
         {
             if (!outputs.TryGetValue(node, out var ports))
             {
-                errors.Add(where + ": 노드 '" + node + "'가 없다.");
+                errors.Add(where + ": 노드 '" + node + "' 없음.");
                 return port ?? "out";
             }
 
             if (port != null)
             {
                 if (ports != null && !ports.Contains(port, StringComparer.Ordinal))
-                    errors.Add(where + ": 노드 '" + node + "'에 나가는 포트 '" + port + "'가 없다(있는 포트: " + string.Join(", ", ports) + ").");
+                    errors.Add(where + ": 노드 '" + node + "'에 나가는 포트 '" + port + "' 없음(있는 포트: " + string.Join(", ", ports) + ").");
                 return port;
             }
 
             if (ports != null && ports.Count == 1) return ports[0];
             // 어디에 적는지까지 말한다. "포트를 적는다"만 보고 8K 모델은 노드에 matched, port를 여섯 번 적었다.
             errors.Add(where + ": 노드 '" + node + "'는 나가는 포트가 " + (ports is null ? "무엇인지 몰라" : string.Join(", ", ports) + "라") +
-                       " edges에 \"" + node + "." + (ports?.FirstOrDefault() ?? "포트") + " " + Arrow + " " + to + "\"처럼 포트를 골라 적는다(노드에 적는 것이 아니다).");
+                       " edges에 \"" + node + "." + (ports?.FirstOrDefault() ?? "포트") + " " + Arrow + " " + to + "\"처럼 포트를 골라 입력 필요(노드에 적는 것이 아님).");
             return "out";
         }
 
         private static string ToPort(string node, string? port, string where, Dictionary<string, IReadOnlyList<string>?> outputs, List<string> errors)
         {
-            if (!outputs.ContainsKey(node)) errors.Add(where + ": 노드 '" + node + "'가 없다.");
+            if (!outputs.ContainsKey(node)) errors.Add(where + ": 노드 '" + node + "' 없음.");
             if (port != null && port != EmulatorNodeTypes.InputPort)
-                errors.Add(where + ": 받는 쪽 포트는 " + EmulatorNodeTypes.InputPort + " 하나다('" + node + "." + port + "').");
+                errors.Add(where + ": 받는 쪽 포트는 " + EmulatorNodeTypes.InputPort + " 하나뿐('" + node + "." + port + "').");
             return EmulatorNodeTypes.InputPort;
         }
 

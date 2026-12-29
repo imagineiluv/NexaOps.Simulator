@@ -45,7 +45,7 @@ namespace NexaEmulator.Runtime
 
         public PlcDevice(string name, IPAddress address, int port, TagCatalog catalog)
         {
-            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("장치 이름이 비어 있다.", nameof(name));
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("장치 이름이 비어 있음.", nameof(name));
             Name = name;
             Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             ListenAddress = address ?? throw new ArgumentNullException(nameof(address));
@@ -160,10 +160,10 @@ namespace NexaEmulator.Runtime
         }
 
         /// <summary>클라이언트 연결을 지금 모두 끊는다. 새 접속은 받는다(클라이언트가 다시 붙는지 본다).</summary>
-        public void DisconnectClients() => _relay.DisconnectAll("화면에서 연결을 끊었다.");
+        public void DisconnectClients() => _relay.DisconnectAll("화면에서 연결을 끊음.");
 
         public PlcBlock RequireBlock(string tagOrBlock) =>
-            Catalog.FindBlock(tagOrBlock) ?? throw new KeyNotFoundException("장치 " + Name + "에 태그(블록) '" + tagOrBlock + "'가 없다." + Catalog.MissingBlock(tagOrBlock).Hint);
+            Catalog.FindBlock(tagOrBlock) ?? throw new KeyNotFoundException("장치 " + Name + "에 태그(블록) '" + tagOrBlock + "' 없음." + Catalog.MissingBlock(tagOrBlock).Hint);
 
         /// <summary>항목을 이름으로 찾는다. 이름을 비우면 블록에 하나뿐인 항목이다(항목이 여럿이면 오류).</summary>
         public static PlcItem RequireItem(PlcBlock block, string? item)
@@ -171,10 +171,10 @@ namespace NexaEmulator.Runtime
             if (string.IsNullOrWhiteSpace(item))
             {
                 if (block.Items.Count == 1) return block.Items[0];
-                throw new KeyNotFoundException("블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 항목 이름을 비울 수 없다.");
+                throw new KeyNotFoundException("블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 항목 이름 입력 필요.");
             }
 
-            return block.FindItem(item!) ?? throw new KeyNotFoundException("블록 " + block.Name + "에 항목 '" + item + "'가 없다." + TagCatalog.HintOf(NameSuggest.Find(item, block.Items.Select(i => i.Name))));
+            return block.FindItem(item!) ?? throw new KeyNotFoundException("블록 " + block.Name + "에 항목 '" + item + "' 없음." + TagCatalog.HintOf(NameSuggest.Find(item, block.Items.Select(i => i.Name))));
         }
 
         public string ReadItem(string tagOrBlock, string? item)
@@ -300,7 +300,7 @@ namespace NexaEmulator.Runtime
         internal ClientFrame ClientImage(PlcBlock block, IReadOnlyList<KeyValuePair<PlcItem, string>> values)
         {
             if (block is null) throw new ArgumentNullException(nameof(block));
-            if (values is null || values.Count == 0) throw new ArgumentException("쓸 값이 없다.", nameof(values));
+            if (values is null || values.Count == 0) throw new ArgumentException("쓸 값 없음.", nameof(values));
 
             if (block.IsBitDevice)
             {
@@ -430,7 +430,7 @@ namespace NexaEmulator.Runtime
         public bool[] ReadItemBits(PlcBlock block, PlcItem item)
         {
             if (block.IsBitDevice) return Memory.ReadBits(block.Device, block.HeadDevice + item.Offset, item.Points).ToArray();
-            if (!item.IsWordBit) throw new InvalidOperationException("항목 " + item.Name + "은 비트 항목이 아니다.");
+            if (!item.IsWordBit) throw new InvalidOperationException("항목 " + item.Name + "은 비트 항목이 아님.");
 
             var firstWord = item.FirstBit / 16;
             var words = Memory.ReadWords(block.Device, block.HeadDevice + firstWord, item.End - firstWord);
@@ -496,7 +496,7 @@ namespace NexaEmulator.Runtime
             if (block is null) throw new ArgumentNullException(nameof(block));
             var values = (commaSeparatedValues ?? string.Empty).Split(',');
             if (values.Length > block.Items.Count)
-                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개인데 값이 " + values.Length + "개다.");
+                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + values.Length + "개. 개수 일치 필요.");
             WriteItems(block, values.Select((v, i) => new KeyValuePair<PlcItem, string>(block.Items[i], v)).ToList());
         }
 

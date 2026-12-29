@@ -13,7 +13,7 @@ namespace NexaEmulator.Workflows
             AssignmentLine.Parse(text, "넘길 값", "변수 = 값").Select(l =>
             {
                 var name = l.Target.StartsWith("$", StringComparison.Ordinal) ? l.Target.Substring(1) : l.Target;
-                if (!RunVariables.IsValidName(name)) throw new FormatException("넘길 값의 변수 이름 '" + name + "'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).");
+                if (!RunVariables.IsValidName(name)) throw new FormatException("넘길 값의 변수 이름 '" + name + "'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).");
                 return new KeyValuePair<string, string>(name, l.Value);
             }).ToList();
 
@@ -58,7 +58,7 @@ namespace NexaEmulator.Workflows
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var argument in Parse(text))
                 {
-                    if (!seen.Add(argument.Key)) problems.Add(new TagProblem(where, "변수 $" + argument.Key + "를 두 번 정한다. 뒤의 값만 남는다."));
+                    if (!seen.Add(argument.Key)) problems.Add(new TagProblem(where, "변수 $" + argument.Key + " 중복. 뒤의 값만 남음."));
                     problems.AddRange(ValueTemplate.Find(where + " " + argument.Key, argument.Value, catalog));
                 }
             }

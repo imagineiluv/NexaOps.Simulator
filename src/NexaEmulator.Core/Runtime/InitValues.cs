@@ -60,7 +60,7 @@ namespace NexaEmulator.Runtime
                 var problem = CheckValues(catalog, tag, out var block, out var written);
                 // 상태 파일은 항목을 이름으로 찾으므로 같은 이름이 둘이면 뒤의 항목을 적을 수 없다.
                 var twice = problem is null ? block!.Items.Take(written!.Length).GroupBy(i => i.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) : null;
-                if (twice != null) problem = "블록 " + block!.Name + "에 항목 이름 " + twice.Key + "이 둘 이상이라 파일에 적지 못한다.";
+                if (twice != null) problem = "블록 " + block!.Name + "에 항목 이름 " + twice.Key + "이 둘 이상이라 파일에 저장 불가.";
                 if (problem != null)
                 {
                     problems.Add(Describe(tag, problem));
@@ -129,10 +129,10 @@ namespace NexaEmulator.Runtime
         {
             values = null;
             block = catalog.Blocks.FirstOrDefault(b => string.Equals(b.Name, tag.BlockName, StringComparison.OrdinalIgnoreCase));
-            if (block is null) return "MAP에 블록 " + tag.BlockName + "이 없다.";
+            if (block is null) return "MAP에 블록 " + tag.BlockName + " 없음.";
             values = tag.InitValue!.Split(',');
             return values.Length > block.Items.Count
-                ? "블록 " + block.Name + "의 항목은 " + block.Items.Count + "개인데 값이 " + values.Length + "개다."
+                ? "블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + values.Length + "개. 개수 일치 필요."
                 : null;
         }
 

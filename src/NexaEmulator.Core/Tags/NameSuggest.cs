@@ -132,15 +132,15 @@ namespace NexaEmulator.Tags
         /// </summary>
         public string HintFor(string tagField, string itemField) =>
             Meant is { } meant
-                ? _fact + " \"" + tagField + "\": \"" + meant.Tag + "\", \"" + itemField + "\": \"" + meant.Item + "\"로 적는다(태그는 블록, 항목은 그 안의 이름)."
+                ? _fact + " \"" + tagField + "\": \"" + meant.Tag + "\", \"" + itemField + "\": \"" + meant.Item + "\"로 입력 필요(태그는 블록, 항목은 그 안의 이름)."
                 : Similar;
 
         /// <summary>"태그.항목"으로 적는 자리(목록, 조건, 자리표시)의 글. 앞뒤에 붙는 것(비교와 값, 중괄호)까지 다 적어 보인다.</summary>
         public string HintInList(string after = "", string before = "") =>
-            Meant is { } meant ? _fact + " 이렇게 적는다: " + before + meant.Tag + "." + meant.Item + after : Similar;
+            Meant is { } meant ? _fact + " 맞는 입력: " + before + meant.Tag + "." + meant.Item + after : Similar;
 
         private string Similar =>
             _fact + TagCatalog.HintOf(Suggestions) +
-            (Elsewhere.Count == 0 ? string.Empty : " 같은 이름의 항목이 " + string.Join(", ", Elsewhere) + "에 있다.");
+            (Elsewhere.Count == 0 ? string.Empty : " 같은 이름의 항목이 " + string.Join(", ", Elsewhere) + "에 있음.");
     }
 }

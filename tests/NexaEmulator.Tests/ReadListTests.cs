@@ -25,7 +25,7 @@ namespace NexaEmulator.Tests
             (string, string?) Rename(string tag, string? item) => (tag == "A" ? "NEW" : tag, item == "X" ? "X2" : item);
             Assert.Equal("a = NEW.X2;b = NEW.* ; c = B.Y", ReadList.Rewrite("a = A.X;b = A.* ; c = B.Y", Rename));
             Assert.Equal("a = A.X; 이상한 글", ReadList.Rewrite("a = A.X; 이상한 글", Rename));
-            Assert.Contains("'태그.항목'을 적어야 한다", Assert.Throws<FormatException>(() => ReadList.Parse("a =")).Message);
+            Assert.Contains("'태그.항목' 필요", Assert.Throws<FormatException>(() => ReadList.Parse("a =")).Message);
         }
 
         [Fact]
@@ -36,12 +36,12 @@ namespace NexaEmulator.Tests
             node.SetText(node.Type!.Properties.Single(), "a = EQ_SIGNL.BUSY\na = EQ_STATUS.MOED\n1x = EQ_STATUS.MODE\nb = EQ_STATUS\nreq_ = LOT_START_REQ.*\nreq_QTY = LOT_START_REQ.QTY");
             Assert.Equal(new[]
             {
-                "노드 read1 읽을 값 목록: EQ_SIGNL.BUSY의 태그(블록) 'EQ_SIGNL'가 없다. 혹시 EQ_SIGNAL?",
-                "노드 read1 읽을 값 목록: EQ_STATUS.MOED: 블록 EQ_STATUS에 항목 'MOED'가 없다. 혹시 MODE?",
-                "노드 read1 읽을 값 목록: 변수 $a에 두 번 읽는다. 뒤의 값만 남는다.",
-                "노드 read1 읽을 값 목록: 변수 이름 '1x'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).",
-                "노드 read1 읽을 값 목록: EQ_STATUS: 블록 EQ_STATUS에는 항목이 " + Catalog().FindBlock("EQ_STATUS")!.Items.Count + "개라 'EQ_STATUS.항목'이나 'EQ_STATUS.*'처럼 적어야 한다.",
-                "노드 read1 읽을 값 목록: 변수 $req_QTY에 두 번 읽는다. 뒤의 값만 남는다.",
+                "노드 read1 읽을 값 목록: EQ_SIGNL.BUSY의 태그(블록) 'EQ_SIGNL' 없음. 혹시 EQ_SIGNAL?",
+                "노드 read1 읽을 값 목록: EQ_STATUS.MOED: 블록 EQ_STATUS에 항목 'MOED' 없음. 혹시 MODE?",
+                "노드 read1 읽을 값 목록: 변수 $a에 두 번 읽음. 뒤의 값만 남음.",
+                "노드 read1 읽을 값 목록: 변수 이름 '1x'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).",
+                "노드 read1 읽을 값 목록: EQ_STATUS: 블록 EQ_STATUS에는 항목이 " + Catalog().FindBlock("EQ_STATUS")!.Items.Count + "개라 'EQ_STATUS.항목'이나 'EQ_STATUS.*'처럼 입력 필요.",
+                "노드 read1 읽을 값 목록: 변수 $req_QTY에 두 번 읽음. 뒤의 값만 남음.",
             }, model.CheckTags(Catalog()));
             Assert.Equal("a = EQ_SIGNL.BUSY, a = EQ_STATUS.MOED 외 4개", node.Summary());
         }

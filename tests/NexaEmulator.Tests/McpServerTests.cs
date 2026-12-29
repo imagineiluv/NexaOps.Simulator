@@ -246,7 +246,7 @@ namespace NexaEmulator.Tests
 
             var (bad, _) = await mcp.CallAsync("emu_check");
             Assert.Contains("agent.workflow", bad);
-            Assert.Contains("나가는 포트 'yes'가 없다(있는 포트: true, false)", bad);
+            Assert.Contains("나가는 포트 'yes' 없음(있는 포트: true, false)", bad);
             Assert.EndsWith("종료 코드 2: 설정·워크플로우·기대 파일 오류", bad);
             var listed = (await mcp.CallAsync("emu_devices")).Text;
             Assert.Contains("    agent · ", listed);
@@ -267,7 +267,7 @@ namespace NexaEmulator.Tests
             Assert.False(passFailed, passed);
             Assert.StartsWith("종료 코드 0: 정상 · 기대 파일 " + folder.Expect, passed);
             Assert.Contains("클라이언트 단계", passed);
-            Assert.Contains("개 통과, 0개 실패(모두 정해졌다", passed);
+            Assert.Contains("개 통과, 0개 실패(모두 확인함", passed);
             // 모두 통과하면 결과만 돌려준다.
             Assert.Contains("모두 통과해 진행 기록은 뺐다(보려면 verbose: true).", passed);
             Assert.DoesNotContain("클라이언트 쓰기:", passed);
@@ -467,7 +467,7 @@ namespace NexaEmulator.Tests
 
                 var (failed, failedIsError) = await mcp.CallAsync("emu_start");
                 Assert.True(failedIsError);
-                Assert.Matches(@"포트 \d+[을를] 열지 못했다", failed);
+                Assert.Matches(@"포트 \d+[을를] 열지 못함", failed);
                 Assert.EndsWith("freePorts: true로 빈 포트에 따로 띄운다.", failed);
 
                 var (notRun, _) = await mcp.CallAsync("emu_expect", new JsonObject { ["file"] = folder.Expect });

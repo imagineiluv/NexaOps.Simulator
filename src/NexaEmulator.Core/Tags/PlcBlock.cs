@@ -39,10 +39,10 @@ namespace NexaEmulator.Tags
         public PlcItem(string name, int offset, int bitOffset, int points, ItemRepresentation representation, double multiplier = 1,
             string? offsetText = null, string? pointsText = null)
         {
-            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("항목 이름이 비어 있다.", nameof(name));
-            if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset), offset, "오프셋은 0 이상이어야 한다.");
-            if (bitOffset < -1) throw new ArgumentOutOfRangeException(nameof(bitOffset), bitOffset, "비트 위치는 0 이상(없으면 -1)이다.");
-            if (points < 1) throw new ArgumentOutOfRangeException(nameof(points), points, "점수는 1 이상이어야 한다.");
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("항목 이름이 비어 있음.", nameof(name));
+            if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset), offset, "오프셋은 0 이상 필요.");
+            if (bitOffset < -1) throw new ArgumentOutOfRangeException(nameof(bitOffset), bitOffset, "비트 위치는 0 이상 필요(없으면 -1).");
+            if (points < 1) throw new ArgumentOutOfRangeException(nameof(points), points, "점수는 1 이상 필요.");
             Name = name.Trim();
             Offset = offset;
             BitOffset = bitOffset;
@@ -97,10 +97,10 @@ namespace NexaEmulator.Tags
     {
         public PlcBlock(string name, McDevice device, int headDevice, int points, IEnumerable<PlcItem> items, string? note = null)
         {
-            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("블록 이름이 비어 있다.", nameof(name));
-            if (!McDeviceInfo.IsSupported(device)) throw new ArgumentOutOfRangeException(nameof(device), device, "지원하지 않는 장치다.");
-            if (headDevice < 0) throw new ArgumentOutOfRangeException(nameof(headDevice), headDevice, "장치 번호는 0 이상이어야 한다.");
-            if (points < 1) throw new ArgumentOutOfRangeException(nameof(points), points, "점수는 1 이상이어야 한다.");
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("블록 이름이 비어 있음.", nameof(name));
+            if (!McDeviceInfo.IsSupported(device)) throw new ArgumentOutOfRangeException(nameof(device), device, "지원하지 않는 장치.");
+            if (headDevice < 0) throw new ArgumentOutOfRangeException(nameof(headDevice), headDevice, "장치 번호는 0 이상 필요.");
+            if (points < 1) throw new ArgumentOutOfRangeException(nameof(points), points, "점수는 1 이상 필요.");
             Name = name.Trim();
             Device = device;
             HeadDevice = headDevice;

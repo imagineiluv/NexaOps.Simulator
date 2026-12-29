@@ -50,7 +50,7 @@ namespace NexaEmulator.Tests
                     Assert.Null(busy);
                     Assert.EndsWith(InstanceGuard.NameFor(a), first!.Name);
                     Assert.Null(InstanceGuard.TryAcquire(a, out busy));
-                    Assert.Equal("같은 설정 파일로 이미 돌고 있다.", busy);
+                    Assert.Equal("같은 설정 파일로 이미 실행 중.", busy);
                     using var other = InstanceGuard.TryAcquire(b, out _);
                     Assert.NotNull(other);
                 }
@@ -76,7 +76,7 @@ namespace NexaEmulator.Tests
                     var output = new StringWriter();
                     var code = await HeadlessRunner.RunAsync(new HeadlessOptions { SettingsPath = yaml, Duration = TimeSpan.FromSeconds(1) }, output, CancellationToken.None);
                     Assert.Equal(HeadlessExitCode.AlreadyRunning, code);
-                    Assert.Contains("같은 설정 파일로 이미 돌고 있다. 하나만 띄운다(" + yaml + ")", output.ToString());
+                    Assert.Contains("같은 설정 파일로 이미 실행 중. 하나만 띄운다(" + yaml + ")", output.ToString());
 
                     // 검사만 하는 것은 막지 않는다.
                     Assert.Equal(HeadlessExitCode.Ok, await HeadlessRunner.RunAsync(new HeadlessOptions { SettingsPath = yaml, CheckOnly = true }, new StringWriter(), CancellationToken.None));

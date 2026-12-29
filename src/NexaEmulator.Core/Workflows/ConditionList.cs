@@ -12,7 +12,7 @@ namespace NexaEmulator.Workflows
     {
         public TagCondition(string tag, string? item, string op, string value)
         {
-            if (string.IsNullOrWhiteSpace(tag)) throw new ArgumentException("태그가 비어 있다.", nameof(tag));
+            if (string.IsNullOrWhiteSpace(tag)) throw new ArgumentException("태그가 비어 있음.", nameof(tag));
             Tag = tag.Trim();
             Item = string.IsNullOrWhiteSpace(item) ? null : item!.Trim();
             Op = Condition.Normalize(op);
@@ -84,7 +84,7 @@ namespace NexaEmulator.Workflows
                 case "하나라도":
                     return Any;
                 default:
-                    throw new FormatException("조건 묶기 '" + match + "'를 모른다(all 모두, any 하나라도).");
+                    throw new FormatException("알 수 없는 조건 묶기 '" + match + "'(all 모두, any 하나라도).");
             }
         }
 
@@ -105,12 +105,12 @@ namespace NexaEmulator.Workflows
                 var match = WordPattern.Match(part);
                 if (!match.Success) match = SymbolPattern.Match(part);
                 if (!match.Success)
-                    throw new FormatException("함께 볼 조건 " + (i + 1) + "번째 '" + part + "'를 읽지 못했다. '태그.항목 = 값'처럼 쓴다(조건은 ;로 나눈다).");
+                    throw new FormatException("함께 볼 조건 " + (i + 1) + "번째 '" + part + "'를 읽지 못함. '태그.항목 = 값'처럼 입력 필요(조건은 ;로 구분).");
                 var reference = match.Groups["ref"].Value;
                 var dot = reference.IndexOf('.');
                 var tag = dot < 0 ? reference : reference.Substring(0, dot);
                 var item = dot < 0 ? null : reference.Substring(dot + 1);
-                if (tag.Length == 0) throw new FormatException("함께 볼 조건 " + (i + 1) + "번째 '" + part + "'에 태그 이름이 없다.");
+                if (tag.Length == 0) throw new FormatException("함께 볼 조건 " + (i + 1) + "번째 '" + part + "'에 태그 이름 없음.");
                 result.Add(new TagCondition(tag, item, match.Groups["op"].Value, match.Groups["value"].Value.Trim()));
             }
 
@@ -220,8 +220,8 @@ namespace NexaEmulator.Workflows
                 if (ValueTemplate.IsVariable(condition.Tag))
                 {
                     var name = condition.Tag.Substring(1);
-                    if (!RunVariables.IsValidName(name)) Add(condition + "의 변수 이름 '" + name + "'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).");
-                    else if (condition.Item != null) Add(condition + ": 변수에는 항목이 없다.");
+                    if (!RunVariables.IsValidName(name)) Add(condition + "의 변수 이름 '" + name + "'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).");
+                    else if (condition.Item != null) Add(condition + ": 변수에는 항목 없음.");
                     problems.AddRange(ValueTemplate.Find(where + " " + condition.Target + " 값", condition.Value, catalog));
                     continue;
                 }
@@ -238,15 +238,15 @@ namespace NexaEmulator.Workflows
                 if (block is null)
                 {
                     var missing = catalog.MissingBlock(condition.Tag);
-                    Add(condition + "의 태그(블록) '" + condition.Tag + "'가 없다." + missing.HintInList(" " + Condition.Describe(condition.Op) + " " + condition.Value), missing);
+                    Add(condition + "의 태그(블록) '" + condition.Tag + "' 없음." + missing.HintInList(" " + Condition.Describe(condition.Op) + " " + condition.Value), missing);
                 }
                 else if (condition.Item != null && block.FindItem(condition.Item) is null)
                 {
                     var missing = catalog.MissingItem(block, condition.Tag, condition.Item);
-                    Add(condition + "의 블록 " + block.Name + "에 항목 '" + condition.Item + "'가 없다." + missing.HintInList(" " + Condition.Describe(condition.Op) + " " + condition.Value), missing);
+                    Add(condition + "의 블록 " + block.Name + "에 항목 '" + condition.Item + "' 없음." + missing.HintInList(" " + Condition.Describe(condition.Op) + " " + condition.Value), missing);
                 }
                 else if (condition.Item is null && block.Items.Count != 1)
-                    Add(condition + "의 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + condition.Tag + ".항목'처럼 적어야 한다.");
+                    Add(condition + "의 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + condition.Tag + ".항목'처럼 입력 필요.");
                 problems.AddRange(ValueTemplate.Find(where + " " + condition.Target + " 값", condition.Value, catalog));
             }
 

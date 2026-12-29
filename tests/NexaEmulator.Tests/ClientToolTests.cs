@@ -65,7 +65,7 @@ namespace NexaEmulator.Tests
                 using var held = await accepting;
                 var clock = Stopwatch.StartNew();
                 var ex = await Assert.ThrowsAsync<TimeoutException>(() => client.ReadWordsAsync(McDevice.D, 0, 1, CancellationToken.None));
-                Assert.Contains("0.3초 안에 오지 않았다", ex.Message);
+                Assert.Contains("0.3초 안에 오지 않음", ex.Message);
                 Assert.InRange(clock.ElapsedMilliseconds, 250, 3000);
             }
             finally

@@ -93,7 +93,7 @@ namespace NexaEmulator.Tests
                 Assert.Equal("true", Finished(events, "main", check.Id).Status);
                 Assert.Equal("$count = 25 (≥ 25 → 참)", Finished(events, "main", check.Id).Message);
                 Assert.Equal("LOT-25-5, 응답 26", Finished(events, "main", log.Id).Message);
-                Assert.Equal("변수 $nope가 없다. var.set·var.random으로 먼저 정한다.", Finished(events, "main", missing.Id).Message);
+                Assert.Equal("변수 $nope 없음. var.set·var.random으로 먼저 지정 필요.", Finished(events, "main", missing.Id).Message);
             }
         }
 
@@ -124,13 +124,13 @@ namespace NexaEmulator.Tests
             {
                 Assert.Equal(WorkflowRunStatus.Succeeded, summary!.Status);
                 Assert.Equal("done", Finished(events, "main", repeat.Id).Status);
-                Assert.Equal("step 3번 돌았다(횟수를 다 돌았다).", Finished(events, "main", repeat.Id).Message);
+                Assert.Equal("step 3번 실행함(횟수만큼 완료).", Finished(events, "main", repeat.Id).Message);
                 Assert.Equal("out", Finished(events, "main", call.Id).Status);
                 Assert.Matches(@"^STEP #\d+: Succeeded$", Finished(events, "main", call.Id).Message);
                 Assert.Equal("true", Finished(events, "main", check.Id).Status);
                 var whileEnd = Finished(events, "main", until.Id);
                 Assert.Equal("done", whileEnd.Status);
-                Assert.Equal("step 2번 돌았다(조건이 거짓이 됐다: $i = 3 (≤ 2 → 거짓)).", whileEnd.Message);
+                Assert.Equal("step 2번 실행함(조건이 거짓이 됨: $i = 3 (≤ 2 → 거짓)).", whileEnd.Message);
 
                 // 부른 실행은 따로 번호를 받고 "호출"로 남는다. index는 차례대로였다(마지막 반복의 {$index}는 앞 반복이 남긴 3).
                 var calls = events.Where(e => e.Kind == RunEventKind.RunStarted && e.WorkflowId == "step").ToList();
@@ -149,7 +149,7 @@ namespace NexaEmulator.Tests
             Add(broken, "log", ("message", "{$nope}"));
             var self = Manual("self");
             Add(self, "flow.call", ("workflow", "self"));
-            Assert.Contains(self.CheckTags(Catalog()), p => p.Contains("자기 자신(self)을 부른다"));
+            Assert.Contains(self.CheckTags(Catalog()), p => p.Contains("자기 자신(self)을 호출함"));
 
             var main = Manual("main");
             var repeat = Add(main, "flow.repeat", ("workflow", "broken"), ("count", "5"));
@@ -167,18 +167,18 @@ namespace NexaEmulator.Tests
                 Assert.Matches(@"^broken 1번째 #\d+: Faulted — .*\(앞의 0번은 성공\)$", failed.Message);
 
                 // 자기 자신을 부르면 8단계에서 멈춘다. 가장 안쪽 호출이 실패하고, 바깥은 failed 포트로 나간다(이어진 곳이 없어 거기서 끝).
-                Assert.Contains(events, e => e.Kind == RunEventKind.NodeFinished && e.WorkflowId == "self" && e.Status == "실패" && e.Message.StartsWith("호출이 8단계를 넘었다(self → self)"));
+                Assert.Contains(events, e => e.Kind == RunEventKind.NodeFinished && e.WorkflowId == "self" && e.Status == "실패" && e.Message.StartsWith("호출이 8단계를 넘음(self → self)"));
                 Assert.Equal(8, events.Count(e => e.Kind == RunEventKind.RunStarted && e.WorkflowId == "self"));
                 Assert.Equal("out", Finished(events, "main", callSelf.Id).Status);
-                Assert.Equal("부를 워크플로우 'nope'가 없다(id나 이름).", Finished(events, "main", missing.Id).Message);
+                Assert.Equal("부를 워크플로우 'nope' 없음(id나 이름).", Finished(events, "main", missing.Id).Message);
             }
 
             var lone = Manual("lone");
             var noWhile = Add(lone, "flow.repeat", ("workflow", "broken"), ("count", "0"));
-            Assert.Contains(lone.CheckTags(Catalog()), p => p.Contains("횟수가 0이면 돌 때마다 볼 조건(while)을 적는다"));
+            Assert.Contains(lone.CheckTags(Catalog()), p => p.Contains("횟수가 0이면 돌 때마다 볼 조건(while) 필요"));
             var (_, loneEvents, loneDevice) = await RunAsync("lone", null, lone, broken);
             await using (loneDevice)
-                Assert.Equal("노드 " + noWhile.Id + ": 횟수가 0이면 돌 때마다 볼 조건(while)을 적는다.", Finished(loneEvents, "lone", noWhile.Id).Message);
+                Assert.Equal("노드 " + noWhile.Id + ": 횟수가 0이면 돌 때마다 볼 조건(while) 필요.", Finished(loneEvents, "lone", noWhile.Id).Message);
         }
 
         /// <summary>반복이 겹치면 횟수가 곱해지므로 한 실행의 전체 단계로 막는다. 넘으면 failed 포트로 이어 가지 않는다.</summary>
@@ -198,7 +198,7 @@ namespace NexaEmulator.Tests
             await using (device)
             {
                 Assert.Equal(WorkflowRunStatus.Faulted, summary!.Status);
-                Assert.Contains("노드를 200번 넘게 돌려 멈췄다", summary.Fault);
+                Assert.Contains("노드를 200번 넘게 실행해 멈춤", summary.Fault);
                 Assert.Equal("실패", Finished(events, "main", repeat.Id).Status);
                 Assert.DoesNotContain(events, e => e.WorkflowId == "main" && e.NodeId == after.Id);
                 Assert.Equal(201, events.Count(e => e.Kind == RunEventKind.NodeStarted));
@@ -274,7 +274,7 @@ namespace NexaEmulator.Tests
         public void Arguments_are_read_checked_and_only_tag_names_are_renamed()
         {
             Assert.Equal(new[] { "port=02", "lot={EQ_STATUS.MODE}; x" }, ArgumentList.Parse("$port = 02\nlot = \"{EQ_STATUS.MODE}; x\"").Select(a => a.Key + "=" + a.Value));
-            Assert.Contains("변수 이름 '1x'이 틀렸다", Assert.Throws<FormatException>(() => ArgumentList.Parse("1x = 1")).Message);
+            Assert.Contains("변수 이름 '1x'이 잘못됨", Assert.Throws<FormatException>(() => ArgumentList.Parse("1x = 1")).Message);
             Assert.Equal("a = {NEW.X}; b = A.X", ArgumentList.Rewrite("a = {A.X}; b = A.X", (tag, item) => (tag == "A" ? "NEW" : tag, item)));
 
             var variables = new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" };
@@ -286,15 +286,15 @@ namespace NexaEmulator.Tests
             var repeat = Add(model, "flow.repeat", ("workflow", "step"), ("count", ""), ("items", "01,{NONE.X}"));
             Assert.Equal(new[]
             {
-                "노드 call1 넘길 값: 변수 $a를 두 번 정한다. 뒤의 값만 남는다.",
-                "노드 call1 넘길 값 a: {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED'가 없다. 혹시 MODE?",
-                "노드 repeat1 돌 값: {NONE.X}의 태그(블록) 'NONE'가 없다.",
+                "노드 call1 넘길 값: 변수 $a 중복. 뒤의 값만 남음.",
+                "노드 call1 넘길 값 a: {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED' 없음. 혹시 MODE?",
+                "노드 repeat1 돌 값: {NONE.X}의 태그(블록) 'NONE' 없음.",
             }, model.CheckTags(TagCatalog.Load(TestSupport.Sample("EQ01_PLC_MAP.xml"), null, null)));
             Assert.Equal("→ step (a = 1, a = {EQ_STATUS.MOED})", call.Summary());
             Assert.Equal("→ step [01,{NONE.X}]", repeat.Summary());
             Assert.DoesNotContain(model.Compile().Errors, e => e.Contains("돌 값"));
             repeat.SetText(repeat.Type!.Properties.Single(p => p.Name == "items"), string.Empty);
-            Assert.Contains(model.Compile().Errors, e => e.Contains("횟수나 돌 값을 적어야 한다. (repeat1)"));
+            Assert.Contains(model.Compile().Errors, e => e.Contains("횟수나 돌 값 필요. (repeat1)"));
         }
 
         [Fact]
@@ -318,8 +318,8 @@ namespace NexaEmulator.Tests
                 Assert.Equal(new[] { "99/A;01, 02,,07", "01/L-01", "02/L-02", "07/L-07" },
                     events.Where(e => e.Kind == RunEventKind.NodeFinished && e.WorkflowId == "step").Select(e => e.Message));
                 Assert.StartsWith("step (port = 99, lot = A;01, 02,,07) #", Finished(events, "main", call.Id).Message);
-                Assert.Equal("step 3번 돌았다(값을 다 돌았다).", Finished(events, "main", each.Id).Message);
-                Assert.Equal("step 0번 돌았다(값을 다 돌았다).", Finished(events, "main", none.Id).Message);
+                Assert.Equal("step 3번 실행함(값 모두 완료).", Finished(events, "main", each.Id).Message);
+                Assert.Equal("step 0번 실행함(값 모두 완료).", Finished(events, "main", none.Id).Message);
             }
         }
 
@@ -333,9 +333,9 @@ namespace NexaEmulator.Tests
             Assert.Empty(ValueTemplate.Check("값", "{$count+1} / {$한글}", catalog));
             Assert.Equal(new[]
             {
-                "값: {$1x}의 변수 이름 '1x'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음).",
-                "값: {$a.b}: 변수에는 항목이 없다.",
-                "값: {$a+1%}: 변수에는 폭에 맞춰 돌리기(%)를 쓰지 않는다.",
+                "값: {$1x}의 변수 이름 '1x'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가).",
+                "값: {$a.b}: 변수에는 항목 없음.",
+                "값: {$a+1%}: 변수에는 폭에 맞춰 돌리기(%) 사용 불가.",
             }, ValueTemplate.Check("값", "{$1x}{$a.b}{$a+1%}", catalog));
             Assert.Empty(ConditionList.Check("조건", "$i <= 3; EQ_STATUS.MODE = 1", null, catalog).Where(p => p.Contains("$")));
             Assert.Contains(ConditionList.Check("조건", "$1i = 3", null, catalog), p => p.Contains("변수 이름 '1i'"));
@@ -346,10 +346,10 @@ namespace NexaEmulator.Tests
             Add(model, "flow.chance", ("percent", "101"));
             Add(model, "flow.repeat", ("workflow", "x"), ("index", "9i"));
             var problems = model.CheckTags(catalog);
-            Assert.Contains(problems, p => p.EndsWith("변수 이름 'bad name'이 틀렸다(글자·숫자·_, 숫자로 시작하지 않음)."));
-            Assert.Contains(problems, p => p.EndsWith("최소 9가 최대 1보다 크다."));
-            Assert.Contains(problems, p => p.EndsWith("확률 101는 0~100%다."));
-            Assert.Contains(problems, p => p.EndsWith("차례 변수 이름 '9i'이 틀렸다."));
+            Assert.Contains(problems, p => p.EndsWith("변수 이름 'bad name'이 잘못됨(글자·숫자·_만, 숫자로 시작 불가)."));
+            Assert.Contains(problems, p => p.EndsWith("최소 9가 최대 1보다 큼."));
+            Assert.Contains(problems, p => p.EndsWith("확률 101 사용 불가. 0~100% 필요."));
+            Assert.Contains(problems, p => p.EndsWith("차례 변수 이름 '9i'이 잘못됨."));
 
             var variables = RunVariables.Create();
             variables["Count"] = "7";

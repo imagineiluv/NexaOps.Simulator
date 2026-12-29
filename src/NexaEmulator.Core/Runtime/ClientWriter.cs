@@ -81,7 +81,7 @@ namespace NexaEmulator.Runtime
         public Task<string> WriteAsync(string writes, CancellationToken cancel = default)
         {
             var entries = WriteList.Parse(writes, null);
-            if (entries.Count == 0) throw new FormatException("쓸 값이 없다(예: LOT_START_REQ.REQ = 1).");
+            if (entries.Count == 0) throw new FormatException("쓸 값 없음(예: LOT_START_REQ.REQ = 1).");
             return WriteAsync(entries, cancel);
         }
 
@@ -96,7 +96,7 @@ namespace NexaEmulator.Runtime
         public Task WriteItemsAsync(PlcBlock block, IReadOnlyList<KeyValuePair<PlcItem, string>> values, CancellationToken cancel = default)
         {
             if (block is null) throw new ArgumentNullException(nameof(block));
-            if (values is null || values.Count == 0) throw new ArgumentException("쓸 값이 없다.", nameof(values));
+            if (values is null || values.Count == 0) throw new ArgumentException("쓸 값 없음.", nameof(values));
             foreach (var pair in values) PlcDevice.NormalizeValue(block, pair.Key, pair.Value);
             return SendAsync(block, values, cancel);
         }
@@ -133,11 +133,11 @@ namespace NexaEmulator.Runtime
                     catch (Exception ex) when (ex is IOException || ex is SocketException || ex is ObjectDisposedException || ex is TimeoutException || ex is InvalidDataException)
                     {
                         Drop();
-                        throw new ClientWriteException(block.Name + "에 클라이언트로 쓰지 못했다: " + ex.Message, ex);
+                        throw new ClientWriteException(block.Name + "에 클라이언트로 쓰지 못함: " + ex.Message, ex);
                     }
 
                     if (!result.Ok)
-                        throw new ClientWriteException(block.Name + " 쓰기를 장치가 이상 종료 코드 " + result.EndCode.ToString("X4", CultureInfo.InvariantCulture) + "로 거절했다.");
+                        throw new ClientWriteException(block.Name + " 쓰기를 장치가 이상 종료 코드 " + result.EndCode.ToString("X4", CultureInfo.InvariantCulture) + "로 거절함.");
                 }
             }
             finally
@@ -150,7 +150,7 @@ namespace NexaEmulator.Runtime
         {
             var endPoint = Device.LocalEndPoint;
             if (endPoint is null || !Device.IsListening)
-                throw new ClientWriteException("장치 " + Device.Name + "가 접속을 받지 않는다(멈췄거나 받지 않기 중이다).");
+                throw new ClientWriteException("장치 " + Device.Name + "가 접속을 받지 않음(멈췄거나 받지 않기 중).");
 
             var address = endPoint.Address.Equals(IPAddress.Any) ? IPAddress.Loopback
                 : endPoint.Address.Equals(IPAddress.IPv6Any) ? IPAddress.IPv6Loopback
@@ -161,7 +161,7 @@ namespace NexaEmulator.Runtime
             }
             catch (Exception ex) when (ex is SocketException || ex is IOException || ex is TimeoutException)
             {
-                throw new ClientWriteException("장치 " + Device.Name + "(" + address + ":" + endPoint.Port.ToString(CultureInfo.InvariantCulture) + ")에 붙지 못했다: " + ex.Message, ex);
+                throw new ClientWriteException("장치 " + Device.Name + "(" + address + ":" + endPoint.Port.ToString(CultureInfo.InvariantCulture) + ")에 접속하지 못함: " + ex.Message, ex);
             }
         }
 

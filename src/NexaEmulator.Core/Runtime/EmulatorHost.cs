@@ -108,7 +108,7 @@ namespace NexaEmulator.Runtime
                 catch (SocketException ex)
                 {
                     // 장치는 그대로 돌린다(원격 제어만 못 쓴다).
-                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못했다: " + ex.Message;
+                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못함: " + ex.Message;
                 }
             }
 
@@ -160,12 +160,12 @@ namespace NexaEmulator.Runtime
             }
 
             if (errors.Count == 1) throw errors[0];
-            if (errors.Count > 1) throw new AggregateException("장치를 닫다가 예외가 " + errors.Count + "개 났다.", errors);
+            if (errors.Count > 1) throw new AggregateException("장치를 닫다가 예외가 " + errors.Count + "개 발생.", errors);
         }
 
         private static async Task<DeviceRuntime> StartDeviceAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart)
         {
-            if (!settings.Enabled) return new DeviceRuntime(settings, null, null, "설정에서 꺼져 있다(enabled: false).");
+            if (!settings.Enabled) return new DeviceRuntime(settings, null, null, "설정에서 꺼져 있음(enabled: false).");
 
             PlcDevice? device = null;
             WorkflowEngine? engine = null;
@@ -174,7 +174,7 @@ namespace NexaEmulator.Runtime
                 var mapPath = root.Resolve(settings.MapFile)!;
                 var catalog = TagCatalog.Load(mapPath, root.Resolve(settings.IoConfigFile), settings.IoDriverName);
                 if (!IPAddress.TryParse(settings.ListenAddress, out var address))
-                    throw new InvalidDataException("받을 주소 '" + settings.ListenAddress + "'가 IP 주소가 아니다.");
+                    throw new InvalidDataException("받을 주소 '" + settings.ListenAddress + "'가 IP 주소가 아님.");
 
                 device = new PlcDevice(settings.Name, address, settings.Port, catalog);
                 engine = new WorkflowEngine(device, root.Resolve(settings.WorkflowFolder)!) { WatchFolder = true };
@@ -221,13 +221,13 @@ namespace NexaEmulator.Runtime
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is System.Text.Json.JsonException)
             {
-                return new WriteReport(Array.Empty<string>(), new[] { "메모리 상태 파일을 읽지 못했다(" + path + "): " + ex.Message });
+                return new WriteReport(Array.Empty<string>(), new[] { "메모리 상태 파일을 읽지 못함(" + path + "): " + ex.Message });
             }
         }
 
         private static string Describe(DeviceSettings settings, Exception ex)
         {
-            if (ex is SocketException) return "포트 " + KoreanText.Object(settings.Port) + " 열지 못했다: " + ex.Message;
+            if (ex is SocketException) return "포트 " + KoreanText.Object(settings.Port) + " 열지 못함: " + ex.Message;
             var expected = ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                            ex is System.Xml.XmlException || ex is System.Text.Json.JsonException || ex is ArgumentException;
             return expected ? ex.Message : ex.GetType().Name + ": " + ex.Message;

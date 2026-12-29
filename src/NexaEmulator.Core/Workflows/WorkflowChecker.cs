@@ -69,7 +69,7 @@ namespace NexaEmulator.Workflows
                 if (!OtherExtensions.Contains(Path.GetExtension(file)) || file.EndsWith(".expect.yaml", StringComparison.OrdinalIgnoreCase)) continue;
                 var name = Path.GetFileNameWithoutExtension(file) + ".workflow";
                 if (File.Exists(Path.Combine(folder, name)) || !LooksLikeWorkflow(path)) continue;
-                yield return file + ": 워크플로우 같은데 읽지 않는다. 이름이 .workflow로 끝나는 파일만 돈다. 같은 내용(JSON)을 " + name + "로 저장한다.";
+                yield return file + ": 워크플로우로 보이지만 읽지 않음. 이름이 .workflow로 끝나는 파일만 실행. 같은 내용(JSON)을 " + name + "로 저장 필요.";
             }
         }
 
@@ -106,22 +106,22 @@ namespace NexaEmulator.Workflows
             if (called is null) throw new ArgumentNullException(nameof(called));
             var warnings = new List<string>();
             if (!model.Trigger.Written && !called.Contains(model.Id) && !called.Contains(model.Name))
-                warnings.Add("트리거가 없어 손으로 돌릴 때만 돈다. 클라이언트가 쓸 때 돌게 하려면 trigger를 " + CompactWorkflow.TriggerExample +
-                             "처럼 적는다(손으로만 돌릴 것이면 { \"on\": \"manual\" }).");
+                warnings.Add("트리거가 없어 손으로 실행할 때만 동작. 클라이언트가 쓸 때 실행하려면 trigger를 " + CompactWorkflow.TriggerExample +
+                             "처럼 입력 필요(손으로만 실행할 것이면 { \"on\": \"manual\" }).");
 
             if (model.Nodes.Count > 1)
             {
                 var linked = new HashSet<string>(model.Edges.SelectMany(e => new[] { e.FromNode, e.ToNode }), StringComparer.Ordinal);
                 var alone = model.Nodes.Where(n => !linked.Contains(n.Id)).Select(n => "'" + n.Id + "'").ToList();
                 if (alone.Count > 0)
-                    warnings.Add("노드 " + string.Join(", ", alone) + (alone.Count == model.Nodes.Count ? "가 하나도 이어지지 않았다" : "가 다른 노드와 이어지지 않았다") +
-                                 "(차례 없이 따로 돈다). 차례는 edges에 [\"a -> b -> c\"]처럼 적는다(포트를 고르면 \"wait.timeout -> alarm\").");
+                    warnings.Add("노드 " + string.Join(", ", alone) + (alone.Count == model.Nodes.Count ? "가 하나도 이어지지 않음" : "가 다른 노드와 이어지지 않음") +
+                                 "(차례 없이 따로 실행). 차례는 edges에 [\"a -> b -> c\"]처럼 입력 필요(포트를 고르면 \"wait.timeout -> alarm\").");
             }
 
             var joins = BranchJoins.Find(model.Nodes.Select(n => new BranchJoins.Node(n.Id, n.OutputPorts.Count > 1, n.JoinPolicy == WorkflowJoinPolicy.Any)).ToList(),
                 model.Edges.Select(e => (e.FromNode, e.FromPort, e.ToNode)).ToList());
-            warnings.AddRange(joins.Select(j => "노드 '" + j.Node + "'는 돌지 않는다: 들어오는 연결을 모두 기다리는데(joinPolicy all), '" + j.Branch + "'는 " + j.Port + "와 " + j.OtherPort +
-                                                " 가운데 하나로만 나간다. 그 노드에 \"joinPolicy\": \"any\"를 적는다."));
+            warnings.AddRange(joins.Select(j => "노드 '" + j.Node + "'는 실행되지 않음: 들어오는 연결을 모두 기다리지만(joinPolicy all), '" + j.Branch + "'는 " + j.Port + "와 " + j.OtherPort +
+                                                " 가운데 하나로만 나감. 그 노드에 \"joinPolicy\": \"any\" 추가 필요."));
             warnings.AddRange(RequestsLeftOn(model));
 
             return warnings;
@@ -141,9 +141,9 @@ namespace NexaEmulator.Workflows
                 var onTimeout = Reached(model, wait.Id);
                 var skipped = resets.Where(id => !onTimeout.Contains(id)).ToList();
                 if (skipped.Count == 0 || skipped.Count < resets.Count) continue;
-                yield return "노드 '" + wait.Id + "'에서 기다리다 시간이 지나면(timeout) 실행이 끝나 '" + skipped[0] + "'가 돌지 않는다: 요청 " + request +
-                             "이 그대로 남아 다음 요청에 트리거가 걸리지 않는다. 기다리라는 요구가 없으면 '" + wait.Id + "'를 빼고 앞뒤를 바로 잇고, 있으면 edges에 \"" +
-                             wait.Id + ".timeout -> " + skipped[0] + "\"도 적는다.";
+                yield return "노드 '" + wait.Id + "'에서 기다리다 시간이 지나면(timeout) 실행이 끝나 '" + skipped[0] + "'가 실행되지 않음: 요청 " + request +
+                             "이 그대로 남아 다음 요청에 트리거가 동작하지 않음. 기다리라는 요구가 없으면 '" + wait.Id + "'를 빼고 앞뒤를 바로 잇고, 있으면 edges에 \"" +
+                             wait.Id + ".timeout -> " + skipped[0] + "\"도 추가.";
             }
         }
 

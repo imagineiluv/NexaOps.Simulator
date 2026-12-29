@@ -83,9 +83,9 @@ namespace NexaEmulator.Tests
             Assert.Equal(new[] { "EQ_STATUS" }, report.Written);
             Assert.Equal(problems, report.Problems);
             Assert.Equal(4, report.Problems.Count);
-            Assert.Contains(report.Problems, p => p.StartsWith("LOT_START_REQ: 워드가 2개인데 블록은 ", StringComparison.Ordinal));
-            Assert.Contains("NO_SUCH: MAP에 이 블록이 없다.", report.Problems);
-            Assert.Contains("LOT_START_REPLY: 항목 NOPE이 블록에 없다.", report.Problems);
+            Assert.Contains(report.Problems, p => p.StartsWith("LOT_START_REQ: 워드가 2개, 블록은 ", StringComparison.Ordinal));
+            Assert.Contains("NO_SUCH: MAP에 이 블록 없음.", report.Problems);
+            Assert.Contains("LOT_START_REPLY: 항목 NOPE이 블록에 없음.", report.Problems);
             Assert.Contains(report.Problems, p => p.StartsWith("PROCESS_DATA: ", StringComparison.Ordinal));
             Assert.Equal("1", device.ReadItem("EQ_STATUS", "RUN"));
             Assert.Equal("77", device.ReadItem("EQ_STATUS", "ALARM_CODE"));
@@ -95,10 +95,10 @@ namespace NexaEmulator.Tests
 
         [Theory]
         [InlineData("[]", "{ }로 감싼 JSON")]
-        [InlineData("{ }", "blocks 목록이 없다")]
-        [InlineData("{ \"blocks\": [ { \"items\": { } } ] }", "1번째에 name이 없다")]
+        [InlineData("{ }", "blocks 목록 없음")]
+        [InlineData("{ \"blocks\": [ { \"items\": { } } ] }", "1번째에 name 없음")]
         [InlineData("{ \"blocks\": [ { \"name\": \"A\", \"words\": \"12G4\" } ] }", "16진 워드가 아닌 것")]
-        [InlineData("{ \"blocks\": [ { \"name\": \"A\", \"bits\": \"0102\" } ] }", "0과 1로만")]
+        [InlineData("{ \"blocks\": [ { \"name\": \"A\", \"bits\": \"0102\" } ] }", "0과 1만")]
         public void Bad_files_say_what_is_wrong(string json, string message)
         {
             var ex = Assert.Throws<InvalidDataException>(() => MemorySnapshot.Parse(json));
@@ -128,7 +128,7 @@ namespace NexaEmulator.Tests
                 {
                     var device = host.Devices[0];
                     Assert.Equal(new[] { "LOT_START_REQ" }, device.Snapshot.Written);
-                    Assert.Equal(new[] { "NO_SUCH: MAP에 이 블록이 없다." }, device.Snapshot.Problems);
+                    Assert.Equal(new[] { "NO_SUCH: MAP에 이 블록 없음." }, device.Snapshot.Problems);
                     // 초기값(0,,0)을 쓴 뒤 상태 파일이 QTY만 덮는다.
                     Assert.Equal("0", device.Device!.ReadItem("LOT_START_REQ", "REQ"));
                     Assert.Equal("9", device.Device.ReadItem("LOT_START_REQ", "QTY"));
@@ -140,7 +140,7 @@ namespace NexaEmulator.Tests
                 await using (var host = await EmulatorHost.StartAsync(settings))
                 {
                     Assert.Null(host.Devices[0].Error);
-                    Assert.Contains(host.Devices[0].Snapshot.Problems, p => p.StartsWith("메모리 상태 파일을 읽지 못했다", StringComparison.Ordinal));
+                    Assert.Contains(host.Devices[0].Snapshot.Problems, p => p.StartsWith("메모리 상태 파일을 읽지 못함", StringComparison.Ordinal));
                 }
             }
             finally

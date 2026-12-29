@@ -174,13 +174,13 @@ namespace NexaEmulator.Tags
             {
                 if (_ioTags.ContainsKey(tag.IoName))
                 {
-                    messages.Add("IOConfig: IOName " + tag.IoName + "이 두 번 있다. 앞의 것을 쓴다.");
+                    messages.Add("IOConfig: IOName " + tag.IoName + " 중복. 앞의 것 사용.");
                     continue;
                 }
 
                 _ioTags.Add(tag.IoName, tag);
                 if (!_blocks.ContainsKey(tag.BlockName))
-                    messages.Add("IOConfig: " + tag.IoName + "의 블록 " + tag.BlockName + "이 MAP에 없다.");
+                    messages.Add("IOConfig: " + tag.IoName + "의 블록 " + tag.BlockName + "이 MAP에 없음.");
             }
 
             Warnings = messages;
@@ -251,7 +251,7 @@ namespace NexaEmulator.Tags
             return new MissingName(item, tag, NameSuggest.Find(item, block.Items.Select(i => i.Name)),
                 Blocks.Where(b => !ReferenceEquals(b, block) && b.FindItem(item) != null).Select(b => b.Name).Take(NameSuggest.MaxCount).ToList(),
                 meant is null ? ((string, string)?)null : (tag.Trim(), meant.Name),
-                only is null ? null : "이 블록의 항목은 " + only.Name + " 하나다.");
+                only is null ? null : "이 블록의 항목은 " + only.Name + " 하나.");
         }
 
         /// <summary>블록을 가리키는 IOName들.</summary>

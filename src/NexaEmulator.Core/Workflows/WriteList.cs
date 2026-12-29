@@ -123,7 +123,7 @@ namespace NexaEmulator.Workflows
             var groups = new List<BlockWrite>();
             foreach (var entry in entries)
             {
-                var (tag, item) = NameTemplate.Expand(entry.Tag ?? nodeTag ?? throw new FormatException("쓸 태그가 없다: " + entry), entry.Item, device.Catalog, variables, resolved);
+                var (tag, item) = NameTemplate.Expand(entry.Tag ?? nodeTag ?? throw new FormatException("쓸 태그 없음: " + entry), entry.Item, device.Catalog, variables, resolved);
                 var block = device.RequireBlock(tag);
                 var value = ValueTemplate.Expand(entry.Value, device, variables, resolved);
                 var pairs = item is null && block.Items.Count > 1 ? SplitBlock(block, value) : new[] { new KeyValuePair<PlcItem, string>(PlcDevice.RequireItem(block, item), value) };
@@ -136,7 +136,7 @@ namespace NexaEmulator.Workflows
 
                 foreach (var pair in pairs)
                 {
-                    if (group.Values.Any(v => ReferenceEquals(v.Key, pair.Key))) throw new FormatException(tag + "." + pair.Key.Name + "을 두 번 쓴다.");
+                    if (group.Values.Any(v => ReferenceEquals(v.Key, pair.Key))) throw new FormatException(tag + "." + pair.Key.Name + " 중복.");
                     try
                     {
                         PlcDevice.NormalizeValue(block, pair.Key, pair.Value);
@@ -207,22 +207,22 @@ namespace NexaEmulator.Workflows
                         if (entry.Tag != null)
                         {
                             var missing = catalog.MissingBlock(name);
-                            Add(entry.Target + "의 태그(블록) '" + name + "'가 없다." + missing.HintInList(ValueOf(entry)), missing);
+                            Add(entry.Target + "의 태그(블록) '" + name + "' 없음." + missing.HintInList(ValueOf(entry)), missing);
                         }
                     }
                     else if (found is null && entry.Item != null)
                     {
                         var missing = catalog.MissingItem(block, name, entry.Item);
-                        Add(entry.Target + ": 블록 " + block.Name + "에 항목 '" + entry.Item + "'가 없다." + missing.HintInList(ValueOf(entry)), missing);
+                        Add(entry.Target + ": 블록 " + block.Name + "에 항목 '" + entry.Item + "' 없음." + missing.HintInList(ValueOf(entry)), missing);
                     }
                     else if (found is null)
                     {
-                        Add(entry.Target + ": 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + name + ".항목'처럼 적어야 한다.");
+                        Add(entry.Target + ": 블록 " + block.Name + "에는 항목이 " + block.Items.Count + "개라 '" + name + ".항목'처럼 입력 필요.");
                     }
 
                     problems.AddRange(ValueTemplate.Find(where + " " + entry.Target, entry.Value, catalog));
                     if (entry.Value.Length == 0 && found != null && found.Representation != ItemRepresentation.A)
-                        Add(entry.Target + "의 값이 비어 있다. 빈 값은 글자(A) 항목에만 쓸 수 있다.");
+                        Add(entry.Target + "의 값이 비어 있음. 빈 값은 글자(A) 항목에만 가능.");
                     if (found != null && WriteValueCheck.OfItem(name, entry.Item, entry.Value, catalog) is string error) Add(error);
                 }
 
@@ -230,7 +230,7 @@ namespace NexaEmulator.Workflows
                     : block != null && entry.Item is null ? block.Items.Take(entry.Value.Split(',').Length)
                     : Enumerable.Empty<PlcItem>();
                 foreach (var target in items)
-                    if (!seen.Add(target)) Add(block!.Name + "." + target.Name + "을 두 번 쓴다.");
+                    if (!seen.Add(target)) Add(block!.Name + "." + target.Name + " 중복.");
             }
 
             return problems;
@@ -244,7 +244,7 @@ namespace NexaEmulator.Workflows
         {
             var values = value.Split(',');
             if (values.Length > block.Items.Count)
-                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개인데 값이 " + values.Length + "개다.");
+                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + values.Length + "개. 개수 일치 필요.");
             return values.Select((v, i) => new KeyValuePair<PlcItem, string>(block.Items[i], v)).ToList();
         }
 

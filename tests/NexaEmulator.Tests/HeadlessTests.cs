@@ -167,8 +167,8 @@ namespace NexaEmulator.Tests
                 var code = await HeadlessRunner.RunAsync(HeadlessOptions.Parse(new[] { yaml, "--check", "--strict" }), output, CancellationToken.None);
                 var text = output.ToString();
                 Assert.True(code == HeadlessExitCode.Settings, text);
-                Assert.Contains("[P] 경고: reply.workflow: 트리거가 없어 손으로 돌릴 때만 돈다. 클라이언트가 쓸 때 돌게 하려면 trigger를 { \"on\": \"write\", \"tag\": \"블록\"", text);
-                Assert.Contains("[P] 경고: reply.workflow: 노드 'hold'가 다른 노드와 이어지지 않았다(차례 없이 따로 돈다). 차례는 edges에 [\"a -> b -> c\"]처럼 적는다", text);
+                Assert.Contains("[P] 경고: reply.workflow: 트리거가 없어 손으로 실행할 때만 동작. 클라이언트가 쓸 때 실행하려면 trigger를 { \"on\": \"write\", \"tag\": \"블록\"", text);
+                Assert.Contains("[P] 경고: reply.workflow: 노드 'hold'가 다른 노드와 이어지지 않음(차례 없이 따로 실행). 차례는 edges에 [\"a -> b -> c\"]처럼 입력 필요", text);
                 Assert.DoesNotContain("called.workflow", text);
                 Assert.DoesNotContain("caller.workflow", text);
                 Assert.Contains("오류 0개, 경고 2개.", text);
@@ -176,7 +176,7 @@ namespace NexaEmulator.Tests
                 // 노드가 모두 떨어져 있으면 그렇게 말한다.
                 var alone = WorkflowChecker.ShapeWarnings(WorkflowModel.Parse(Encoding.UTF8.GetBytes(
                     "{ \"trigger\": { \"on\": \"startup\" }, \"nodes\": [ { \"id\": \"a\", \"type\": \"delay\" }, { \"id\": \"b\", \"type\": \"delay\" } ] }"), "x.workflow"), new HashSet<string>());
-                Assert.Equal("노드 'a', 'b'가 하나도 이어지지 않았다(차례 없이 따로 돈다). 차례는 edges에 [\"a -> b -> c\"]처럼 적는다(포트를 고르면 \"wait.timeout -> alarm\").", Assert.Single(alone));
+                Assert.Equal("노드 'a', 'b'가 하나도 이어지지 않음(차례 없이 따로 실행). 차례는 edges에 [\"a -> b -> c\"]처럼 입력 필요(포트를 고르면 \"wait.timeout -> alarm\").", Assert.Single(alone));
             }
             finally
             {
@@ -210,8 +210,8 @@ namespace NexaEmulator.Tests
 
                 var (before, text) = await Check();
                 Assert.True(before == HeadlessExitCode.Settings, text);
-                Assert.Contains("[P] 경고: reply.yaml: 워크플로우 같은데 읽지 않는다. 이름이 .workflow로 끝나는 파일만 돈다. 같은 내용(JSON)을 reply.workflow로 저장한다.", text);
-                Assert.Contains("[P] 경고: other.yml: 워크플로우 같은데", text);
+                Assert.Contains("[P] 경고: reply.yaml: 워크플로우로 보이지만 읽지 않음. 이름이 .workflow로 끝나는 파일만 실행. 같은 내용(JSON)을 reply.workflow로 저장 필요.", text);
+                Assert.Contains("[P] 경고: other.yml: 워크플로우로 보이지만", text);
                 Assert.Contains("오류 0개, 경고 2개.", text);
 
                 // 맞는 이름으로 저장하면 남은 파일은 말하지 않는다.

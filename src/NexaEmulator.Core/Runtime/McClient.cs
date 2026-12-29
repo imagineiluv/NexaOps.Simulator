@@ -67,7 +67,7 @@ namespace NexaEmulator.Runtime
                 if (done != connect)
                 {
                     _ = connect.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
-                    throw new TimeoutException(host + ":" + port.ToString(CultureInfo.InvariantCulture) + "에 " + timeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "초 안에 붙지 못했다.");
+                    throw new TimeoutException(host + ":" + port.ToString(CultureInfo.InvariantCulture) + "에 " + timeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "초 안에 접속하지 못함.");
                 }
 
                 await connect.ConfigureAwait(false);
@@ -83,14 +83,14 @@ namespace NexaEmulator.Runtime
         /// <summary>워드 단위 일괄 쓰기(1401 0000).</summary>
         public Task<McResult> WriteWordsAsync(McDevice device, int start, IReadOnlyList<ushort> words, CancellationToken cancel)
         {
-            if (words is null || words.Count == 0) throw new ArgumentException("쓸 값이 없다.", nameof(words));
+            if (words is null || words.Count == 0) throw new ArgumentException("쓸 값 없음.", nameof(words));
             return SendAsync(0x1401, 0x0000, device, start, words.Count, WordData(words), cancel);
         }
 
         /// <summary>비트 단위 일괄 쓰기(1401 0001).</summary>
         public Task<McResult> WriteBitsAsync(McDevice device, int start, IReadOnlyList<bool> bits, CancellationToken cancel)
         {
-            if (bits is null || bits.Count == 0) throw new ArgumentException("쓸 값이 없다.", nameof(bits));
+            if (bits is null || bits.Count == 0) throw new ArgumentException("쓸 값 없음.", nameof(bits));
             return SendAsync(0x1401, 0x0001, device, start, bits.Count, BitData(bits), cancel);
         }
 
@@ -211,18 +211,18 @@ namespace NexaEmulator.Runtime
                     var head = Encoding.ASCII.GetString(header);
                     if (!head.StartsWith("D000", StringComparison.Ordinal) ||
                         !int.TryParse(head.Substring(14, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out length) || length < 4)
-                        throw new InvalidDataException("ASCII 응답 머리가 틀렸다: " + head);
+                        throw new InvalidDataException("ASCII 응답 머리가 잘못됨: " + head);
                     var body = await ReadExactAsync(length, timeout.Token).ConfigureAwait(false);
                     clock.Stop();
                     var endText = Encoding.ASCII.GetString(body, 0, 4);
                     if (!int.TryParse(endText, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var asciiEnd))
-                        throw new InvalidDataException("ASCII 종료 코드가 틀렸다: " + endText);
+                        throw new InvalidDataException("ASCII 종료 코드가 잘못됨: " + endText);
                     return new McResult(asciiEnd, Slice(body, 4), clock.Elapsed);
                 }
 
-                if (header[0] != 0xD0 || header[1] != 0x00) throw new InvalidDataException("응답 서브헤더가 D000이 아니다: " + header[0].ToString("X2", CultureInfo.InvariantCulture) + header[1].ToString("X2", CultureInfo.InvariantCulture));
+                if (header[0] != 0xD0 || header[1] != 0x00) throw new InvalidDataException("응답 서브헤더가 D000이 아님: " + header[0].ToString("X2", CultureInfo.InvariantCulture) + header[1].ToString("X2", CultureInfo.InvariantCulture));
                 length = header[7] | (header[8] << 8);
-                if (length < 2) throw new InvalidDataException("응답 길이 " + length.ToString(CultureInfo.InvariantCulture) + "가 너무 짧다.");
+                if (length < 2) throw new InvalidDataException("응답 길이 " + length.ToString(CultureInfo.InvariantCulture) + "가 너무 짧음.");
                 var binary = await ReadExactAsync(length, timeout.Token).ConfigureAwait(false);
                 clock.Stop();
                 return new McResult(binary[0] | (binary[1] << 8), Slice(binary, 2), clock.Elapsed);
@@ -231,7 +231,7 @@ namespace NexaEmulator.Runtime
                                        (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException || ex is SocketException))
             {
                 cancel.ThrowIfCancellationRequested();
-                throw new TimeoutException("응답이 " + Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "초 안에 오지 않았다.");
+                throw new TimeoutException("응답이 " + Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "초 안에 오지 않음.");
             }
         }
 
@@ -288,7 +288,7 @@ namespace NexaEmulator.Runtime
             while (offset < count)
             {
                 var read = await _stream.ReadAsync(buffer, offset, count - offset, cancel).ConfigureAwait(false);
-                if (read == 0) throw new IOException("상대가 연결을 닫았다.");
+                if (read == 0) throw new IOException("상대가 연결을 닫음.");
                 offset += read;
             }
 

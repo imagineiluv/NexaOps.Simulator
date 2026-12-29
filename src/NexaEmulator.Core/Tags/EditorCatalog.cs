@@ -33,7 +33,7 @@ namespace NexaEmulator.Tags
             Error = null;
             if (string.IsNullOrWhiteSpace(mapPath))
             {
-                Error = "MAP 파일을 정하지 않았다.";
+                Error = "MAP 파일 지정 안 됨.";
                 return null;
             }
 

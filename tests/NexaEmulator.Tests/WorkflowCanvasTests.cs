@@ -56,7 +56,7 @@ namespace NexaEmulator.Tests
                 canvas.SetWarnings(canvas.Model.FindTagProblems(catalog));
                 Assert.Equal(0, Marks("a"));
                 Assert.Equal(1, Marks("b"));
-                Assert.StartsWith("⚠ {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED'가 없다. 혹시 MODE?", (string)Card("b").ToolTip);
+                Assert.StartsWith("⚠ {EQ_STATUS.MOED}의 블록 EQ_STATUS에 항목 'MOED' 없음. 혹시 MODE?", (string)Card("b").ToolTip);
 
                 // 표시를 누르거나 메뉴를 열어도 그 카드다.
                 OpenMenu(((Panel)Card("b").Child).Children.OfType<Border>().Single());

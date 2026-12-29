@@ -275,7 +275,7 @@ namespace NexaEmulator.Workflows
             // 취소는 잠금 밖에서 한다(취소에 걸린 콜백이 바로 돌 수 있다). 그 사이 끝난 실행은 이미 정리됐을 수 있다.
             foreach (var run in runs) TryCancel(run);
             foreach (var entry in entries)
-                Notice(entry, "정지", "자동 실행을 멈췄다" + (runs.Count > 0 ? "(돌고 있던 실행은 취소했다)" : string.Empty) + ". 재개하면 다시 켠다.");
+                Notice(entry, "정지", "자동 실행을 멈춤" + (runs.Count > 0 ? "(실행 중이던 것은 취소함)" : string.Empty) + ". 재개하면 다시 켜짐.");
         }
 
         /// <summary>정지한 워크플로우의 자동 실행을 다시 켠다. 정지한 동안 들어온 트리거는 실행하지 않는다.</summary>
@@ -292,7 +292,7 @@ namespace NexaEmulator.Workflows
                 if (_started) InitializeConditionStates(entries);
             }
 
-            foreach (var entry in entries) Notice(entry, "재개", "자동 실행을 다시 켰다.");
+            foreach (var entry in entries) Notice(entry, "재개", "자동 실행을 다시 켬.");
         }
 
         /// <summary>트리거를 건다. 시작 트리거 워크플로우는 바로 실행한다.</summary>
@@ -385,7 +385,7 @@ namespace NexaEmulator.Workflows
             if (entry.IsRemoved) return null;
             if (entry.Compiled is null)
             {
-                Notice(entry, "건너뜀", reason + ": 컴파일 오류가 있어 실행하지 않는다. " + string.Join(" / ", entry.Errors));
+                Notice(entry, "건너뜀", reason + ": 컴파일 오류가 있어 실행하지 않음. " + string.Join(" / ", entry.Errors));
                 return null;
             }
 
@@ -404,13 +404,13 @@ namespace NexaEmulator.Workflows
                 case RunAdmission.Started:
                     return await RunAdmittedAsync(reason, slot!).ConfigureAwait(false);
                 case RunAdmission.Queued:
-                    Notice(entry, "예약", reason + ": 앞 실행이 끝나면 이어서 실행한다.", lane);
+                    Notice(entry, "예약", reason + ": 앞 실행이 끝나면 이어서 실행.", lane);
                     return null;
                 case RunAdmission.Merged:
-                    Notice(entry, "예약", reason + ": 이어서 실행할 트리거가 이미 있어 하나로 합친다.", lane);
+                    Notice(entry, "예약", reason + ": 이어서 실행할 트리거가 이미 있어 하나로 합침.", lane);
                     return null;
                 default:
-                    Notice(entry, "건너뜀", reason + ": 앞 실행이 아직 돌고 있다.", lane);
+                    Notice(entry, "건너뜀", reason + ": 앞 실행이 아직 끝나지 않음.", lane);
                     return null;
             }
         }
@@ -480,7 +480,7 @@ namespace NexaEmulator.Workflows
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
-                    var why = CancelReason(entry, stopping, cancel) ?? "취소했다.";
+                    var why = CancelReason(entry, stopping, cancel) ?? "취소함";
                     run.Emit(RunEventKind.RunFinished, null, WorkflowRunStatus.Canceled.ToString(), why);
                     return new RunSummary(runId, WorkflowRunStatus.Canceled, why);
                 }
@@ -577,10 +577,10 @@ namespace NexaEmulator.Workflows
                         ?? _entries.FirstOrDefault(w => string.Equals(w.Name, key, StringComparison.OrdinalIgnoreCase));
             }
 
-            if (entry is null) throw new InvalidOperationException("부를 워크플로우 '" + key + "'가 없다(id나 이름).");
-            if (entry.Compiled is null) throw new InvalidOperationException("부를 워크플로우 " + entry.Name + "에 컴파일 오류가 있다: " + string.Join(" / ", entry.Errors));
+            if (entry is null) throw new InvalidOperationException("부를 워크플로우 '" + key + "' 없음(id나 이름).");
+            if (entry.Compiled is null) throw new InvalidOperationException("부를 워크플로우 " + entry.Name + "에 컴파일 오류 있음: " + string.Join(" / ", entry.Errors));
             if (caller.Depth + 1 > MaxCallDepth)
-                throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘었다(" + caller.WorkflowName + " → " + entry.Name + "). 서로 부르고 있는지 본다.");
+                throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘음(" + caller.WorkflowName + " → " + entry.Name + "). 서로 호출하는지 확인 필요.");
 
             var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes);
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
@@ -589,7 +589,7 @@ namespace NexaEmulator.Workflows
                 var runner = new WorkflowRunner(new EmulatorScopeFactory(run));
                 var result = await runner.RunAsync(entry.Compiled, new WorkflowRunnerOptions(), token).ConfigureAwait(false);
                 var fault = result.Fault is null ? null : result.Fault.Message + (result.Fault.NodeId is null ? string.Empty : " (" + result.Fault.NodeId + ")");
-                if (fault is null && result.Status == WorkflowRunStatus.Canceled) fault = "부른 쪽 실행이 멈췄다.";
+                if (fault is null && result.Status == WorkflowRunStatus.Canceled) fault = "부른 쪽 실행이 멈춤";
                 run.Emit(RunEventKind.RunFinished, null, result.Status.ToString(), fault ?? string.Empty);
 
                 // 단계 상한을 넘었으면 부른 쪽도 failed 포트로 이어 가지 않고 실패한다(맨 위 실행까지 멈춘다).
@@ -598,15 +598,15 @@ namespace NexaEmulator.Workflows
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                run.Emit(RunEventKind.RunFinished, null, WorkflowRunStatus.Canceled.ToString(), "부른 쪽 실행이 멈췄다.");
+                run.Emit(RunEventKind.RunFinished, null, WorkflowRunStatus.Canceled.ToString(), "부른 쪽 실행이 멈춤");
                 throw;
             }
         }
 
         private static string? CancelReason(WorkflowEntry entry, CancellationToken stopping, CancellationTokenSource cancel) =>
-            entry.IsRemoved ? "워크플로우를 지웠다." :
-            cancel.IsCancellationRequested ? "정지했다." :
-            stopping.IsCancellationRequested ? "엔진이 멈췄다." : null;
+            entry.IsRemoved ? "워크플로우를 지움" :
+            cancel.IsCancellationRequested ? "정지함" :
+            stopping.IsCancellationRequested ? "엔진이 멈춤" : null;
 
         private static string FullPath(string path) => Path.GetFullPath(path);
 
