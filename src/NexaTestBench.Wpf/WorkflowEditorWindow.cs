@@ -64,6 +64,7 @@ internal sealed class WorkflowEditorWindow : Window
         toolbar.Children.Add(_template);toolbar.Children.Add(Button("단계 추가",Add));toolbar.Children.Add(Button("삭제",Remove));
         toolbar.Children.Add(Button("↑ 이동 (Ctrl+↑)",()=>Move(-1)));toolbar.Children.Add(Button("↓ 이동 (Ctrl+↓)",()=>Move(1)));
         toolbar.Children.Add(_keepSlots);toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);
+        toolbar.Children.Add(Button("오프라인 리허설",RehearseDraft));
         top.Children.Add(toolbar);DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
         var footer=new StackPanel();
         footer.Children.Add(_notice);
@@ -290,6 +291,18 @@ internal sealed class WorkflowEditorWindow : Window
         _notice.Text=_workspace.Save(path,replace)??"저장 완료. TestBench에서 열거나 편집을 계속하세요.";
         if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged)_imported=false;
         RefreshValidation();
+    }
+    private void RehearseDraft()
+    {
+        if(!ApplyInspector())return;
+        if(_workspace.Draft.Check().Count>0){_notice.Text="리허설 전에 초안 검증 오류를 수정하세요.";return;}
+        var profile=ProfileFile.Read(_workspace.Draft.Written).Profile;
+        if(profile is null||_scenario<0||_scenario>=profile.Scenarios.Count||profile.Modes.FirstOrDefault(mode=>mode.Id==ModeId) is not { } selected)
+        {_notice.Text="리허설할 시나리오와 모드를 선택하세요.";return;}
+        var scenario=profile.Scenarios[_scenario];
+        if(!profile.ScenariosOf(selected).Contains(scenario)){_notice.Text="선택 실행 모드에 표시되지 않는 시나리오입니다.";return;}
+        var rehearsal=new PlanRehearsalWindow(new ScenarioPlan(profile,selected,scenario)){Owner=this};
+        rehearsal.MatchTheme(this);rehearsal.ShowDialog();
     }
     private void UseSaved()
     {
