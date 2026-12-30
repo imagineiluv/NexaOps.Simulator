@@ -2,9 +2,9 @@ name: TestBench (.NET 10)
 on:
   push:
     branches: [main]
-    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
+    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
   pull_request:
-    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
+    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,10 +16,15 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-2025
     timeout-minutes: 40
+    outputs:
+      evidence: ${{ steps.evidence.outputs.status }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Synthetic package verification
+        shell: pwsh
+        run: ./tests/Test-TestBenchInstallation.ps1
       - name: Check authorized private dependencies
         id: deps
         shell: pwsh
@@ -81,3 +86,46 @@ jobs:
         if: steps.deps.outputs.available == 'true'
         shell: pwsh
         run: ./tools/Build-TestBench.ps1 -ResultsDirectory (Join-Path (Get-Location) 'TestResults')
+
+      - name: Verify native test evidence and loopback soak smoke
+        if: steps.deps.outputs.available == 'true'
+        id: evidence
+        shell: pwsh
+        run: |
+          $reports = @(Get-ChildItem -LiteralPath TestResults -Filter *.trx -File)
+          if ($reports.Count -ne 7) { throw 'Expected one TRX report per TestBench test project.' }
+          $assemblies = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $results = foreach ($report in $reports) {
+            $document = [xml](Get-Content -LiteralPath $report.FullName -Raw)
+            $counter = $document.TestRun.ResultSummary.Counters
+            if ([int]$counter.total -lt 1 -or [int]$counter.failed -ne 0 -or [int]$counter.notExecuted -ne 0 -or [int]$counter.passed -ne [int]$counter.total) {
+              throw 'Test report missing or incomplete: tests not run cannot be treated as passing.'
+            }
+            $storage = @($document.TestRun.TestDefinitions.UnitTest | ForEach-Object { [IO.Path]::GetFileName([string]$_.storage) } | Sort-Object -Unique)
+            if ($storage.Count -ne 1 -or !$assemblies.Add($storage[0])) { throw 'Test evidence is duplicated or mixed across projects.' }
+            [int]$counter.passed
+          }
+          foreach ($suite in 'Cli','Core','Links','Runs','Traces','WinForms','Wpf') {
+            if (!$assemblies.Contains("NexaTestBench.$suite.Tests.dll")) { throw "No evidence for $suite tests." }
+          }
+          ./tests/Test-TestBenchSoakHarness.ps1 | Out-Host
+          $passed = ($results | Measure-Object -Sum).Sum
+          "status=passed" >> $env:GITHUB_OUTPUT
+          "TestBench: **verified** $passed native tests and three-cycle synthetic loopback soak (normal / fault / recovery). No private binaries or raw logs uploaded." >> $env:GITHUB_STEP_SUMMARY
+
+  testbench-evidence-gate:
+    if: always()
+    needs: [testbench]
+    runs-on: windows-2025
+    steps:
+      - name: Fail closed when native evidence is unavailable
+        shell: pwsh
+        env:
+          JOB_RESULT: ${{ needs.testbench.result }}
+          EVIDENCE: ${{ needs.testbench.outputs.evidence }}
+        run: |
+          if ($env:JOB_RESULT -ne 'success' -or $env:EVIDENCE -ne 'passed') {
+            "TestBench native evidence: **not verified** (dependency credentials unavailable, blocked fork, or failed/incomplete native test execution)." >> $env:GITHUB_STEP_SUMMARY
+            throw 'TestBench native tests were not verified. A skipped or blocked job is not green evidence.'
+          }
+          "Native TestBench evidence gate passed." >> $env:GITHUB_STEP_SUMMARY

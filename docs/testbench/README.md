@@ -53,3 +53,7 @@ WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레
 - NexaCoder 설정 복사 버튼은 `simulators.plcSettings` 및 `simulators.secsSettings` YAML 스니펫만 복사합니다. NexaCoder 설정 또는 원격 서버를 자동 수정하지 않습니다.
 
 전용 편집기는 오프라인 모드를 사용합니다. 실제 통신 시험 실행은 별도 시나리오에서 명시적으로 시작해야 하며, 설정 탭은 실설비 연결·전송을 자동 실행하지 않습니다. 기존 Simulator/Emulator 자체 실행 경로는 유지됩니다.
+
+## Operations and quality
+
+See [offline installation verification, synthetic soak and evidence policy](OPERATIONS.md).
