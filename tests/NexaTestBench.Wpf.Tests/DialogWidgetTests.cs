@@ -22,7 +22,7 @@ public sealed class DialogWidgetTests
     public static TheoryData<string,int,int> Windows=>new()
     {
         {"confirm",620,300},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
-        {"compare",1000,680},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},
+        {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},
     };
 
     [Theory]
@@ -101,6 +101,31 @@ public sealed class DialogWidgetTests
             Assert.Equal(1,dark);
         }
         window.Close();owner.Close();
+    });
+
+    [Fact]
+    public void Compare_shows_verdicts_in_korean_with_a_tone_and_filters_them()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Assert.IsType<TraceCompareWindow>(Create("compare",folder.Path));
+        var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1000,680);
+        var rows=window.Table.Items.Cast<CompareRow>().ToArray();
+        Assert.Contains(rows,row=>row.VerdictText=="NG"&&row.Tone==NexaFramework.Design.VisualTone.Danger);
+        var badges=OnScreen(window.Table).OfType<StatusBadgeWidget>().Select(badge=>badge.Text).ToArray();
+        Assert.Contains(OnScreen(root).OfType<TextBlock>(),text=>text.Text.Contains("가상 상위 TC(HSMS). 두 로그에 기록 없음"));
+        Assert.Contains("NG",badges);Assert.DoesNotContain(badges,text=>text.Contains("Different"));
+
+        // 나온 판정만 건수와 함께 고를 수 있다.
+        string[] choices=[.. window.ShownVerdict.Items.Cast<object>().Select(choice=>choice.ToString()!)];
+        Assert.Equal($"모두 {rows.Length}건",choices[0]);
+        int wrong=rows.Count(row=>row.VerdictText=="NG");Assert.Equal($"NG {wrong}건",choices[1]);
+        window.ShownVerdict.SelectedIndex=1;Assert.Equal(wrong,window.Table.Items.Count);
+        window.ShownVerdict.SelectedIndex=0;Assert.Equal(rows.Length,window.Table.Items.Count);
+
+        // 파일이 아닌 것을 놓으면 고른 로그가 그대로다.
+        var before=window.Before.Value.Places;
+        Assert.False(window.Before.TakeDrop(new DataObject(DataFormats.Text,"글자")));Assert.Equal(before,window.Before.Value.Places);
+        window.Close();
     });
 
     [Fact]
@@ -186,7 +211,9 @@ public sealed class DialogWidgetTests
             case "rehearsal":
                 var rehearsal=new PlanRehearsalWindow(plan);rehearsal.Rehearsal.Step();rehearsal.Rehearsal.Step();
                 rehearsal.Rehearsal.ToggleBreakpoint(rehearsal.Rehearsal.Rows[3].Index);rehearsal.AdvancePlayback();return rehearsal;
-            case "compare":return new TraceCompareWindow(demo,demo.Modes[0]);
+            case "compare":
+                if(name=="compare-empty")return new TraceCompareWindow(demo,demo.Modes[0]);
+                return Compared(demo,folder);
             case "replay":return new ReplayWindow(demo,demo.Modes[0]);
             case "import":
                 var import=new NativeWorkflowImportWindow(_=>new NativeImportPreview("{draft}","단계 12개 변환. 지원하지 않는 노드 없음",true));
@@ -197,6 +224,29 @@ public sealed class DialogWidgetTests
                 flow.AddRepeatButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));flow.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return flow;
             default:throw new ArgumentException(name);
         }
+    }
+
+    /// <summary>시험 로그에 빠진 신호와 없던 신호가 있는 비교.</summary>
+    private static TraceCompareWindow Compared(Profile demo,string folder)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string Log(string name,params (int Second,string Signal,bool On)[] signals)
+        {
+            string path=Path.Combine(folder,name);
+            File.WriteAllLines(path,[
+                $"{{\"kind\":\"record\",\"schema\":\"nexa-wire/0.1\",\"profile\":\"{demo.Id}\",\"mode\":\"{demo.Modes[0].Id}\",\"scenario\":\"{demo.Scenarios[0].Id}\"}}",
+                "{\"kind\":\"begin\",\"at\":\"2026-01-01T00:00:00Z\"}",
+                .. signals.Select(one=>$"{{\"kind\":\"signal\",\"at\":\"2026-01-01T00:00:{one.Second:00}Z\",\"link\":\"plc\",\"signal\":\"{one.Signal}\",\"on\":{(one.On?"true":"false")}}}")]);
+            return path;
+        }
+        var window=new TraceCompareWindow(demo,demo.Modes[0]);
+        window.Before.SetPaths([Log("before.jsonl",(1,"StartRequest",true),(2,"Ready",true),(3,"Done",true),(9,"StartRequest",false))]);
+        Assert.True(window.After.TakeDrop(new DataObject(DataFormats.FileDrop,new[]{Log("after.jsonl",(1,"StartRequest",true),(3,"Done",true),(8,"StartRequest",false),(9,"Ready",true))})));
+        window.CompareButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var until=DateTime.UtcNow.AddSeconds(20);
+        while(window.CompareButton.IsLoading&&DateTime.UtcNow<until)window.Dispatcher.Invoke(()=>Thread.Sleep(5),DispatcherPriority.Background);
+        Assert.False(window.CompareButton.IsLoading);
+        return window;
     }
 
     private static UnifiedEvidenceWindow Evidence(ScenarioPlan plan,string folder)

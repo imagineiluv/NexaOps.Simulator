@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using NexaTestBench.Core;
 using NexaOps.Logs;
 
 namespace NexaTestBench.Traces;
@@ -54,7 +55,9 @@ public static class TraceReport
 
     /// <summary>비교하지 않은 연결. 없으면 null. 결과만 보고 모두 같다고 믿지 않게 결과 바로 뒤에 적는다.</summary>
     public static string? NotCompared(TraceComparison result) => result.NotCompared.Count == 0 ? null
-        : $"{string.Join(", ", result.NotCompared.Select(link => $"{link.Name}({link.KindName})"))}. 두 로그에 기록 없음.";
+        : $"{string.Join(", ", result.NotCompared.Select(link => KindOf(link) is { Length: > 0 } kind ? $"{link.Name}({kind})" : link.Name))}. 두 로그에 기록 없음.";
+
+    private static string? KindOf(ProfileLink link) => link.KindName ?? (link.Kind is string kind ? LinkOptionNames.Kinds.GetValueOrDefault(kind) : null);
 
     /// <summary>명령줄에 적을 글.</summary>
     public static IEnumerable<string> Lines(TraceComparison result, TimeZoneInfo zone, int limit)
