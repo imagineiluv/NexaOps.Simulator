@@ -10,6 +10,7 @@ using System.Windows.Shapes;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
 using NexaFramework.Design;
+using NexaFramework.Design.ViewModels;
 using NexaOps.Common;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
@@ -431,12 +432,39 @@ namespace NexaSimulator.Desktop
             ShowSendHint();
         }
 
-        /// <summary>보내고 결과를 알린다. 보내지 못한 까닭도 알림으로 보인다.</summary>
-        private async Task SendAndTellAsync(SecsSession session, string what, byte stream, byte function, bool wait, Item? body, string? name)
+        /// <summary>답이 없던 요청. 이미 처리됐을 수 있어 같은 것을 다시 보낼 때 묻는다.</summary>
+        private readonly List<LogEntry> _unanswered = new List<LogEntry>();
+
+        /// <summary>답이 없던 요청을 기억하는 수.</summary>
+        private const int MaxUnanswered = 100;
+
+        /// <summary>상대가 어디인지 찾는 법(시험에서 바꾼다).</summary>
+        public Func<SecsSessionSettings, SecsPeer> FindPeer { get; set; } = SecsPeer.Find;
+
+        /// <summary>보내도 되는지. 이 PC 밖의 상대거나 답이 없던 요청이면 묻는다. 묻는 사이에 연결이 바뀌었으면 보내지 않는다.</summary>
+        private bool ConfirmSend(SecsSession session, string what, byte stream, byte function, Item? body, bool unanswered)
         {
+            var peer = FindPeer(session.Settings);
+            unanswered |= _unanswered.Any(e => IsSame(e, stream, function, body));
+            if (peer.IsThisPc && !unanswered) return true;
+            var version = _connectionVersion;
+            if (Ask(Questions.Send(what, peer, session.Settings, body, unanswered)) != DialogAnswer.Accept) return false;
+            if (ReferenceEquals(_session, session) && _connected && version == _connectionVersion) return true;
+            Notify(NoticeLevel.Warning, what + " 보내지 않음.", "확인하는 사이 연결 바뀜. 상대 확인 후 다시 보내기.");
+            return false;
+        }
+
+        private static bool IsSame(LogEntry entry, byte stream, byte function, Item? body) =>
+            entry.Stream == stream && entry.Function == function && Equals(entry.Body?.Item, body);
+
+        /// <summary>보내고 결과를 알린다. 보내지 못한 까닭도 알림으로 보인다.</summary>
+        private async Task SendAndTellAsync(SecsSession session, string what, byte stream, byte function, bool wait, Item? body, string? name, bool unanswered = false)
+        {
+            if (!ConfirmSend(session, what, stream, function, body, unanswered)) return;
             try
             {
                 var reply = await session.SendAsync(stream, function, wait, body, name);
+                if (reply is not null) _unanswered.RemoveAll(e => IsSame(e, stream, function, body));
                 if (reply is null) Notify(NoticeLevel.Info, what + " 보냄");
                 else if (reply.Function == 0) Notify(NoticeLevel.Warning, what + " 보냄. 상대의 답은 S" + reply.Stream + "F0(중단).");
                 else Notify(NoticeLevel.Info, what + " 보냄, S" + reply.Stream + "F" + reply.Function + " 받음");
@@ -592,7 +620,7 @@ namespace NexaSimulator.Desktop
 
             var entry = row.Entry;
             var what = ("S" + entry.Stream + "F" + entry.Function + " " + row.Name).Trim();
-            await SendAndTellAsync(session, what, entry.Stream, entry.Function, entry.Wait, entry.Body?.Item, row.Name.Length == 0 ? null : row.Name);
+            await SendAndTellAsync(session, what, entry.Stream, entry.Function, entry.Wait, entry.Body?.Item, row.Name.Length == 0 ? null : row.Name, row.IsUnanswered);
         }
 
         private void OnLiveToSmd(object sender, RoutedEventArgs e) => AddSelectedLiveToSmd();
@@ -680,6 +708,8 @@ namespace NexaSimulator.Desktop
         {
             var row = _live.LastOrDefault(r => ReferenceEquals(r.Entry, request));
             row?.MarkNoReply("요청은 보냄. T3 " + t3 + "초 안에 답 없음.");
+            if (_unanswered.Count == MaxUnanswered) _unanswered.RemoveAt(0);
+            _unanswered.Add(request);
         }
 
         private void ShowLiveCount()
