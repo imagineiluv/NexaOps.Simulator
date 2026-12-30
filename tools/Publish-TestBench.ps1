@@ -26,7 +26,12 @@ foreach ($project in $projects) {
 }
 foreach ($file in @('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1')) { if (-not (Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) { throw "Package missing $file" } }
 if ([IO.File]::ReadAllText((Join-Path $folder 'NexaTestBench.Mcp.v1')).Trim() -ne 'NexaTestBench.Mcp.v1') { throw 'Invalid MCP marker.' }
-Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/README.md') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OFFLINE-QUICKSTART.md') -Destination (Join-Path $folder 'README.md')
+$guideDir=Join-Path $folder 'docs/testbench'
+New-Item -ItemType Directory -Force -Path $guideDir | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $repo 'docs/testbench') -File -Filter '*.md' | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $guideDir
+}
 Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OPERATIONS.md') -Destination $folder
 if (!(Test-Path -LiteralPath (Join-Path $folder 'profiles/hcm-plc-tc-demo.json') -PathType Leaf)) { throw 'Package missing HCM demo profile.' }
 Copy-Item -LiteralPath (Join-Path $repo 'samples/testbench/hcm-plc-tc-demo.md') -Destination (Join-Path $folder 'profiles')

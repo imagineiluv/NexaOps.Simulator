@@ -66,3 +66,7 @@ See [offline installation verification, synthetic soak and evidence policy](OPER
 - [HCM initial-connection and PLC/TC extension](../../samples/testbench/hcm-plc-tc-extended-demo.md): H07–H15 complement H01–H06, all fictional contracts; no customer acceptance implied.
 - [Development HCM acceptance checklist](hcm-acceptance-checklist.md), [operations and soak](OPERATIONS.md): required evidence, repeat/short soak, offline package verification and 24-hour invocation.
 - [Hardening design and scope gates](commercial-hardening-plan.md).
+
+- [설정 호환성 사전 검사](native-config-preflight-wpf.md): 불러온 원본 YAML의 선택 장치/연결을 읽기 전용으로 평가하며 모든 네이티브 동작이 이식됐다는 뜻이 아닙니다.
+- [오프라인 리허설](offline-rehearsal.md): 실제 계획의 중단점·단계 이동·계속 진행; 실시간 통신을 중단하거나 T3 등 프로토콜 타이밍을 바꾸지 않습니다.
+- [폐쇄망 배포본 시작 가이드](OFFLINE-QUICKSTART.md).
