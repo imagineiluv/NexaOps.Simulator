@@ -10,7 +10,7 @@ public sealed class ProfileFileTests
     [InlineData("indexer")]
     [InlineData("sample-conveyor")]
     [InlineData("sample-minimal")]
-    [InlineData("hcm-plc-tc-demo")]
+    [InlineData("client-plc-tc-demo")]
     public void Included_profiles_have_no_problems(string name)
     {
         ProfileReadResult result = ProfileFile.Read(File.ReadAllText(Path.Combine("profiles", name + ".json")));

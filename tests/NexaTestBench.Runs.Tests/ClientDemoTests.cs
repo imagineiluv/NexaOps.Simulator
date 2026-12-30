@@ -10,22 +10,22 @@ using ConnectionState = NexaTestBench.Links.ConnectionState;
 
 namespace NexaTestBench.Runs.Tests;
 
-/// <summary>Fictional HCM only: TestBench simultaneously supplies an MC3E equipment peer and an HSMS TC host.
-/// No customer HCM or equipment is involved in these acceptance tests.</summary>
-public sealed class HcmDemoTests
+/// <summary>Fictional client only: TestBench simultaneously supplies an MC3E equipment peer and an HSMS TC host.
+/// No customer client or equipment is involved in these acceptance tests.</summary>
+public sealed class ClientDemoTests
 {
-    private const string FileName = "hcm-plc-tc-demo.json";
+    private const string FileName = "client-plc-tc-demo.json";
     private static string Text() => File.ReadAllText(Path.Combine("profiles", FileName));
 
     [Fact]
-    public void Every_demo_scenario_targets_only_hcm_and_compiles_actual_framework_nodes()
+    public void Every_demo_scenario_targets_only_client_and_compiles_actual_framework_nodes()
     {
         ProfileReadResult read = ProfileFile.Read(Text());
         Assert.Empty(read.Problems);
         Profile profile = Assert.IsType<Profile>(read.Profile);
         TestMode mode = Assert.Single(profile.Modes);
-        Assert.Equal("hcm", mode.Id);
-        Assert.Equal(["hcm"], mode.Target);
+        Assert.Equal("client", mode.Id);
+        Assert.Equal(["client"], mode.Target);
         Assert.Equal(6, profile.Scenarios.Count);
         var setups = LinkSetup.For(profile, mode).ToDictionary(s => s.Link.Id);
         Assert.Equal(LinkRole.Listen, setups["plc"].Role);
@@ -42,11 +42,11 @@ public sealed class HcmDemoTests
     }
 
     [Fact]
-    public void Normal_hcm_cycle_runs_two_real_loopback_protocols_with_a_synthetic_opposite_peer()
+    public void Normal_client_cycle_runs_two_real_loopback_protocols_with_a_synthetic_opposite_peer()
     {
-        // The opposite mode exists only inside this acceptance test. It plays HCM, not a real implementation.
+        // The opposite mode exists only inside this acceptance test. It plays the client, not a real implementation.
         JsonNode fixture = JsonNode.Parse(Text())!;
-        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"] = "fake-hcm-peer", ["name"] = "Synthetic HCM peer", ["target"] = new JsonArray("plc", "tc"), ["hide"] = new JsonArray(), ["caution"] = false });
+        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"] = "fake-client-peer", ["name"] = "Synthetic client peer", ["target"] = new JsonArray("plc", "tc"), ["hide"] = new JsonArray(), ["caution"] = false });
         JsonNode selected = fixture["scenarios"]!.AsArray().Single(s => (string?)s!["id"] == "H01")!.DeepClone();
         fixture["scenarios"] = new JsonArray(selected);
         var reservations = new List<TcpListener>();
@@ -64,17 +64,17 @@ public sealed class HcmDemoTests
         Assert.Empty(read.Problems);
         Profile profile = read.Profile!;
         var pump = new Pump();
-        string root = Directory.CreateTempSubdirectory("hcm-demo-").FullName;
+        string root = Directory.CreateTempSubdirectory("client-demo-").FullName;
         try
         {
             RunRecord[] records = pump.Run(async () =>
             {
                 await using var harness = Desk("harness");
-                await using var syntheticHcm = Desk("peer");
-                var test = new ScenarioRun(harness, Plan("hcm"));
-                var peer = new ScenarioRun(syntheticHcm, Plan("fake-hcm-peer"));
+                await using var syntheticClient = Desk("peer");
+                var test = new ScenarioRun(harness, Plan("client"));
+                var peer = new ScenarioRun(syntheticClient, Plan("fake-client-peer"));
                 using var wire = new WireRecord(Path.Combine(root, "wire.jsonl"), harness, test);
-                using var peerWire = new WireRecord(Path.Combine(root, "peer-wire.jsonl"), syntheticHcm, peer);
+                using var peerWire = new WireRecord(Path.Combine(root, "peer-wire.jsonl"), syntheticClient, peer);
                 var done = await Task.WhenAll(test.RunAsync(), peer.RunAsync());
                 Assert.Null(wire.Problem);
                 Assert.Null(peerWire.Problem);
@@ -87,7 +87,7 @@ public sealed class HcmDemoTests
             }
             var lines = File.ReadLines(Path.Combine(root, "wire.jsonl")).Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
             var peerLines = File.ReadLines(Path.Combine(root, "peer-wire.jsonl")).Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
-            VerifyPair(peerLines, "S2F41", "S2F42"); // HCM receiver-side primary, not pre-send placeholder.
+            VerifyPair(peerLines, "S2F41", "S2F42"); // client receiver-side primary, not pre-send placeholder.
             VerifyPair(lines, "S6F11", "S6F12");     // TC (TestBench) receiver-side primary.
             Assert.Contains(lines, x => Field(x, "kind") == "signal" && Field(x, "signal") == "Done" && x.GetProperty("on").GetBoolean());
         }
@@ -108,8 +108,8 @@ public sealed class HcmDemoTests
         Assert.Equal(p.GetProperty("number").GetUInt32(), s.GetProperty("number").GetUInt32());
     }
 
-    // All following cases use deterministic fake HCM events with the actual profile and Framework runner.
-    // They demonstrate stimulus/verification semantics, not correctness of an external HCM implementation.
+    // All following cases use deterministic fake client events with the actual profile and Framework runner.
+    // They demonstrate stimulus/verification semantics, not correctness of an external client implementation.
     [Theory]
     [InlineData("H02", false, false)]
     [InlineData("H03", true, false)]
@@ -162,7 +162,7 @@ public sealed class HcmDemoTests
     }
 
     [Fact]
-    public void Wrong_hcm_command_ack_fails_and_does_not_continue_to_simulated_production()
+    public void Wrong_client_command_ack_fails_and_does_not_continue_to_simulated_production()
     {
         SynchronizationContext? before = SynchronizationContext.Current;
         Stage stage = ConnectedFake("H01");
@@ -186,7 +186,7 @@ public sealed class HcmDemoTests
         {
             stage.Tc.Secs(new SecsMessage(2, 42, false, 12, Item.L(Item.B(0), Item.L())));
             stage.Tc.Answered.TrySetResult(); stage.Pass(.2);
-            stage.Plc.Turn(("StopRequest", true)); // Wrong HCM PLC signal, not StartRequest.
+            stage.Plc.Turn(("StopRequest", true)); // Wrong client PLC signal, not StartRequest.
             stage.Pass(9);
             Assert.Equal(RunVerdict.Fail, stage.End().Verdict);
             Assert.DoesNotContain("Ready ON", stage.Plc.Written);
@@ -231,7 +231,7 @@ public sealed class HcmDemoTests
     private static Stage ConnectedFake(string scenario)
     {
         // StageLink fakes connection establishment; fresh network behavior is tested by H01's real peers.
-        var stage = new Stage(FileName, "hcm", scenario, text => text.Replace("\"fresh\": true", "\"fresh\": false", StringComparison.Ordinal)).Connected().Start();
+        var stage = new Stage(FileName, "client", scenario, text => text.Replace("\"fresh\": true", "\"fresh\": false", StringComparison.Ordinal)).Connected().Start();
         stage.Plc.ReadAway("StartRequest", "StopRequest");
         stage.Pass(.4);
         Assert.Contains(stage.Tc.Sent.OfType<HsmsMessage>(), m => m.Message.Stream == 2 && m.Message.Function == 41);
