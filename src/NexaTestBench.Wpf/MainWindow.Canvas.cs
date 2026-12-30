@@ -19,6 +19,8 @@ public partial class MainWindow
             SyncCanvasSelection();
         };
         CanvasViewport.SizeChanged+=(_,_)=>UpdateCanvasViewport(CanvasViewport,ScenarioCanvas);
+        // 가장 좁은 창에서도 탭 이름을 덮지 않게, 자리가 모자라면 배율 숫자를 접는다.
+        ScenarioPresentation.SizeChanged+=(_,e)=>CanvasZoomText.Visibility=e.NewSize.Width<460?Visibility.Collapsed:Visibility.Visible;
         CanvasViewport.ScrollChanged+=(_,e)=>{if(e.ViewportWidthChange!=0||e.ViewportHeightChange!=0)UpdateCanvasViewport(CanvasViewport,ScenarioCanvas);};
         Model.PropertyChanged+=(_,e)=>
         {
@@ -73,13 +75,22 @@ public partial class MainWindow
     private void CanvasZoomIn(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom+.1);
     private void CanvasZoomOut(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom-.1);
     private void CanvasFit(object sender,RoutedEventArgs e)=>ScenarioCanvas.FitToViewport(1.4);
-    private void ScenarioSearchKey(object sender,KeyEventArgs e){if(e.Key==Key.Enter){FindScenario(sender,e);e.Handled=true;}}
+    private void ScenarioSearchKey(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Enter)FindScenario(sender,e);
+        else if(e.Key==Key.Escape&&ScenarioSearch.Text.Length>0)ScenarioSearch.Clear();
+        else return;
+        e.Handled=true;
+    }
+    private void ScenarioSearchChanged(object sender,TextChangedEventArgs e)=>RefreshWorkflowList();
+    private static bool Matches(Scenario scenario,string query)
+        =>scenario.Id.Contains(query,StringComparison.OrdinalIgnoreCase)||scenario.Name.Contains(query,StringComparison.OrdinalIgnoreCase);
     private void FindScenario(object sender,RoutedEventArgs e)
     {
         if(!Model.CanChangeSelection)return;
         string query=ScenarioSearch.Text.Trim();
         if(query.Length==0)return;
-        var match=Model.VisibleScenarios.FirstOrDefault(s=>s.Id.Contains(query,StringComparison.OrdinalIgnoreCase)||s.Name.Contains(query,StringComparison.OrdinalIgnoreCase));
+        var match=Model.VisibleScenarios.FirstOrDefault(scenario=>Matches(scenario,query));
         if(match is null)Model.ShowNotice("선택한 그룹에서 일치하는 시나리오를 찾지 못했습니다.");
         else Model.Scenario=match;
     }

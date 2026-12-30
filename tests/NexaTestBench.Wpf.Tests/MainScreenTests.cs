@@ -95,6 +95,56 @@ public sealed class MainScreenTests
         window.Close();
     });
 
+    [Fact]
+    public void Search_filters_while_typing_without_changing_the_batch_or_the_selection()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        var list=Assert.IsType<ListBox>(window.FindName("WorkflowList"));var count=Assert.IsType<TextBlock>(window.FindName("SearchCount"));
+        var box=Assert.IsType<TextBox>(window.FindName("ScenarioSearch"));
+        string[] Shown()=>list.Items.Cast<Scenario>().Select(scenario=>scenario.Id).ToArray();
+        var before=model.Scenario;string[] all=Shown();Assert.Equal(5,all.Length);Assert.Equal(Visibility.Collapsed,count.Visibility);
+        box.Text="manual b";
+        Assert.Equal(["B1"],Shown());Assert.Equal("5개 중 1개 표시 · 그룹 시험 범위는 그대로",count.Text);Assert.Equal(Visibility.Visible,count.Visibility);
+        // 거르기만으로 고른 시나리오나 그룹 시험의 범위가 바뀌면 다른 시험을 시작하게 된다.
+        Assert.Same(before,model.Scenario);Assert.Equal(all,model.VisibleScenarios.Select(scenario=>scenario.Id));Assert.Null(list.SelectedItem);
+        Layout(panel);Capture(panel,"main-search-light");
+        box.Text="zzz";Assert.Empty(Shown());Assert.Equal("일치하는 시나리오 없음",count.Text);Assert.Same(before,model.Scenario);
+        box.Text="";Assert.Equal(all,Shown());Assert.Equal(Visibility.Collapsed,count.Visibility);Assert.Same(before,list.SelectedItem);
+        window.Close();
+    });
+
+    [Fact]
+    public void Zoom_tools_never_cover_the_cards_or_the_tab_names()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        var tools=Assert.IsType<Border>(window.FindName("CanvasTools"));var viewport=Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport"));
+        var tabs=Assert.IsType<TabControl>(window.FindName("ScenarioPresentation"));
+        foreach(var size in new[]{new Size(960,620),new Size(1350,820)})
+        {
+            Layout(panel,size);
+            Rect bar=Place(tools,panel);
+            Assert.True(bar.Bottom<=Place(viewport,panel).Top+.5,$"{size}: 막대 {bar}, 그림 {Place(viewport,panel)}");
+            foreach(TabItem tab in tabs.Items)Assert.True(Place(tab,panel).Right<=bar.Left,$"{size}: 탭 {tab.Header} {Place(tab,panel)}, 막대 {bar}");
+            Capture(panel,$"main-zoom-{size.Width}");
+        }
+        tabs.SelectedIndex=1;Layout(panel);Assert.False(tools.IsVisibleIn(panel));
+        window.Close();
+    });
+
+    [Fact]
+    public void Empty_details_hide_their_name_too()=>PreviewTests.OnSta(()=>
+    {
+        var field=new DetailField{Label="메모"};Assert.Equal(Visibility.Collapsed,field.Visibility);
+        field.Text="확인";Assert.Equal(Visibility.Visible,field.Visibility);
+        field.Text=" ";Assert.Equal(Visibility.Collapsed,field.Visibility);
+        using var fixture=new Fixture();var (window,panel)=Open(fixture.Model);
+        var names=Visuals(panel).OfType<DetailField>().Where(item=>item.IsVisibleIn(panel)).Select(item=>item.Label).ToArray();
+        Assert.Contains("단계 이름",names);Assert.Contains("설명",names);Assert.DoesNotContain("메모",names);
+        window.Close();
+    });
+
     private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
     {
         // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.
