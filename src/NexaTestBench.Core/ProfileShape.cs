@@ -3,15 +3,32 @@ using System.Text.Json;
 
 namespace NexaTestBench.Core;
 
+/// <summary>프로필 항목에 적을 수 있는 값의 모양.</summary>
+public enum ProfileForm
+{
+    Text,
+    Flag,
+    Number,
+    List,
+    Names,
+    Map,
+
+    /// <summary>정해진 모양이 없어 뒤에서 따로 보는 것.</summary>
+    CheckedLater,
+}
+
+/// <summary>프로필에 적을 수 있는 항목.</summary>
+/// <param name="Name">파일에 적는 이름.</param>
+/// <param name="Form">값의 모양.</param>
+/// <param name="Required">꼭 적어야 하는지.</param>
+/// <param name="ByMode">시험 방식마다 다르게 적을 수 있는지.</param>
+public sealed record ProfileField(string Name, ProfileForm Form, bool Required, bool ByMode);
+
 /// <summary>프로필의 모양을 검사한다: 모르는 항목, 빠진 항목, 다른 형식.</summary>
 /// <remarks>이름을 잘못 적으면 적지 않은 것과 같아져 제한 시간이나 안전 확인이 조용히 빠지므로 모르는 항목도 오류다.</remarks>
 internal static class ProfileShape
 {
-    private enum Form { Text, Flag, Number, List, Names, Map, CheckedLater }
-
-    private sealed record Field(string Name, Form Form, bool Required, bool ByMode);
-
-    private static readonly Field[]
+    private static readonly ProfileField[]
         ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
         ParticipantFields = Fields("id:T! name:T! sub:T"),
         ModeFields = Fields("id:T! name:T! target:S! hide:S! note:T caution:?"),
@@ -22,6 +39,13 @@ internal static class ProfileShape
         StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
         FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
         SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
+
+    /// <summary>목록의 항목 하나에 적을 수 있는 것을 적는 순서대로 돌려준다. 신호에는 주소뿐이라 비어 있다.</summary>
+    internal static IReadOnlyList<ProfileField> FieldsOf(DraftList? list, bool step) => step ? StepFields : list switch
+    {
+        null => ProfileFields, DraftList.Participants => ParticipantFields, DraftList.Modes => ModeFields, DraftList.Links => LinkFields,
+        DraftList.Signals => [], DraftList.Messages => MessageFields, _ => ScenarioFields,
+    };
 
     /// <summary>모양이 맞으면 프로필을, 아니면 null을 돌려주고 이유를 <paramref name="problems"/>에 적는다.</summary>
     public static Profile? Read(JsonElement root, ProblemList problems)
@@ -85,7 +109,7 @@ internal static class ProfileShape
 
         return problems.Count > 0 ? null : Build(root);
 
-        void CheckList(string name, Field[] fields, string word, string titleField)
+        void CheckList(string name, ProfileField[] fields, string word, string titleField)
         {
             JsonElement[] list = List(root, name);
             if (list.Length == 0 && name != "links") problems.Say(name, "목록이 비어 있습니다.");
@@ -98,7 +122,7 @@ internal static class ProfileShape
             }
         }
 
-        void CheckForm(JsonElement item, Field[] fields, string where)
+        void CheckForm(JsonElement item, ProfileField[] fields, string where)
         {
             if (item.ValueKind != JsonValueKind.Object)
             {
@@ -109,7 +133,7 @@ internal static class ProfileShape
             foreach (JsonProperty property in item.EnumerateObject())
                 if (!fields.Any(field => field.Name == property.Name)) problems.Say(where, $"모르는 항목이 있습니다({property.Name}). 이름을 확인하세요.");
 
-            foreach (Field field in fields)
+            foreach (ProfileField field in fields)
             {
                 if (Get(item, field.Name) is not JsonElement value)
                 {
@@ -117,7 +141,7 @@ internal static class ProfileShape
                     continue;
                 }
 
-                if (field.Form == Form.CheckedLater) continue;
+                if (field.Form == ProfileForm.CheckedLater) continue;
                 if (!field.ByMode || value.ValueKind != JsonValueKind.Object)
                 {
                     CheckValue(value, field, where);
@@ -132,19 +156,19 @@ internal static class ProfileShape
             }
         }
 
-        void CheckValue(JsonElement value, Field field, string where)
+        void CheckValue(JsonElement value, ProfileField field, string where)
         {
             (string how, bool fits) = field.Form switch
             {
-                Form.Text => ("글자로", value.ValueKind == JsonValueKind.String),
-                Form.Flag => ("true나 false로", value.ValueKind is JsonValueKind.True or JsonValueKind.False),
-                Form.Number => ("숫자로", value.ValueKind == JsonValueKind.Number && double.IsFinite(value.GetDouble())),
-                Form.List => ("목록 [ ]으로", value.ValueKind == JsonValueKind.Array),
-                Form.Names => ("겹치지 않는 이름의 목록 [ ]으로", IsNameList(value)),
+                ProfileForm.Text => ("글자로", value.ValueKind == JsonValueKind.String),
+                ProfileForm.Flag => ("true나 false로", value.ValueKind is JsonValueKind.True or JsonValueKind.False),
+                ProfileForm.Number => ("숫자로", value.ValueKind == JsonValueKind.Number && double.IsFinite(value.GetDouble())),
+                ProfileForm.List => ("목록 [ ]으로", value.ValueKind == JsonValueKind.Array),
+                ProfileForm.Names => ("겹치지 않는 이름의 목록 [ ]으로", IsNameList(value)),
                 _ => ("{ } 안에 이름과 값으로", value.ValueKind == JsonValueKind.Object),
             };
             if (!fits) problems.Say(where, $"{field.Name} 항목은 {how} 적으세요.");
-            else if (field.Form == Form.Text && string.IsNullOrWhiteSpace(value.GetString()))
+            else if (field.Form == ProfileForm.Text && string.IsNullOrWhiteSpace(value.GetString()))
                 problems.Say(where, $"{field.Name} 항목이 비어 있습니다. 쓰지 않으면 지우세요.");
         }
     }
@@ -157,17 +181,17 @@ internal static class ProfileShape
         value.EnumerateArray().Select(item => item.GetString()).Distinct().Count() == value.GetArrayLength();
 
     /// <summary>T 글자, B true나 false, N 수, L 목록, S 이름 목록, O 이름과 값. !는 꼭 적는 것, *는 시험 방식마다 다르게 적을 수 있는 것, ?는 뒤에서 따로 보는 것.</summary>
-    private static Field[] Fields(string text) =>
+    private static ProfileField[] Fields(string text) =>
     [
         .. text.Split(' ').Select(item =>
         {
             string[] parts = item.Split(':');
-            Form form = parts[1][0] switch
+            ProfileForm form = parts[1][0] switch
             {
-                'T' => Form.Text, 'B' => Form.Flag, 'N' => Form.Number, 'L' => Form.List, 'S' => Form.Names, 'O' => Form.Map,
-                _ => Form.CheckedLater,
+                'T' => ProfileForm.Text, 'B' => ProfileForm.Flag, 'N' => ProfileForm.Number, 'L' => ProfileForm.List, 'S' => ProfileForm.Names, 'O' => ProfileForm.Map,
+                _ => ProfileForm.CheckedLater,
             };
-            return new Field(parts[0], form, parts[1].Contains('!'), parts[1].Contains('*'));
+            return new ProfileField(parts[0], form, parts[1].Contains('!'), parts[1].Contains('*'));
         }),
     ];
 

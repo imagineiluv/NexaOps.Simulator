@@ -1,10 +1,9 @@
 using System.Text.RegularExpressions;
-using NexaTestBench.Core;
 
-namespace NexaTestBench.WinForms;
+namespace NexaTestBench.Core;
 
-/// <summary>검사가 파일의 항목 이름으로 적은 말을 화면의 칸 이름으로 바꾼다.</summary>
-internal static partial class EditorText
+/// <summary>프로필 파일의 항목 이름을 화면의 칸 이름으로 바꾼다. 검사가 적은 말도 같은 이름으로 바꾼다.</summary>
+public static partial class EditorText
 {
     private static readonly Dictionary<string, string> Names = new()
     {
@@ -19,6 +18,38 @@ internal static partial class EditorText
         ["match"] = "프로그램에 맞출 설정", ["see"] = "테스터가 볼 것", ["early"] = "먼저 와도 되는 표시",
         ["wait"] = "기다림", ["off"] = "신호 모두 끄기", ["frame"] = "전문", ["body"] = "본문", ["result"] = "결과 코드", ["type"] = "종류", ["reason"] = "사유 코드",
     };
+
+    /// <summary>쓰는 자리에 따라 뜻이 달라지거나, 검사의 말에는 나오지 않는 이름.</summary>
+    private static readonly Dictionary<string, string> Labels = new()
+    {
+        ["profile/note"] = "설명", ["profile/version"] = "버전", ["profile/equipment"] = "설비 이름", ["profile/signalNote"] = "신호 옆에 보일 안내",
+        ["profile/safetyOn"] = "실제 설비에 보내기 직전마다 ON인지 확인할 신호", ["profile/signalsOn"] = "테스터가 PLC를 대신할 때 처음부터 켜 둘 신호",
+        ["profile/flowSourceRevision"] = "변환 원본의 버전", ["profile/flowSourceStepCount"] = "변환 원본의 단계 수", ["profile/flowOccurrences"] = "변환 원본과 단계의 짝",
+        ["participants/sub"] = "이름 아래에 보일 말", ["modes/note"] = "설명",
+        ["links/kind"] = "통신 종류", ["links/kindName"] = "화면에 보일 통신 이름", ["links/note"] = "설명", ["links/signals"] = "신호를 주고받는 연결", ["links/ready"] = "연결됐을 때 보일 말",
+        ["links/address"] = "주소와 포트", ["signals/address"] = "PLC 주소",
+        ["messages/kind"] = "메시지 형식", ["messages/vary"] = "시험마다 값이 바뀌는 칸", ["messages/renew"] = "보낼 때마다 새 번호를 붙일 칸",
+        ["messages/key"] = "다른 메시지와 구별할 칸", ["messages/body"] = "본문의 구조", ["messages/answer"] = "저절로 답할 값",
+        ["scenarios/group"] = "묶음", ["scenarios/fresh"] = "시작할 때 연결을 끊고 새로 연결", ["scenarios/replay"] = "로그 재생",
+        ["scenarios/logSince"] = "재생한 로그의 시작 시각", ["scenarios/logUntil"] = "재생한 로그의 끝 시각", ["scenarios/modes"] = "쓰는 시험 방식",
+        ["steps/t"] = "시각(초)", ["steps/modes"] = "쓰는 시험 방식", ["steps/both"] = "양쪽이 함께 하는 일", ["steps/reply"] = "앞 단계에 대한 답", ["steps/on"] = "켜거나 끄기",
+        ["steps/wait"] = "사람이 할 일을 기다리는 단계", ["steps/off"] = "켠 신호를 모두 끄는 단계", ["steps/tone"] = "예상 결과", ["steps/src"] = "근거", ["steps/srcNote"] = "근거 설명",
+        ["steps/early"] = "앞 단계보다 먼저 와도 정상", ["steps/skip"] = "계획 SKIP", ["steps/frame"] = "전문의 내용", ["steps/json"] = "메시지의 내용",
+    };
+
+    /// <summary>화면에 보일 칸 이름. 모르는 항목이면 파일에 적힌 이름 그대로다.</summary>
+    /// <param name="list">어느 목록의 항목인지. 프로필 전체의 것이면 null.</param>
+    /// <param name="step">시나리오가 아니라 그 안의 단계인지.</param>
+    public static string LabelOf(DraftList? list, bool step, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        string page = step ? "steps" : list switch
+        {
+            null => "profile", DraftList.Participants => "participants", DraftList.Modes => "modes", DraftList.Links => "links",
+            DraftList.Signals => "signals", DraftList.Messages => "messages", _ => "scenarios",
+        };
+        return Labels.GetValueOrDefault($"{page}/{name}") ?? Names.GetValueOrDefault(name) ?? name;
+    }
 
     /// <summary>파일에 적는 모양을 알려 주는 말과, 화면에서 할 일.</summary>
     private static readonly (string File, string Screen)[] Phrases =
@@ -56,6 +87,7 @@ internal static partial class EditorText
     /// <summary>고칠 것을 칸 아래에 적을 말.</summary>
     public static string Of(DraftProblem problem)
     {
+        ArgumentNullException.ThrowIfNull(problem);
         string text = problem.Text;
         if (text.StartsWith("꼭 적어야 하는 항목이 없습니다", StringComparison.Ordinal) || text.Contains("항목이 비어 있습니다", StringComparison.Ordinal))
             return problem.Field is string field && Names.TryGetValue(field, out string? name) ? $"{Korean.Josa(name, "을", "를")} 적으세요." : "꼭 적어야 합니다.";

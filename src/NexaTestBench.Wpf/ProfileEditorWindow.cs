@@ -12,7 +12,7 @@ using NexaTestBench.Core;
 namespace NexaTestBench.Wpf;
 
 /// <summary>Native WPF profile editor; the existing ProfileDraft owns reference rewrites, ordering and validation.</summary>
-internal sealed class ProfileEditorWindow : Window
+internal sealed partial class ProfileEditorWindow : Window
 {
     private readonly ProfileEditWorkspace _workspace;
     private ProfileDraft Draft=>_workspace.Draft;
@@ -90,7 +90,7 @@ internal sealed class ProfileEditorWindow : Window
                 _scenarios.ItemsSource=Draft.ItemsOf(DraftList.Scenarios).Select(item=>$"{item.Id} {ProfileDraft.TextOf(item.Node,"name")}").ToArray();
                 _scenarios.SelectedIndex=Math.Min(scenario,_scenarios.Items.Count-1);
                 _items.ItemsSource=_scenarios.Items.Count==0?Array.Empty<string>():
-                    Draft.StepsOf(ScenarioIndex).Select((step,index)=>$"{index+1}. {ProfileDraft.TextOf(step,"label") ?? ProfileDraft.TextOf(step,"msg") ?? ProfileDraft.TextOf(step,"sig") ?? "단계"}").ToArray();
+                    Draft.StepsOf(ScenarioIndex).Select(NameOf).ToArray();
             }
             else if(General)_items.ItemsSource=new[]{"프로그램 정보"};
             else _items.ItemsSource=Draft.ItemsOf(List).Select(item=>$"{item.Id} {ProfileDraft.TextOf(item.Node,"name")??ProfileDraft.TextOf(item.Node,"title")}").ToArray();
@@ -100,56 +100,6 @@ internal sealed class ProfileEditorWindow : Window
         RenderFields();
     }
     private JsonNode? Node()=>ItemIndex<0?null:General?Draft.Root:Steps?Draft.StepsOf(ScenarioIndex)[ItemIndex]:Draft.ItemsOf(List)[ItemIndex].Node;
-
-    private void RenderFields()
-    {
-        _fields.Children.Clear();_invalidFields.Clear();
-        _itemTools.IsEnabled=!General;_rename.IsEnabled=!Steps&&ItemIndex>=0;
-        if(Node() is not JsonNode node){Validate();return;}
-        if(node is JsonObject obj)
-        {
-            foreach(var pair in obj.ToArray())
-            {
-                if((!General && !Steps && pair.Key=="id") || (!General && !Steps && List==DraftList.Scenarios && pair.Key=="steps"))continue;
-                if(General && pair.Key is "participants" or "modes" or "links" or "signals" or "messages" or "scenarios")continue;
-                Field(pair.Key,pair.Value,value=>obj[pair.Key]=value);
-            }
-            var add=BenchDialogs.Button("필드 추가",Icons.Add,()=>
-            {
-                if(Prompt("필드 추가","필드 이름","",key=>key.Length==0?"필드 이름 필요":obj.ContainsKey(key)?"이미 있는 필드":null) is not { } added)return;
-                Draft.Change(()=>obj[added]=JsonValue.Create(""));RenderFields();
-            });
-            add.HorizontalAlignment=HorizontalAlignment.Left;
-            _fields.Children.Add(add);
-        }
-        else if(!General&&!Steps && List==DraftList.Signals)
-        {
-            string id=Draft.ItemsOf(List)[ItemIndex].Id;
-            Field("PLC 주소",node,value=>Draft.Root["signals"]![id]=value);
-        }
-        Validate();
-    }
-
-    private void Field(string name,JsonNode? value,Action<JsonNode?> set)
-    {
-        bool plain=value is JsonValue scalar && scalar.TryGetValue<string>(out _);
-        string original=plain?value!.GetValue<string>():value?.ToJsonString(new JsonSerializerOptions{WriteIndented=true})??"null";
-        var input=new TextBox{Text=original,AcceptsReturn=!plain,TextWrapping=TextWrapping.Wrap,MinHeight=original.Contains('\n')?65:30,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        System.Windows.Automation.AutomationProperties.SetName(input,name);
-        var field=new FormFieldWidget{Label=name,Content=input,Margin=new Thickness(3,0,3,10)};
-        FormFieldWidget.SetLabelPlacement(field,LabelPlacement.Top);
-        _fields.Children.Add(field);
-        input.TextChanged+=(_,_)=>{
-            if(_filling)return;
-            try
-            {
-                JsonNode? next=plain?JsonValue.Create(input.Text):JsonNode.Parse(input.Text);
-                Draft.Change(()=>set(next),typing:$"{_kind.SelectedIndex}/{ScenarioIndex}/{ItemIndex}/{name}");
-                field.ErrorText=null;_invalidFields.Remove(input);Validate();
-            }
-            catch(JsonException){_invalidFields.Add(input);field.ErrorText="JSON 형식 오류";_save.IsEnabled=false;}
-        };
-    }
 
     private void Add()
     {
@@ -195,12 +145,6 @@ internal sealed class ProfileEditorWindow : Window
         var accept=BenchDialogs.Button("적용",Icons.Check,()=>{if(ProfileDraft.Read(edit.Text) is not { } next){field.ErrorText="프로필 JSON 형식 오류";return;}Draft.Replace(next);window.DialogResult=true;},ButtonVariant.Primary);
         var footer=BenchDialogs.Footer(cancel,accept);DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);root.Children.Add(field);window.Content=root;
         if(window.ShowDialog()==true)FillItems();
-    }
-    private void Validate()
-    {
-        var problems=Draft.Check();_problems.Text=problems.Count==0?"검증 통과":string.Join("\n",problems.Select(problem=>$"{problem.Where} · {problem.Text}"));
-        _save.IsEnabled=!InvalidInput&&problems.Count==0;
-        _undo.IsEnabled=Draft.CanUndo;_redo.IsEnabled=Draft.CanRedo;
     }
     private void Save(bool asCopy)
     {
