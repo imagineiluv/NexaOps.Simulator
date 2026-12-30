@@ -1533,19 +1533,20 @@ namespace NexaSimulator.Tests
             var layout = new LayoutStore();
             var window = Open(layout);
             Assert.True(window.OpenSmd(SampleSmd()));
-            window.Width = 1111;
-            window.Height = 666;
+            // CI의 화면(1024×768)에도 들어가는 크기.
+            window.Width = 900;
+            window.Height = 640;
             layout["grid.SecsMessages.@sort"] = "이름,desc"; // 닫을 때 지금 정렬로 다시 적는다.
             ((ToggleButton)window.FindName("OnlyMineBox")).IsChecked = true;
             ((ToggleButton)window.FindName("ErrorsOnlyBox")).IsChecked = true;
             WpfThread.Settle();
             window.Close();
             Assert.Null(layout["grid.SecsMessages.@sort"]);
-            Assert.Equal("1111x666", layout["secs.window"]);
+            Assert.Equal("900x640", layout["secs.window"]);
 
             layout["grid.SecsMessages.@sort"] = "이름,desc";
             var next = Open(layout);
-            Assert.Equal((1111d, 666d), (next.ActualWidth, next.ActualHeight));
+            Assert.Equal((900d, 640d), (next.ActualWidth, next.ActualHeight));
             Assert.True(((ToggleButton)next.FindName("OnlyMineBox")).IsChecked);
             Assert.True(((ToggleButton)next.FindName("ErrorsOnlyBox")).IsChecked);
             ((ToggleButton)next.FindName("OnlyMineBox")).IsChecked = false;
