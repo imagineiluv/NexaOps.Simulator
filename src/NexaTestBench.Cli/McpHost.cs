@@ -158,6 +158,8 @@ internal static class McpHost
             public Task? Task { get; set; }
             public int? ExitCode { get; set; }
             public bool UserCancelled { get; set; }
+            public string? EvidenceFingerprint { get; set; }
+            public string? PriorRunId { get; set; }
             public string State { get; set; } = "running";
         }
 
@@ -171,15 +173,19 @@ internal static class McpHost
             [
                 Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, []),
                 Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, [], ("profile", "string"), ("json", "string")),
+                Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_plan", "Inspect SECS/PLC scenario steps, protocol endpoints and manual checks without connecting.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
-                Tool("tb_create_draft", "With explicit user approval, create a validated JSON profile at a new project-relative path. Never overwrites or runs.", false, ["path", "json", "confirm"], ("path", "string"), ("json", "string"), ("confirm", "boolean")),
+                Tool("tb_create_draft", "With explicit user approval, create a schema- and canonical-workflow-validated JSON profile at a new project-relative path. Never overwrites or runs.", false, ["path", "json", "confirm"], ("path", "string"), ("json", "string"), ("confirm", "boolean")),
                 Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, ["path"], ("path", "string")),
+                Tool("tb_diagnose", "Read bounded result.json and matching sibling run record. Structured observed failures, missing/slow/manual/stopped steps and residual counts; no payloads or invented root cause.", true, ["path"], ("path", "string"), ("scenario", "string")),
+                Tool("tb_retest_plan", "Recommend a fresh isolated test only after diagnosing a prior failure. Eligibility requires the latest verified failed MCP run in this session; never runs or retries.", true, ["priorResult", "profile", "mode", "scenario"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_trace_compare", "Compare two local trace files with existing Work comparison engine. No output files or connections.", true, ["profile", "mode", "baseline", "actual"], ("profile", "string"), ("mode", "string"), ("baseline", "string"), ("actual", "string")),
                 Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
             ];
             return execution ? [.. items,
                 Tool("tb_run_start", "After explicit user approval, start one named scenario on isolated literal 127.0.0.1 test endpoints only. Never uses machine settings. Returns run ID; poll status.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer")),
+                Tool("tb_run_retest", "Start a NEW isolated run only after explicit user approval AND confirmed simulator reset. Requires unchanged prior evidence of latest definite failure in this session. Does not resend or overwrite prior results.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
                 Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
             ] : items;
@@ -197,6 +203,7 @@ internal static class McpHost
                         ? ProfileFile.Read(json) : workspace.ReadProfile(Need(args, "profile"));
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
+                case "tb_validate_draft": return ValidateDraft(args, stop);
                 case "tb_plan":
                     var plan = Plan(args);
                     return new { profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
@@ -207,9 +214,12 @@ internal static class McpHost
                 case "tb_workflow_export": return WorkflowExport(Plan(args), stop);
                 case "tb_create_draft":
                     Confirm(args);
+                    ValidateEntireDraft(Need(args, "json"), stop);
                     workspace.CreateDraft(Need(args, "path"), Need(args, "json"));
-                    return new { created = true, path = Need(args, "path") };
+                    return new { created = true, workflowValidated = true, path = Need(args, "path") };
                 case "tb_result": return Result(Need(args, "path"));
+                case "tb_diagnose": return McpDiagnosis.Read(workspace, Need(args, "path"), stop).View(Text(args, "scenario"));
+                case "tb_retest_plan": return RetestPlan(args, stop);
                 case "tb_trace_compare":
                     var traceProfile = Profile(args);
                     var traceMode = Mode(traceProfile, args);
@@ -230,6 +240,7 @@ internal static class McpHost
                     return new { valid = draft.Json is not null, partial = draft.IsPartial, steps = draft.Steps,
                         notes = draft.Notes.Select(n => new { n.Blocks }).ToArray(), candidateScenarios = draft.Json is null ? null : ProfileFile.Read(draft.Json).Profile?.Scenarios.Select(s => new { s.Id, steps = s.Steps.Count, s.Replay }).ToArray(), containsRawPayload = false };
                 case "tb_run_start" when execution: return StartRun(args, stop);
+                case "tb_run_retest" when execution: return RetestRun(args, stop);
                 case "tb_run_status" when execution: return Status(args, false);
                 case "tb_run_cancel" when execution: return Status(args, true);
                 default: throw new ArgumentException("Unknown or disabled tool.");
@@ -242,12 +253,16 @@ internal static class McpHost
             {
                 "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
+                "tb_validate_draft" => ["json", "mode", "scenario"],
                 "tb_plan" or "tb_workflow_export" => ["profile", "mode", "scenario"],
                 "tb_create_draft" => ["path", "json", "confirm"],
                 "tb_result" => ["path"],
+                "tb_diagnose" => ["path", "scenario"],
+                "tb_retest_plan" => ["priorResult", "profile", "mode", "scenario"],
                 "tb_trace_compare" => ["profile", "mode", "baseline", "actual"],
                 "tb_replay_preview" => ["profile", "mode", "log"],
                 "tb_run_start" => ["profile", "mode", "scenario", "confirm", "timeoutSeconds"],
+                "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds"],
                 "tb_run_status" or "tb_run_cancel" => ["runId"],
                 _ => throw new ArgumentException("Unknown or disabled tool.")
             };
@@ -326,9 +341,9 @@ internal static class McpHost
             ?? throw new ArgumentException("Invalid profile. Run tb_validate first.");
         private static TestMode Mode(Profile profile, JsonObject args) => profile.Modes.SingleOrDefault(m => m.Id == Need(args, "mode"))
             ?? throw new ArgumentException("Unknown mode ID.");
-        private ScenarioPlan Plan(JsonObject args)
+        private ScenarioPlan Plan(JsonObject args) => SelectPlan(Profile(args), args);
+        private static ScenarioPlan SelectPlan(Profile profile, JsonObject args)
         {
-            Profile profile = Profile(args);
             TestMode mode = Mode(profile, args);
             Scenario scenario = profile.ScenariosOf(mode).SingleOrDefault(s => s.Id == Need(args, "scenario"))
                 ?? throw new ArgumentException("Unknown scenario ID.");
@@ -343,10 +358,136 @@ internal static class McpHost
                 throw new ArgumentException("Explicit user approval is required.");
         }
 
+        private static object ValidateDraft(JsonObject args, CancellationToken stop)
+        {
+            string written = Need(args, "json");
+            if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
+            ProfileReadResult read = ProfileFile.Read(written);
+            if (read.Profile is not Profile profile)
+                return new { valid = false, workflowValid = false, localRunEligible = false,
+                    problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(), errorCount = read.Problems.Count };
+            ScenarioPlan plan = SelectPlan(profile, args);
+            string[] blockers = LocalBlockers(plan);
+            try
+            {
+                ValidateWorkflow(plan, stop);
+                return new
+                {
+                    valid = true, workflowValid = true, localRunEligible = blockers.Length == 0,
+                    profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, visibleSteps = plan.Visible.Count,
+                    manualChecks = plan.Visible.Count(i => plan.KindOf(i) == StepKind.Manual),
+                    profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(written))).ToLowerInvariant(),
+                    blockers, saved = false, executed = false
+                };
+            }
+            catch (ArgumentException ex)
+            {
+                return new { valid = true, workflowValid = false, localRunEligible = false, problems = new[] { SafeDiagnostic(ex.Message) } };
+            }
+            catch (InvalidOperationException)
+            {
+                return new { valid = true, workflowValid = false, localRunEligible = false, problems = new[] { "Canonical workflow validation failed." } };
+            }
+        }
+
+        private static void ValidateWorkflow(ScenarioPlan plan, CancellationToken stop)
+        {
+            if (plan.Visible.Count > 256) throw new ArgumentException("Workflow exceeds 256-node validation limit.");
+            stop.ThrowIfCancellationRequested();
+            ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(plan);
+            ReadOnlyMemory<byte> bytes = workflow.ExportUtf8();
+            if (bytes.Length > MaxResult) throw new ArgumentException("Workflow exceeds 64 KiB validation limit.");
+            // Import only the canonical exact graph, never an arbitrary graph provided by the model.
+            _ = ScenarioWorkflowCompiler.Import(plan, bytes.Span);
+            stop.ThrowIfCancellationRequested();
+        }
+
+        private static void ValidateEntireDraft(string written, CancellationToken stop)
+        {
+            if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
+            Profile profile = ProfileFile.Read(written).Profile ?? throw new ArgumentException("Invalid profile. Run tb_validate_draft first.");
+            int plans = 0, steps = 0;
+            foreach (var mode in profile.Modes)
+            foreach (var scenario in profile.ScenariosOf(mode))
+            {
+                var plan = new ScenarioPlan(profile, mode, scenario);
+                if (++plans > 128 || (steps += plan.Visible.Count) > 2048)
+                    throw new ArgumentException("Draft exceeds bounded workflow validation limits (128 plans/2048 visible steps).");
+                ValidateWorkflow(plan, stop);
+            }
+            if (plans == 0) throw new ArgumentException("Draft contains no workflow plan.");
+        }
+
+        private static string[] LocalBlockers(ScenarioPlan plan)
+        {
+            var blockers = new List<string>();
+            if (plan.Mode.Caution is not null) blockers.Add("caution-mode");
+            if (plan.Scenario.Replay) blockers.Add("replay-scenario");
+            if (plan.Visible.Count == 0) blockers.Add("no-visible-steps");
+            foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode))
+            {
+                try { McpWorkspace.Guard(setup); }
+                catch (McpPolicyException) { blockers.Add("non-loopback-or-unsupported-link"); break; }
+            }
+            return [.. blockers];
+        }
+
+        private string[] RetestBlockers(McpDiagnosis prior, ScenarioPlan plan)
+        {
+            // This guard runs under gate for both read-only recommendation and final admission.
+            var blockers = LocalBlockers(plan).ToList();
+            if (!execution) blockers.Add("execution-disabled");
+            if (!prior.DefinitiveSingleFailure) blockers.Add("prior-result-not-definitive-single-failure");
+            if (prior.Profile != plan.Profile.Id || prior.Mode != plan.Mode.Id ||
+                prior.Results.Length != 1 || prior.Results[0].Id != plan.Scenario.Id) blockers.Add("prior-candidate-identity-mismatch");
+            if (latest is not Run run || run.Task is not { IsCompleted: true } || run.State != "fail"
+                || !string.Equals(prior.Path, Path.GetRelativePath(workspace.Root, Path.Combine(run.Folder, "result", "result.json")), StringComparison.OrdinalIgnoreCase)
+                || prior.Fingerprint is null || run.EvidenceFingerprint != prior.Fingerprint)
+                blockers.Add("prior-not-verified-latest-session-run");
+            if (plan.Visible.Any(i => plan.KindOf(i) == StepKind.Manual)) blockers.Add("candidate-manual-check");
+            return [.. blockers.Distinct(StringComparer.Ordinal)];
+        }
+
+        private object RetestPlan(JsonObject args, CancellationToken stop)
+        {
+            var prior = McpDiagnosis.Read(workspace, Need(args, "priorResult"), stop);
+            var plan = Plan(args);
+            ValidateWorkflow(plan, stop);
+            lock (gate)
+            {
+                string[] blockers = RetestBlockers(prior, plan);
+                string revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
+                return new
+                {
+                    eligible = blockers.Length == 0, blockers, priorRecordStatus = prior.RecordStatus,
+                    candidateRevisionChanged = prior.ProfileRevision is not null && prior.ProfileRevision != revision,
+                    requiresOwnerApproval = true, requiresVerifiedSimulatorReset = true,
+                    freshRun = true, automaticRetry = false, resend = false, overwritesPrior = false,
+                    recommendation = blockers.Length == 0 ? "Obtain explicit owner approval and confirm isolated simulator reset before tb_run_retest."
+                        : "Do not retry. Reconcile prior evidence and local test state first."
+                };
+            }
+        }
+
+        private object RetestRun(JsonObject args, CancellationToken request)
+        {
+            Confirm(args);
+            if (args["resetConfirmed"] is not JsonValue reset || !reset.TryGetValue<bool>(out bool confirmed) || !confirmed)
+                throw new ArgumentException("Explicit owner confirmation of the isolated simulator reset is required.");
+            var prior = McpDiagnosis.Read(workspace, Need(args, "priorResult"), request);
+            var plan = Plan(args);
+            ValidateWorkflow(plan, request);
+            return StartPlan(args, plan, request, prior);
+        }
+
         private object StartRun(JsonObject args, CancellationToken request)
         {
             Confirm(args);
-            var plan = Plan(args);
+            return StartPlan(args, Plan(args), request);
+        }
+
+        private object StartPlan(JsonObject args, ScenarioPlan plan, CancellationToken request, McpDiagnosis? prior = null)
+        {
             if (plan.Mode.Caution is not null || plan.Scenario.Replay)
                 throw new ArgumentException("Caution and replay scenarios are not executable by MCP.");
             foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode)) McpWorkspace.Guard(setup);
@@ -357,13 +498,23 @@ internal static class McpHost
             {
                 if (latest?.Task is { IsCompleted: false }) throw new ArgumentException("A local run is already active.");
                 request.ThrowIfCancellationRequested();
+                string? priorRunId = null;
+                if (prior is not null)
+                {
+                    // Re-read after entering the admission gate; refusal on any mutation or competing run.
+                    var freshEvidence = McpDiagnosis.Read(workspace, prior.Path, request);
+                    string[] blockers = RetestBlockers(freshEvidence, plan);
+                    if (freshEvidence.Fingerprint != prior.Fingerprint || blockers.Length != 0)
+                        throw new ArgumentException("Retest refused: prior evidence or isolated state is not verified. " + string.Join(", ", blockers));
+                    priorRunId = latest?.Id;
+                }
                 latest?.Stop.Dispose();
                 string id = Guid.NewGuid().ToString("N");
                 string folder = workspace.NewRunFolder(id);
                 // Snapshot validated profile. No mutable project source or PC links.json can affect execution.
                 string snapshot = Path.Combine(folder, "profile.json");
                 File.WriteAllText(snapshot, plan.Profile.Written, new UTF8Encoding(false));
-                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime));
+                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime)) { PriorRunId = priorRunId };
                 run.Stop.CancelAfter(TimeSpan.FromSeconds(seconds));
                 latest = run;
                 run.Task = Task.Run(() =>
@@ -373,15 +524,26 @@ internal static class McpHost
                         string resultFolder = Path.Combine(folder, "result");
                         int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true)
                             .Start([snapshot, "--mode", plan.Mode.Id, "--scenario", plan.Scenario.Id, "--out", resultFolder, "--wait", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+                        string? fingerprint = null;
+                        if (code == 1 && !run.Stop.IsCancellationRequested)
+                        {
+                            try
+                            {
+                                var evidence = McpDiagnosis.Read(workspace, Path.GetRelativePath(workspace.Root, Path.Combine(resultFolder, "result.json")), run.Stop.Token);
+                                if (evidence.DefinitiveSingleFailure) fingerprint = evidence.Fingerprint;
+                            }
+                            catch (Exception) { /* Ordinary failed run remains diagnosable; retest is refused without proof. */ }
+                        }
                         lock (gate)
                         {
+                            run.EvidenceFingerprint = fingerprint;
                             run.ExitCode = code;
                             run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : code switch { 0 => "pass", 1 => "fail", 2 => "unresolved", 4 => "manual-pending", _ => "invalid" };
                         }
                     }
                     catch (Exception) { lock (gate) run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : "failed"; }
                 });
-                return new { runId = id, state = "running", output = Path.GetRelativePath(workspace.Root, Path.Combine(folder, "result", "result.json")) };
+                return new { runId = id, priorRunId, state = "running", output = Path.GetRelativePath(workspace.Root, Path.Combine(folder, "result", "result.json")) };
             }
         }
 
@@ -391,7 +553,7 @@ internal static class McpHost
             {
                 if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
-                return new { runId = run.Id, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
+                return new { runId = run.Id, priorRunId = run.PriorRunId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
                     output = Path.GetRelativePath(workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
             }
         }

@@ -26,7 +26,10 @@ public sealed class McpHostTests : IDisposable
         var tools = responses[1]["result"]!["tools"]!.AsArray();
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_validate");
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_workflow_export" && (bool)t["annotations"]!["readOnlyHint"]!);
+        foreach (string name in new[] { "tb_validate_draft", "tb_diagnose", "tb_retest_plan" })
+            Assert.Contains(tools, t => (string?)t!["name"] == name && (bool)t["annotations"]!["readOnlyHint"]!);
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_start");
+        Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_retest");
     }
 
     [Fact]
@@ -201,6 +204,146 @@ public sealed class McpHostTests : IDisposable
             status = await session.Call("tb_run_status", new() { ["runId"] = id });
         } while ((string?)status["state"] == "running");
         Assert.Equal("cancelled", (string?)status["state"]);
+    }
+
+    [Fact]
+    public async Task Draft_validation_compiles_inline_profile_without_file_or_socket_actions()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject { ["json"] = Sample("127.0.0.1:" + port), ["mode"] = "test", ["scenario"] = "T1" };
+        JsonNode valid = await session.Call("tb_validate_draft", args);
+        Assert.True((bool)valid["valid"]!);
+        Assert.True((bool)valid["workflowValid"]!);
+        Assert.True((bool)valid["localRunEligible"]!);
+        Assert.Equal(2, (int)valid["visibleSteps"]!);
+        Assert.False(listener.Pending());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        args["json"] = Sample("192.0.2.20:7000");
+        JsonNode remote = await session.Call("tb_validate_draft", args);
+        Assert.True((bool)remote["workflowValid"]!);
+        Assert.False((bool)remote["localRunEligible"]!);
+        args["json"] = "{}";
+        JsonNode invalid = await session.Call("tb_validate_draft", args);
+        Assert.False((bool)invalid["valid"]!);
+        Assert.False((bool)invalid["workflowValid"]!);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task Diagnosis_returns_matched_step_evidence_not_raw_payload_and_forged_result_cannot_retest()
+    {
+        string profile = Sample("127.0.0.1:7000");
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), profile);
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "prior")).FullName;
+        string time = "2026-12-30T12:00:00+00:00";
+        var result = new JsonObject
+        {
+            ["schema"]="nexa-scenario-result/0.1", ["profile"]="fixture", ["mode"]="test", ["startedAt"]=time, ["exitCode"]=1, ["record"]="record.json",
+            ["scenarios"]=new JsonArray(new JsonObject { ["id"]="T1", ["result"]="fail" })
+        };
+        File.WriteAllText(Path.Combine(folder, "result.json"), result.ToJsonString());
+        var record = new JsonObject
+        {
+            ["schema"]="nexa-scenario-record/0.1", ["profile"]=profile, ["mode"]="test", ["createdAt"]=time,
+            ["runs"]=new JsonArray(new JsonObject
+            {
+                ["scenario"]="T1", ["over"]=true, ["leftOn"]=new JsonArray(), ["others"]=new JsonArray(),
+                ["steps"]=new JsonArray(
+                    new JsonObject { ["index"]=0, ["result"]="Done", ["time"]=0.1 },
+                    new JsonObject { ["index"]=1, ["result"]="Fail", ["time"]=0.4, ["why"]="SECRET_REASON", ["content"]=new JsonObject { ["raw"]="SECRET_WIRE" },
+                        ["checks"]=new JsonArray(new JsonObject { ["name"]="Field", ["state"]="Different", ["expected"]="SECRET_EXPECTED", ["actual"]="SECRET_ACTUAL" }) })
+            })
+        };
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        var diagnosed = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.Equal("matched", (string?)diagnosed["recordStatus"]);
+        var observation = diagnosed["scenarios"]![0]!["observations"]![0]!;
+        Assert.Equal("value-mismatch", (string?)observation["classification"]);
+        Assert.Equal(1, (int)observation["differentChecks"]!);
+        Assert.DoesNotContain("SECRET_", diagnosed.ToJsonString(), StringComparison.Ordinal);
+        Assert.NotEmpty(diagnosed["nextChecks"]!.AsArray());
+        Assert.True((bool)diagnosed["definitiveSingleFailure"]!);
+        record["runs"]![0]!["leftOn"] = new JsonArray("Ready");
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var residual = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.False((bool)residual["definitiveSingleFailure"]!);
+        Assert.Equal(1, (int)residual["scenarios"]![0]!["residualSignalCount"]!);
+        record["runs"]![0]!["leftOn"] = new JsonArray();
+        record["runs"]![0]!["over"] = false;
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var incomplete = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.False((bool)incomplete["definitiveSingleFailure"]!);
+        record["runs"]![0]!["over"] = true;
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var args = new JsonObject { ["priorResult"]="prior/result.json", ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1" };
+        var plan = await session.Call("tb_retest_plan", args);
+        Assert.False((bool)plan["eligible"]!);
+        args["confirm"] = true; args["resetConfirmed"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+        result["record"] = "../candidate.json";
+        File.WriteAllText(Path.Combine(folder, "result.json"), result.ToJsonString());
+        var unsafeResult = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.NotEqual("matched", (string?)unsafeResult["recordStatus"]);
+    }
+
+    [Fact]
+    public async Task Definite_local_failure_retest_requires_reset_and_approval_and_preserves_prior_result()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("127.0.0.1:" + port));
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var started = await session.Call("tb_run_start", new() { ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1", ["confirm"]=true, ["timeoutSeconds"]=10 });
+        string priorId = (string)started["runId"]!;
+        using (var peer = await listener.AcceptTcpClientAsync(timeout.Token))
+        {
+            JsonNode status;
+            do
+            {
+                await Task.Delay(50, timeout.Token);
+                status = await session.Call("tb_run_status", new() { ["runId"]=priorId });
+            } while ((string?)status["state"] == "running");
+            Assert.Equal("fail", (string?)status["state"]);
+        }
+        string relative = (string)started["output"]!;
+        string full = Path.Combine(_root, relative);
+        byte[] before = File.ReadAllBytes(full);
+        var diagnosed = await session.Call("tb_diagnose", new() { ["path"]=relative });
+        Assert.Equal("matched", (string?)diagnosed["recordStatus"]);
+        Assert.Contains(diagnosed["scenarios"]![0]!["observations"]!.AsArray(), o => o!["classification"]!.ToString() == "missing-response");
+        var args = new JsonObject { ["priorResult"]=relative, ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1" };
+        JsonNode plan = await session.Call("tb_retest_plan", args);
+        Assert.True((bool)plan["eligible"]!, plan.ToJsonString());
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("192.0.2.20:7000"));
+        JsonNode remote = await session.Call("tb_retest_plan", args);
+        Assert.False((bool)remote["eligible"]!);
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("127.0.0.1:" + port));
+        args["confirm"] = false; args["resetConfirmed"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        args.Remove("resetConfirmed");
+        args["confirm"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        args["resetConfirmed"] = true;
+        File.AppendAllText(full, "\n");
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        File.WriteAllBytes(full, before);
+        JsonNode second = await session.Call("tb_run_retest", args);
+        string secondId = (string)second["runId"]!;
+        Assert.NotEqual(priorId, secondId);
+        Assert.Equal(priorId, (string?)second["priorRunId"]);
+        Assert.Equal(before, File.ReadAllBytes(full));
+        using var secondPeer = await listener.AcceptTcpClientAsync(timeout.Token);
+        await session.Call("tb_run_cancel", new() { ["runId"]=secondId });
     }
 
     private static string Sample(string address) => """

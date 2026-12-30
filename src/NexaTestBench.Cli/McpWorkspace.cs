@@ -15,6 +15,7 @@ internal sealed class McpWorkspace
         if (!Path.IsPathFullyQualified(root) || Path.GetPathRoot(root) is not { Length: 3 } volume || volume[1] != ':')
             throw new ArgumentException("Root must be an absolute local drive directory.");
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (new DriveInfo(Path.GetPathRoot(Root)!).DriveType == DriveType.Network) throw new ArgumentException("Mapped network drives are not supported.");
         if (!Directory.Exists(Root)) throw new ArgumentException("Project root does not exist.");
         CheckChain(Root);
     }
@@ -72,7 +73,9 @@ internal sealed class McpWorkspace
     // Check ancestors too, not merely the final file, to reject junctions and symlinks.
     private static void CheckChain(string full)
     {
-        for (string? at = full; at is not null; at = Path.GetDirectoryName(at))
+        var ancestors = new Stack<string>();
+        for (string? at = full; at is not null; at = Path.GetDirectoryName(at)) ancestors.Push(at);
+        foreach (string at in ancestors)
         {
             try
             {
@@ -82,6 +85,18 @@ internal sealed class McpWorkspace
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
         }
+    }
+
+    // Limit actual reads as well as the initial path stat. A changing file is not stable evidence.
+    public byte[] ReadBytes(string path)
+    {
+        using var stream = new FileStream(File(path), FileMode.Open, FileAccess.Read, FileShare.Read);
+        long length = stream.Length;
+        if (length < 0 || length > MaximumFileBytes) throw new ArgumentException("File exceeds 4 MiB.");
+        byte[] bytes = new byte[(int)length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new ArgumentException("File changed while reading.");
+        return bytes;
     }
 
     public ProfileReadResult ReadProfile(string path)
