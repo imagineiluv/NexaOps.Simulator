@@ -51,7 +51,7 @@ namespace NexaSimulator.Desktop
             if (workspace.SmdPath != null && !window.OpenSmd(workspace.SmdPath))
             {
                 window.Close();
-                throw new ArgumentException("설정의 SMD 파일을 열 수 없습니다: " + workspace.SmdPath);
+                throw new ArgumentException("설정의 SMD 파일 열기 실패: " + workspace.SmdPath);
             }
             return window;
         }

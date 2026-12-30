@@ -26,7 +26,7 @@ namespace NexaSimulator.Desktop
             "  --address      Active면 붙을 주소, Passive면 받을 주소.\n" +
             "  --port         포트(1~65535).\n" +
             "  --device       Device ID(0~32767).\n" +
-            "  --edit-only <absolute simulator.yaml> [--link <name>] : 연결하지 않고 SMD/시나리오를 편집합니다.\n" +
+            "  --edit-only <absolute simulator.yaml> [--link <name>] : 연결 없는 SMD/시나리오 편집\n" +
             "  --connect      띄우자마자 연결 시작.";
 
         /// <summary>띄우면서 열 SMD. 없으면 null.</summary>
@@ -80,11 +80,11 @@ namespace NexaSimulator.Desktop
                 switch (arg.ToLowerInvariant())
                 {
                     case "--edit-only":
-                        if (workspacePath != null) throw new ArgumentException("--edit-only는 한 번만 지정하세요.");
+                        if (workspacePath != null) throw new ArgumentException("--edit-only 중복 지정 불가");
                         workspacePath = Value(ref i, arg, @"C:\Project\simulator.yaml");
                         break;
                     case "--link":
-                        if (workspaceLink != null) throw new ArgumentException("--link는 한 번만 지정하세요.");
+                        if (workspaceLink != null) throw new ArgumentException("--link 중복 지정 불가");
                         workspaceLink = Value(ref i, arg, "EQ01");
                         break;
                     case "--profile":
@@ -138,10 +138,10 @@ namespace NexaSimulator.Desktop
             {
                 if (options.Connect || options.SmdPath != null || options.Profile != null || options.Role.HasValue ||
                     options.Mode.HasValue || options.Address != null || options.Port.HasValue || options.DeviceId.HasValue)
-                    throw new ArgumentException("--edit-only는 --link 외의 실행/설정 옵션과 함께 사용할 수 없습니다.");
+                    throw new ArgumentException("--edit-only와 --link 외 실행/설정 옵션 병용 불가");
                 options.Workspace = OfflineWorkspace.Load(workspacePath, workspaceLink);
             }
-            else if (workspaceLink != null) throw new ArgumentException("--link는 --edit-only와 함께 사용하세요.");
+            else if (workspaceLink != null) throw new ArgumentException("--link 사용 조건: --edit-only 동시 지정");
             return options;
         }
 
@@ -178,18 +178,18 @@ namespace NexaSimulator.Desktop
             {
                 string full = LocalPath(path);
                 if (!new[] { ".yaml", ".yml" }.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase) || !File.Exists(full))
-                    throw new ArgumentException("기존 simulator.yaml (.yaml/.yml) 파일이 필요합니다.");
+                    throw new ArgumentException("기존 simulator.yaml (.yaml/.yml) 파일 필수");
                 var settings = SimulatorSettings.Load(full); // Current core parser + validation; never opens a session.
                 var link = wanted == null && settings.Secs.Count == 1
                     ? settings.Secs[0]
                     : settings.Secs.SingleOrDefault(s => string.Equals(s.Name.Trim(), wanted?.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (link == null)
-                    throw new ArgumentException("설정의 연결 이름을 --link로 지정하세요. 연결: " + string.Join(", ", settings.Secs.Select(s => s.Name)));
+                    throw new ArgumentException("설정의 연결 이름 --link 지정 필요. 연결: " + string.Join(", ", settings.Secs.Select(s => s.Name)));
                 string? smd = settings.Resolve(link.SmdFile);
                 if (smd != null)
                 {
                     smd = LocalPath(smd);
-                    if (!File.Exists(smd)) throw new ArgumentException("선택한 연결의 SMD 파일이 없습니다.");
+                    if (!File.Exists(smd)) throw new ArgumentException("선택한 연결의 SMD 파일 없음");
                 }
                 string? scenarios = settings.Resolve(link.ScenarioFolder);
                 if (scenarios != null)
@@ -202,7 +202,7 @@ namespace NexaSimulator.Desktop
                 return new OfflineWorkspace(full, link, smd, scenarios);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException)
-            { throw new ArgumentException("SECS 작업공간을 읽을 수 없습니다: " + ex.Message, ex); }
+            { throw new ArgumentException("SECS 작업공간 읽기 실패: " + ex.Message, ex); }
         }
 
         private static string LocalPath(string path)
@@ -210,10 +210,10 @@ namespace NexaSimulator.Desktop
             // A fully qualified drive path, no network shares, device paths, mapped network drives or reparse points.
             if (string.IsNullOrWhiteSpace(path) || path.Length < 3 || !char.IsLetter(path[0]) || path[1] != ':' ||
                 (path[2] != '\\' && path[2] != '/') || path.Substring(2).Contains(":"))
-                throw new ArgumentException("절대 로컬 드라이브 경로가 필요합니다.");
+                throw new ArgumentException("절대 로컬 드라이브 경로 필수");
             string full = Path.GetFullPath(path);
             var drive = new DriveInfo(Path.GetPathRoot(full));
-            if (drive.DriveType == DriveType.Network) throw new ArgumentException("네트워크 드라이브는 편집 전용 모드에서 열지 않습니다.");
+            if (drive.DriveType == DriveType.Network) throw new ArgumentException("편집 전용 모드: 네트워크 드라이브 금지");
             var ancestors = new Stack<string>();
             for (string? part = full; part != null; part = Path.GetDirectoryName(part)) ancestors.Push(part);
             foreach (string part in ancestors)
@@ -221,7 +221,7 @@ namespace NexaSimulator.Desktop
                 try
                 {
                     if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
-                        throw new ArgumentException("재분석 지점/링크 경로는 열지 않습니다.");
+                        throw new ArgumentException("재분석 지점/링크 경로 열기 금지");
                 }
                 catch (FileNotFoundException) { }
                 catch (DirectoryNotFoundException) { }

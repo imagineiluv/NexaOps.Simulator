@@ -58,7 +58,8 @@ namespace NexaEmulator.Desktop
             _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(_status, Dock.Bottom); root.Children.Add(_status);
             _source = new TextBox { Text = text, AcceptsReturn = true, AcceptsTab = true, FontFamily = new FontFamily("Consolas"),
-                FontSize = 14, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            _source.SetResourceReference(Control.FontSizeProperty, "Nx.FontSubtitle");
             _source.TextChanged += (s, e) => { _dirty = true; if (!_updatingGraph && _canvas != null) _canvas.Model = null; };
             if (Path.GetExtension(_path).Equals(".workflow", StringComparison.OrdinalIgnoreCase))
             {

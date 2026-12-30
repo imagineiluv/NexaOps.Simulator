@@ -34,6 +34,8 @@ dotnet run --project src/NexaTestBench.Wpf
 
 원본 출처: NexaOps.Work main ca60881fdaaf114ea8c64ea74e8e1013b9740674. nexalog 제품과 Core/Analysis 라이브러리는 Work에 유지합니다. TestBench 로그 비교에 필요한 두 라이브러리는 승인된 비공개 빌드 입력으로 가져오며 Git에 넣지 않습니다. 기존 Simulator legacy 솔루션, vendor 바이너리 및 배포 경로는 변경하지 않습니다.
 
+기존 NexaOps.Work 버전과 이전한 Simulator 버전이 함께 설치되어 있으면 NexaCoder MCP 설정에서 새 `NexaTestBench.Cli.exe` 파일을 명시적으로 선택하고 `tb_workflow_export`가 도구 목록에 표시되는지 확인하세요. 자동 탐색이 이전 버전을 선택할 수 있습니다.
+
 ## PLC / SECS 통합 설정
 
 WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레이터의 작업 폴더, YAML 설정 파일, 콘솔 및 편집기 실행 파일을 지정합니다. 원본 YAML 전체를 편집·저장할 수 있으며 원본 변경 감지와 백업이 적용됩니다. 검사 명령은 `--check --strict`만 실행하고, 설정을 불러오거나 저장하는 과정에서 장치를 시작하지 않습니다.

@@ -92,14 +92,14 @@ namespace NexaSimulator.Desktop
             Title += " · " + workspace.Link.Name + " (편집 전용)";
             OfflineWorkspaceBanner.Visibility = Visibility.Visible;
             OfflineWorkspaceText.Text = "편집 전용 · 연결/전송/시나리오 실행 차단 · " + workspace.Link.Name +
-                " · YAML 설정은 읽기 전용 (TestBench 설정에서 편집). SMD·시나리오 파일만 명시적으로 저장합니다.";
+                " · YAML 설정 읽기 전용 (TestBench 설정에서 편집). SMD·시나리오 파일만 명시적 저장";
             OfflineWorkspaceBanner.ToolTip = workspace.SettingsPath;
             if (workspace.ScenarioFolder == null)
             {
                 ScenarioTab.IsEnabled = false;
-                OfflineWorkspaceText.Text += " · scenarioFolder가 설정되지 않았습니다.";
+                OfflineWorkspaceText.Text += " · scenarioFolder 미설정";
             }
-            if (workspace.SmdPath == null) OfflineWorkspaceText.Text += " · smdFile이 설정되지 않았습니다.";
+            if (workspace.SmdPath == null) OfflineWorkspaceText.Text += " · smdFile 미설정";
         }
 
         private void OnThemeChecked(object sender, RoutedEventArgs e)

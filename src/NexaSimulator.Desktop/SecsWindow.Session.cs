@@ -165,7 +165,7 @@ namespace NexaSimulator.Desktop
         /// <summary>칸에 적힌 설정으로 연결을 시작한다. 설정이 틀리면 알리고 거짓을 돌려준다.</summary>
         public bool StartSession()
         {
-            if (IsEditOnly) { Notify(NoticeLevel.Warning, "편집 전용 모드에서는 연결할 수 없습니다."); return false; }
+            if (IsEditOnly) { Notify(NoticeLevel.Warning, "편집 전용 모드: 연결 불가"); return false; }
             if (_session is not null) return true;
             SecsSessionSettings settings;
             try

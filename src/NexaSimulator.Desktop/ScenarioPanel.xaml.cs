@@ -1087,7 +1087,7 @@ namespace NexaSimulator.Desktop
         /// <summary>지금 실행할 수 없는 까닭. 실행할 수 있으면 null.</summary>
         private string? WhyNot()
         {
-            if (!_executionAllowed) return "편집 전용: 실행할 수 없습니다.";
+            if (!_executionAllowed) return "편집 전용: 실행 불가";
             var row = Row!;
             if (HasFieldProblem) return "빨간 글이 보이는 칸 수정 필요.";
             if (row.Problems.Count > 0)
