@@ -33,7 +33,7 @@ public sealed class LinkTests
         finally { Directory.Delete(folder,true); }
     });
 
-    private sealed class SignalFake : ISignalLink
+    internal sealed class SignalFake : ISignalLink
     {
         public event Action<LinkStatus>? StatusChanged;
         public event Action<string>? Noted { add { } remove { } }

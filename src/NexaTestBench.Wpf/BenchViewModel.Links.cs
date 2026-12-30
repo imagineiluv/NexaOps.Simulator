@@ -8,17 +8,20 @@ using NexaTestBench.Runs;
 
 namespace NexaTestBench.Wpf;
 
-public sealed record SignalValue(string Name, string Address, string Value);
+public sealed record SignalValue(string Name, string Address, string Value)
+{
+    /// <summary>연결 전이거나 끊긴 뒤에는 값을 모른다. OFF와 헷갈리지 않도록 다른 말로 적는다.</summary>
+    public string Text => Value=="?" ? "읽지 않음" : Value;
+}
 
 public sealed class LinkRow(BenchViewModel owner, LinkItem item) : INotifyPropertyChanged
 {
     public LinkItem Item { get; } = item;
     public string Name => Item.Setup.Link.Name;
     public string Kind => Item.Setup.KindName;
-    public string SourceName=>Item.Setup.Profile.NameOf(Item.Setup.Link.Client);
-    public string TargetName=>Item.Setup.Profile.NameOf(Item.Setup.Link.Server);
     public string Direction => $"{Item.Setup.Profile.NameOf(Item.Setup.Link.Client)} → {Item.Setup.Profile.NameOf(Item.Setup.Link.Server)}";
-    public string Address => Item.Setup.Address;
+    /// <summary>테스터가 양쪽을 모두 대신하는 연결에는 주소가 없다.</summary>
+    public string Address => Item.Setup.Role == LinkRole.None ? "없음" : Item.Setup.Address;
     public string Role => LinkText.RoleOf(Item.Setup);
     public string State => Item.Setup.Role == LinkRole.None ? "필요 없음" : Item.Status.State switch
     {
