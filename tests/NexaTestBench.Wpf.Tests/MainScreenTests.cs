@@ -36,6 +36,28 @@ public sealed class MainScreenTests
         window.Close();
     });
 
+    [Fact]
+    public void Step_verdicts_are_badges_and_a_sent_step_never_looks_like_a_pass()=>PreviewTests.OnSta(()=>
+    {
+        Assert.Equal(VisualTone.Neutral,StateMark.ToneOf(StepResult.Done));
+        Assert.Equal([VisualTone.Success,VisualTone.Danger,VisualTone.Warning,VisualTone.Warning],
+            new[]{StepResult.Pass,StepResult.Fail,StepResult.Unchecked,StepResult.Stopped}.Select(StateMark.ToneOf));
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        var step=Assert.IsType<StateBadge>(window.FindName("StepBadge"));
+        var none=Assert.IsType<TextBlock>(window.FindName("NoStepRecord"));
+        Assert.Equal(Visibility.Collapsed,step.Visibility);Assert.All(model.Rows,row=>Assert.Null(row.Mark));Assert.Equal(Visibility.Visible,none.Visibility);
+        // 아래 결과 표도 같다. 시험하지 않은 단계에는 빈 배지를 남기지 않는다.
+        Assert.IsAssignableFrom<Button>(window.FindName("EvidenceToggle")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.IsType<TabControl>(window.FindName("LowerPresentation")).SelectedIndex=2;Layout(panel);
+        StatusBadgeWidget Cell()=>Visuals(panel).OfType<StatusBadgeWidget>().Single(badge=>badge is not StateBadge&&badge.DataContext is PlanRow);
+        Assert.Equal(Visibility.Collapsed,Cell().Visibility);
+        Run(model,"A1",StepResult.Fail);Layout(panel);
+        Assert.Equal(("NG",VisualTone.Danger,Visibility.Visible),(Cell().Text,Cell().Tone,Cell().Visibility));Capture(panel,"main-steps-light");
+        Assert.Equal(Visibility.Visible,step.Visibility);Assert.Equal("NG",step.Text);Assert.Equal(VisualTone.Danger,step.Tone);Assert.Equal(Visibility.Collapsed,none.Visibility);
+        window.Close();
+    });
+
     private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
     {
         // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.

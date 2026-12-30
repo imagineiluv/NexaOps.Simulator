@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using NexaFramework.Design;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 using NexaTestBench.Runs;
@@ -19,6 +20,8 @@ public sealed record PlanRow(int Index, int Number, Step Step, StepKind Kind, st
 {
     public string Caption => $"{Number}. {Description}";
     public string VerdictText=>ActualStep is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ActualStep is { } record?ResultTable.ResultTextOf(record.Result,Kind):"";
+    public VisualTone Tone=>ActualStep is { } record?StateMark.ToneOf(record.Result):VisualTone.Neutral;
+    public StateMark? Mark=>ActualStep is null?null:new(VerdictText,Tone);
     public string Details => $"{Direction} · {KindText}\n{Description}\n{Step.Text}\n{Step.Note}\n기대: {Step.Expect}\n제한 시간: {Limit}\n{ActionText}\n{Actual}";
 }
 
