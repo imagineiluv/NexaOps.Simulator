@@ -77,7 +77,8 @@ namespace NexaSimulator.Mcp
             "3. 시나리오(이름.scenario.yaml)나 기대 파일(이름.expect.yaml)을 직접 쓴다. 이 서버는 파일을 쓰지 않는다. 쓰는 법은 sim_guide.\n" +
             "4. sim_check: 이름, 답, 바꿀 값이 맞을 때까지 검사한다.\n" +
             "5. sim_expect: 기대 시험으로 주고받는 순서를 확인한다. 붙은 클라이언트가 없어도 상대를 같이 띄워 시험한다.\n" +
-            "필요하면 sim_start로 띄워 두고 sim_send·sim_run·sim_log로 살펴본다.";
+            "필요하면 sim_start로 띄워 두고 sim_send·sim_run·sim_log로 살펴본다.\n" +
+            "이 PC 밖의 상대에게는 접속하거나 보내지 않는다. 실제 설비일 수 있어 사람이 콘솔이나 화면에서 확인하고 한다. 거절되면 주소를 바꿔 다시 하지 말고 사람에게 알린다.";
 
         public const string ScenarioGuide =
             "시나리오(YAML, 연결의 scenarioFolder에 이름.scenario.yaml. 파일 하나에 시나리오 하나)\n" +
@@ -196,10 +197,10 @@ namespace NexaSimulator.Mcp
                     Schema(P("file", "string", "기대 파일 경로(상대면 지금 폴더, 없으면 설정 폴더). * ?를 쓰면 맞는 파일 모두(예: *.expect.yaml).", true),
                         P("partner", "boolean", PartnerHelp + " 기본 true."),
                         P("seconds", "number", "길어도 이만큼만 본다(기대 파일의 timeout보다 짧을 때)."),
-                        P("verbose", "boolean", "오간 메시지의 본문까지 적는다(실패 까닭을 찾을 때). 기본 false.")), false, ExpectAsync),
+                        P("verbose", "boolean", "오간 메시지의 본문까지 적는다(실패 까닭을 찾을 때). 기본 false.")), false, ExpectAsync, true),
                 new McpTool("sim_start", "연결 띄우기",
                     "설정의 연결을 띄워 둔다(자동 응답과 저절로 시작하는 시나리오가 돈다). 기본은 설정의 포트로 클라이언트를 기다린다. partner: true면 상대를 같이 띄운다. 띄운 뒤 sim_send·sim_run·sim_log를 쓰고, 다 보면 sim_stop.",
-                    Schema(P("partner", "boolean", PartnerHelp + " 기본 false.")), false, StartAsync),
+                    Schema(P("partner", "boolean", PartnerHelp + " 기본 false.")), false, StartAsync, true),
                 new McpTool("sim_stop", "연결 닫기", "sim_start로 띄운 연결을 닫는다.", Schema(), false, StopAsync),
                 new McpTool("sim_send", "메시지 보내기",
                     "띄운 연결로 메시지를 보내고, 요청이면 답을 기다려 보인다. message에 SMD의 이름을 준다. 상대가 보내는 메시지는 link에 상대 이름(예: EQ01-partner)을 준다.",
@@ -208,11 +209,11 @@ namespace NexaSimulator.Mcp
                         P("link", "string", "보낼 연결. 비우면 설정의 연결(하나일 때)."),
                         P("body", "string", "정의의 본문 대신 보낼 글(예: <L [2] <A 'LOT'> <U4 1>>). 빈 글이면 본문 없이."),
                         P("stream", "integer", "message 없이 보낼 때의 Stream."), P("function", "integer", "message 없이 보낼 때의 Function."),
-                        P("wait", "boolean", "답을 기다릴지. 비우면 정의를 따르고, 정의가 없으면 요청(홀수 Function)일 때 기다린다.")), false, SendAsync),
+                        P("wait", "boolean", "답을 기다릴지. 비우면 정의를 따르고, 정의가 없으면 요청(홀수 Function)일 때 기다린다.")), false, SendAsync, true),
                 new McpTool("sim_run", "시나리오 실행",
                     "띄운 연결에서 시나리오 하나를 지금 돌리고, 끝날 때까지 기다려 결과와 그동안의 기록을 보인다. 받기(receive)로 시작하는 시나리오는 돌리지 말고 sim_send로 상대가 그 메시지를 보내게 한다(저절로 시작한다).",
                     Schema(P("scenario", "string", "시나리오 이름(또는 확장자를 뺀 파일 이름).", true), P("link", "string", "연결 이름. 비우면 그 시나리오가 있는 연결."),
-                        P("seconds", "number", "길어도 이만큼만 돌린다. 기본 60.")), false, RunScenarioAsync),
+                        P("seconds", "number", "길어도 이만큼만 돌린다. 기본 60.")), false, RunScenarioAsync, true),
                 new McpTool("sim_log", "오간 메시지와 진행 기록",
                     "sim_start로 띄운 연결의 기록: 연결·끊김, 오간 메시지와 본문, 정의와 다른 점, 시나리오의 시작·단계·실패. since를 주면 그 뒤를 앞에서부터, 없으면 가장 최근 것을 보인다.",
                     Schema(P("since", "integer", "이 번호 뒤의 줄부터(앞의 결과 끝에 적힌 번호)."), P("max", "integer", "보일 줄 수(1~1000). 기본 100."),

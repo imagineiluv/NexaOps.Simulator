@@ -64,10 +64,11 @@ namespace NexaSimulator.Runtime
 
         /// <summary>연결을 차례로 띄운다.</summary>
         /// <param name="beforeStart">연결마다 시작하기 전에 부른다(사건을 놓치지 않게 여기서 붙인다).</param>
-        public static SimulatorHost Start(SimulatorSettings settings, Action<SecsLink>? beforeStart = null)
+        /// <param name="confirmed">이 PC 밖의 상대여도 된다고 사람이 확인한 연결인지. 없으면 그런 곳에 접속하지 않는다.</param>
+        public static SimulatorHost Start(SimulatorSettings settings, Action<SecsLink>? beforeStart = null, Func<SecsLinkSettings, bool>? confirmed = null)
         {
             if (settings is null) throw new ArgumentNullException(nameof(settings));
-            var host = new SimulatorHost(settings, settings.Secs.Select(s => StartLink(settings, s, beforeStart)).ToList());
+            var host = new SimulatorHost(settings, settings.Secs.Select(s => StartLink(settings, s, beforeStart, confirmed?.Invoke(s) == true)).ToList());
             foreach (var partner in host.Secs.Where(s => s.Settings.IsPartner && s.Link != null))
             {
                 var link = host.Secs.FirstOrDefault(s => string.Equals(s.Name, partner.Settings.PartnerOf, StringComparison.OrdinalIgnoreCase))?.Link;
@@ -118,9 +119,11 @@ namespace NexaSimulator.Runtime
         }
 
         /// <summary>SECS 연결 하나를 띄운다. SMD를 읽지 못하면 띄우지 않고 이유를 담는다. 포트는 연결이 스스로 열고, 못 열면 상태로 알린다.</summary>
-        private static SecsRuntime StartLink(SimulatorSettings root, SecsLinkSettings settings, Action<SecsLink>? beforeStart)
+        private static SecsRuntime StartLink(SimulatorSettings root, SecsLinkSettings settings, Action<SecsLink>? beforeStart, bool confirmed)
         {
             if (!settings.Enabled) return new SecsRuntime(settings, null, "설정에서 꺼져 있다(enabled: false).");
+            if (!confirmed && !settings.Listens && !SecsPeer.StaysOnThisPc(settings.ToSession()))
+                return new SecsRuntime(settings, null, "이 PC 밖(" + OutsideTarget.AddressOf(settings) + ")이라 접속하지 않았다. 실제 설비일 수 있다. " + OutsideTarget.HowToConfirm);
             var warnings = new List<string>();
             SmdFile smd;
             var smdPath = root.Resolve(settings.SmdFile);
@@ -159,6 +162,7 @@ namespace NexaSimulator.Runtime
             }
 
             var link = new SecsLink(settings, smd, log);
+            link.OutsideConfirmed = confirmed;
             link.Scenarios.Use(scenarios);
             beforeStart?.Invoke(link);
             link.Start();

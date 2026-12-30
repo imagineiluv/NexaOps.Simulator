@@ -35,6 +35,27 @@ namespace NexaSimulator.Tests
             Assert.Contains("--partner ", HeadlessOptions.Usage);
         }
 
+        /// <summary>MCP에는 확인할 사람이 없다. 이 PC 밖의 주소면 접속하지 않고, 까닭을 알린다. 192.0.2.7은 문서용 주소다.</summary>
+        [Fact]
+        public async Task The_tools_do_not_connect_outside_this_pc_and_say_which_ones_reach_a_peer()
+        {
+            using var folder = new ExampleFolder();
+            folder.Write("simulator.yaml", "secs:\n  - { name: HOST, role: host, mode: active, address: 192.0.2.7, port: 5000, smdFile: example.smd }\nlogs:\n  enabled: false\n");
+            folder.Write("start.expect.yaml", "secs:\n  - send: S2F41_Start\n");
+            await using var mcp = new Harness(folder.Settings);
+
+            var (start, startIsError) = await mcp.CallAsync("sim_start");
+            Assert.True(startIsError, start);
+            Assert.Contains("이 PC 밖(192.0.2.7:5000)이라 접속하지 않았다.", start);
+            Assert.True((await mcp.CallAsync("sim_send", new JsonObject { ["message"] = "S2F41_Start" })).IsError);
+            var (expect, _) = await mcp.CallAsync("sim_expect", new JsonObject { ["file"] = "start.expect.yaml", ["partner"] = false });
+            Assert.Contains("이 PC 밖(192.0.2.7:5000)이라 접속하지 않았다.", expect);
+
+            var tools = ((JsonArray)(await mcp.RequestAsync("tools/list"))["result"]!["tools"]!).Cast<JsonObject>().ToList();
+            foreach (var hint in new[] { "destructiveHint", "openWorldHint" })
+                Assert.Equal(new[] { "sim_expect", "sim_start", "sim_send", "sim_run" }, tools.Where(t => (bool)t["annotations"]![hint]!).Select(t => (string?)t["name"]));
+        }
+
         [Fact]
         public async Task Initialize_names_the_product_and_lists_the_tools()
         {

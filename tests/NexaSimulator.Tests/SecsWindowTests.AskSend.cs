@@ -109,6 +109,38 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task A_scenario_asks_once_before_it_sends_outside_this_pc()
+        {
+            var questions = new List<string>();
+            var answer = MessageBoxResult.Cancel;
+            var got = 0;
+            await WithHost(request => { got++; return request.CreateReply(Item.B(0)); }, async window =>
+            {
+                async Task<Scenarios.ScenarioRun> RunAsync()
+                {
+                    var run = On(() => window.Scenarios.Start(Scenarios.Scenario.Parse("steps:\n  - send: S6F11_LotStarted\n  - send: S6F11_LotStarted\n"))!);
+                    await TestSupport.EventuallyAsync(() => On(() => run.State) != Scenarios.ScenarioRunState.Running, "시나리오가 끝나야 한다");
+                    return run;
+                }
+
+                _wpf.Run(() =>
+                {
+                    window.AskOverride = text => { questions.Add(text); return answer; };
+                    window.FindPeer = Elsewhere;
+                });
+                Assert.Equal(Scenarios.ScenarioRunState.Stopped, (await RunAsync()).State);
+                Assert.Equal(0, got);
+                Assert.Contains("상대: 호스트 · 192.0.2.7", Assert.Single(questions));
+
+                answer = MessageBoxResult.Yes;
+                Assert.Equal(Scenarios.ScenarioRunState.Done, (await RunAsync()).State);
+                Assert.Equal(Scenarios.ScenarioRunState.Done, (await RunAsync()).State);
+                Assert.Equal(4, got);
+                Assert.Equal(2, questions.Count);
+            });
+        }
+
+        [Fact]
         public async Task A_request_without_an_answer_is_not_repeated_without_asking()
         {
             var questions = new List<string>();

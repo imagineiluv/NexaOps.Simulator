@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -9,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaOps.Common;
 using NexaSimulator.Configuration;
 using NexaSimulator.Runtime;
 using NexaSimulator.Secs;
@@ -249,6 +251,97 @@ namespace NexaSimulator.Tests
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        // 192.0.2.x는 문서용 주소다. 시험은 어디에도 접속하지 않는다.
+        private static SecsPeer Elsewhere(SecsSessionSettings settings) => SecsPeer.From(settings, new[]
+        {
+            (new IPEndPoint(IPAddress.Parse("192.0.2.1"), settings.Port), new IPEndPoint(IPAddress.Parse("192.0.2.7"), 50001)),
+        });
+
+        [Theory]
+        [InlineData("active", "127.0.0.1", true)]
+        [InlineData("active", "localhost", true)]
+        [InlineData("active", "::1", true)]
+        [InlineData("active", "192.0.2.7", false)]
+        [InlineData("active", "equipment", false)]
+        [InlineData("passive", "127.0.0.1", true)]
+        [InlineData("passive", "0.0.0.0", false)]
+        [InlineData("passive", "localhost", false)] // 주소로 읽지 못하면 모든 주소에서 받는다.
+        public void Only_loopback_settings_stay_on_this_pc(string mode, string address, bool expected) =>
+            Assert.Equal(expected, SecsPeer.StaysOnThisPc(new SecsLinkSettings { Name = "EQ01", Mode = mode, Address = address }.ToSession()));
+
+        /// <summary>확인할 사람이 없으면 이 PC 밖에 접속하지 않는다. 사람이 주소를 그대로 입력했을 때만 접속해도 된다.</summary>
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("", false)]
+        [InlineData("192.0.2.8:5000", false)]
+        [InlineData("192.0.2.7:5000", true)]
+        public async Task An_address_outside_this_pc_is_connected_only_after_a_person_types_it(string? typed, bool expected)
+        {
+            var settings = SimulatorSettings.Parse("secs:\n  - { name: HOST, role: host, mode: active, address: 192.0.2.7, port: 5000 }\n");
+            var output = new StringWriter();
+            var asked = 0;
+            var options = new HeadlessOptions { ReadLine = typed is null ? (Func<string?>?)null : () => { asked++; return typed; } };
+            for (var i = 0; i < 2; i++) // 기대 파일마다 다시 묻지 않는다.
+                Assert.Equal(expected, (await OutsideTarget.ConfirmAsync(settings, options, new ConsoleLines(output), CancellationToken.None)).Contains(settings.Secs[0]));
+            Assert.Equal(typed is null ? 0 : 1, asked);
+            Assert.Contains("192.0.2.7:5000", output.ToString());
+        }
+
+        [Fact]
+        public async Task The_console_does_not_start_a_link_to_another_address_without_a_person()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "nexasim-outside-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var yaml = Path.Combine(folder, "simulator.yaml");
+                File.WriteAllText(yaml, "secs:\n  - { name: HOST, role: host, mode: active, address: 192.0.2.7, port: 5000 }\nlogs:\n  enabled: false\n");
+                var output = new StringWriter();
+                var code = await HeadlessRunner.RunAsync(HeadlessOptions.Parse(new[] { yaml, "--seconds", "1" }), TextWriter.Synchronized(output), CancellationToken.None);
+                Assert.Equal(HeadlessExitCode.Link, code);
+                Assert.Contains("이 PC 밖(192.0.2.7:5000)이라 접속하지 않았다.", output.ToString());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>기다리는 연결에 밖의 상대가 붙었을 때: 자동 응답은 하고, 원격 제어와 시나리오는 확인 전에는 보내지 않는다.</summary>
+        [Fact]
+        public async Task Remote_control_and_scenarios_do_not_send_to_a_peer_outside_this_pc()
+        {
+            var port = FreePort();
+            var settings = SimulatorSettings.Parse("secs:\n  - { name: EQ01, address: 0.0.0.0, port: " + port + ", smdFile: example.smd }\n");
+            settings.BaseDirectory = TestSupport.Sample("secs");
+            settings.Logs = new LogSettings { Enabled = false };
+            settings.Remote = new RemoteSettings { Port = 0 };
+            await using var simulator = SimulatorHost.Start(settings, l => l.FindPeer = Elsewhere);
+            var link = simulator.Secs[0].Link!;
+            var received = new ConcurrentQueue<string>();
+            await using var host = new SecsSession(new SecsSessionSettings { Role = EquipmentRole.Host, Mode = ConnectionMode.Active, Port = port, T3 = 5, T5 = 1 })
+            {
+                ReplyPicker = request => { received.Enqueue("S" + request.Stream + "F" + request.Function); return Task.FromResult<SecsMessage?>(request.CreateReply(Item.B(0))); },
+            };
+            host.Start();
+            await TestSupport.EventuallyAsync(() => link.IsConnected && host.IsConnected, "붙어야 한다", 20000);
+
+            Assert.Equal(2, (await host.SendAsync(1, 1, true, null))!.Function); // 자동 응답
+            var (code, json) = await SendAsync(simulator.Remote!, "POST", "/api/secs/EQ01/send", "{\"message\": \"S6F11_LotStarted\"}");
+            Assert.Equal(409, code);
+            Assert.Contains("이 PC 밖의 상대(192.0.2.7)라 보내지 않았다", json.RootElement.GetProperty("error").GetString());
+            var run = link.Scenarios.Start(NexaSimulator.Scenarios.Scenario.Parse("steps:\n  - send: S6F11_LotStarted\n"))!;
+            await run.Completion;
+            Assert.Equal(NexaSimulator.Scenarios.ScenarioRunState.Failed, run.State);
+            Assert.Contains("이 PC 밖의 상대", run.Problem);
+            Assert.Empty(received);
+
+            link.OutsideConfirmed = true;
+            (code, _) = await SendAsync(simulator.Remote!, "POST", "/api/secs/EQ01/send", "{\"message\": \"S6F11_LotStarted\"}");
+            Assert.Equal(200, code);
+            Assert.Equal("S6F11", Assert.Single(received));
         }
 
         [Fact]
