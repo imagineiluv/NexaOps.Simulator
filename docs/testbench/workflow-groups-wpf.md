@@ -13,8 +13,8 @@ undo/redo and the existing validated Save/Save As. Unknown future fields stay
 in the draft; if the current profile schema rejects them, saving is blocked
 instead of silently dropping them.
 
-Check **배치 제외** on any scenario to exclude it from group or remaining
-batches. Repeat is disabled for a selected excluded scenario. A single
+Press **스킵** on any scenario to leave it out of group or remaining
+batches. A skipped scenario has a coloured 스킵 badge and a struck-out name. Repeat is disabled for a selected excluded scenario. A single
 explicit scenario start is a separate operation. Current skip counts and IDs
 are visible; clear them explicitly, or change profile/mode to reset the
 selection. Changing a group filter preserves current mode exclusions but

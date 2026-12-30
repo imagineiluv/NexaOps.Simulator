@@ -56,7 +56,7 @@ public sealed class ChartColorTests
     }
 
     /// <summary>WCAG 2.1의 명암비.</summary>
-    private static double Contrast(Color one,Color other)
+    internal static double Contrast(Color one,Color other)
     {
         static double Part(byte value){double part=value/255.0;return part<=.04045?part/12.92:Math.Pow((part+.055)/1.055,2.4);}
         static double Light(Color color)=>.2126*Part(color.R)+.7152*Part(color.G)+.0722*Part(color.B);
