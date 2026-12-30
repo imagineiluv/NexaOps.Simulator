@@ -5,7 +5,7 @@
     </Task>
   </UsingTask>
   <Target Name="StageNexaMcpCompanions" AfterTargets="CopyFilesToOutputDirectory"
-          Condition="'$(DesignTimeBuild)' != 'true' And '$(NexaMcpKind)' != ''">
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(NexaMcpKind)' != '' And '$(PublishSingleFile)' != 'true'">
     <ItemGroup>
       <_NexaMcpReference Include="@(ProjectReference)" Condition="'%(ProjectReference.NexaMcpCompanion)' == 'true'" />
     </ItemGroup>

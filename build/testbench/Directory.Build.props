@@ -10,4 +10,10 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RestoreConfigFile>$(MSBuildThisFileDirectory)nuget.config</RestoreConfigFile>
   </PropertyGroup>
+  <!-- All desktop/CLI hosts share one output folder; match the pinned WinForms
+       design dependency versions instead of overwriting a different assembly. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NexaTestBench.Cli' Or '$(MSBuildProjectName)' == 'NexaTestBench.Wpf' Or '$(MSBuildProjectName)' == 'NexaTestBench.WinForms'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+  </ItemGroup>
 </Project>
