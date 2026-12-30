@@ -20,12 +20,12 @@ namespace NexaEmulator.Desktop
 
         private const double DefaultSideWidth = 264;
         private const double DefaultInspectorWidth = 320;
-        private const double MaxSideWidth = 440;
         private const double MaxInspectorWidth = 560;
 
         private static string LayoutFile => LayoutStore.FileFor(EmulatorProduct.Name);
 
         private LayoutStore _layout = new LayoutStore();
+        private SideFold? _side;
         private readonly Dictionary<DataGrid, GridLayout> _gridLayouts = new Dictionary<DataGrid, GridLayout>();
 
         private void LoadLayout()
@@ -40,6 +40,7 @@ namespace NexaEmulator.Desktop
             }
 
             RestoreColumnWidth(SideColumn, "side");
+            _side = new SideFold(SideColumn, SideButton, ShowSidebar);
             RestoreColumnWidth(InspectorColumn, "inspector");
             foreach (var grid in new[] { RunGrid, TagGrid, WatchGrid, CommGrid, ParseGrid }) _gridLayouts[grid] = new GridLayout(grid, grid.Name, _layout);
         }
@@ -69,10 +70,22 @@ namespace NexaEmulator.Desktop
         private static string ColumnWidth(ColumnDefinition column) =>
             Math.Round(column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth).ToString(CultureInfo.InvariantCulture);
 
-        // 창이 좁으면 옆 칸과 속성 칸을 줄여 오른쪽이 잘리지 않게 한다.
+        // 창이 좁으면 옆 칸과 속성 칸을 줄여 오른쪽이 잘리지 않게 한다. 옆 칸은 줄여도 안 되면 접는다(SideFold).
         // 한도(MaxWidth)만 바꾸므로 기억한 너비는 그대로고, 창을 키우면 돌아온다.
         // 칸을 나눈 Grid는 넘치면 ActualWidth도 넘친 너비가 되므로 그 바깥 것의 너비로 셈한다.
-        private void OnRootSizeChanged(object sender, SizeChangedEventArgs e) => LimitColumn(SideColumn, MaxSideWidth, e.NewSize.Width);
+        private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            VersionText.Visibility = e.NewSize.Width < SideFold.VersionWidth ? Visibility.Collapsed : Visibility.Visible;
+            _side?.Resize(e.NewSize.Width);
+        }
+
+        private void ShowSidebar()
+        {
+            var folded = _side!.IsFolded;
+            Sidebar.Visibility = SidebarSplitter.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(Tabs, folded ? 0 : 1);
+            Grid.SetColumnSpan(Tabs, folded ? 2 : 1);
+        }
 
         private void OnTabsSizeChanged(object sender, SizeChangedEventArgs e) => LimitColumn(InspectorColumn, MaxInspectorWidth, e.NewSize.Width);
 

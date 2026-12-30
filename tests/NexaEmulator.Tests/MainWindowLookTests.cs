@@ -146,7 +146,8 @@ namespace NexaEmulator.Tests
                     least += min;
                 }
 
-                // 창이 가장 좁고(1100) 옆 칸이 처음 너비(264)면 표에는 796이 남는다. 그 안에서는 가로 스크롤 없이 다 보인다.
+                // 옆 칸을 접는 경계(1000)에서 접으면 표에 더 넓은 자리가 남고, 1100에서 옆 칸이 처음 너비(264)면 796이 남는다.
+                // 그 안에서는 가로 스크롤 없이 다 보인다. 그 사이나 옆 칸을 일부러 편 좁은 창에서는 가로로 스크롤한다.
                 Assert.True(least <= 780, (string?)grid.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) + ": " + least);
             }
         }

@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaOps.Common;
+using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Scenarios;
 using NexaSimulator.Secs;
@@ -33,6 +34,7 @@ namespace NexaSimulator.Desktop
 
         /// <summary>글 보기에 마지막으로 적어 준 본문 값(자리표시를 값으로 바꾼 것).</summary>
         private Item? _shownBody;
+        private readonly SideFold _side;
 
         /// <summary>지금 열어 둔 SMD.</summary>
         public SmdFile Smd => _smd;
@@ -250,7 +252,7 @@ namespace NexaSimulator.Desktop
             var grouped = _smd.Messages.Any(m => m.Group.Length > 0 && !SecsStep.TrySxFy(m.Group, out _, out _));
             GroupColumn.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
             // 칸이 하나 늘어도 이름이 잘리지 않게 한다. 사람이 정한 너비는 그대로 두어, 그룹이 없는 SMD를 열면 돌아온다.
-            MessageColumn.MinWidth = grouped ? GroupedSideWidth : SideWidth;
+            _side.SetSideMinWidth(grouped ? GroupedSideWidth : SideWidth);
             var keep = select ?? _message;
             var before = _loading;
             _loading = true;

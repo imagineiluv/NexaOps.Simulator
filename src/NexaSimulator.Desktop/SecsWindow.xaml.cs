@@ -45,11 +45,13 @@ namespace NexaSimulator.Desktop
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _logWriter = new SecsLogWriter(logFolder, keepDays ?? LogSettings.DefaultKeepDays);
             InitializeComponent();
+            _side = new SideFold(MessageColumn, SideButton, ShowSidebar);
             ScenarioSidebar.Child = ScenarioPane.TakeSidePart();
             DesignTheme.Follow(this);
             VersionText.Text = BuildInfo.Display;
             System.Windows.Automation.AutomationProperties.SetName(VersionText, "버전 " + BuildInfo.Display);
             VersionText.ToolTip = SimulatorProduct.Line;
+            Title = "NexaSimulator " + BuildInfo.Version + " — SECS 시뮬레이터";
             SourceInitialized += (s, e) =>
             {
                 ThemeManager.ApplyTitleBar(this);
@@ -154,15 +156,28 @@ namespace NexaSimulator.Desktop
         {
             // 탭 안의 표·목록이 일으킨 선택 사건도 여기로 올라온다.
             if (!ReferenceEquals(e.OriginalSource, Tabs)) return;
+            ShowSidebar();
+            if (ReferenceEquals(Tabs.SelectedItem, ViewerTab)) RefreshViewerIfStale();
+        }
+
+        private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            VersionText.Visibility = e.NewSize.Width < SideFold.VersionWidth ? Visibility.Collapsed : Visibility.Visible;
+            _side.Resize(e.NewSize.Width);
+        }
+
+        private void ShowSidebar()
+        {
             bool viewer = ReferenceEquals(Tabs.SelectedItem, ViewerTab);
             bool scenario = ReferenceEquals(Tabs.SelectedItem, ScenarioTab);
             // 로그 뷰어는 한 줄이 길어 옆 칸 없이 다 쓴다. 다른 탭은 옆 칸의 내용만 바뀐다.
-            ConnectionSidebar.Visibility = viewer || scenario ? Visibility.Collapsed : Visibility.Visible;
-            ScenarioSidebar.Visibility = scenario ? Visibility.Visible : Visibility.Collapsed;
-            SidebarSplitter.Visibility = viewer ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetColumn(Tabs, viewer ? 0 : 1);
-            Grid.SetColumnSpan(Tabs, viewer ? 2 : 1);
-            if (viewer) RefreshViewerIfStale();
+            bool wide = viewer || _side.IsFolded;
+            SideButton.IsEnabled = !viewer;
+            ConnectionSidebar.Visibility = wide || scenario ? Visibility.Collapsed : Visibility.Visible;
+            ScenarioSidebar.Visibility = scenario && !wide ? Visibility.Visible : Visibility.Collapsed;
+            SidebarSplitter.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(Tabs, wide ? 0 : 1);
+            Grid.SetColumnSpan(Tabs, wide ? 2 : 1);
         }
 
         /// <summary>닫아도 되는지 묻는다(저장 안 한 SMD와 시나리오). 그만두면 거짓.</summary>

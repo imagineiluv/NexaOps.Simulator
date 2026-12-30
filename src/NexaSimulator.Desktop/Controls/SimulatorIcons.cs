@@ -27,6 +27,7 @@ namespace NexaSimulator.Desktop.Controls
         public static Geometry Send { get; } = Parse("M4,4.5 L20.5,12 L4,19.5 L6.5,12 Z M6.5,12 H13");
         public static Geometry Sent { get; } = Parse("M12,20 V5 M6,11 L12,4.5 L18,11");
         public static Geometry Shuffle { get; } = Parse("M4,7 H8 L15,17 H20 M4,17 H8 L10,14.2 M13,9.8 L15,7 H20 M17,4 L20,7 L17,10 M17,14 L20,17 L17,20");
+        public static Geometry Side { get; } = Parse("M4,5 H20 V19 H4 Z M10,5 V19");
         public static Geometry Stop { get; } = Parse("M6,6 H18 V18 H6 Z");
         public static Geometry Sun { get; } = Parse("M12,8 A4,4 0 1 1 11.99,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M2.5,12 H4.5 M19.5,12 H21.5 M5.3,5.3 L6.7,6.7 M17.3,17.3 L18.7,18.7 M18.7,5.3 L17.3,6.7 M6.7,17.3 L5.3,18.7");
         public static Geometry Undo { get; } = Parse("M4,9 H15 A5,5 0 0 1 15,19 H10 M8,5 L4,9 L8,13");
