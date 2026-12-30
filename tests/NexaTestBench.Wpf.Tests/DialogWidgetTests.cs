@@ -23,7 +23,7 @@ public sealed class DialogWidgetTests
 
     public static TheoryData<string,int,int> Windows=>new()
     {
-        {"confirm",620,300},{"start",620,560},{"start-batch",620,520},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
+        {"confirm",620,300},{"start",620,560},{"batchstart",620,520},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
         {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},{"link",420,620},{"link-short",420,440},{"session",900,520},{"session-narrow",640,360},{"help",440,480},{"batch",760,480},{"batch-narrow",520,320},{"notice",480,300},{"group",420,250},
     };
 
@@ -290,7 +290,7 @@ public sealed class DialogWidgetTests
                  new("보내는 순서",[new("StartRequest","반송 시작 요청","ON",VisualTone.Success),new("STAT","상태 요청 id=1 · mode=AUTO","메시지",VisualTone.Info),new("StartRequest","반송 시작 요청","OFF")]),
                  new("시험 전 준비",[new("캐리어를 투입구에 올려 두기")])],
                 ["시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.","설비 주변 안전 및 시험 대상을 확인했다면 진행하세요."]));
-            case "start-batch":return new ConfirmDialog(new StartQuestion("배치 실행 확인","my-cim / vendor · 그룹 전체: 투입",null,
+            case "batchstart":return new ConfirmDialog(new StartQuestion("배치 실행 확인","my-cim / vendor · 그룹 전체: 투입",null,
                 [new("실행할 시나리오 2개",[new("H01","정상 반송"),new("H03","연속 반송")]),new("SKIP 1개",[new("H02","비상 정지")])],
                 ["실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.","SKIP한 시나리오는 실행하거나 판정하지 않습니다. SKIP은 통과가 아닙니다."]));
             case "prompt":
