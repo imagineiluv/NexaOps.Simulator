@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 using Xunit;
 
@@ -68,7 +69,12 @@ public sealed class WorkflowVisualTests
         var buttons=Descendants((DependencyObject)editor.Content).OfType<Button>().ToArray();
         buttons.Single(b=>Equals(b.Content,"단계 추가")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(5,editor.CardCount);
-        buttons.Single(b=>Equals(b.Content,"실행 취소 (Ctrl+Z)")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // 그림만 있는 단추에는 이름과 풍선 도움말이 있어야 하고, 단축키는 도움말에 남는다.
+        var icons=buttons.OfType<ButtonWidget>().Where(b=>b.Icon is not null&&b.Content is null).ToArray();
+        Assert.All(icons,b=>Assert.False(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))||b.ToolTip is not string));
+        Assert.Equal("위로 이동 (Ctrl+↑)",icons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="위로 이동").ToolTip);
+        Assert.DoesNotContain(buttons,b=>b is not ButtonWidget);
+        buttons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="실행 취소").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(4,editor.CardCount);Assert.False(workspace.Draft.IsChanged);
         var capture=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_WPF_CAPTURE_DIR");
         if(!string.IsNullOrWhiteSpace(capture))

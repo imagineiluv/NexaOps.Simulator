@@ -42,7 +42,7 @@ public sealed class StepSkipUiTests
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream=File.Create(Path.Combine(capture,"safe-step-skip-96dpi.png"));encoder.Save(stream);Assert.True(stream.Length>1000);
         }
-        Click(editor,"실행 취소 (Ctrl+Z)");Assert.False(workspace.Draft.IsChanged);
+        Click(editor,"실행 취소");Assert.False(workspace.Draft.IsChanged);
         editor.Close();
     });
 
@@ -59,7 +59,7 @@ public sealed class StepSkipUiTests
         var folder=Directory.CreateTempSubdirectory("skip-rejected-").FullName;
         try{var path=Path.Combine(folder,"bad.json");Assert.NotNull(workspace.Save(path));Assert.False(File.Exists(path));}
         finally{Directory.Delete(folder,true);}
-        Click(editor,"실행 취소 (Ctrl+Z)");editor.Close();
+        Click(editor,"실행 취소");editor.Close();
     });
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class StepSkipUiTests
     }
     private static void Click(WorkflowEditorWindow editor,string title)
     {
-        var button=Descendants((DependencyObject)editor.Content).OfType<Button>().Single(b=>Equals(b.Content,title));
+        var button=Descendants((DependencyObject)editor.Content).OfType<Button>().Single(b=>AutomationProperties.GetName(b)==title);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
