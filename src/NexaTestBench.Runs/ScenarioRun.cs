@@ -76,6 +76,9 @@ public sealed partial class ScenarioRun
 
     public event Action? Changed;
 
+    /// <summary>Optional debugger barrier before a visible step can perform any action.</summary>
+    public Func<int, Task>? BeforeStep { get; init; }
+
     public ScenarioPlan Plan { get; }
 
     /// <summary>답할 사람 없이 시험하면, 제한 시간이 없는 일을 기다릴 시간. 사람이 보고 있으면 null.</summary>
@@ -293,6 +296,11 @@ public sealed partial class ScenarioRun
         try
         {
             if (_stop) throw Stopped();
+            if (BeforeStep != null)
+            {
+                await BeforeStep(index);
+                if (_stop) throw Stopped();
+            }
             if (step.Skip)
             {
                 if (!SkipLinksAreSafe()) throw new InvalidOperationException("SKIP requires existing connected loopback links.");

@@ -202,6 +202,55 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Debug_barrier_precedes_send_and_step_stops_before_reply()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        listener.Start();
+        var sample = Sample(listener.LocalEndpoint.ToString()!);
+        File.WriteAllText(Path.Combine(_root,"debug.json"),sample);
+        await using var session = new Session(_root,true);
+        await session.Initialize();
+        var report = await session.Call("tb_validate_all",new() { ["json"] = sample });
+        var args = new JsonObject { ["profile"]="debug.json", ["mode"]="test", ["scenario"]="T1",
+            ["confirm"]=true, ["profileRevision"]=report["profileRevision"]!.DeepClone(), ["breakpoints"]=new JsonArray("99") };
+        Assert.True((bool)(await session.RawCall("tb_run_start",args))["isError"]!);
+        args["breakpoints"] = new JsonArray("0");
+        var run = await session.Call("tb_run_start",args);
+        string id = (string)run["runId"]!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+        async Task<JsonNode> Pause(int expected)
+        {
+            while (true)
+            {
+                await Task.Delay(20,timeout.Token);
+                var status = await session.Call("tb_run_status",new() { ["runId"]=id });
+                Assert.Equal("running",(string?)status["state"]);
+                if (!(bool)status["paused"]!) continue;
+                Assert.Equal(expected,(int)status["currentStepIndex"]!);
+                return status;
+            }
+        }
+        var first = await Pause(0);
+        Assert.False(peer.GetStream().DataAvailable);
+        var step = new JsonObject { ["runId"]=id, ["action"]="step", ["pauseId"]=first["pauseId"]!.DeepClone() };
+        await session.Call("tb_debug_control",step);
+        var next = await Pause(1);
+        Assert.True(peer.GetStream().DataAvailable);
+        Assert.Single(next["steps"]!.AsArray());
+        Assert.True((bool)(await session.RawCall("tb_debug_control",step))["isError"]!);
+        await session.Call("tb_run_cancel",new() { ["runId"]=id });
+        JsonNode end;
+        do
+        {
+            await Task.Delay(20,timeout.Token);
+            end = await session.Call("tb_run_status",new() { ["runId"]=id });
+        } while ((string?)end["state"]=="running");
+        Assert.Equal("cancelled",(string?)end["state"]);
+        Assert.False((bool)end["paused"]!);
+    }
+
+    [Fact]
     public async Task Local_run_cancels_and_does_not_report_pass()
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
