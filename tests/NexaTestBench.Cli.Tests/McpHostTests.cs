@@ -10,6 +10,24 @@ public sealed class McpHostTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("work-mcp-test-").FullName;
     public void Dispose() => Directory.Delete(_root, true);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authoring_catalog_reports_real_capabilities_and_guide_compiles_offline(bool execution)
+    {
+        await using var session = new Session(_root, execution);
+        await session.Initialize();
+        var catalog = await session.Call("authoring_catalog", new());
+        var skill = Assert.Single(catalog["skills"]!.AsArray())!;
+        Assert.Equal("testbench-scenario", (string?)skill["skillId"]);
+        Assert.Equal(execution ? "tb_run_start" : null, (string?)skill["expectTool"]);
+        var guide = await session.Call((string)skill["guideTool"]!, new());
+        var result = await session.Call((string)skill["checkTool"]!, guide["example"]!.DeepClone().AsObject());
+        Assert.True((bool)result["valid"]!);
+        Assert.True((bool)result["workflowValid"]!);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
     [Fact]
     public async Task Stdio_initialize_and_tools_list_do_not_run_or_expose_run_by_default()
     {
@@ -26,7 +44,7 @@ public sealed class McpHostTests : IDisposable
         var tools = responses[1]["result"]!["tools"]!.AsArray();
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_validate");
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_workflow_export" && (bool)t["annotations"]!["readOnlyHint"]!);
-        foreach (string name in new[] { "tb_validate_draft", "tb_diagnose", "tb_retest_plan", "tb_import_native" })
+        foreach (string name in new[] { "authoring_catalog", "tb_authoring_guide", "tb_validate_draft", "tb_diagnose", "tb_retest_plan", "tb_import_native" })
             Assert.Contains(tools, t => (string?)t!["name"] == name && (bool)t["annotations"]!["readOnlyHint"]!);
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_start");
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_retest");

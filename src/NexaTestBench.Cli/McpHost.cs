@@ -79,7 +79,7 @@ internal static class McpHost
                     string requested = Text(p, "protocolVersion") ?? Version;
                     await Reply(id, new { protocolVersion = requested is "2024-11-05" or "2025-03-26" ? requested : Version,
                         capabilities = new { tools = new { listChanged = false } }, serverInfo = new { name = "NexaTestBench", version = TesterVersion.Current.ToString() },
-                        instructions = "Local scenario testbench (SECS/PLC). Inspect/validate/plan first. Draft creation requires approval. Execution is optional and loopback-only." });
+                        instructions = "Local scenario testbench (SECS/PLC). Read authoring_catalog for supported scenario guides. Inspect/validate/plan first. Draft creation requires approval. Execution is optional and loopback-only." });
                     continue;
                 }
                 if (method == "ping") { await Reply(id, new { }); continue; }
@@ -176,6 +176,8 @@ internal static class McpHost
         {
             object[] items =
             [
+                Tool("authoring_catalog", "Discover supported scenario formats and the available guide, validation and execution tools.", true, []),
+                Tool("tb_authoring_guide", "Get the TestBench scenario writing guide and an offline example for tb_validate_draft.", true, []),
                 Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, []),
                 Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, [], ("profile", "string"), ("json", "string")),
                 Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
@@ -205,6 +207,42 @@ internal static class McpHost
             CheckArguments(name, args);
             switch (name)
             {
+                case "authoring_catalog":
+                    return new
+                    {
+                        version = 1,
+                        skills = new[] { new {
+                            skillId = "testbench-scenario", version = "1.0", artifactKind = "scenario",
+                            format = ProfileFile.Schema, guideTool = "tb_authoring_guide", checkTool = "tb_validate_draft",
+                            expectTool = execution ? "tb_run_start" : null,
+                            executionPolicy = execution ? "approved-loopback-only" : "offline"
+                        } }
+                    };
+                case "tb_authoring_guide":
+                    return new
+                    {
+                        skillId = "testbench-scenario", version = "1.0",
+                        steps = new[]
+                        {
+                            "Inspect tb_profiles and the selected mode, participants and links. Use tb_import_native only for supported source pairs.",
+                            "Build a profile JSON string, not a standalone sequence. Keep participant, mode, message and scenario IDs consistent.",
+                            "Check every selected mode and scenario with tb_validate_draft. Require valid and workflowValid. Review all diagnostics.",
+                            "Use tb_create_draft only after approval, at a new path. Preview with tb_plan. Validation is not a runtime test."
+                        },
+                        example = new { mode = "test", scenario = "T1", json = """
+                            {
+                              "schema":"nexa-scenario/0.1","id":"example","name":"Status check",
+                              "participants":[{"id":"pc","name":"PC"},{"id":"eqp","name":"Device"}],
+                              "modes":[{"id":"test","name":"Test","target":["eqp"],"hide":[],"caution":false}],
+                              "links":[{"id":"cmd","name":"Command","client":"pc","server":"eqp","kind":"tcp","address":"127.0.0.1:7000"}],
+                              "signals":{},"messages":{"STAT":{"kind":"frame","title":"Status","fields":["Command"]}},
+                              "scenarios":[{"id":"T1","name":"Status","goal":"Check reply","steps":[
+                                {"t":0,"from":"pc","to":"eqp","msg":"STAT","frame":{"dir":"REQ","result":0,"body":"CMD"},"text":"Request"},
+                                {"t":0.4,"from":"eqp","to":"pc","reply":true,"msg":"STAT","frame":{"dir":"REP","result":0,"body":"ACK"},"text":"Reply","expect":"Reply","limit":"3초"}
+                              ]}]
+                            }
+                            """ }
+                    };
                 case "tb_profiles": return new { profiles = workspace.Profiles(stop) };
                 case "tb_validate":
                     ProfileReadResult read = Text(args, "json") is string json
@@ -261,7 +299,7 @@ internal static class McpHost
         {
             string[] allowed = name switch
             {
-                "tb_profiles" => [],
+                "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
                 "tb_validate_draft" => ["json", "mode", "scenario"],
