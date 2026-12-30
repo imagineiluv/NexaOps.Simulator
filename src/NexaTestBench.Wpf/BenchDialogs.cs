@@ -11,7 +11,7 @@ namespace NexaTestBench.Wpf;
 /// <summary>따로 뜨는 창이 함께 쓰는 모양. 테마, 글꼴, 버튼, 묻는 창을 한 곳에서 만든다.</summary>
 internal static class BenchDialogs
 {
-    /// <summary>창에 테마를 입힌다. 화면에 뜰 때는 자기를 연 창의 밝은 화면이나 어두운 화면을 따른다.</summary>
+    /// <summary>창에 테마를 입힌다. 화면에 뜰 때는 자기를 연 창의 밝은 화면이나 어두운 화면을 따르고, 크기를 바꿀 수 있는 창은 지난 자리에 뜬다.</summary>
     internal static void Dress(Window window)
     {
         window.FontFamily=new FontFamily("Malgun Gothic");window.FontSize=13;window.UseLayoutRounding=true;window.ShowInTaskbar=false;
@@ -19,6 +19,7 @@ internal static class BenchDialogs
         BenchTheme.Apply(window,false);
         window.SetResourceReference(Control.BackgroundProperty,"Surface");window.SetResourceReference(Control.ForegroundProperty,"Text");
         window.SourceInitialized+=(_,_)=>{if(window.Owner is { } owner)BenchTheme.Apply(window,BenchTheme.IsDark(owner));};
+        WindowPlaces.Follow(window);
     }
 
     internal static ButtonWidget Button(string text,Geometry? icon=null,Action? run=null,ButtonVariant variant=ButtonVariant.Secondary)

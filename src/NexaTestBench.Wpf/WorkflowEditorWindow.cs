@@ -45,6 +45,7 @@ internal sealed class WorkflowEditorWindow : Window
         _workspace=workspace;
         Title="NexaTestBench · 워크플로우 편집기";Width=1180;Height=800;MinWidth=960;MinHeight=620;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;FontFamily=new FontFamily("Malgun Gothic");FontSize=13;
+        WindowPlaces.Follow(this);
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         BenchTheme.Apply(this,false);
         SetResourceReference(BackgroundProperty,"Surface");SetResourceReference(ForegroundProperty,"Text");
