@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NexaEmulator.Desktop;
+using NexaEmulator.Runtime;
+using NexaEmulator.Tags;
 using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
@@ -30,6 +35,7 @@ namespace NexaEmulator.Tests
             "SaveWithErrors" => Questions.SaveWithErrors(new[] { "A: 포트 겹침" }),
             "SaveWithoutComments" => Questions.SaveWithoutComments(),
             "SaveSettings" => Questions.SaveSettings(),
+            "Restart" => RestartQuestion(),
             _ => Questions.Crash(new InvalidOperationException("시험")),
         };
 
@@ -42,6 +48,7 @@ namespace NexaEmulator.Tests
         [InlineData("SaveAndRun", DialogAnswer.Accept, DialogAnswer.Cancel)]
         [InlineData("DeleteWorkflow", DialogAnswer.Cancel, DialogAnswer.Cancel)]
         [InlineData("SaveWithErrors", DialogAnswer.Cancel, DialogAnswer.Cancel)]
+        [InlineData("Restart", DialogAnswer.Cancel, DialogAnswer.Cancel)]
         [InlineData("SaveWithoutComments", DialogAnswer.Accept, DialogAnswer.Cancel)]
         [InlineData("SaveSettings", DialogAnswer.Accept, DialogAnswer.Cancel)]
         [InlineData("Crash", DialogAnswer.Accept, DialogAnswer.Accept)]
@@ -51,6 +58,37 @@ namespace NexaEmulator.Tests
             Assert.Equal(escape, Answer(null, Make(name), window => AccessKeyManager.ProcessKey(PresentationSource.FromVisual(window), "\x001B", false)));
             Assert.Equal(escape, Answer(null, Make(name), window => window.Close()));
         });
+
+        private static PlcDevice Device() => new PlcDevice("A", IPAddress.Loopback, 0, TagCatalog.Load(TestSupport.Sample("EQ01_PLC_MAP.xml"), null, null));
+
+        private static DialogQuestion RestartQuestion()
+        {
+            var device = Device();
+            device.WriteItem("EQ_STATUS", "MODE", "1");
+            return Questions.Restart(new[] { device })!;
+        }
+
+        /// <summary>다시 시작은 잃는 것이 있을 때만, 몇 개인지 보이고 묻는다.</summary>
+        [Fact]
+        public async Task Restarting_tells_how_many_links_and_values_are_lost()
+        {
+            await using var device = Device();
+            var devices = new[] { device };
+            await device.StartAsync();
+            Assert.Null(Questions.Restart(Array.Empty<PlcDevice>()));
+            Assert.Null(Questions.Restart(devices)); // 붙은 클라이언트도 값도 없다.
+
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, device.LocalEndPoint!.Port);
+            await TestSupport.EventuallyAsync(() => device.ConnectedClientCount == 1, "클라이언트가 붙지 않았다");
+            Assert.Equal("클라이언트 연결 1개 끊김.", Questions.Restart(devices)!.Detail);
+
+            device.WriteItem("EQ_STATUS", "MODE", "1");
+            device.WriteItem("LOT_START_REQ", "QTY", "25");
+            var detail = Questions.Restart(devices)!.Detail!;
+            Assert.StartsWith("클라이언트 연결 1개 끊김." + Environment.NewLine + "메모리 값 2개 사라짐.", detail);
+            Assert.Contains("'상태 저장'", detail);
+        }
 
         [Fact]
         public void Deleting_tells_what_else_is_lost()
