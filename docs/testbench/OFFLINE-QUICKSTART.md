@@ -18,3 +18,6 @@
 - [오프라인 리허설](docs/testbench/offline-rehearsal.md)
 - [MCP 가져오기](docs/testbench/mcp-native-import.md) · [진단과 재시험](docs/testbench/mcp-diagnosis-retest.md)
 - [개발 HCM 검증 체크리스트](docs/testbench/hcm-acceptance-checklist.md)
+
+- [워크플로우 그룹과 시나리오 제외](docs/testbench/workflow-groups-wpf.md)
+- [단계 스킵과 미확인 판정](docs/testbench/safe-step-skip-wpf.md)

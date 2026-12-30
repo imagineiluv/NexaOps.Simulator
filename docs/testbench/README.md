@@ -70,3 +70,6 @@ See [offline installation verification, synthetic soak and evidence policy](OPER
 - [설정 호환성 사전 검사](native-config-preflight-wpf.md): 불러온 원본 YAML의 선택 장치/연결을 읽기 전용으로 평가하며 모든 네이티브 동작이 이식됐다는 뜻이 아닙니다.
 - [오프라인 리허설](offline-rehearsal.md): 실제 계획의 중단점·단계 이동·계속 진행; 실시간 통신을 중단하거나 T3 등 프로토콜 타이밍을 바꾸지 않습니다.
 - [폐쇄망 배포본 시작 가이드](OFFLINE-QUICKSTART.md).
+
+- [워크플로우 그룹 및 시나리오 제외](workflow-groups-wpf.md): 그룹 단위 필터·실행, 선택적 전체 시나리오 제외, 미실행/미확인 분리.
+- [안전한 단계 스킵](safe-step-skip.md) · [WPF 단계 스킵](safe-step-skip-wpf.md): 정보성 표시 단계만 허용하고 필수 통신·타이밍·수동 확인은 제외할 수 없습니다.
