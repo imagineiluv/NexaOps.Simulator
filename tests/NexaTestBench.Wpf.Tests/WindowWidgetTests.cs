@@ -1,0 +1,120 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NexaFramework.Design.Wpf;
+using Xunit;
+
+namespace NexaTestBench.Wpf.Tests;
+
+public sealed class WindowWidgetTests
+{
+    [Fact]
+    public void Workflow_tab_buttons_are_widgets_except_the_connection_cards()=>WithWindow((window,_,root)=>
+    {
+        window.SelectTab(1);EmulatorShellTests.Arrange(root,1280,800);
+        var buttons=OnScreen(root).OfType<Button>().ToArray();
+        Assert.True(buttons.OfType<ButtonWidget>().Count()>=12);
+        var plain=buttons.Where(b=>b is not ButtonWidget).ToArray();
+        Assert.All(plain,b=>Assert.Equal("연결 상세 열기",b.ToolTip));
+        Assert.Equal(Assert.IsAssignableFrom<BenchViewModel>(window.DataContext).Links.Count(),plain.Length);
+    });
+
+    [Theory]
+    [InlineData(1280,800,false)]
+    [InlineData(1040,700,true)]
+    public void Buttons_without_text_say_what_they_do(int width,int height,bool authorToolsFold)=>WithWindow((window,_,root)=>
+    {
+        var tools=Assert.IsType<StackPanel>(window.FindName("AuthorTools"));
+        tools.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        EmulatorShellTests.Arrange(root,width,height);EmulatorShellTests.Arrange(root,width,height);
+        Assert.All(tools.Children.OfType<ButtonWidget>(),b=>Assert.Equal(authorToolsFold,b.Content is null));
+        var iconOnly=EmulatorShellTests.Descendants(root).Concat(OnScreen(root)).Distinct().OfType<ButtonWidget>().Where(b=>b.Content is null or "").ToArray();
+        Assert.True(iconOnly.Length>=8);
+        Assert.All(iconOnly,b=>
+        {
+            Assert.NotNull(b.Icon);
+            Assert.False(string.IsNullOrWhiteSpace(b.ToolTip as string),$"{b.Name}: 풍선 도움말이 없습니다.");
+            Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(b)),$"{b.Name}: 화면 읽기 이름이 없습니다.");
+        });
+        // 시험을 시작하고 멈추는 단추는 좁아도 글자가 남는다.
+        foreach(string name in new[]{"RunMenuButton","StopRunButton","StartRunButton"})
+        {
+            var button=Assert.IsType<ButtonWidget>(window.FindName(name));
+            Assert.NotNull(button.Content);
+            var corner=button.TranslatePoint(new Point(button.ActualWidth,0),root);
+            Assert.True(button.ActualWidth>45&&corner.X<=width,$"{name}: {corner.X} / {width}");
+        }
+    });
+
+    [Fact]
+    public void Header_icon_is_the_app_icon_without_a_tile_behind_it()=>WithWindow((window,_,_)=>
+    {
+        var icon=Assert.IsType<Image>(window.FindName("AppIcon"));
+        Assert.True(Assert.IsAssignableFrom<BitmapSource>(icon.Source).PixelWidth>=64);
+        Assert.IsAssignableFrom<Panel>(icon.Parent);
+        Assert.NotNull(window.Icon);
+    });
+
+    [Fact]
+    public void Batch_exclusion_row_shows_only_while_something_is_excluded()=>WithWindow((window,vm,root)=>
+    {
+        var row=Assert.IsType<DockPanel>(window.FindName("SkipRow"));
+        Assert.Equal(Visibility.Collapsed,row.Visibility);
+        Assert.True(vm.SetScenarioSkipped(vm.Scenarios[1].Id,true));EmulatorShellTests.Arrange(root,1280,800);
+        Assert.Equal(Visibility.Visible,row.Visibility);
+        vm.ClearScenarioSkips();EmulatorShellTests.Arrange(root,1280,800);
+        Assert.Equal(Visibility.Collapsed,row.Visibility);
+    });
+
+    [Fact]
+    public void Theme_switch_reaches_the_widgets()=>WithWindow((window,_,root)=>
+    {
+        var button=Assert.IsType<ButtonWidget>(window.FindName("RunMenuButton"));
+        Color Text(){EmulatorShellTests.Arrange(root,1280,800);return Assert.IsType<SolidColorBrush>(button.Foreground).Color;}
+        window.SetDark(false);var light=Text();
+        window.SetDark(true);var dark=Text();
+        Assert.True(light.R<90&&dark.R>165,$"밝은 화면 {light}, 어두운 화면 {dark}");
+        Assert.Single(window.Resources.MergedDictionaries.OfType<NexaTheme>());
+    });
+
+    [Fact]
+    public void Repeat_dialog_explains_a_wrong_count_and_stays_open()=>PreviewTests.OnSta(()=>
+    {
+        var dialog=new RepeatDialog(false);
+        foreach(string wrong in new[]{"","1","101","다섯"})
+        {
+            dialog.Input.Text=wrong;
+            Assert.False(dialog.Accept());Assert.True(dialog.Field.HasError);Assert.Equal(0,dialog.Count);
+        }
+        dialog.Input.Text="7";
+        Assert.False(dialog.Field.HasError);
+        Assert.True(dialog.Accept());Assert.Equal(7,dialog.Count);
+        Assert.True(dialog.StartButton.IsDefault&&dialog.CancelButton.IsCancel);
+        dialog.Close();
+    });
+
+    private static IEnumerable<DependencyObject> OnScreen(DependencyObject root)
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);yield return child;
+            foreach(var below in OnScreen(child))yield return below;
+        }
+    }
+    private static void WithWindow(Action<MainWindow,BenchViewModel,FrameworkElement> check)=>PreviewTests.OnSta(()=>
+    {
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+        try
+        {
+            var vm=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new Exception("No live link"),a=>a());
+            var window=new MainWindow(vm);window.SelectScenario();
+            var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1280,800);
+            check(window,vm,root);
+            vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
+        }
+        finally{Directory.Delete(folder,true);}
+    });
+}

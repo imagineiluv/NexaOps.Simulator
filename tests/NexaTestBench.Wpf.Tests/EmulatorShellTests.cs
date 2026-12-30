@@ -35,10 +35,10 @@ public sealed class EmulatorShellTests
                 var nav=Assert.IsType<ListBox>(window.FindName("WorkflowList"));
                 Assert.Same(window.FindResource("Nx.CardList"),nav.Style);
                 Assert.Equal(3,Assert.IsType<TabControl>(window.FindName("InspectorTabs")).Items.Count);
-                Assert.True(Assert.IsType<Button>(window.FindName("StartRunButton")).ActualWidth>45);
+                Assert.True(Assert.IsAssignableFrom<Button>(window.FindName("StartRunButton")).ActualWidth>45);
                 Capture(root,$"shell-{w}x{h}-{(dark?"dark":"light")}",w,h);
             }
-            var open=Assert.IsType<Button>(window.FindName("EvidenceToggle"));
+            var open=Assert.IsAssignableFrom<Button>(window.FindName("EvidenceToggle"));
             open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Arrange(root,1280,800);
             Assert.Equal(Visibility.Visible,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
@@ -64,19 +64,19 @@ public sealed class EmulatorShellTests
             var visible=vm.VisibleScenarios.Select(s=>s.Id).ToArray();
             var target=vm.VisibleScenarios.Skip(1).First();
             Assert.IsType<TextBox>(window.FindName("ScenarioSearch")).Text=target.Id;
-            Assert.IsType<Button>(window.FindName("ScenarioSearchButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsAssignableFrom<Button>(window.FindName("ScenarioSearchButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(target.Id,vm.Scenario!.Id);Assert.Equal(ScenarioGroupKind.All,vm.GroupFilter.Kind);
             Assert.Equal(visible,vm.VisibleScenarios.Select(s=>s.Id));Assert.Empty(vm.SkippedScenarioIds);
-            Assert.IsType<Button>(window.FindName("ValidateButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsAssignableFrom<Button>(window.FindName("ValidateButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Contains("검사 통과",vm.Notice);Assert.Null(vm.Record);
-            string[] runCommands=Assert.IsType<Button>(window.FindName("RunMenuButton")).ContextMenu.Items.OfType<MenuItem>().Select(i=>(string)i.Header).ToArray();
+            string[] runCommands=Assert.IsAssignableFrom<Button>(window.FindName("RunMenuButton")).ContextMenu.Items.OfType<MenuItem>().Select(i=>(string)i.Header).ToArray();
             Assert.Contains("반복 시험",runCommands);Assert.Contains("이어서 시험",runCommands);Assert.Contains("그룹 전체 시험",runCommands);
             Assert.Contains("배치 결과",runCommands);Assert.Contains("오프라인 리허설 (중단점)",runCommands);
-            string[] appCommands=Assert.IsType<Button>(window.FindName("AppMenuButton")).ContextMenu.Items.OfType<MenuItem>().Select(i=>(string)i.Header).ToArray();
+            string[] appCommands=Assert.IsAssignableFrom<Button>(window.FindName("AppMenuButton")).ContextMenu.Items.OfType<MenuItem>().Select(i=>(string)i.Header).ToArray();
             Assert.Contains("새 프로필",appCommands);Assert.Contains("Framework 워크플로우 내보내기",appCommands);Assert.Contains("로그 재생",appCommands);
             foreach(var scenario in vm.VisibleScenarios)Assert.True(vm.SetScenarioSkipped(scenario.Id,true));
             vm.RunGroupAsync().GetAwaiter().GetResult();Assert.Null(vm.Record);
-            var batch=Assert.IsType<Button>(window.FindName("BatchSummaryButton"));
+            var batch=Assert.IsAssignableFrom<Button>(window.FindName("BatchSummaryButton"));
             Assert.Equal(Visibility.Visible,batch.Visibility);Assert.Contains("Not Run",Assert.IsType<TextBlock>(batch.Content).Text);
             vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
         }
@@ -140,7 +140,7 @@ public sealed class EmulatorShellTests
             var canvas=Assert.IsType<WorkflowCanvas>(window.FindName("ScenarioCanvas"));
             var view=Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport"));
             MainWindow.UpdateCanvasViewport(view,canvas);
-            Assert.IsType<Button>(window.FindName("FitCanvasButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsAssignableFrom<Button>(window.FindName("FitCanvasButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Arrange(root,960,620);
             Assert.All(canvas.Model!.Nodes,node=>
             {
@@ -161,13 +161,13 @@ public sealed class EmulatorShellTests
         }
         finally{Directory.Delete(folder,true);}
     });
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    internal static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         yield return root;
         foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
             foreach(var next in Descendants(child))yield return next;
     }
-    private static void Arrange(FrameworkElement root,int w,int h){root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();}
+    internal static void Arrange(FrameworkElement root,int w,int h){root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();}
     private static void Capture(FrameworkElement root,string name,int w,int h)
     {
         if(Environment.GetEnvironmentVariable("NEXA_EMULATOR_SHELL_CAPTURE") is not {Length:>0} folder)return;

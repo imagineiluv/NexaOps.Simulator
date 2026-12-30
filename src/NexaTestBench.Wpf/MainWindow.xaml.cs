@@ -7,6 +7,8 @@ using NexaTestBench.Core;
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Controls;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
 
 namespace NexaTestBench.Wpf;
 
@@ -67,7 +69,7 @@ public partial class MainWindow : Window
         bool available=Model.Plan?.Scenario.Wave is {Count:>0};
         bool visible=available&&_waveOpen;
         FoldWaveButton.Visibility=available?Visibility.Visible:Visibility.Collapsed;
-        FoldWaveButton.Content=visible?"신호 차트 접기":"신호 차트 펼치기";
+        FoldWaveButton.Icon=visible?Icons.ChevronDown:Icons.ChevronRight;Say(FoldWaveButton,visible?"신호 차트 접기":"신호 차트 펼치기");
         SignalTab.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
         if(!visible&&LowerPresentation.SelectedIndex==0)LowerPresentation.SelectedIndex=1;
     }
@@ -107,20 +109,26 @@ public partial class MainWindow : Window
     private void First(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(int.MinValue+1000000); }
     private void Previous(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(-1); }
     private void Next(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(1); }
-    private void StopPreview() { _play.Stop(); PlayButton.Content = "재생"; }
+    private void StopPreview() { _play.Stop(); PlayButton.Icon = Icons.Play; Say(PlayButton, "미리보기 재생"); }
+    /// <summary>아이콘 단추의 풍선 도움말과 읽어 주는 이름을 함께 바꾼다.</summary>
+    private static void Say(ButtonWidget button, string text)
+    {
+        button.ToolTip = text;
+        System.Windows.Automation.AutomationProperties.SetName(button, text);
+    }
     private void Play(object sender, RoutedEventArgs e)
     {
         if (!Model.CanChangeSelection) return;
         if (_play.IsEnabled) { StopPreview(); return; }
         if (Model.Rows.Count == 0) return;
         if (Model.SelectedRow?.Number == Model.Rows.Count) Model.Move(-Model.Rows.Count);
-        _play.Start(); PlayButton.Content = "정지";
+        _play.Start(); PlayButton.Icon = BenchIcons.Pause; Say(PlayButton, "미리보기 멈춤");
     }
     private void Speed(object sender, RoutedEventArgs e)
     {
         _speed = _speed == 1 ? 2 : _speed == 2 ? .5 : 1;
         _play.Interval = TimeSpan.FromMilliseconds(1500 / _speed);
-        SpeedButton.Content = $"속도 {_speed:g}배";
+        SpeedButton.Content = $"{_speed:g}배"; System.Windows.Automation.AutomationProperties.SetName(SpeedButton, $"미리보기 속도 {_speed:g}배");
     }
 
     internal void SetDark(bool dark) { _dark=dark;ApplyTheme(); }
@@ -134,6 +142,7 @@ public partial class MainWindow : Window
     private void ApplyTheme()
     {
         BenchTheme.Apply(this,_dark);
+        ThemeButton.Icon=_dark?BenchIcons.Sun:BenchIcons.Moon;Say(ThemeButton,_dark?"밝은 화면으로":"어두운 화면으로");
         ScenarioCanvas.Redraw();
         InvalidateVisual();
         ScenarioSequence.InvalidateVisual();ScenarioSignals.InvalidateVisual();
@@ -141,15 +150,8 @@ public partial class MainWindow : Window
     private async void StartRun(object sender,RoutedEventArgs e) { StopPreview(); await Model.StartAsync(); }
     private async void RepeatRun(object sender,RoutedEventArgs e)
     {
-        var dialog=new Window {Title="반복 시험",Width=330,Height=190,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-        var input=new TextBox {Text="5",Margin=new Thickness(12)};
-        var stack=new StackPanel();
-        stack.Children.Add(new TextBlock{Text="반복 횟수 (2~100, NG 발생 시 중지)",Margin=new Thickness(12,6,12,0)});
-        stack.Children.Add(input);
-        var run=new Button{Content="시작",IsDefault=true};
-        run.Click+=(_,_)=>{if(int.TryParse(input.Text,out int count)&&count is >=2 and <=100)dialog.DialogResult=true;};
-        stack.Children.Add(run);dialog.Content=stack;
-        if(dialog.ShowDialog()==true && int.TryParse(input.Text,out int count)) {StopPreview();await Model.RepeatAsync(count);}
+        var dialog=new RepeatDialog(_dark){Owner=this};
+        if(dialog.ShowDialog()==true) {StopPreview();await Model.RepeatAsync(dialog.Count);}
     }
     private async void SeriesRun(object sender,RoutedEventArgs e)
     {

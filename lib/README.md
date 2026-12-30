@@ -8,6 +8,7 @@
 | `NexaFramework/NexaFramework.Workflow.dll` | NexaFramework `NexaFramework.Workflow` (net48) | 2.0.0-preview.1, 커밋 `48ad2df9bdaf1ff26f48d68352a0e13b617e2802` | `806b2ed869aba0fe1ee67f6c8cdda9d55ce98f2f34cba915d768899b834ea9d0` |
 | `NexaFramework/NexaFramework.Design.Core.dll` | NexaFramework `src/NexaFramework.Design.Core` (netstandard2.0) | 0.1.0-preview.1, 커밋 `2e4fc70aa06b6273e53f46b0addcc6a0a3f4c403`(PR #1122) | `3f515115f5e88293a6b47b28e18e07a9b7eeaa21ae745eda8d8424879196a737` |
 | `NexaFramework/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net48) | 위와 같다 | `36d5453491ef27e813b72229206d44d597ceaefa80c15fc0a1321b8ad3340687` |
+| `NexaFramework/net10.0-windows/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net10.0-windows) | 위와 같다 | `97b0b2573e8bc7f7e9f1062295cd10bc43dec645284c84439a170651ea2205b4` |
 | `NexaGEM/NexaGEM.Abstractions.dll` | NexaGEM `src/NexaGEM.Abstractions` (netstandard2.0) | 0.1.0, 커밋 `995181f111060cef06b53e68654c7874ce4ef395`(PR #18) | `687d38b524e92129ef2ede1b70a87d1462a3ef58f706d2a6ca03ad1697c5db4b` |
 | `NexaGEM/NexaGEM.SecsCore.dll` | NexaGEM `src/NexaGEM.SecsCore` (netstandard2.0) | 위와 같다 | `edf42819315f655ed1bf8241ef7c28ba8791afcfa71cfbf518704d8371daab21` |
 
@@ -52,7 +53,7 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
 
 ## NexaFramework.Design.Wpf, NexaFramework.Design.Core
 
-- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. PLC 에뮬레이터와 SECS 시뮬레이터의 모든 창이 쓴다. 두 제품이 같이 쓰는 도움말 창(`HelpWindow`) 등은 `NexaOps.Common.Wpf`에 있다.
+- 화면 모양(테마, 기본 컨트롤, `FormFieldWidget`, `DialogWidget` 등)과 ViewModel 도우미. PLC 에뮬레이터와 SECS 시뮬레이터의 모든 창이 쓴다. NexaTestBench는 .NET 10 앱이라 같은 커밋을 net10.0-windows로 빌드한 `net10.0-windows/NexaFramework.Design.Wpf.dll`을 쓰고, `NexaFramework.Design.Core.dll`은 같은 파일을 쓴다. 두 제품이 같이 쓰는 도움말 창(`HelpWindow`) 등은 `NexaOps.Common.Wpf`에 있다.
 - 더 필요한 패키지는 없다. 두 DLL이면 된다.
 - 다시 만들기(.NET SDK 10.0.4xx, NexaFramework 작업 폴더에서):
 
@@ -60,7 +61,7 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
   dotnet build src/NexaFramework.Design.Wpf/NexaFramework.Design.Wpf.csproj -c Release -f net48 -p:DebugType=None -p:DebugSymbols=false -o <폴더>
   ```
 
-  `<폴더>`에서 `NexaFramework.Design.Wpf.dll`과 `NexaFramework.Design.Core.dll`만 꺼낸다.
+  `<폴더>`에서 `NexaFramework.Design.Wpf.dll`과 `NexaFramework.Design.Core.dll`만 꺼낸다. NexaTestBench용은 `-f net10.0-windows`로 바꿔 빌드하고 `NexaFramework.Design.Wpf.dll`만 꺼낸다. 두 DLL은 같은 커밋으로 맞춘다.
 
 ## NexaGEM.SecsCore, NexaGEM.Abstractions
 

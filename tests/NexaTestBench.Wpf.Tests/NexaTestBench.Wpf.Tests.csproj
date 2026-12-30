@@ -11,4 +11,8 @@
     <ProjectReference Include="../../src/NexaTestBench.Wpf/NexaTestBench.Wpf.csproj" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Reference Include="NexaFramework.Design.Core"><HintPath>../../lib/NexaFramework/NexaFramework.Design.Core.dll</HintPath></Reference>
+    <Reference Include="NexaFramework.Design.Wpf"><HintPath>../../lib/NexaFramework/net10.0-windows/NexaFramework.Design.Wpf.dll</HintPath></Reference>
+  </ItemGroup>
 </Project>

@@ -54,7 +54,8 @@ public sealed partial class BenchViewModel
     public IReadOnlyList<string> SkippedScenarioIds=>Scenarios.Where(scenario=>_batchSkips.Contains(scenario.Id)).Select(scenario=>scenario.Id).ToArray();
     public string SkippedIdsText=>SkippedScenarioIds.Count==0?"제외 없음":string.Join(", ",SkippedScenarioIds);
     public string SkipSummary=>$"배치 제외: 모드 {SkippedScenarioIds.Count}개 / 표시 그룹 {VisibleScenarios.Count(scenario=>IsScenarioSkipped(scenario.Id))}개";
-    public bool CanClearScenarioSkips=>CanChangeSelection&&_batchSkips.Count>0;
+    public bool HasScenarioSkips=>_batchSkips.Count>0;
+    public bool CanClearScenarioSkips=>CanChangeSelection&&HasScenarioSkips;
     public ScenarioBatchSummary? LastBatch=>_lastBatch;
     public bool HasBatchSummary=>LastBatch is not null;
     public string BatchSummaryText=>LastBatch is { } batch?$"{batch.Counts} · {batch.Status}":"";
@@ -80,7 +81,7 @@ public sealed partial class BenchViewModel
         NotifyMany(nameof(GroupOptions),nameof(GroupFilter),nameof(VisibleScenarios),nameof(LastBatch),nameof(BatchSummaryText),nameof(HasBatchSummary));
         NotifySkipState();
     }
-    private void NotifySkipState()=>NotifyMany(nameof(SkippedScenarioIds),nameof(SkippedIdsText),nameof(SkipSummary),nameof(CanClearScenarioSkips),
+    private void NotifySkipState()=>NotifyMany(nameof(SkippedScenarioIds),nameof(SkippedIdsText),nameof(SkipSummary),nameof(HasScenarioSkips),nameof(CanClearScenarioSkips),
         nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton));
 
     private Scenario[] RemainingScenarios()=>VisibleScenarios.SkipWhile(scenario=>scenario!=Scenario).ToArray();

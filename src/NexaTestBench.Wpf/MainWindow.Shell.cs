@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media.Imaging;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Wpf;
@@ -21,6 +23,9 @@ public partial class MainWindow
     private void InitializeShell()
     {
         AppVersion.Text=TesterVersion.Current;
+        // .ico에서 가장 큰 그림을 골라 줄인다. 그냥 쓰면 작은 그림을 늘려 흐려진다.
+        AppIcon.Source=BitmapDecoder.Create(new Uri("pack://application:,,,/NexaTestBench.Wpf;component/Assets/TestBench.ico"),BitmapCreateOptions.None,BitmapCacheOption.OnLoad)
+            .Frames.MaxBy(frame=>frame.PixelWidth);
         NoticeButton.Visibility=string.IsNullOrWhiteSpace(Model.Notice)?Visibility.Collapsed:Visibility.Visible;
         RefreshWorkflowList();
         Model.PropertyChanged+=(_,e)=>
@@ -98,7 +103,7 @@ public partial class MainWindow
         WaveSplitterRow.Height=expanded?GridLength.Auto:new GridLength(0);
         WaveRow.Height=expanded?new GridLength(_lastEvidenceRatio,GridUnitType.Star):GridLength.Auto;
         WorkflowCanvasRow.Height=new GridLength(expanded?1-_lastEvidenceRatio:1,GridUnitType.Star);
-        EvidenceToggle.Content=expanded?"▾ 통신 로그 / 결과 / 신호":"▸ 통신 로그 / 결과 / 신호";
+        EvidenceToggle.Icon=expanded?Icons.ChevronDown:Icons.ChevronRight;
         System.Windows.Automation.AutomationProperties.SetName(EvidenceToggle,expanded?"통신 근거 접기":"통신 근거 펼치기");
     }
     private void SaveShellLayout()
