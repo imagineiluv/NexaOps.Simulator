@@ -32,7 +32,16 @@ internal static class RecordFile
                     step.Content is { } content ? new ContentData([.. content.Rows.Select(Pair)], [.. content.Raw.Select(Pair)]) : null))], run.Version))], session.Imported ? true : null);
         string temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(data, Options), Utf8);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (UnauthorizedAccessException) when (File.Exists(path))
+        {
+            // Windows는 다른 프로그램이 잡고 있는 파일도 권한 없음이라고 한다. 직접 열어 보면 진짜 사유가 나온다.
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            throw;
+        }
     }
 
     /// <summary><see cref="RunBook.RecordIn"/>을 보라.</summary>

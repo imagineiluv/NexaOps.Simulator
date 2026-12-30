@@ -82,6 +82,49 @@ public sealed class ResultTests
         finally { Directory.Delete(folder,true); }
     });
 
+    [Fact]
+    public void Closing_asks_before_a_result_that_was_not_saved_is_lost() => PreviewTests.OnSta(() =>
+    {
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")), records=Path.Combine(folder,"records");
+        Directory.CreateDirectory(folder);
+        var dispatcher=Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        try
+        {
+            // 기록 폴더와 같은 이름의 파일이 있어 기록을 저장하지 못한다.
+            File.WriteAllText(records,"");
+            var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>new ReplyFake(dispatcher),action=>action());
+            var window=new MainWindow(model);
+            bool closed=false,agree=true;
+            var asked=new List<string>();
+            window.Closed+=(_,_)=>closed=true;
+            model.Confirm=(title,_)=>{asked.Add(title);return agree;};
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="my-cim");
+            model.Scenario=model.Scenarios.First(s=>s.Id=="T1");
+            model.Connect(model.Links.First(row=>row.Item.Setup.Link.Id=="cmd"));
+            Task run=model.StartAsync();
+            RunTests.Wait(()=>run.IsCompleted);
+            Assert.True(model.Record!.IsOver);
+            Assert.StartsWith("시험 기록을 저장하지 못했습니다.",model.Notice);
+
+            agree=false;
+            asked.Clear();
+            window.Close();
+            RunTests.Settle();
+            Assert.Equal(["저장하지 않고 닫기"],asked);
+            Assert.False(closed);
+
+            // 사유를 해결하고 다시 닫으면 저장한 뒤 묻지 않고 닫는다.
+            File.Delete(records);
+            asked.Clear();
+            window.Close();
+            RunTests.Wait(()=>closed);
+            Assert.Empty(asked);
+            Assert.Single(Directory.GetFiles(records,"*.json"));
+        }
+        finally { Directory.Delete(folder,true); }
+    });
+
     private sealed class ReplyFake(Dispatcher dispatcher):IMessageLink
     {
         public int Sends {get;private set;}

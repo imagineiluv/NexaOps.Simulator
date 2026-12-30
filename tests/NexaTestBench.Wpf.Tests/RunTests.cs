@@ -73,7 +73,10 @@ public sealed class RunTests
         finally { Directory.Delete(folder,true); }
     });
 
-    private static void Wait(Func<bool> done)
+    /// <summary>이미 줄 선 화면 일을 모두 한다.</summary>
+    internal static void Settle()=>Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+
+    internal static void Wait(Func<bool> done)
     {
         var frame=new DispatcherFrame();
         DateTime end=DateTime.UtcNow.AddSeconds(15);

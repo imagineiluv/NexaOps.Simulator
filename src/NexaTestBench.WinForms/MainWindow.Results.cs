@@ -184,6 +184,21 @@ internal sealed partial class MainWindow
         return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
     }
 
+    /// <summary>저장하지 못한 결과를 한 번 더 저장해 보고, 그래도 남으면 버리고 닫을지 묻는다. 닫아도 되면 true.</summary>
+    private bool MayLoseUnsaved()
+    {
+        SaveEdited();
+        string? problem = null;
+        foreach (RunSession session in _book.Unsaved) problem = _book.Save(session) ?? problem;
+        IReadOnlyList<RunSession> unsaved = _book.Unsaved;
+        if (problem is null || unsaved.Count == 0) return true;
+        ShowNotice(problem, VisualTone.Danger);
+        using var card = new QuestionCard($"저장하지 못한 시험 기록이 {unsaved.Count}개 있습니다. 저장하지 않고 닫을까요?", $"{problem}\n마지막 저장 뒤의 내용은 사라집니다. 사유를 해결한 뒤 다시 닫으면 저장합니다.",
+            [.. unsaved.Select((session, index) => new PropertyListItem(index == 0 ? "시험 기록" : string.Empty, $"{session.Name} · 시험 {session.Runs.Count}번"))],
+            [], "저장하지 않고 닫기") { IsDangerous = true };
+        return Ask(card);
+    }
+
     /// <summary>다른 PC나 명령줄에서 시험한 기록의 사본을 만들고 연다. 가져오지 못하면 까닭을 알리고 보던 것을 그대로 둔다. 통신 기록만 빠졌으면 연 다음에 알린다.</summary>
     internal bool ImportRecord(string path)
     {

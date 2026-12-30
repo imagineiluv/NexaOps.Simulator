@@ -22,6 +22,9 @@ public sealed class RunSession
     /// <summary>저장한 파일. 아직 저장하지 않았으면 null.</summary>
     public string? File { get; internal set; }
 
+    /// <summary>마지막 저장이 실패해, 파일에 없는 내용이 있는지 알려 준다.</summary>
+    public bool IsUnsaved { get; internal set; }
+
     /// <summary>같은 분에 만든 기록 가운데 몇 번째인지. 처음이면 1.</summary>
     public int Twin { get; internal set; } = 1;
 

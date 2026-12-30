@@ -20,6 +20,9 @@ public sealed class RunBook(string? folder = null, TimeProvider? time = null)
 
     public string? Folder => folder;
 
+    /// <summary>시험한 결과가 있는데 저장하지 못한 기록. 테스터를 닫으면 그 결과가 사라진다.</summary>
+    public IReadOnlyList<RunSession> Unsaved => [.. _sessions.Where(session => session.IsUnsaved && session.Runs.Count > 0)];
+
     /// <summary>폴더에 저장한 기록을 읽는다. 읽지 못한 파일은 까닭을 돌려준다.</summary>
     /// <param name="known">지금 연 프로필. 글자까지 같은 프로필로 시험한 기록은 이 프로필을 쓴다.</param>
     public IReadOnlyList<string> Load(IEnumerable<Profile> known)
@@ -104,11 +107,13 @@ public sealed class RunBook(string? folder = null, TimeProvider? time = null)
             Directory.CreateDirectory(folder);
             session.File ??= FreeName(session);
             RecordFile.Write(session, session.File);
+            session.IsUnsaved = false;
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return $"시험 기록을 저장하지 못했습니다. {error.Message}";
+            session.IsUnsaved = true;
+            return $"시험 기록을 저장하지 못했습니다. {FileTrouble.Of(error, "다시 저장")}";
         }
     }
 
