@@ -50,6 +50,24 @@ public sealed class WindowWidgetTests
     });
 
     [Fact]
+    public void Every_icon_is_its_own_picture()
+    {
+        var pictures=typeof(BenchIcons).GetProperties().Select(p=>(p.Name,Shape:((Geometry)p.GetValue(null)!).GetFlattenedPathGeometry().ToString())).ToArray();
+        // 처음/이전처럼 점을 다른 순서로 적은 같은 그림도 잡도록 그림이 지나는 자리로 견준다.
+        var drawn=pictures.Select(p=>(p.Name,Dots:Dots(Geometry.Parse(p.Shape)))).ToArray();
+        for(int a=0;a<drawn.Length;a++)for(int b=a+1;b<drawn.Length;b++)
+        {
+            int differ=drawn[a].Dots.Zip(drawn[b].Dots).Count(pair=>pair.First!=pair.Second);
+            Assert.True(differ>=12,$"{drawn[a].Name} / {drawn[b].Name}: 다른 자리 {differ}곳");
+        }
+        static bool[] Dots(Geometry shape)
+        {
+            var pen=new Pen(Brushes.Black,1.6);
+            return [..from y in Enumerable.Range(0,24) from x in Enumerable.Range(0,24) select shape.StrokeContains(pen,new Point(x+0.5,y+0.5))];
+        }
+    }
+
+    [Fact]
     public void Header_icon_is_the_app_icon_without_a_tile_behind_it()=>WithWindow((window,_,_)=>
     {
         var icon=Assert.IsType<Image>(window.FindName("AppIcon"));
