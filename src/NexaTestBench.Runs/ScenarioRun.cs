@@ -164,7 +164,7 @@ public sealed partial class ScenarioRun
             item.Setup.Host != LinkSetup.ThisComputer || (item.Status.IsOpen && item.OpenedAddress != item.Setup.Address))))
             throw new InvalidOperationException("FLOW draft execution requires literal loopback links and unchanged actual opened endpoints.");
         if (Plan.Visible.Any(index => Plan.Scenario.Steps[index].Skip) && !SkipLinksAreSafe())
-            throw new InvalidOperationException("SKIP requires all effective scenario links to be connected on literal IPv4 loopback before the run.");
+            throw new InvalidOperationException("SKIP이 있는 시나리오는 시작하기 전에 모든 연결이 127.0.0.1에 연결되어 있어야 합니다.");
         string name = $"{Plan.Scenario.Id} {Plan.Scenario.Name}";
         _context = SynchronizationContext.Current;
         _desk.Note(Plan.Profile, $"{name} 시험을 시작했습니다.");
@@ -295,10 +295,10 @@ public sealed partial class ScenarioRun
             if (_stop) throw Stopped();
             if (step.Skip)
             {
-                if (!SkipLinksAreSafe()) throw new InvalidOperationException("SKIP requires existing connected loopback links.");
+                if (!SkipLinksAreSafe()) throw new InvalidOperationException("127.0.0.1 연결이 끊겼거나 바뀌어 SKIP 단계를 지나갈 수 없습니다.");
                 // Preserve the normal informational row timing and inbox behavior; no action or prompt is admitted.
                 Outcome shown = await ShowAsync(index, step);
-                return shown with { Result = StepResult.Unchecked, Mark = "SKIP", Why = "Explicit informational skip; not a passed check." };
+                return shown with { Result = StepResult.Unchecked, Mark = "SKIP", Why = "정보 단계 SKIP. 통과가 아닙니다." };
             }
             return Plan.KindOf(index) switch
             {

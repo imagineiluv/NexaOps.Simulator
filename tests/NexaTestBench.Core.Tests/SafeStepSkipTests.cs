@@ -76,6 +76,8 @@ public sealed class SafeStepSkipTests
         var result = ProfileFile.Read(input.ToJsonString());
         Assert.Null(result.Profile);
         Assert.Contains(result.Problems, problem => problem.Contains("SKIP", StringComparison.Ordinal));
+        // 편집기의 검증 목록에 그대로 나오므로 영어 문장이 남으면 안 된다.
+        Assert.All(result.Problems.Where(problem => problem.Contains("SKIP", StringComparison.Ordinal)), problem => Assert.DoesNotMatch("[A-Za-z]{2,} [A-Za-z]{2,} [A-Za-z]{2,}", problem));
     }
 
     [Fact]
@@ -92,7 +94,7 @@ public sealed class SafeStepSkipTests
         string source = Document(scenario: ",\"timers\":[[\"T\",0,1]]");
         var result = ProfileFile.Read(source);
         Assert.Null(result.Profile);
-        Assert.Contains(result.Problems, problem => problem.Contains("SKIP cannot be a timer", StringComparison.Ordinal));
+        Assert.Contains(result.Problems, problem => problem.Contains("SKIP은 타이머", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -101,6 +103,6 @@ public sealed class SafeStepSkipTests
         var source = Document(Info.Replace("\"at\":\"client\"", "\"at\":\"tc\"")).Replace("\"hide\":[]", "\"hide\":[\"tc\"]");
         var result = ProfileFile.Read(source);
         Assert.Null(result.Profile);
-        Assert.Contains(result.Problems, problem => problem.Contains("SKIP requires a step visible", StringComparison.Ordinal));
+        Assert.Contains(result.Problems, problem => problem.Contains("SKIP은 시험 방식 하나 이상에서", StringComparison.Ordinal));
     }
 }
