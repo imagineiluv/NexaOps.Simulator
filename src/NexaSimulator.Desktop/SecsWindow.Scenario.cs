@@ -54,6 +54,44 @@ namespace NexaSimulator.Desktop
             if (entry.Direction == LogDirection.Received) _engine.OnReceived(_stepLink.Received.Add(entry));
         }
 
+        /// <summary>시나리오가 보내도 된다고 사람이 허용한 상대(연결과 주소). 연결을 중지하면 다시 묻는다.</summary>
+        private (SecsSession Session, string Address)? _scenarioPeer;
+
+        /// <summary>시나리오가 보내도 되는지 묻는 중이면 그 답. 여러 시나리오가 같이 보내도 한 번만 묻는다.</summary>
+        private TaskCompletionSource<bool>? _scenarioAsking;
+
+        /// <summary>시나리오가 이 PC 밖의 상대에게 보내도 되는지. 취소하면 시나리오를 모두 중지한다.</summary>
+        private async Task<bool> ConfirmScenarioAsync(SecsSession session, string first)
+        {
+            if (_scenarioAsking is { } asking && !await asking.Task) return false;
+            if (!ReferenceEquals(_session, session) || !_connected) return false;
+            var peer = FindPeer(session.Settings);
+            if (peer.IsThisPc || _scenarioPeer is { } allowed && ReferenceEquals(allowed.Session, session) && allowed.Address == peer.Address) return true;
+
+            var version = _connectionVersion;
+            var done = _scenarioAsking = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var accepted = false;
+            try
+            {
+                accepted = Ask(Questions.ScenarioOutside(peer, session.Settings, first)) == DialogAnswer.Accept;
+                if (!accepted)
+                {
+                    _engine.StopAll("이 PC 밖으로 보내기 취소");
+                    return false;
+                }
+
+                // 묻는 사이에 연결이 바뀌었으면 다른 상대일 수 있다.
+                accepted = ReferenceEquals(_session, session) && _connected && version == _connectionVersion;
+                if (accepted) _scenarioPeer = (session, peer.Address);
+                return accepted;
+            }
+            finally
+            {
+                _scenarioAsking = null;
+                done.SetResult(accepted);
+            }
+        }
+
         private void OnLiveToScenario(object sender, RoutedEventArgs e) => MakeScenarioFromLive();
 
         /// <summary>
@@ -131,6 +169,7 @@ namespace NexaSimulator.Desktop
             {
                 var session = _window._session;
                 if (session is null || !_window._connected) throw new InvalidOperationException("연결 안 됨.");
+                if (!await _window.ConfirmScenarioAsync(session, name ?? "S" + stream + "F" + function)) throw new InvalidOperationException("이 PC 밖의 상대라 보내지 않음.");
                 return await session.SendAsync(stream, function, wait, body, name);
             }
         }

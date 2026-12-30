@@ -77,6 +77,8 @@ namespace NexaSimulator.ConsoleHost
             try
             {
                 if (options.Mcp) return RunMcp(options.SettingsPath);
+                // 확인은 사람이 콘솔에서 한다. 파이프로 넘긴 글은 확인으로 치지 않는다.
+                if (!Console.IsInputRedirected) options.ReadLine = Console.ReadLine;
                 return HeadlessRunner.RunAsync(options, Console.Out, Stop.Token).GetAwaiter().GetResult();
             }
             finally

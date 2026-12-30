@@ -42,6 +42,15 @@ namespace NexaSimulator.Desktop
                 string.Empty,
                 body is null ? "본문 없음" : Short(SmlText.Write(body))), unanswered ? "다시 보내기" : "보내기");
 
+        /// <summary>시나리오가 이 PC 밖의 상대에게 처음 보내기 전. 연결을 중지할 때까지 한 번만 묻는다.</summary>
+        public static DialogQuestion ScenarioOutside(SecsPeer peer, SecsSessionSettings settings, string first) =>
+            Lose("이 PC 밖으로 시나리오 보내기", Lines(
+                "상대: " + (settings.Role == EquipmentRole.Host ? "장비" : "호스트") + " · " + peer.Address +
+                    " · Device ID " + settings.DeviceId.ToString(CultureInfo.InvariantCulture),
+                "첫 메시지: " + first,
+                string.Empty,
+                "실제 설비면 움직일 수 있음. 허용하면 연결을 중지할 때까지 묻지 않고 보냄. 취소하면 시나리오 모두 중지."), "보내기 허용");
+
         /// <summary>물음에 보일 본문의 줄 수와 한 줄의 글자 수.</summary>
         private const int BodyLines = 12, BodyWidth = 80;
 

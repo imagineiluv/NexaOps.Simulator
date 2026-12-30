@@ -70,6 +70,9 @@ namespace NexaSimulator.Runtime
             "  --strict      --check에서 경고가 있어도 종료 코드 2로 끝낸다.\n" +
             "  --verbose, -v 오간 메시지를 모두 보인다. 없으면 연결 상태와, SMD 정의와 형식이 다른 메시지만.\n" +
             "  --seconds N   N초 돌고 끝낸다(시험·스크립트용). --expect와 같이 쓰면 기대 파일의 timeout보다 짧을 때 그만큼만 본다.\n" +
+            "  이 PC 밖의 상대에 접속하거나 시나리오·원격 제어로 보내려면, 띄울 때 콘솔에서 묻는 주소를 사람이 그대로 입력한다.\n" +
+            "  입력할 콘솔이 없으면(작업 스케줄러, 파이프, --mcp) 접속하거나 보내지 않는다. 받은 요청에 하는 자동 응답은 확인 없이 한다.\n" +
+            "\n" +
             "  --run N       이름(또는 확장자를 뺀 파일 이름)이 N인 시나리오를, 붙은 뒤 한 번 돌리고 끝낸다. 저절로 시작하는 시나리오는 돌리지 않는다.\n" +
             "                실패하거나 --seconds 안에 끝나지 않으면 종료 코드 4, 그 전에 멈추면 8.\n" +
             "  --expect F    기대 시험: 띄운 뒤 기대 파일 F의 secs 단계(붙을 때까지 기다리기, 보내고 답 보기, 받을 때까지 기다리기)를 차례로 한다.\n" +
@@ -153,6 +156,12 @@ namespace NexaSimulator.Runtime
 
         /// <summary><c>--formats</c>: 로그 형식 파일 폴더.</summary>
         public string? LogFormatFolder { get; set; }
+
+        /// <summary>사람이 콘솔에 친 한 줄을 읽는다. 없으면 이 PC 밖의 상대를 확인할 사람이 없는 것이라 접속하거나 보내지 않는다.</summary>
+        public Func<string?>? ReadLine { get; set; }
+
+        /// <summary>이 PC 밖의 상대에 대한 답(연결 이름과 주소별). 기대 파일마다 다시 묻지 않는다.</summary>
+        internal Dictionary<string, bool> OutsideAnswers { get; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>연결을 띄운 뒤 한 번 부른다(시험이 포트·원격 제어 주소를 알 때 쓴다).</summary>
         public Action<SimulatorHost>? Started { get; set; }
@@ -365,12 +374,12 @@ namespace NexaSimulator.Runtime
             try
             {
                 if (options.RunName != null)
-                    return await RunHostAsync(settings, options, console, (host, failed) => RunScenarioAsync(options, console, stop, host, failed)).ConfigureAwait(false);
+                    return await RunHostAsync(settings, options, console, stop, (host, failed) => RunScenarioAsync(options, console, stop, host, failed)).ConfigureAwait(false);
                 if (expectations is null)
-                    return await RunHostAsync(settings, options, console, (host, failed) => WaitAsync(options, console, failed, stop, host)).ConfigureAwait(false);
+                    return await RunHostAsync(settings, options, console, stop, (host, failed) => WaitAsync(options, console, failed, stop, host)).ConfigureAwait(false);
                 if (expectations.Count == 1)
                 {
-                    return await RunHostAsync(settings, options, console, async (host, failed) =>
+                    return await RunHostAsync(settings, options, console, stop, async (host, failed) =>
                     {
                         options.Started?.Invoke(host);
                         var report = await ExecuteExpectationsAsync(expectations[0], options, host, console, stop).ConfigureAwait(false);
@@ -389,7 +398,7 @@ namespace NexaSimulator.Runtime
             }
         }
 
-        private static async Task<int> RunHostAsync(SimulatorSettings settings, HeadlessOptions options, ConsoleLines console, Func<SimulatorHost, bool, Task<int>> body)
+        private static async Task<int> RunHostAsync(SimulatorSettings settings, HeadlessOptions options, ConsoleLines console, CancellationToken stop, Func<SimulatorHost, bool, Task<int>> body)
         {
             SimulatorHost? host = null;
             try
@@ -398,11 +407,12 @@ namespace NexaSimulator.Runtime
                 {
                     // 상대의 포트는 띄울 때마다 새로 고른다(기대 파일이 여럿이면 파일마다 새로 띄운다).
                     if (options.Partner) settings = PartnerLinks.Add(settings);
+                    var confirmed = await OutsideTarget.ConfirmAsync(settings, options, console, stop).ConfigureAwait(false);
                     host = SimulatorHost.Start(settings, link =>
                     {
                         link.Scenarios.AutoStart = options.RunName is null;
                         Watch(link, console, options.Verbose || options.AgentLog, options.AgentLog, options.Verbose || options.AgentLog || options.RunName != null);
-                    });
+                    }, confirmed.Contains);
                 }
                 catch (Exception ex)
                 {
@@ -517,7 +527,7 @@ namespace NexaSimulator.Runtime
                 var file = files[i];
                 console.Write(null, null, "── 기대 파일 " + (i + 1) + "/" + files.Count + ": " + file.DisplayName);
                 ExpectationReport? report = null;
-                var code = await RunHostAsync(settings, options, console, async (host, failed) =>
+                var code = await RunHostAsync(settings, options, console, stop, async (host, failed) =>
                 {
                     options.Started?.Invoke(host);
                     report = await ExecuteExpectationsAsync(file, options, host, console, stop).ConfigureAwait(false);

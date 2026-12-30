@@ -42,6 +42,27 @@ namespace NexaSimulator.Secs
             return From(settings, open);
         }
 
+        /// <summary>
+        /// 연결하기 전에 설정만 보고 상대가 이 PC 안에만 있다고 할 수 있는지. 기다리는 쪽은 루프백에서만 받을 때다.
+        /// 다른 이름은 어디로 갈지 모르므로 이 PC로 보지 않는다. localhost도 hosts 파일로 바꿀 수 있어 실제 주소를 본다.
+        /// </summary>
+        public static bool StaysOnThisPc(SecsSessionSettings settings)
+        {
+            var host = (settings.Address ?? string.Empty).Trim();
+            if (IPAddress.TryParse(host, out var address)) return IPAddress.IsLoopback(Plain(address));
+            // 기다리는 쪽은 주소로 읽지 못하면 모든 주소에서 받는다.
+            if (settings.Mode != ConnectionMode.Active || !string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return false;
+            try
+            {
+                var addresses = Dns.GetHostAddresses(host);
+                return addresses.Length > 0 && addresses.All(IPAddress.IsLoopback);
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                return false;
+            }
+        }
+
         internal static SecsPeer From(SecsSessionSettings settings, IEnumerable<(IPEndPoint Local, IPEndPoint Remote)> open)
         {
             var active = settings.Mode == ConnectionMode.Active;
