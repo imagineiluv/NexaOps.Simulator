@@ -57,6 +57,10 @@ namespace NexaSimulator.Tests
                 Assert.True(Uses("FloatingToolbar"), product);
                 Assert.Contains(all, e => e.Name.LocalName == "NoticeCenter");
                 Assert.True(Uses("SegmentGroup"), product);
+                // 200% 배율(960×540)에서 작업 표시줄을 뺀 자리에 들어간다. 좁으면 옆 칸을 접고, 낮으면 스크롤한다.
+                Assert.Contains(all, e => e.Name.LocalName == "Window" && (string?)e.Attribute("MinWidth") == "800" && (string?)e.Attribute("MinHeight") == "460");
+                Assert.Contains(all, e => e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "SideButton"));
+                Assert.True(all.Count(e => e.Name.LocalName == "TallView") >= 2, product);
                 Assert.True(all.Count(e => e.Name.LocalName == "ToolRowPanel") >= 2, product);
                 Assert.Contains(all, e => e.Name.LocalName == "ColumnDefinition" && (string?)e.Attribute("Width") == "320"
                     && (string?)e.Attribute("MinWidth") == "280" && (string?)e.Attribute("MaxWidth") == "560");

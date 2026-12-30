@@ -97,6 +97,8 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RoundedClip.cs" />
     <Compile Include="ScreenFit.cs" />
+    <Compile Include="SideFold.cs" />
+    <Compile Include="TallView.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="ToolRowPanel.cs" />
     <Compile Include="TrimmedToolTip.cs" />

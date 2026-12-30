@@ -355,7 +355,7 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>옆 칸이 이보다 낮으면 연결 설정을 스스로 접어 메시지 목록에 자리를 준다.</summary>
-        private const double RoomySideHeight = 560;
+        private const double RoomySideHeight = 584;
 
         /// <summary>사람이 연결 설정을 펴거나 접은 것. 건드리지 않았으면 null이고 창 높이를 따른다.</summary>
         private bool? _linkOpen;
@@ -363,7 +363,8 @@ namespace NexaSimulator.Desktop
         /// <summary>연결 설정 칸을 펴고 접는다. 연결하는 동안에는 바꿀 수 없으므로 늘 접는다(위의 요약 두 줄이 대신 보인다).</summary>
         private void ShowLinkFields()
         {
-            var open = _session is null && (_linkOpen ?? (SidePanel.ActualHeight <= 0 || SidePanel.ActualHeight >= RoomySideHeight));
+            var open = _session is null && (_linkOpen ?? (SideScroll.ActualHeight <= 0 || SideScroll.ActualHeight >= RoomySideHeight));
+            SidePanel.MinHeight = open ? 640 : 440; // 이보다 낮으면 옆 칸을 스크롤한다. 메시지 목록은 늘 몇 줄 보인다.
             LinkFoldBox.IsChecked = open;
             LinkFoldBox.Visibility = _session is null ? Visibility.Visible : Visibility.Collapsed;
             ConnectionFields.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -536,7 +537,12 @@ namespace NexaSimulator.Desktop
         private void OnMoreChanged(object sender, RoutedEventArgs e) => ShowMore();
 
         /// <summary>덜 쓰는 설정(타이머, 통신 이상 흉내)을 펴거나 접는다.</summary>
-        private void ShowMore() => MorePanel.Visibility = MoreBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        private void ShowMore()
+        {
+            var open = MoreBox.IsChecked == true;
+            MorePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            SimulatorBody.MinHeight = open ? 780 : 560;
+        }
 
         /// <summary>켜 둔 통신 이상을 칩으로 보인다. 설정을 접어 두어도 켜져 있는 것을 잊지 않게 한다.</summary>
         private void ShowFaultChips()

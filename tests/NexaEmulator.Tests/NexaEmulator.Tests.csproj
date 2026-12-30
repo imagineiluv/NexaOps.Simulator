@@ -118,6 +118,7 @@
     <Compile Include="RemoteControlTests.cs" />
     <Compile Include="ScenarioTests.cs" />
     <Compile Include="ScreenTextTests.cs" />
+    <Compile Include="SmallScreenTests.cs" />
     <Compile Include="ScreenFitTests.cs" />
     <Compile Include="ServiceTests.cs" />
     <Compile Include="WorkflowCanvasTests.cs" />
