@@ -435,6 +435,12 @@ namespace NexaSimulator.Desktop
             }));
         }
 
+        /// <summary>미뤄 둔 검사가 있으면 지금 한다. 연결하기 전에 저절로 보낼 것을 빠짐없이 보이려고 부른다.</summary>
+        internal void CheckNow()
+        {
+            if (_checkQueued) Check();
+        }
+
         /// <summary>모든 시나리오의 고칠 곳을 찾고, 고칠 곳이 없는 것만 실행기에 준다.</summary>
         private void Check()
         {

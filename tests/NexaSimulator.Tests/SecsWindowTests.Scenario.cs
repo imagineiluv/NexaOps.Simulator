@@ -441,6 +441,31 @@ namespace NexaSimulator.Tests
             }
         });
 
+        /// <summary>연결되면 저절로 나갈 메시지를 연결을 시작할 때 막대로 보이고, 거기서 끌 수 있다.</summary>
+        [Fact]
+        public void Starting_the_connection_shows_what_will_be_sent_by_itself() => _wpf.Run(() =>
+        {
+            Write("auto", "name: 시작\nstart: connected\nsteps:\n  - send: S6F11_LotStarted\n");
+            var window = Open();
+            try
+            {
+                Assert.True(window.OpenSmd(SampleSmd()));
+                Box(window, "PortBox").Text = FreePort().ToString();
+                Assert.True(window.StartSession());
+                var bar = (NexaFramework.Design.Wpf.NoticeBarWidget)window.FindName("NoticeBar");
+                Assert.True(bar.IsOpen);
+                Assert.Equal("저절로 보낼 시나리오 1개", bar.Title);
+                bar.ActionCommand!.Execute(null);
+                Assert.False(bar.IsOpen);
+                Assert.Empty(window.Scenarios.SelfSending());
+                window.StopSession();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
         [Fact]
         public async Task A_scenario_runs_on_the_window_connection_and_live_rows_become_a_scenario()
         {

@@ -238,8 +238,17 @@ namespace NexaSimulator.Desktop
             _doubt = null;
             NoticeBar.Close();
             // 연결되면 사람이 누르지 않아도 나갈 것을 먼저 보인다.
+            ScenarioPane.CheckNow();
             var sending = _engine.SelfSending();
-            if (sending.Count > 0) Notify(NoticeLevel.Info, "연결되면 저절로 보낼 시나리오 " + Text(sending.Count) + "개", string.Join("\n", sending));
+            if (sending.Count > 0)
+            {
+                Notify(NoticeLevel.Warning, "저절로 보낼 시나리오 " + Text(sending.Count) + "개", string.Join("\n", sending), "자동 시작 끄기", () =>
+                {
+                    NoticeBar.Close();
+                    StopScenarios();
+                });
+            }
+
             session.Start();
             ShowState();
             return true;
