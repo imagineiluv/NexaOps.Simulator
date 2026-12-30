@@ -94,7 +94,7 @@ public sealed class ScenarioFlowDraftTests
         Assert.Empty(ProfileFile.Read(source).Problems);
         var result = ScenarioFlowDraftCompiler.Compile(new(source, "yes", "case", [new(0, 1, 2)], []));
         Assert.False(result.IsSuccess);
-        Assert.Contains(result.Diagnostics, problem => problem.Contains("timer", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, problem => problem.Contains("타이머", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class ScenarioFlowDraftTests
         Assert.Empty(ProfileFile.Read(source).Problems);
         var result = ScenarioFlowDraftCompiler.Compile(new(source, "client", "H03", [], [new(start, 1, 1, "client")]));
         Assert.False(result.IsSuccess);
-        Assert.Contains(result.Diagnostics, problem => problem.Contains("unmatched protocol", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, problem => problem.Contains("짝이 맞지 않는 통신", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -129,6 +129,6 @@ public sealed class ScenarioFlowDraftTests
         string source = fixture.ToJsonString().Replace("127.0.0.1", "192.0.2.20");
         var result = ScenarioFlowDraftCompiler.Compile(new(source, "client", "H01", [new(2, 2, 2)], []));
         Assert.False(result.IsSuccess);
-        Assert.Contains(result.Diagnostics, problem => problem.Contains("literal 127.0.0.1", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, problem => problem.Contains("이 PC(127.0.0.1)", StringComparison.Ordinal));
     }
 }

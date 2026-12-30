@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using NexaTestBench.Core;
+using NexaTestBench.Runs;
 using NexaTestBench.Traces;
 
 namespace NexaTestBench.Wpf;
@@ -25,7 +26,7 @@ internal static class UnifiedEvidence
             string protocol=step.Signal is not null||step.Off||step.See?.Signals.Any()==true?"PLC":
                 step.Message is string message&&plan.Profile.Messages.TryGetValue(message,out var definition)?definition.Kind.ToUpperInvariant():"LOCAL";
             return new EvidenceStep(index,protocol,StepText.NameOf(step,plan.Profile),step.At??$"{step.From} → {step.To}",step.Time,record?.Time,record?.Used,
-                record is null?"기록 없음":record is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP / Unchecked":record.Result.ToString(),record?.Why??record?.Note??record?.Mark??"",
+                record is null?"기록 없음":record is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ResultTable.ResultTextOf(record.Result,plan.KindOf(index)),record?.Why??record?.Note??record?.Mark??"",
                 record is null?"":string.Join("\n",record.Checks.Select(check=>$"{check.Name}: {check.Expected} → {check.Actual} ({check.State})")));
         }).ToArray();
     }

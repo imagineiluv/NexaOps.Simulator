@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Microsoft.Win32;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 using NexaTestBench.Traces;
 
@@ -16,7 +18,7 @@ internal sealed class ReplayWindow : Window
     private readonly TestMode _mode;
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
     private readonly TextBlock _notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
-    private readonly Button _close = new() { Content = "닫기", IsCancel = true, Margin = new Thickness(4), MinWidth = 80 };
+    private readonly ButtonWidget _close = BenchDialogs.Button("닫기");
     private ReplayMaker? _maker;
     private bool _closed, _filling, _saving;
 
@@ -27,8 +29,8 @@ internal sealed class ReplayWindow : Window
         CanUserDeleteRows = false, CanUserSortColumns = false, SelectionMode = DataGridSelectionMode.Single,
         SelectionUnit = DataGridSelectionUnit.FullRow, EnableRowVirtualization = true
     };
-    internal Button MakeButton { get; } = new() { Content = "시나리오 만들기", Margin = new Thickness(4), MinWidth = 128 };
-    internal Button SaveButton { get; } = new() { Content = "저장하고 열기", Margin = new Thickness(4), MinWidth = 128 };
+    internal ButtonWidget MakeButton { get; } = BenchDialogs.Button("시나리오 만들기");
+    internal ButtonWidget SaveButton { get; } = BenchDialogs.Button("저장하고 열기", Icons.Save);
     internal TextBox Since { get; }
     internal bool Busy { get; private set; }
     internal ReplayDraft? Draft { get; private set; }
@@ -51,12 +53,11 @@ internal sealed class ReplayWindow : Window
 
         Title = $"로그 재생 · {mode.Name}";
         Width = 1080; Height = 640; MinWidth = 650; MinHeight = 460;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontSize = 14;
+        BenchDialogs.Dress(this);
+        _close.IsCancel = true;
 
-        // LogInput owns the two editable time fields. A checkpoint fixes the start time.
-        Since = Log.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<TextBox>()).First();
+        // A checkpoint fixes the start time.
+        Since = Log.SinceBox;
         Log.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => Clear()));
         Log.Changed += async () => await TakeAsync();
         Points.SelectionChanged += (_, _) => { if (!_filling) Clear(); };
@@ -74,7 +75,7 @@ internal sealed class ReplayWindow : Window
         })
             Points.Columns.Add(new DataGridTextColumn { Header = label, Binding = new Binding(binding), Width = width });
 
-        var root = new DockPanel { Margin = new Thickness(10) };
+        var root = new DockPanel { Margin = new Thickness(14) };
         DockPanel.SetDock(Log, Dock.Top);
         root.Children.Add(Log);
         var bottom = new StackPanel();
@@ -84,11 +85,7 @@ internal sealed class ReplayWindow : Window
             MaxHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = _notice
         });
-        var commands = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        commands.Children.Add(MakeButton);
-        commands.Children.Add(SaveButton);
-        commands.Children.Add(_close);
-        bottom.Children.Add(commands);
+        bottom.Children.Add(BenchDialogs.Footer(_close, MakeButton, SaveButton));
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
         root.Children.Add(Points);
@@ -213,8 +210,11 @@ internal sealed class ReplayWindow : Window
         Since.IsEnabled = Allowed && !Busy && Point?.Copy is null;
         MakeButton.IsEnabled = Allowed && !Busy && Point is not null;
         SaveButton.IsEnabled = Allowed && !Busy && Draft is not null && _maker is not null;
+        // 다음에 할 일 하나만 강조한다.
         MakeButton.IsDefault = MakeButton.IsEnabled && !SaveButton.IsEnabled;
         SaveButton.IsDefault = SaveButton.IsEnabled;
+        MakeButton.Variant = SaveButton.IsEnabled ? ButtonVariant.Secondary : ButtonVariant.Primary;
+        SaveButton.Variant = SaveButton.IsEnabled ? ButtonVariant.Primary : ButtonVariant.Secondary;
         _close.IsEnabled = !_saving;
     }
 

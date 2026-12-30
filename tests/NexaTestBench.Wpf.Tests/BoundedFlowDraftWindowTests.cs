@@ -9,7 +9,7 @@ namespace NexaTestBench.Wpf.Tests;
 
 public sealed class BoundedFlowDraftWindowTests
 {
-    private const string Source = """
+    internal const string Source = """
         {"schema":"nexa-scenario/0.1","id":"source","name":"Source","participants":[{"id":"client","name":"client"}],
         "modes":[{"id":"yes","name":"Yes","target":["client"],"hide":[],"caution":false},{"id":"no","name":"No","target":["client"],"hide":[],"caution":false}],
         "links":[],"scenarios":[{"id":"case","name":"Case","steps":[
@@ -71,7 +71,8 @@ public sealed class BoundedFlowDraftWindowTests
         Assert.Null(window.DraftJson);
         Assert.Null(window.AcceptedPreview);
         Assert.Equal(5, window.OccurrenceGrid.Items.Count);
-        Assert.Contains("NotSelected", window.DiagnosticBox.Text);
+        Assert.Contains("미선택 1개", window.DiagnosticBox.Text);
+        Assert.Contains(window.OccurrenceGrid.Items.OfType<BoundedFlowOutputRow>(), row => row is { State: "미선택", OutputIndex: null });
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         var size = new Size(1000, 700);
         content.Measure(size);

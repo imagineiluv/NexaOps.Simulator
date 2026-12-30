@@ -9,8 +9,20 @@ namespace NexaTestBench.Wpf;
 /// Old TestBench aliases remain mapped for the existing native charts and screens.</summary>
 internal static class BenchTheme
 {
+    /// <summary>창이 어두운 화면을 쓰는지. 이 테마를 입히지 않은 창은 밝은 화면으로 본다.</summary>
+    internal static bool IsDark(Window w)=>w.Resources.MergedDictionaries.OfType<NexaTheme>().FirstOrDefault()?.Mode==NexaThemeMode.Dark;
+
     internal static void Apply(Window w,bool dark)
     {
+        if(!WindowTheme.GetIsEnabled(w))
+        {
+            // 제목 표시줄도 테마를 따른다. 함께 바뀌는 글꼴과 바탕은 이 앱의 것으로 되돌린다.
+            var (font,size)=(w.FontFamily,w.FontSize);
+            WindowTheme.SetIsEnabled(w,true);
+            w.FontFamily=font;w.FontSize=size;w.ClearValue(TextOptions.TextFormattingModeProperty);
+            w.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty,"Surface");
+            w.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty,"Text");
+        }
         foreach(string key in w.Resources.Keys.OfType<string>().Where(key=>key.StartsWith("Nx.",StringComparison.Ordinal)).ToArray())w.Resources.Remove(key);
         var dictionaries=w.Resources.MergedDictionaries;
         var previous=dictionaries.FirstOrDefault(d=>d.Source?.OriginalString.EndsWith("/Light.xaml")==true||d.Source?.OriginalString.EndsWith("/Dark.xaml")==true);

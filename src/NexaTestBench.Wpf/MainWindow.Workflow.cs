@@ -29,5 +29,5 @@ public partial class MainWindow
         if(Model.Record is not { } record){Model.ShowNotice("실행 기록을 표시한 후 PLC / SECS 근거를 열어 주세요.");return;}
         StopPreview();
         var window=new UnifiedEvidenceWindow(record,Model.CurrentRecordWirePath){Owner=this};
-        window.MatchTheme(this);window.ShowDialog();
+        window.ShowDialog();
     }}

@@ -1,0 +1,233 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NexaFramework.Design.Wpf;
+using NexaTestBench.Core;
+using Xunit;
+
+namespace NexaTestBench.Wpf.Tests;
+
+/// <summary>주 창에서 따로 뜨는 창들. 화면에 띄우지 않고 배치해 본다.</summary>
+public sealed class DialogWidgetTests
+{
+    private const string StartText="대상 127.0.0.1:57930 (이 PC)\n시험 방식 클라이언트 상대\n시나리오 H01 정상 반송, 12단계\n켜는 신호 StartRequest, SendAble";
+
+    public static TheoryData<string,int,int> Windows=>new()
+    {
+        {"confirm",620,300},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
+        {"compare",1000,680},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},
+    };
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void Every_button_is_a_widget_and_icon_buttons_say_what_they_do(string name,int width,int height)=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Create(name,folder.Path);
+        try
+        {
+            var root=Assert.IsAssignableFrom<FrameworkElement>(window.Content);
+            foreach(bool dark in new[]{false,true})
+            {
+                BenchTheme.Apply(window,dark);
+                EmulatorShellTests.Arrange(root,width,height);
+                window.Dispatcher.Invoke(()=>{},DispatcherPriority.ContextIdle);
+                EmulatorShellTests.Arrange(root,width,height);
+                // 표와 콤보상자가 자기 모양 안에 두는 버튼은 뺀다.
+                var buttons=OnScreen(root).OfType<Button>().Where(b=>b.TemplatedParent is null).ToArray();
+                Assert.NotEmpty(buttons);
+                Assert.All(buttons,b=>
+                {
+                    var widget=Assert.IsType<ButtonWidget>(b);
+                    if(widget.Content is null or "")
+                    {
+                        Assert.NotNull(widget.Icon);
+                        Assert.False(string.IsNullOrWhiteSpace(widget.ToolTip as string)||string.IsNullOrWhiteSpace(AutomationProperties.GetName(widget)));
+                    }
+                    var right=widget.TranslatePoint(new Point(widget.ActualWidth,widget.ActualHeight),root);
+                    // 스크롤하는 자리 안의 버튼은 아래에 있어도 된다.
+                    Assert.True(widget.ActualWidth==0||right.X<=width+1&&(right.Y<=height+1||Scrolls(widget)),$"{widget.Content??widget.ToolTip}: {right} / {width}x{height}");
+                });
+                Capture(window,root,$"{name}-{(dark?"dark":"light")}",width,height);
+            }
+        }
+        finally{window.Close();}
+    });
+
+    [Fact]
+    public void Confirmation_needs_the_check_and_enter_cancels()=>PreviewTests.OnSta(()=>
+    {
+        var dialog=new ConfirmDialog("시험 시작 확인",StartText);
+        Assert.False(dialog.AcceptButton.IsEnabled);
+        Assert.True(dialog.CancelButton.IsDefault&&dialog.CancelButton.IsCancel);
+        Assert.False(dialog.AcceptButton.IsDefault);
+        dialog.ReadCheck.IsChecked=true;Assert.True(dialog.AcceptButton.IsEnabled);
+        dialog.ReadCheck.IsChecked=false;Assert.False(dialog.AcceptButton.IsEnabled);
+        dialog.Close();
+    });
+
+    [Fact]
+    public void Prompt_shows_why_a_text_is_refused()=>PreviewTests.OnSta(()=>
+    {
+        var prompt=new TextPrompt("필드 추가","필드 이름","",text=>text.Length==0?"필드 이름 필요":text=="id"?"이미 있는 필드":null);
+        Assert.False(prompt.Accept());Assert.Equal("필드 이름 필요",prompt.Field.ErrorText);
+        prompt.Input.Text="id";Assert.False(prompt.Field.HasError);
+        Assert.False(prompt.Accept());Assert.Equal("이미 있는 필드",prompt.Field.ErrorText);
+        prompt.Input.Text=" note ";Assert.True(prompt.Accept());
+        prompt.Close();
+    });
+
+    [Fact]
+    public void A_window_takes_the_theme_and_the_title_bar_of_its_owner()=>PreviewTests.OnSta(()=>
+    {
+        var owner=new Window();BenchTheme.Apply(owner,true);
+        var ownerHandle=new WindowInteropHelper(owner).EnsureHandle();
+        var window=new TextPrompt("ID 변경","새 ID","a",_=>null);
+        Assert.False(BenchTheme.IsDark(window));
+        window.Owner=owner;
+        // 창을 화면에 띄우지 않고 손잡이만 만든다.
+        var handle=new WindowInteropHelper(window).EnsureHandle();
+        Assert.True(BenchTheme.IsDark(window));
+        foreach(var one in new[]{ownerHandle,handle})
+        {
+            Assert.Equal(0,DwmGetWindowAttribute(one,20,out int dark,sizeof(int)));
+            Assert.Equal(1,dark);
+        }
+        window.Close();owner.Close();
+    });
+
+    [Fact]
+    public void Evidence_times_show_seconds_and_milliseconds()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Assert.IsType<UnifiedEvidenceWindow>(Create("evidence",folder.Path));
+        var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1160,780);
+        var texts=OnScreen(window.TrafficGrid).OfType<TextBlock>().Select(text=>text.Text).ToArray();
+        Assert.Contains("2026-01-01 00:00:01.000 +00:00",texts);
+        Assert.Contains("2026-01-01 00:00:02.000 +00:00",texts);
+        window.Close();
+    });
+
+    [Fact]
+    public void Profile_editor_marks_a_wrong_json_field_in_place_and_stops_saving()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Create("profile",folder.Path);
+        var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1040,760);
+        ButtonWidget Named(string name)=>OnScreen(root).OfType<ButtonWidget>().Single(b=>Equals(b.Content,name)||AutomationProperties.GetName(b)==name);
+        var input=OnScreen(root).OfType<TextBox>().First(box=>box.AcceptsReturn&&!box.IsReadOnly);
+        var field=OnScreen(root).OfType<FormFieldWidget>().Single(one=>ReferenceEquals(one.Content,input));
+        string before=input.Text;
+        Assert.True(Named("저장").IsEnabled);
+        input.Text=before+"{";Assert.Equal("JSON 형식 오류",field.ErrorText);Assert.False(Named("저장").IsEnabled);
+        input.Text=before;Assert.False(field.HasError);Assert.True(Named("저장").IsEnabled);
+
+        // '기본'에는 더하거나 지울 항목이 없다.
+        var kind=OnScreen(root).OfType<ComboBox>().First(box=>box.Items.Contains("시나리오"));
+        kind.SelectedItem="기본";EmulatorShellTests.Arrange(root,1040,760);
+        Assert.False(Named("추가").IsEnabled);
+        kind.SelectedItem="시나리오 단계";EmulatorShellTests.Arrange(root,1040,760);
+        Assert.True(Named("추가").IsEnabled);Assert.False(Named("ID 변경").IsEnabled);
+        window.Close();
+    });
+
+    private static Window Create(string name,string folder)
+    {
+        string bundled=Path.Combine(AppContext.BaseDirectory,"profiles");
+        var demo=ProfileFile.Open(Path.Combine(bundled,"client-plc-tc-demo.json")).Profile!;
+        var plan=new ScenarioPlan(demo,demo.Modes[0],demo.Scenarios[0]);
+        switch(name.Split('-')[0])
+        {
+            case "confirm":return new ConfirmDialog("시험 시작 확인",StartText);
+            case "prompt":
+                var prompt=new TextPrompt("필드 추가","필드 이름","id",_=>"이미 있는 필드");prompt.Accept();return prompt;
+            case "repeat":return new RepeatDialog(false);
+            case "profile":
+                string source=Path.Combine(folder,"demo.json");File.WriteAllText(source,demo.Written);
+                var editor=new ProfileEditorWindow(new ProfileEditWorkspace(source,demo.Written,bundled,Path.Combine(folder,"drafts")));
+                OnScreenLater(editor).OfType<ComboBox>().First(box=>box.Items.Contains("시나리오")).SelectedItem="시나리오 단계";
+                return editor;
+            case "rehearsal":
+                var rehearsal=new PlanRehearsalWindow(plan);rehearsal.Rehearsal.Step();rehearsal.Rehearsal.Step();
+                rehearsal.Rehearsal.ToggleBreakpoint(rehearsal.Rehearsal.Rows[3].Index);rehearsal.AdvancePlayback();return rehearsal;
+            case "compare":return new TraceCompareWindow(demo,demo.Modes[0]);
+            case "replay":return new ReplayWindow(demo,demo.Modes[0]);
+            case "import":
+                var import=new NativeWorkflowImportWindow(_=>new NativeImportPreview("{draft}","단계 12개 변환. 지원하지 않는 노드 없음",true));
+                import.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return import;
+            case "evidence":return Evidence(plan,folder);
+            case "flow":
+                var flow=new BoundedFlowDraftWindow(BoundedFlowDraftWindowTests.Source,"yes","case");
+                flow.AddRepeatButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));flow.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return flow;
+            default:throw new ArgumentException(name);
+        }
+    }
+
+    private static UnifiedEvidenceWindow Evidence(ScenarioPlan plan,string folder)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var run=new RunRecord(plan,DateTimeOffset.UtcNow,[]);
+        foreach(int index in plan.Visible.Take(3))run.Add(new StepRecord(index,StepResult.Pass,1.25));
+        string wire=Path.Combine(folder,"wire.jsonl");
+        File.WriteAllLines(wire,[
+            $"{{\"kind\":\"record\",\"schema\":\"nexa-wire/0.1\",\"profile\":\"{plan.Profile.Id}\",\"mode\":\"{plan.Mode.Id}\",\"scenario\":\"{plan.Scenario.Id}\"}}",
+            "{\"kind\":\"begin\",\"at\":\"2026-01-01T00:00:00Z\"}",
+            "{\"kind\":\"signal\",\"at\":\"2026-01-01T00:00:02Z\",\"link\":\"plc\",\"signal\":\"StartRequest\",\"on\":true}",
+            "{\"kind\":\"secs\",\"at\":\"2026-01-01T00:00:01Z\",\"link\":\"tc\",\"sent\":true,\"code\":\"S2F41\",\"wait\":true,\"number\":7,\"body\":\"\"}"]);
+        var window=new UnifiedEvidenceWindow(run,wire);
+        OnScreenLater(window).OfType<TabControl>().Single().SelectedIndex=1;
+        window.ReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(window.ReadButton.IsLoading);
+        var until=DateTime.UtcNow.AddSeconds(20);
+        while(window.ReadButton.IsLoading&&DateTime.UtcNow<until)
+            window.Dispatcher.Invoke(()=>Thread.Sleep(5),DispatcherPriority.Background);
+        Assert.False(window.ReadButton.IsLoading);Assert.True(window.ReadButton.IsEnabled);
+        return window;
+    }
+
+    private static bool Scrolls(DependencyObject? part)
+    {
+        for(;part is not null;part=VisualTreeHelper.GetParent(part))if(part is ScrollViewer)return true;
+        return false;
+    }
+
+    /// <summary>아직 배치하지 않은 창의 조각들.</summary>
+    private static IEnumerable<DependencyObject> OnScreenLater(DependencyObject root)=>
+        LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(child=>OnScreenLater(child).Prepend(child));
+
+    private static IEnumerable<DependencyObject> OnScreen(DependencyObject root)
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);yield return child;
+            foreach(var below in OnScreen(child))yield return below;
+        }
+    }
+
+    private static void Capture(Window window,FrameworkElement root,string name,int width,int height)
+    {
+        if(Environment.GetEnvironmentVariable("NEXA_EMULATOR_SHELL_CAPTURE") is not {Length:>0} folder)return;
+        Directory.CreateDirectory(folder);
+        var back=new DrawingVisual();
+        using(var drawing=back.RenderOpen())drawing.DrawRectangle(window.Background,null,new Rect(0,0,width,height));
+        var picture=new RenderTargetBitmap(width*3/2,height*3/2,144,144,PixelFormats.Pbgra32);picture.Render(back);picture.Render(root);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));
+        using var file=File.Create(System.IO.Path.Combine(folder,$"dialog-{name}.png"));encoder.Save(file);
+    }
+
+    private sealed class Folder:IDisposable
+    {
+        public string Path{get;}=Directory.CreateTempSubdirectory("wpf-dialog-").FullName;
+        public void Dispose()=>Directory.Delete(Path,true);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
+}
