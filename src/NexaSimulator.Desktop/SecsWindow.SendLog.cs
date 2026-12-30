@@ -155,8 +155,8 @@ namespace NexaSimulator.Desktop
         async Task<SendOutcome> ISendLogHost.SendAsync(Guid operationId, LogEntry entry, string? name)
         {
             var session = _session;
-            if (session is null || !_connected) return new SendOutcome("보내지 못함", "danger", "연결되어 있지 않음");
-            if (_replayActive || _replayStorageFault != null) return new SendOutcome("전송 확인 필요", "warning");
+            if (session is null || !_connected) return new SendOutcome("보내지 못함", SendState.Failed, "연결되어 있지 않음");
+            if (_replayActive || _replayStorageFault != null) return new SendOutcome("전송 확인 필요", SendState.NeedsCheck);
             var settings = session.Settings;
             var address = settings.Address.Trim();
             if (string.Equals(address, "localhost", StringComparison.OrdinalIgnoreCase)) address = "127.0.0.1";
@@ -164,7 +164,7 @@ namespace NexaSimulator.Desktop
             var endpoint = settings.Role + "/" + settings.Mode + " " + address.ToLowerInvariant() + ":" + settings.Port + " DeviceId=" + settings.DeviceId;
             try { Replay.Begin(operationId, endpoint, entry); }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.Text.Json.JsonException)
-            { return new SendOutcome("전송 차단", "warning", ErrorText.Of(ex)); }
+            { return new SendOutcome("전송 차단", SendState.NeedsCheck, ErrorText.Of(ex)); }
 
             _replayActive = true;
             LogEntry? attempt = null;
@@ -186,24 +186,24 @@ namespace NexaSimulator.Desktop
                 });
                 var receipt = Replay.Find(operationId);
                 if (_replayStorageFault != null || receipt == null || (!receipt.Resolved && receipt.State != "AcceptedPending"))
-                    return new SendOutcome("전송 확인 필요", "warning", "전송/응답 증거를 확인할 수 없음", receipt?.PeerReplyObserved == true ? reply : null);
-                if (reply is null) return new SendOutcome("보냄", "success");
+                    return new SendOutcome("전송 확인 필요", SendState.NeedsCheck, "전송/응답 증거를 확인할 수 없음", receipt?.PeerReplyObserved == true ? reply : null);
+                if (reply is null) return new SendOutcome("보냄", SendState.Ok);
                 var took = " · " + clock.ElapsedMilliseconds + "ms";
                 if (reply.Function == 0)
-                    return new SendOutcome("S" + reply.Stream + "F0 받음" + took, "warning", "상대가 중단(F0)으로 답함", reply);
+                    return new SendOutcome("S" + reply.Stream + "F0 받음" + took, SendState.NeedsCheck, "상대가 중단(F0)으로 답함", reply);
                 return SendOutcome.FromReply(reply, took);
             }
             catch (InvalidOperationException ex)
             {
-                return new SendOutcome("보내지 못함", "danger", ErrorText.Of(ex));
+                return new SendOutcome("보내지 못함", SendState.Failed, ErrorText.Of(ex));
             }
             catch (OperationCanceledException)
             {
-                return new SendOutcome("중지", "warning", "연결 중지. 요청은 이미 나갔을 수 있음");
+                return new SendOutcome("중지", SendState.NeedsCheck, "연결 중지. 요청은 이미 나갔을 수 있음");
             }
             catch (SecsTimeoutException ex) when (SecsSession.ErrorReply(ex) is string error)
             {
-                return new SendOutcome(error, "warning", SecsSession.Explain(ex));
+                return new SendOutcome(error, SendState.NeedsCheck, SecsSession.Explain(ex));
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
@@ -212,11 +212,11 @@ namespace NexaSimulator.Desktop
                                                 storage is System.Text.Json.JsonException || storage is InvalidOperationException)
                 { _replayStorageFault = storage.Message; }
                 // 요청은 이미 나갔다. 보내지 못했다고 하면 같은 것을 다시 보내게 된다.
-                return new SendOutcome("답 없음", "warning", "요청은 보냄. T3 " + session.Settings.T3 + "초 안에 답 없음");
+                return new SendOutcome("답 없음", SendState.NeedsCheck, "요청은 보냄. T3 " + session.Settings.T3 + "초 안에 답 없음");
             }
             catch (Exception ex) when (ex is SecsException || ex is System.IO.IOException || ex is ObjectDisposedException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException)
             {
-                return new SendOutcome("보내지 못함", "danger", SecsSession.Explain(ex));
+                return new SendOutcome("보내지 못함", SendState.Failed, SecsSession.Explain(ex));
             }
             finally
             {

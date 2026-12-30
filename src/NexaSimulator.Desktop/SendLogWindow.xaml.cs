@@ -19,10 +19,10 @@ namespace NexaSimulator.Desktop
     /// <summary>메시지 하나를 보낸 결과. 색은 상태 알약의 Tag다.</summary>
     public sealed class SendOutcome
     {
-        public SendOutcome(string text, string tone, string? tip = null, SecsMessage? reply = null)
+        public SendOutcome(string text, SendState state, string? tip = null, SecsMessage? reply = null)
         {
             Text = text;
-            Tone = tone;
+            State = state;
             Tip = tip;
             Reply = reply;
         }
@@ -31,17 +31,26 @@ namespace NexaSimulator.Desktop
         {
             var sf = "S" + reply.Stream + "F" + reply.Function;
             var name = AckReceipt.Name(reply.Stream, reply.Function);
-            if (name == null) return new SendOutcome(sf + " 받음" + took, "muted", "응답 수신 · 결과 코드 미판정", reply);
+            if (name == null) return new SendOutcome(sf + " 받음" + took, SendState.Unjudged, "응답 수신 · 결과 코드 미판정", reply);
             if (!AckReceipt.TryRead(reply, out var code))
-                return new SendOutcome(sf + " 확인 필요", "warning", name + " 형식 확인 필요.", reply);
-            if (code == 4 && sf == "S2F42") return new SendOutcome("HCACK 4 · 접수", "accent", "접수됨 · 완료 여부는 별도 확인", reply);
-            if (code != 0) return new SendOutcome(name + " " + code, "warning", sf + " 처리 결과 확인 필요", reply);
-            return new SendOutcome(sf + " 받음" + took, "success", name + " 0", reply);
+                return new SendOutcome(sf + " 확인 필요", SendState.NeedsCheck, name + " 형식 확인 필요.", reply);
+            if (code == 4 && sf == "S2F42") return new SendOutcome("HCACK 4 · 접수", SendState.Pending, "접수됨 · 완료 여부는 별도 확인", reply);
+            if (code != 0) return new SendOutcome(name + " " + code, SendState.NeedsCheck, sf + " 처리 결과 확인 필요", reply);
+            return new SendOutcome(sf + " 받음" + took, SendState.Ok, name + " 0", reply);
         }
 
         public string Text { get; }
 
-        public string Tone { get; }
+        public SendState State { get; }
+
+        public string Tone => State switch
+        {
+            SendState.Ok => "success",
+            SendState.Unjudged => "muted",
+            SendState.Pending => "accent",
+            SendState.NeedsCheck => "warning",
+            _ => "danger",
+        };
 
         public string? Tip { get; }
         public SecsMessage? Reply { get; }
@@ -350,7 +359,7 @@ namespace NexaSimulator.Desktop
                 {
                     var row = _lastOperation.FirstOrDefault(p => p.Value == receipt.Id).Key;
                     if (row != null)
-                        row.Show(new SendOutcome(record.Status, "accent", "초기 응답 제한시간 결과를 보존한 영속 응답 확인"));
+                        row.Show(new SendOutcome(record.Status, SendState.Pending, "초기 응답 제한시간 결과를 보존한 영속 응답 확인"));
                     if (!IsSending && row != null) _summary = "기존 전송의 지연 응답 확인 · 초기 T3 결과 보존";
                     RefreshDetail();
                 }
@@ -545,7 +554,7 @@ namespace NexaSimulator.Desktop
                     SendProgress.Value = done;
                     SendProgress.Visibility = Visibility.Visible;
                     ShowState();
-                    row.Show(new SendOutcome(row.Entry.Wait ? "답 기다림" : "보내는 중", "accent"));
+                    row.Show(new SendOutcome(row.Entry.Wait ? "답 기다림" : "보내는 중", SendState.Pending));
                     RowGrid.ScrollIntoView(row);
                     var started = DateTime.Now;
                     since.Restart();
@@ -553,7 +562,7 @@ namespace NexaSimulator.Desktop
                     _lastOperation[row] = operationId;
                     var send = _host.SendAsync(operationId, request.Entry, request.Name);
                     await Task.WhenAny(send, stop.Task);
-                    var outcome = send.IsCompleted ? await send : new SendOutcome("중지", "muted", "답을 기다리다 중지. 요청은 이미 나갔을 수 있음");
+                    var outcome = send.IsCompleted ? await send : new SendOutcome("중지", SendState.Unjudged, "답을 기다리다 중지. 요청은 이미 나갔을 수 있음");
 
                     _history.Add(new TransmissionRecord(target, done / rows.Count + 1, _history.Count + 1,
                         row, request.Entry, outcome, since.ElapsedMilliseconds, started, operationId));
@@ -564,7 +573,7 @@ namespace NexaSimulator.Desktop
                     RefreshDetail();
                     done++;
                     SendProgress.Value = done;
-                    if (outcome.Tone == "warning" || outcome.Tone == "danger" || outcome.Tone == "accent" || _history.Last().Comparison == "다름" || stop.Task.IsCompleted) { trouble++; break; }
+                    if (ReplayRule.StopsAfter(outcome.State, _history.Last().Compared, stop.Task.IsCompleted)) { trouble++; break; }
                 }
             }
             finally
