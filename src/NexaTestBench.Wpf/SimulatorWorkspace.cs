@@ -204,6 +204,15 @@ internal sealed class SimulatorWorkspace
         try { return ReadFile(Paths.YamlPath).AsSpan().SequenceEqual(_baseline)?null:"다른 프로그램에서 YAML이 변경되었습니다. 다시 읽고 비교하세요."; }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return error.Message;}
     }
+    /// <summary>Read-only snapshot for offline compatibility inspection; never loads, saves or launches anything.</summary>
+    internal string? SnapshotForInspection(out string text)
+    {
+        text="";
+        if(!IsLoaded)return "YAML을 먼저 읽으세요.";
+        if(IsDirty)return "저장하지 않은 YAML 변경이 있습니다. 저장하거나 다시 읽으세요.";
+        if(DiskProblem() is not null)return "YAML 파일이 외부에서 변경되었거나 경로를 사용할 수 없습니다. 다시 읽으세요.";
+        text=Text;return null;
+    }
     public string? Save()
     {
         if(DiskProblem() is string problem)return problem;
