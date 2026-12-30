@@ -86,7 +86,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is SmdException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "SMD를 열지 못함: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "SMD를 열지 못함: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return false;
             }
         }
@@ -152,7 +152,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "SMD를 저장하지 못함: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "SMD를 저장하지 못함: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return false;
             }
 
@@ -527,7 +527,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is SmdException || ex is FormatException || ex is OverflowException)
             {
-                ShowEditorError(ex.Message);
+                ShowEditorError(ErrorText.Of(ex));
                 return false;
             }
         }
@@ -817,7 +817,7 @@ namespace NexaSimulator.Desktop
                     }
                     catch (FormatException ex)
                     {
-                        throw new SmdException("본문 글을 읽지 못함: " + ex.Message, ex);
+                        throw new SmdException("본문 글을 읽지 못함: " + ErrorText.Of(ex), ex);
                     }
 
                     // 글에는 자리표시가 값으로 보인다. 고치지 않은 자리는 자리표시를 되살린다.

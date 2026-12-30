@@ -98,7 +98,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
             {
-                Notify(NoticeLevel.Error, "기록 폴더 열기 실패", folder + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "기록 폴더 열기 실패", folder + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -203,7 +203,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 

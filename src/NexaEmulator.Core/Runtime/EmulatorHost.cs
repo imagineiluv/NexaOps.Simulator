@@ -108,7 +108,7 @@ namespace NexaEmulator.Runtime
                 catch (SocketException ex)
                 {
                     // 장치는 그대로 돌린다(원격 제어만 못 쓴다).
-                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못함: " + ex.Message;
+                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못함: " + ErrorText.Of(ex);
                 }
             }
 
@@ -221,16 +221,14 @@ namespace NexaEmulator.Runtime
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is System.Text.Json.JsonException)
             {
-                return new WriteReport(Array.Empty<string>(), new[] { "메모리 상태 파일을 읽지 못함(" + path + "): " + ex.Message });
+                return new WriteReport(Array.Empty<string>(), new[] { "메모리 상태 파일을 읽지 못함(" + path + "): " + ErrorText.Of(ex) });
             }
         }
 
         private static string Describe(DeviceSettings settings, Exception ex)
         {
-            if (ex is SocketException) return "포트 " + KoreanText.Object(settings.Port) + " 열지 못함: " + ex.Message;
-            var expected = ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
-                           ex is System.Xml.XmlException || ex is System.Text.Json.JsonException || ex is ArgumentException;
-            return expected ? ex.Message : ex.GetType().Name + ": " + ex.Message;
+            if (ex is SocketException) return "포트 " + KoreanText.Object(settings.Port) + " 열지 못함: " + ErrorText.Of(ex);
+            return ErrorText.Of(ex);
         }
     }
 }

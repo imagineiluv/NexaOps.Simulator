@@ -65,7 +65,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                AppLog.Warning("창 배치 저장", ex.Message);
+                AppLog.Warning("창 배치 저장", ErrorText.Of(ex));
             }
         }
 

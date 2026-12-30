@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Secs;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -66,7 +67,7 @@ namespace NexaSimulator.Desktop
                 return format;
             }
             catch (Exception ex) when (ex is FormatException || ex is RegexMatchTimeoutException || ex is ArgumentException)
-            { Say(ex.Message, isError: true); return null; }
+            { Say(ErrorText.Of(ex), isError: true); return null; }
         }
 
         private void OnSave(object sender, RoutedEventArgs e)
@@ -84,7 +85,7 @@ namespace NexaSimulator.Desktop
                 Result = format;
                 DialogResult = true;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Say("저장하지 못함. " + ex.Message, isError: true); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Say("저장하지 못함. " + ErrorText.Of(ex), isError: true); }
         }
 
         private void Say(string text, bool isError)

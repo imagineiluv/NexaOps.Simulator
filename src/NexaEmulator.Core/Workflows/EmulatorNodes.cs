@@ -10,6 +10,7 @@ using NexaFramework.Workflow.Definitions;
 using NexaFramework.Workflow.Nodes;
 using NexaFramework.Workflow.Runtime;
 using NexaEmulator.Runtime;
+using NexaOps.Common;
 
 namespace NexaEmulator.Workflows
 {
@@ -419,8 +420,8 @@ namespace NexaEmulator.Workflows
             }
             catch (Exception ex)
             {
-                Run.Emit(RunEventKind.NodeFinished, context.NodeId, "실패", ex.Message, Resolved);
-                return WorkflowNodeResult.Failed(ex.Message);
+                Run.Emit(RunEventKind.NodeFinished, context.NodeId, "실패", ErrorText.Of(ex), Resolved);
+                return WorkflowNodeResult.Failed(ErrorText.Of(ex));
             }
         }
 

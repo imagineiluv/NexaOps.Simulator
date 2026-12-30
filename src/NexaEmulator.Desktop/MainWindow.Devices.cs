@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Shapes;
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Runtime;
+using NexaOps.Common;
 
 namespace NexaEmulator.Desktop
 {
@@ -109,7 +110,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex) when (ex is FormatException || ex is ArgumentException || ex is KeyNotFoundException)
             {
                 // 메시지 상자 대신 카드에 바로 보인다(입력을 고치면서 볼 수 있게).
-                ShowFaultState(device.Faults, ex.Message);
+                ShowFaultState(device.Faults, ErrorText.Of(ex));
             }
         }
 

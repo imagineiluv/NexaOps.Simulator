@@ -1,3 +1,4 @@
+using NexaOps.Common;
 using System;
 using System.Globalization;
 using System.IO;
@@ -96,7 +97,7 @@ namespace NexaSimulator.Secs
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
                 {
                     _failed = true;
-                    problem = _failure = Folder + "에 SECS 기록을 쓰지 못함: " + ex.Message;
+                    problem = _failure = Folder + "에 SECS 기록을 쓰지 못함: " + ErrorText.Of(ex);
                 }
             }
 

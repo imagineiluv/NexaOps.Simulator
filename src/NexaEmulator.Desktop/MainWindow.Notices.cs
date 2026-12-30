@@ -39,7 +39,7 @@ namespace NexaEmulator.Desktop
             Post(() =>
             {
                 InsertComm(CommRow.ForNotice("에뮬레이터", "오류 — " + e.Source + ": " + e.Message));
-                Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, e.Message + Environment.NewLine + "통신 기록과 기록 파일에도 저장됨");
+                Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, (e.Exception is null ? e.Message : ErrorText.Of(e.Exception)) + Environment.NewLine + "통신 기록과 기록 파일에도 저장됨");
             });
         }
 

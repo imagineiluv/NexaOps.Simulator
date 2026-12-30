@@ -9,6 +9,7 @@ using NexaGEM.Abstractions;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Secs;
 using NexaSimulator.Scenarios;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -130,7 +131,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is FormatException || ex is SmdException || ex is ArgumentException || ex is InvalidOperationException)
             {
-                SimulationHint.Text = "변환 실패 · " + ex.Message;
+                SimulationHint.Text = "변환 실패 · " + ErrorText.Of(ex);
             }
         }
 

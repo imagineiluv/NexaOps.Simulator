@@ -32,6 +32,8 @@ namespace NexaEmulator.Desktop.Controls
         None,
         Running,
         Succeeded,
+        /// <summary>끝났지만 기다리던 것이 오지 않았다(시간 초과).</summary>
+        Warning,
         Failed,
     }
 
@@ -308,6 +310,10 @@ namespace NexaEmulator.Desktop.Controls
                 case NodeVisualState.Succeeded:
                     icon.Data = Icons.Success;
                     icon.Foreground = Brush("Nx.Success");
+                    break;
+                case NodeVisualState.Warning:
+                    icon.Data = Icons.Warning;
+                    icon.Foreground = Brush("Nx.Warning");
                     break;
                 case NodeVisualState.Failed:
                     icon.Data = Icons.Danger;

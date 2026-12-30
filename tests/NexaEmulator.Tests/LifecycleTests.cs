@@ -194,8 +194,7 @@ namespace NexaEmulator.Tests
                 var runtime = Assert.Single(host.Devices);
                 Assert.Null(runtime.Device);
                 Assert.Null(runtime.Engine);
-                Assert.Contains("InvalidOperationException", runtime.Error);
-                Assert.Contains("처리기 고장", runtime.Error);
+                Assert.Equal("처리기 고장", runtime.Error); // 예외의 이름은 화면에 보이지 않는다.
                 Assert.True(CanListen(port));
             }
             finally
