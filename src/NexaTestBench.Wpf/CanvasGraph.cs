@@ -16,7 +16,7 @@ public sealed class CanvasNode(int index,string label,string type,string summary
     public string Label{get;}=label;
     public string TypeId{get;}=type;
     public CanvasNode Type=>this;
-    public string DisplayName=>TypeId;
+    public string DisplayName=>CanvasGraph.NameOfType(TypeId);
     public string SummaryText{get;internal set;}=summary;
     public string Description=>Label+Environment.NewLine+SummaryText;
     public double X{get;set;}
@@ -48,7 +48,27 @@ public sealed class CanvasGraph
         r.Step.Signal is not null||r.Step.Off||r.Step.See?.Signals.Any()==true?(r.Kind==StepKind.Send?"plc.write":"plc.check"):
         r.Step.Message is string message&&plan?.Profile.Messages.TryGetValue(message,out var definition)==true
             ? (definition.Kind.Equals("secs",StringComparison.OrdinalIgnoreCase)?"secs":"message")+(r.Kind==StepKind.Send?".send":".receive")
-            :r.Kind==StepKind.Wait?"delay":"local",RowSummary(r),RowCardText(r))));
+            :LocalType(r.Kind),RowSummary(r),RowCardText(r))));
+    /// <summary>신호도 메시지도 없는 단계의 종류.</summary>
+    private static string LocalType(StepKind kind)=>kind switch
+    {
+        StepKind.Wait=>"delay",StepKind.Auto=>"local.check",StepKind.Manual=>"local.confirm",StepKind.Send or StepKind.Self=>"local.work",_=>"local.note"
+    };
+    /// <summary>카드의 배지와 화면 읽기에 쓰는 종류 이름.</summary>
+    internal static string NameOfType(string type)=>type switch
+    {
+        "plc.write"=>"PLC 쓰기","plc.check"=>"PLC 확인","secs.send"=>"SECS 송신","secs.receive"=>"SECS 수신",
+        "message.send"=>"메시지 송신","message.receive"=>"메시지 수신","message"=>"메시지","delay"=>"대기",
+        "local.check"=>"자동 확인","local.confirm"=>"사람 확인","local.work"=>"처리","local.note"=>"표시",
+        _=>type
+    };
+    /// <summary>편집 카드의 종류. 판정 방법 뒤에 SKIP 요청 같은 말이 붙어 있을 수 있다.</summary>
+    private static (StepKind? Kind,string Text) DraftKind(string kind)
+    {
+        string first=kind.Split(" · ")[0],rest=kind[first.Length..];
+        if(Enum.TryParse<StepKind>(first,out var known))return(known,StepText.ShortKindOf(known)+rest);
+        return(null,first switch{"Hidden"=>"이 모드에서 제외","Draft"=>"초안",_=>first}+rest);
+    }
     internal static string RowSummary(PlanRow row)=>$"{row.Direction} | {row.KindText}"+(row.ActualStep is null?"":" | "+row.VerdictText);
     /// <summary>카드 폭에 한 줄로 들어가는 짧은 말. 판정하지 않는 단계는 그 사실을 꼭 적는다.</summary>
     internal static string RowCardText(PlanRow row)=>$"{row.Direction} | "+row.Kind switch
@@ -67,8 +87,8 @@ public sealed class CanvasGraph
         return new CanvasGraph(all.Select(c=>new CanvasNode(c.Index,c.Caption,
             c.Protocol=="PLC"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"plc.write":"plc.check"):
             c.Protocol=="SECS"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"secs.send":"secs.receive"):
-            c.Protocol=="LOCAL"?"local":"message",
-            $"{c.Direction} | {c.Kind} | {c.Time}")),
+            c.Protocol=="LOCAL"?LocalType(DraftKind(c.Kind).Kind??StepKind.None):"message",
+            $"{c.Direction} | {DraftKind(c.Kind).Text} | {c.Time}s")),
             2,all.Where(c=>c.Included==false).Select(c=>c.Index).ToHashSet());
     }
 }
@@ -84,12 +104,22 @@ internal sealed class CanvasIcon:ContentControl
 internal static class CanvasIcons
 {
     internal static readonly Geometry Success=Geometry.Parse("M2,8 L6,12 L14,3"), Warning=Geometry.Parse("M8,1 L15,14 L1,14 Z M8,5 L8,9 M8,11 L8,12"), Danger=Geometry.Parse("M2,2 L14,14 M14,2 L2,14"),
-        Observe=Geometry.Parse("M7,2 A5,5 0 1 1 6.99,2 M11,11 L15,15"), Play=Geometry.Parse("M4,2 L14,8 L4,14 Z"), Edit=Geometry.Parse("M2,13 L5,13 L14,4 L11,1 L2,10 Z");
+        Send=Geometry.Parse("M2,8 H14 M9,3 L14,8 L9,13"), Receive=Geometry.Parse("M14,8 H2 M7,3 L2,8 L7,13"),
+        Write=Geometry.Parse("M8,2 V11 M4,7 L8,11 L12,7 M2,14 H14"), Observe=Geometry.Parse("M7,2 A5,5 0 1 1 6.99,2 M11,11 L15,15"),
+        Clock=Geometry.Parse("M8,1 A7,7 0 1 1 7.99,1 Z M8,4 V8 L11,10"), Person=Geometry.Parse("M8,1.5 A3,3 0 1 1 7.99,1.5 Z M2,15 A6,6 0 0 1 14,15"),
+        Work=Geometry.Parse("M8,5.5 A2.5,2.5 0 1 1 7.99,5.5 Z M8,1 V3 M8,13 V15 M1,8 H3 M13,8 H15 M3,3 L4.5,4.5 M11.5,11.5 L13,13 M13,3 L11.5,4.5 M4.5,11.5 L3,13"),
+        Message=Geometry.Parse("M2,3 H14 V11 H8 L5,14 V11 H2 Z"), Note=Geometry.Parse("M8,1 A7,7 0 1 1 7.99,1 Z M8,7 V12 M8,4 V4.5");
+    /// <summary>종류마다 다른 그림. 색을 구별하지 못해도 보내는 것, 받는 것, 확인하는 것이 갈린다.</summary>
+    internal static Geometry OfType(string type)=>type switch
+    {
+        "secs.send" or "message.send"=>Send,"secs.receive" or "message.receive"=>Receive,"plc.write"=>Write,"plc.check" or "local.check"=>Observe, // 체크 표시는 합격으로 읽히므로 쓰지 않는다.
+        "delay"=>Clock,"local.confirm"=>Person,"local.work"=>Work,"message"=>Message,_=>Note
+    };
 }
 
 public sealed partial class WorkflowCanvas
 {
-    private static Geometry NodeIcon(string typeId)=>typeId is "secs.send" or "plc.write"?CanvasIcons.Play:typeId is "secs.receive" or "plc.check"?CanvasIcons.Observe:CanvasIcons.Edit;
+    private static Geometry NodeIcon(string typeId)=>CanvasIcons.OfType(typeId);
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
