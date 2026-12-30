@@ -28,6 +28,19 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 - Private build inputs: ignored `build/testbench/private`; local ZIPs: ignored `build/testbench/artifacts`
 - The existing `NexaOps.Simulator.sln`, .NET Framework 4.8 workflow, vendor DLLs and protected `dist` output remain separate.
 
+### 참조 방향
+
+프로젝트는 아래에 적은 것만 참조합니다. 다른 방향이 필요하면 표와 `ReferenceTests`를 함께 고칩니다.
+
+| 프로젝트 | 참조해도 되는 것 |
+|---|---|
+| `NexaTestBench.SecsNative` | 없음. SECS 시뮬레이터의 소스를 함께 빌드함 |
+| `NexaTestBench.Core` | `SecsNative` |
+| `NexaTestBench.Links` | `Core`, `SecsNative` |
+| `NexaTestBench.Runs` | `Core`, `Links` |
+| `NexaTestBench.Traces` | `Core`, `NexaOps.Logs.Core`, `NexaOps.Logs.Analysis` |
+| `NexaTestBench.Cli`, `NexaTestBench.Wpf`, `NexaTestBench.WinForms` | `Core`, `Links`, `Runs`, `Traces`. 셋은 서로 참조하지 않음 |
+
 ## Framework workflow
 
 기존 프로필 JSON을 변경하지 않고, 현재 시나리오의 가시 단계별로 실제 NexaFramework.Workflow v2 WorkflowRunner 노드를 구성합니다. SECS/PLC 통신, 타이밍, 수동 판정, 안전 확인 및 RunRecord를 Work 실행 어댑터가 유지합니다. 기존 프로필을 선택한 뒤 Framework workflow 내보내기를 사용하거나 MCP `tb_workflow_export`를 호출하세요. Canonical JSON은 프로필 지문과 단계 식별 정보만 포함하며, 다른 프로필에 재사용하려면 정확한 매칭 검증과 Work 실행 어댑터가 필요합니다. 자동 재전송이나 자동 재개는 사용하지 않습니다.
