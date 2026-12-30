@@ -69,6 +69,32 @@ public sealed class MainScreenTests
         window.Close();
     });
 
+    [Fact]
+    public void Answers_differ_in_colour_and_place_and_only_usable_ones_are_shown()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        ButtonWidget Find(string name)=>Assert.IsType<ButtonWidget>(window.FindName(name));
+        var (pass,fail,unknown)=(Find("PassButton"),Find("FailButton"),Find("UnknownButton"));
+        model.Confirm=(_,_)=>true;model.Scenario=model.Scenarios.Single(scenario=>scenario.Id=="A1");
+        Task run=model.StartAsync();Wait(()=>model.IsAnswering);Layout(panel);
+        Assert.All(new[]{pass,fail,unknown},button=>Assert.True(button.IsVisibleIn(panel)));
+        Assert.All(new[]{Find("FinishButton"),Find("MissButton")},button=>Assert.False(button.IsVisibleIn(panel)));
+        foreach(bool dark in new[]{false,true})
+        {
+            BenchTheme.Apply(window,dark);Layout(panel);
+            Color[] fills=[Fill(pass),Fill(fail),Fill(unknown)];Assert.Equal(3,fills.Distinct().Count());
+            foreach(var button in new[]{pass,fail})
+                Assert.True(ChartColorTests.Contrast(((SolidColorBrush)button.Foreground).Color,Fill(button))>=4.5,$"{button.Content} {(dark?"어두운":"밝은")} 화면");
+            Capture(panel,$"main-answer-{(dark?"dark":"light")}");
+        }
+        Rect left=Place(pass,panel),right=Place(fail,panel),below=Place(unknown,panel);
+        Assert.True(right.Left-left.Right>=5&&below.Top>=left.Bottom,$"{left} {right} {below}");Assert.True(left.Height>=40);
+        fail.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Wait(()=>run.IsCompleted);
+        Assert.Equal("NG",model.ScenarioMarks["A1"].Text);
+        window.Close();
+    });
+
     private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
     {
         // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.
