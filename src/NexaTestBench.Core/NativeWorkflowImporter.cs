@@ -11,7 +11,7 @@ namespace NexaTestBench.Core;
 
 public sealed record NativeImportArtifact(string Name, string Content);
 public enum NativeImportOrder { Unspecified, PlcThenSecs, SecsThenPlc }
-public enum NativeSecsOwner { TcHost, HcmEquipment }
+public enum NativeSecsOwner { TcHost, ClientEquipment }
 public enum NativeImportSeverity { Warning, Error }
 
 /// <summary>All source material is explicitly supplied in memory. No path is resolved or opened by the importer.</summary>
@@ -65,8 +65,8 @@ public static partial class NativeWorkflowImporter
         if (plc && secs && request.Order is not (NativeImportOrder.PlcThenSecs or NativeImportOrder.SecsThenPlc))
             state.Error("IMPORT.ORDER", "request", "Order", "Choose an explicit segment order; native files do not define the cross-protocol order.");
         if (!Enum.IsDefined(request.Order)) state.Error("IMPORT.ORDER", "request", "Order", "Invalid segment order.");
-        if (secs && request.SecsOwner is not (NativeSecsOwner.TcHost or NativeSecsOwner.HcmEquipment))
-            state.Error("IMPORT.SECS_ROLE", "request", "SecsOwner", "Explicitly select whether the native SECS scenario belongs to the TC host or HCM equipment.");
+        if (secs && request.SecsOwner is not (NativeSecsOwner.TcHost or NativeSecsOwner.ClientEquipment))
+            state.Error("IMPORT.SECS_ROLE", "request", "SecsOwner", "Explicitly select whether the native SECS scenario belongs to the TC host or client equipment.");
         if (plc && request.PlcProtocol != "mc3e") state.Error("IMPORT.PLC_PROTOCOL", "request", "PlcProtocol", "Only MC3E bit signals can be imported.");
         if (secs && request.SecsProtocol != "hsms") state.Error("IMPORT.SECS_PROTOCOL", "request", "SecsProtocol", "Only HSMS is supported.");
         if (plc && !LocalAddress(request.PlcAddress)) state.Error("IMPORT.ADDRESS", "request", "PlcAddress", "Use literal 127.0.0.1 and a port in 1–65535.");
@@ -86,8 +86,8 @@ public static partial class NativeWorkflowImporter
         }
         if (state.HasErrors) return state.Result(null);
         if (state.Steps.Count == 0) { state.Error("IMPORT.NO_STEPS", "request", "sources", "No representable steps remain."); return state.Result(null); }
-        if (!state.Steps.Any(step => (string?)step?["from"] == "hcm" || (bool?)step?["both"] == true))
-        { state.Error("IMPORT.NO_OBSERVATIONS", "draft", "steps", "TestBench requires at least one HCM observation; a write-only native stimulus needs an explicit expected HCM response before it can become a profile."); return state.Result(null); }
+        if (!state.Steps.Any(step => (string?)step?["from"] == "client" || (bool?)step?["both"] == true))
+        { state.Error("IMPORT.NO_OBSERVATIONS", "draft", "steps", "TestBench requires at least one client observation; a write-only native stimulus needs an explicit expected client response before it can become a profile."); return state.Result(null); }
         string json = state.Profile(plc, secs).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         // The product's existing validation is the final authority. Never return a malformed or partial profile.
         ProfileReadResult validated = ProfileFile.Read(json);
@@ -144,24 +144,24 @@ public static partial class NativeWorkflowImporter
         public NativeWorkflowImportResult Result(string? json) => new(json, Diagnostics.ToArray(), Sources.ToArray(), json is null ? [] : Origins.ToArray());
         public JsonObject Profile(bool plc, bool secs)
         {
-            var participants = new JsonArray(new JsonObject { ["id"] = "hcm", ["name"] = "HCM (test target)" });
+            var participants = new JsonArray(new JsonObject { ["id"] = "client", ["name"] = "Client (test target)" });
             var links = new JsonArray();
             if (plc)
             {
                 participants.Add(new JsonObject { ["id"] = "plc", ["name"] = "PLC (TestBench surrogate)" });
-                links.Add(new JsonObject { ["id"] = "plc", ["name"] = "PLC", ["client"] = "hcm", ["server"] = "plc", ["kind"] = "mc3e", ["signals"] = true, ["address"] = Request.PlcAddress });
+                links.Add(new JsonObject { ["id"] = "plc", ["name"] = "PLC", ["client"] = "client", ["server"] = "plc", ["kind"] = "mc3e", ["signals"] = true, ["address"] = Request.PlcAddress });
             }
             if (secs)
             {
                 participants.Add(new JsonObject { ["id"] = "tc", ["name"] = "TC (TestBench surrogate)" });
-                var link = new JsonObject { ["id"] = "tc", ["name"] = "TC", ["client"] = "tc", ["server"] = "hcm", ["kind"] = "hsms", ["address"] = Request.SecsAddress };
+                var link = new JsonObject { ["id"] = "tc", ["name"] = "TC", ["client"] = "tc", ["server"] = "client", ["kind"] = "hsms", ["address"] = Request.SecsAddress };
                 if (Request.SecsT3Seconds is double t3) link["options"] = new JsonArray(new JsonArray("T3", t3.ToString("0.###", CultureInfo.InvariantCulture), "초"));
                 links.Add(link);
             }
             return new JsonObject
             {
                 ["schema"] = ProfileFile.Schema, ["id"] = Request.ProfileId, ["name"] = Request.ProfileName,
-                ["participants"] = participants, ["modes"] = new JsonArray(new JsonObject { ["id"] = "hcm", ["name"] = "Imported offline review", ["target"] = new JsonArray("hcm"), ["hide"] = new JsonArray(), ["caution"] = false, ["note"] = "Offline import draft; review before local validation." }),
+                ["participants"] = participants, ["modes"] = new JsonArray(new JsonObject { ["id"] = "client", ["name"] = "Imported offline review", ["target"] = new JsonArray("client"), ["hide"] = new JsonArray(), ["caution"] = false, ["note"] = "Offline import draft; review before local validation." }),
                 ["links"] = links, ["signals"] = Signals, ["messages"] = Messages,
                 ["scenarios"] = new JsonArray(new JsonObject { ["id"] = "IMPORT-01", ["name"] = "Native import draft", ["goal"] = "Review imported source ownership and expected behavior; not an approved production test.", ["steps"] = Steps, ["fresh"] = true }),
             };

@@ -145,7 +145,7 @@ public sealed class WorkflowGroupTests
         {
             confirms++;
             if(confirms==1)return true;
-            Assert.Contains("A2",text);Assert.Contains("HCM",text);Assert.Contains("초기화하지 않습니다",text);
+            Assert.Contains("A2",text);Assert.Contains("클라이언트",text);Assert.Contains("초기화하지 않습니다",text);
             return false;
         };
         model.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(model.IsAnswering)&&model.IsAnswering)model.Answer(StepResult.Pass);};

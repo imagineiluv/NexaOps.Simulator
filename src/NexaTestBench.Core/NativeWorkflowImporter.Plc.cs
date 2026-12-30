@@ -119,7 +119,7 @@ public static partial class NativeWorkflowImporter
         if (on == "manual")
         {
             CheckKeys(state, source, loc, trigger, ["on"]);
-            state.Warn("PLC.MANUAL_REVIEW", source, loc, "The manually started draft's PLC writes are stimuli; add HCM observations if needed.");
+            state.Warn("PLC.MANUAL_REVIEW", source, loc, "The manually started draft's PLC writes are stimuli; add client observations if needed.");
             return;
         }
         if (on != "write") { state.Error("PLC.TRIGGER_UNSUPPORTED", source, loc, "Startup, interval and other autonomous triggers are not translated into a one-run TestBench draft."); return; }
@@ -129,7 +129,7 @@ public static partial class NativeWorkflowImporter
         if (Text(trigger, "tag") is not string tag || Text(trigger, "item") is not string item || !Ref.IsMatch(tag) || !Ref.IsMatch(item) || Scalar(trigger, "value") != "1")
         { state.Error("PLC.TRIGGER_UNSUPPORTED", source, loc, "Only explicit client bit-ON triggers are supported; a bit-OFF initial state has no observable transition without an explicit baseline."); return; }
         state.Warn("PLC.TRIGGER_EDGE_REVIEW", source, loc, "This single-occurrence draft observes the client bit transition to ON; native repeated same-value writes/autonomous re-triggering are not represented. Review the observation semantics before running.");
-        AddPlcSignal(state, map, tag, item, true, "hcm", loc);
+        AddPlcSignal(state, map, tag, item, true, "client", loc);
     }
 
     private static void AddPlcSignal(DraftState state, XDocument map, string tag, string item, bool on, string owner, string loc)
@@ -165,7 +165,7 @@ public static partial class NativeWorkflowImporter
         if (state.Signals.Any(p => p.Key != signal && p.Value?.GetValue<string>() == address))
         { state.Error("PLC.MAP_ALIAS", source, loc, "Two referenced MAP items alias the same PLC bit; ownership is ambiguous."); return; }
         state.Signals[signal] = address;
-        state.Step(PlcKind, loc, owner, new JsonObject { ["from"] = owner, ["to"] = owner == "hcm" ? "plc" : "hcm", ["sig"] = signal, ["on"] = on,
+        state.Step(PlcKind, loc, owner, new JsonObject { ["from"] = owner, ["to"] = owner == "client" ? "plc" : "client", ["sig"] = signal, ["on"] = on,
             ["text"] = $"Imported {owner} {signal} = {(on ? 1 : 0)}", ["expect"] = $"{signal} {(on ? "ON" : "OFF")}" });
     }
 

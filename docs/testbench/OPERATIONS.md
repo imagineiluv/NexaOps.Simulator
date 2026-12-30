@@ -24,14 +24,14 @@ Expand-Archive -LiteralPath .\NexaTestBench-authorized.zip -DestinationPath C:\N
 
 The verifier checks every relative filename, byte length and SHA-256, rejects
 unlisted/duplicate/missing files, traversal paths and reparse points, checks
-the required CLI/WPF executables and HCM sample/document, and validates
+the required CLI/WPF executables and client sample/document, and validates
 `NexaTestBench.Mcp.v1`. It does not import or execute package code by default.
 Without an independent expected digest, the result is **IntegrityOnly**, not
 publisher authenticity. A matching digest cannot substitute for authorization
 or code signing.
 
 For a verified package, an optional non-connecting CLI smoke lists the six
-HCM demo scenarios and times out after 30 seconds:
+client demo scenarios and times out after 30 seconds:
 
 ```powershell
 .\tools\Verify-TestBenchInstallation.ps1 -PackageFolder '<extracted-folder>' `
@@ -46,7 +46,7 @@ marker changes should be reviewed independently of the source change.
 ## 2. Reproducible synthetic soak
 
 This command builds only the dedicated C# harness with the exact authorized
-Framework and GEM inputs. It creates two local synthetic HCM/TC/PLC peers
+Framework and GEM inputs. It creates two local synthetic client/TC/PLC peers
 using the existing H01 fixture and real HSMS + MC3E loopback sockets. It
 replaces addresses with two OS-assigned **literal 127.0.0.1** endpoints, then
 reuses those same endpoints for fresh sessions. It never accepts a real

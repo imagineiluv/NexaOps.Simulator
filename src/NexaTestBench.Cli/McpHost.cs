@@ -178,7 +178,7 @@ internal static class McpHost
             [
                 Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, []),
                 Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, [], ("profile", "string"), ("json", "string")),
-                Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|hcmEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
+                Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
@@ -396,8 +396,8 @@ internal static class McpHost
             {
                 null => null,
                 "tcHost" => NativeSecsOwner.TcHost,
-                "hcmEquipment" => NativeSecsOwner.HcmEquipment,
-                _ => throw new ArgumentException("secsOwner must be tcHost or hcmEquipment.")
+                "clientEquipment" => NativeSecsOwner.ClientEquipment,
+                _ => throw new ArgumentException("secsOwner must be tcHost or clientEquipment.")
             };
             NativeImportArtifact? Artifact(string? path, params string[] extensions)
             {

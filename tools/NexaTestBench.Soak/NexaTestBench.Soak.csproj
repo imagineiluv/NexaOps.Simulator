@@ -8,6 +8,6 @@
     <ProjectReference Include="../../src/NexaTestBench.Core/NexaTestBench.Core.csproj" />
     <ProjectReference Include="../../src/NexaTestBench.Links/NexaTestBench.Links.csproj" />
     <ProjectReference Include="../../src/NexaTestBench.Runs/NexaTestBench.Runs.csproj" />
-    <EmbeddedResource Include="../../samples/testbench/hcm-plc-tc-demo.json" LogicalName="hcm.json" />
+    <EmbeddedResource Include="../../samples/testbench/client-plc-tc-demo.json" LogicalName="client.json" />
   </ItemGroup>
 </Project>

@@ -50,23 +50,23 @@ public sealed class NativeWorkflowImporterTests
         Assert.True(result.RequiresReview);
         Assert.NotNull(ProfileDraft.Read(result.DraftJson!));
         Profile profile = Assert.IsType<Profile>(ProfileFile.Read(result.DraftJson!).Profile);
-        Assert.Equal("hcm", Assert.Single(Assert.Single(profile.Modes).Target));
+        Assert.Equal("client", Assert.Single(Assert.Single(profile.Modes).Target));
         Assert.Equal(2, profile.Links.Count);
         Assert.Equal("M100", profile.Signals["REQ.START"]);
         Assert.Equal("B1A1", profile.Signals["STATUS.READY"]);
         Assert.Equal(4, profile.Scenarios.Single().Steps.Count);
         JsonNode draft = JsonNode.Parse(result.DraftJson!)!;
         var steps = draft["scenarios"]![0]!["steps"]!.AsArray();
-        Assert.Equal(firstLink == "plc" ? "hcm" : "tc", (string?)steps[0]!["from"]);
+        Assert.Equal(firstLink == "plc" ? "client" : "tc", (string?)steps[0]!["from"]);
         var trigger = Assert.Single(steps, s => (string?)s!["sig"] == "REQ.START");
         var ready = Assert.Single(steps, s => (string?)s!["sig"] == "STATUS.READY");
-        Assert.Equal("hcm", (string?)trigger!["from"]);
+        Assert.Equal("client", (string?)trigger!["from"]);
         Assert.Equal("plc", (string?)ready!["from"]);
         var command = Assert.Single(steps, s => (string?)s!["msg"] == "S2F41");
         var ack = Assert.Single(steps, s => (string?)s!["msg"] == "S2F42");
         Assert.Equal("tc", (string?)command!["from"]);
         Assert.Equal("START", (string?)command["items"]![0]![1]);
-        Assert.Equal("hcm", (string?)ack!["from"]);
+        Assert.Equal("client", (string?)ack!["from"]);
         Assert.Equal("0", (string?)ack["items"]![0]![1]);
         Assert.True((bool)ack["reply"]!);
         Assert.Equal(4, result.Sources.Count);
@@ -80,19 +80,19 @@ public sealed class NativeWorkflowImporterTests
     }
 
     [Fact]
-    public void Native_hcm_equipment_receive_answer_preserves_peer_ownership()
+    public void Native_client_equipment_receive_answer_preserves_peer_ownership()
     {
         string yaml = """
-            name: Synthetic HCM
+            name: Synthetic client
             start: received
             steps:
               - receive: S2F41_Start
                 answer: S2F42_Ack
                 values: true
             """;
-        var result = NativeWorkflowImporter.Import(SecsOnly(yaml, owner: NativeSecsOwner.HcmEquipment));
+        var result = NativeWorkflowImporter.Import(SecsOnly(yaml, owner: NativeSecsOwner.ClientEquipment));
         Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Code + " " + d.Message)));
-        Assert.Equal(new[] { "tc", "hcm" }, result.Steps.Select(s => s.Owner));
+        Assert.Equal(new[] { "tc", "client" }, result.Steps.Select(s => s.Owner));
         Assert.Contains(result.Diagnostics, d => d.Code == "SECS.TRIGGER_REVIEW");
     }
 
@@ -140,7 +140,7 @@ public sealed class NativeWorkflowImporterTests
             "unknown-item" => SecsOnly(Secs.Replace("RCMD: START", "UNKNOWN: START")),
             "dynamic" => SecsOnly(Secs.Replace("RCMD: START", "RCMD: '{received:foo}'")),
             "repeat" => SecsOnly("name: Repeat\nstart: manual\nsteps:\n  - repeat: 2\n    steps: []"),
-            "direction" => SecsOnly(owner: NativeSecsOwner.HcmEquipment),
+            "direction" => SecsOnly(owner: NativeSecsOwner.ClientEquipment),
             _ => SecsOnly(t3: null),
         };
         Reject(NativeWorkflowImporter.Import(request), expected);
@@ -169,9 +169,9 @@ public sealed class NativeWorkflowImporterTests
         string Sample(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "NativeSamples", file));
         var plc = NativeWorkflowImporter.Import(new() { PlcWorkflow = A("lot-start-reply.workflow", Sample("lot-start-reply.workflow")), PlcMap = A("EQ01_PLC_MAP.xml", Sample("EQ01_PLC_MAP.xml")) });
         Reject(plc, "PLC.NODE_UNSUPPORTED", "PLC.BRANCH");
-        var secs = NativeWorkflowImporter.Import(new() { SecsScenario = A("lot.scenario.yaml", Sample("lot.scenario.yaml")), SecsSmd = A("example.smd", Sample("example.smd")), SecsOwner = NativeSecsOwner.HcmEquipment, SecsT3Seconds = 45 });
+        var secs = NativeWorkflowImporter.Import(new() { SecsScenario = A("lot.scenario.yaml", Sample("lot.scenario.yaml")), SecsSmd = A("example.smd", Sample("example.smd")), SecsOwner = NativeSecsOwner.ClientEquipment, SecsT3Seconds = 45 });
         Reject(secs, "SECS.ADVANCED_STEP");
-        var alive = NativeWorkflowImporter.Import(new() { SecsScenario = A("alive.scenario.yaml", Sample("alive.scenario.yaml")), SecsSmd = A("example.smd", Sample("example.smd")), SecsOwner = NativeSecsOwner.HcmEquipment, SecsT3Seconds = 45 });
+        var alive = NativeWorkflowImporter.Import(new() { SecsScenario = A("alive.scenario.yaml", Sample("alive.scenario.yaml")), SecsSmd = A("example.smd", Sample("example.smd")), SecsOwner = NativeSecsOwner.ClientEquipment, SecsT3Seconds = 45 });
         Reject(alive, "SECS.TRIGGER_UNSUPPORTED");
         Assert.Equal(2, plc.Sources.Count); Assert.Equal(2, secs.Sources.Count);
     }
@@ -195,9 +195,9 @@ public sealed class NativeWorkflowImporterTests
                 reply: S6F12_EventReportAck
                 values: true
             """;
-        var secs = NativeWorkflowImporter.Import(SecsOnly(manualSecs, Sample("example.smd"), NativeSecsOwner.HcmEquipment));
+        var secs = NativeWorkflowImporter.Import(SecsOnly(manualSecs, Sample("example.smd"), NativeSecsOwner.ClientEquipment));
         Assert.True(secs.IsSuccess, string.Join("; ", secs.Diagnostics.Select(d => d.Code + " " + d.Message)));
-        Assert.Equal(new[] { "hcm", "tc" }, secs.Steps.Select(s => s.Owner));
+        Assert.Equal(new[] { "client", "tc" }, secs.Steps.Select(s => s.Owner));
         Assert.Contains(resultFields(secs), x => x == "LOT001");
         static IEnumerable<string?> resultFields(NativeWorkflowImportResult r) => JsonNode.Parse(r.DraftJson!)!["scenarios"]![0]!["steps"]![0]!["items"]!.AsArray().Select(x => (string?)x![1]);
     }

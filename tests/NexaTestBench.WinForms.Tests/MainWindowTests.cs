@@ -37,7 +37,7 @@ public sealed class MainWindowTests
         }
 
         Assert.Equal(5, programs.Items.Count);
-        Assert.Equal(new[] { "hcm-plc-tc-demo", "hcm-plc-tc-extended-demo", "indexer", "my-cim", "sample" }, profileIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        Assert.Equal(new[] { "client-plc-tc-demo", "client-plc-tc-extended-demo", "indexer", "my-cim", "sample" }, profileIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
         Assert.True(shown > 100, $"{shown}단계");
     });
 

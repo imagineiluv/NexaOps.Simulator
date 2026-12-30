@@ -5,12 +5,12 @@ namespace NexaTestBench.Runs.Tests;
 
 public sealed class SafeStepSkipRunTests
 {
-    private const string Info = """{"t":0,"at":"hcm","label":"Info","check":"none","text":"Informational annotation","skip":true}""";
-    private const string Manual = """{"t":0,"at":"hcm","label":"Result","text":"Observe result","ask":"Did result match?"}""";
-    private const string Open = """{"t":0,"at":"hcm","label":"Connected","check":"auto","see":{"open":"tc"},"text":"Connected","expect":"Link connected"}""";
-    private const string Link = """{"id":"tc","name":"TC","client":"tc","server":"hcm","kind":"tcp","address":"127.0.0.1:57932"}""";
+    private const string Info = """{"t":0,"at":"client","label":"Info","check":"none","text":"Informational annotation","skip":true}""";
+    private const string Manual = """{"t":0,"at":"client","label":"Result","text":"Observe result","ask":"Did result match?"}""";
+    private const string Open = """{"t":0,"at":"client","label":"Connected","check":"auto","see":{"open":"tc"},"text":"Connected","expect":"Link connected"}""";
+    private const string Link = """{"id":"tc","name":"TC","client":"tc","server":"client","kind":"tcp","address":"127.0.0.1:57932"}""";
     private static string Document(bool connected) =>
-        $$"""{"schema":"nexa-scenario/0.1","id":"skip","name":"Skip","participants":[{"id":"hcm","name":"HCM"},{"id":"tc","name":"TC"}],"modes":[{"id":"local","name":"Local","target":["hcm"],"hide":[],"caution":false}],"links":[{{(connected ? Link : "")}}],"scenarios":[{"id":"test","name":"Test","steps":[{{(connected ? Open + "," : "")}}{{Info}},{{Manual}}]}]}""";
+        $$"""{"schema":"nexa-scenario/0.1","id":"skip","name":"Skip","participants":[{"id":"client","name":"client"},{"id":"tc","name":"TC"}],"modes":[{"id":"local","name":"Local","target":["client"],"hide":[],"caution":false}],"links":[{{(connected ? Link : "")}}],"scenarios":[{"id":"test","name":"Test","steps":[{{(connected ? Open + "," : "")}}{{Info}},{{Manual}}]}]}""";
     private static Stage Make(bool connected) => new("sample-minimal.json", "local", "test", _ => Document(connected));
 
     [Theory]

@@ -5,10 +5,10 @@ namespace NexaTestBench.Core.Tests;
 
 public sealed class ScenarioFlowDraftTests
 {
-    private const string Manual = """{"t":0,"at":"hcm","label":"Manual","text":"Observe synthetic result","ask":"Does it match?"}""";
-    private const string InfoA = """{"t":0,"at":"hcm","label":"A","text":"Branch A","check":"none"}""";
-    private const string InfoB = """{"t":0,"at":"hcm","label":"B","text":"Branch B","check":"none"}""";
-    private static string Source => $$"""{"schema":"nexa-scenario/0.1","id":"flow-source","name":"Flow","participants":[{"id":"hcm","name":"HCM"}],"modes":[{"id":"yes","name":"Yes","target":["hcm"],"hide":[],"caution":false},{"id":"no","name":"No","target":["hcm"],"hide":[],"caution":false}],"links":[],"scenarios":[{"id":"case","name":"Case","steps":[{{Manual}},{{InfoA}},{{InfoB}}]}]}""";
+    private const string Manual = """{"t":0,"at":"client","label":"Manual","text":"Observe synthetic result","ask":"Does it match?"}""";
+    private const string InfoA = """{"t":0,"at":"client","label":"A","text":"Branch A","check":"none"}""";
+    private const string InfoB = """{"t":0,"at":"client","label":"B","text":"Branch B","check":"none"}""";
+    private static string Source => $$"""{"schema":"nexa-scenario/0.1","id":"flow-source","name":"Flow","participants":[{"id":"client","name":"client"}],"modes":[{"id":"yes","name":"Yes","target":["client"],"hide":[],"caution":false},{"id":"no","name":"No","target":["client"],"hide":[],"caution":false}],"links":[],"scenarios":[{"id":"case","name":"Case","steps":[{{Manual}},{{InfoA}},{{InfoB}}]}]}""";
 
     [Theory]
     [InlineData("yes", 1, 2)]
@@ -62,10 +62,10 @@ public sealed class ScenarioFlowDraftTests
     }
 
     [Fact]
-    public void Native_hcm_protocol_pair_is_not_repeatable()
+    public void Native_client_protocol_pair_is_not_repeatable()
     {
-        string source = File.ReadAllText(Path.Combine("profiles", "hcm-plc-tc-demo.json"));
-        var result = ScenarioFlowDraftCompiler.Compile(new(source, "hcm", "H01", [new(2, 2, 2)], []));
+        string source = File.ReadAllText(Path.Combine("profiles", "client-plc-tc-demo.json"));
+        var result = ScenarioFlowDraftCompiler.Compile(new(source, "client", "H01", [new(2, 2, 2)], []));
         Assert.False(result.IsSuccess);
         Assert.Null(result.DraftJson);
     }
@@ -100,9 +100,9 @@ public sealed class ScenarioFlowDraftTests
     [Fact]
     public void Actual_h03_unanswered_primary_refuses_connected_suffix_branch()
     {
-        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "hcm-plc-tc-demo.json")))!;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "client-plc-tc-demo.json")))!;
         var scenario = json["scenarios"]!.AsArray().Single(node => node!["id"]!.GetValue<string>() == "H03")!;
-        Assert.False(ScenarioFlowDraftCompiler.Compile(new(json.ToJsonString(), "hcm", "H03", [new(0, 1, 2)], [])).IsSuccess);
+        Assert.False(ScenarioFlowDraftCompiler.Compile(new(json.ToJsonString(), "client", "H03", [new(0, 1, 2)], [])).IsSuccess);
         // A separate synthetic non-fresh fixture isolates the pending-primary validation from the fresh guard.
         scenario["fresh"] = false;
         var original = scenario["steps"]!.AsArray();
@@ -116,7 +116,7 @@ public sealed class ScenarioFlowDraftTests
         }
         string source = json.ToJsonString();
         Assert.Empty(ProfileFile.Read(source).Problems);
-        var result = ScenarioFlowDraftCompiler.Compile(new(source, "hcm", "H03", [], [new(start, 1, 1, "hcm")]));
+        var result = ScenarioFlowDraftCompiler.Compile(new(source, "client", "H03", [], [new(start, 1, 1, "client")]));
         Assert.False(result.IsSuccess);
         Assert.Contains(result.Diagnostics, problem => problem.Contains("unmatched protocol", StringComparison.Ordinal));
     }
@@ -124,10 +124,10 @@ public sealed class ScenarioFlowDraftTests
     [Fact]
     public void A_nonloopback_source_endpoint_is_never_materialized()
     {
-        var fixture = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "hcm-plc-tc-demo.json")))!;
+        var fixture = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "client-plc-tc-demo.json")))!;
         fixture["scenarios"]!.AsArray().Single(node => node!["id"]!.GetValue<string>() == "H01")!["fresh"] = false;
         string source = fixture.ToJsonString().Replace("127.0.0.1", "192.0.2.20");
-        var result = ScenarioFlowDraftCompiler.Compile(new(source, "hcm", "H01", [new(2, 2, 2)], []));
+        var result = ScenarioFlowDraftCompiler.Compile(new(source, "client", "H01", [new(2, 2, 2)], []));
         Assert.False(result.IsSuccess);
         Assert.Contains(result.Diagnostics, problem => problem.Contains("literal 127.0.0.1", StringComparison.Ordinal));
     }

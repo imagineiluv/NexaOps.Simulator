@@ -12,7 +12,7 @@ internal sealed class NativeWorkflowImportWindow : Window
     private readonly TextBox _plcWorkflow = new() { IsReadOnly = true }, _map = new() { IsReadOnly = true },
         _secsScenario = new() { IsReadOnly = true }, _smd = new() { IsReadOnly = true };
     private readonly ComboBox _order = new() { ItemsSource = new[] { "순서 선택 (두 원본 사용 시 필수)", "PLC → SECS", "SECS → PLC" }, SelectedIndex = 0 };
-    private readonly ComboBox _owner = new() { ItemsSource = new[] { "SECS 역할 선택", "상위 TC Host", "HCM Equipment" }, SelectedIndex = 0 };
+    private readonly ComboBox _owner = new() { ItemsSource = new[] { "SECS 역할 선택", "상위 TC Host", "클라이언트 장비" }, SelectedIndex = 0 };
     private readonly TextBox _secsAddress = new() { Text = "127.0.0.1:57931" }, _t3 = new();
     internal TextBox PlcAddressBox { get; } = new() { Text = "127.0.0.1:57930" };
     internal Button PreviewButton { get; } = new() { Content = "변환 검사", Padding = new Thickness(12, 5, 12, 5) };

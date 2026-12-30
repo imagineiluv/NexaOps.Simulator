@@ -24,7 +24,7 @@ internal static class NativeImportAdapter
                 SecsScenario = Read(selection.SecsScenario, ".yaml", ".yml"),
                 SecsSmd = Read(selection.SecsSmd, ".smd", ".xml"),
                 Order = selection.Order switch { 1 => NativeImportOrder.PlcThenSecs, 2 => NativeImportOrder.SecsThenPlc, _ => NativeImportOrder.Unspecified },
-                SecsOwner = selection.SecsOwner switch { 1 => NativeSecsOwner.TcHost, 2 => NativeSecsOwner.HcmEquipment, _ => null },
+                SecsOwner = selection.SecsOwner switch { 1 => NativeSecsOwner.TcHost, 2 => NativeSecsOwner.ClientEquipment, _ => null },
                 PlcAddress = selection.PlcAddress.Trim(), SecsAddress = selection.SecsAddress.Trim(), SecsT3Seconds = t3
             };
             var result = NativeWorkflowImporter.Import(request);

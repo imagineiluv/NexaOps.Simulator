@@ -113,7 +113,7 @@ public sealed partial class BenchViewModel
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
         string text=$"{scope}\n실행 후보 {candidates.Length}개: {string.Join(", ",candidates.Select(s=>s.Id))}\n"+
             $"제외 {skipped.Length}개: {string.Join(", ",skipped)}\n"+
-            "제외 항목은 실행하거나 판정하지 않습니다. 실패·중지·미확인·잔여 신호 또는 기록 저장 실패에서 즉시 종료합니다. 각 시나리오의 기존 안전 확인 및 초기 상태 확인도 유지됩니다. fresh는 TestBench 연결만 초기화하며 HCM/PLC/SECS 상태 초기화를 보장하지 않습니다.";
+            "제외 항목은 실행하거나 판정하지 않습니다. 실패·중지·미확인·잔여 신호 또는 기록 저장 실패에서 즉시 종료합니다. 각 시나리오의 기존 안전 확인 및 초기 상태 확인도 유지됩니다. fresh는 TestBench 연결만 초기화하며 클라이언트/PLC/SECS 상태 초기화를 보장하지 않습니다.";
         if(!Confirm("배치 실행 확인",text)||_stopSeries||!CanChangeSelection||!ReferenceEquals(Profile,profile)||!ReferenceEquals(Mode,mode)||
             !ReferenceEquals(Scenario,selected)||GroupFilter!=filter||_batchContextVersion!=version||!requested.Where(s=>IsScenarioSkipped(s.Id)).Select(s=>s.Id).SequenceEqual(skipped)||
             !CanStartBatch(requested))return Task.CompletedTask;

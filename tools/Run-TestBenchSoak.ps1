@@ -32,7 +32,7 @@ try{
     $metadata=[ordered]@{
         schema='nexa-testbench-soak-provenance/1'; sourceCommit=$revision; sourceModified=$dirty;
         frameworkCommit=$pin; gemPackageSha256=(Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash;
-        fixtureSha256=(Get-FileHash -LiteralPath (Join-Path $repo 'samples/testbench/hcm-plc-tc-demo.json') -Algorithm SHA256).Hash;
+        fixtureSha256=(Get-FileHash -LiteralPath (Join-Path $repo 'samples/testbench/client-plc-tc-demo.json') -Algorithm SHA256).Hash;
         sdk=(& $dotnet --version|Select-Object -First 1); harnessSha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
         requestedSeconds=$DurationSeconds; maxIterations=$MaxIterations; faultEvery=$FaultEvery; segmentBytes=$SegmentBytes; retentionSegments=$RetentionSegments
     }

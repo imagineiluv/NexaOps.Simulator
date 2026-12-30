@@ -6,15 +6,15 @@ namespace NexaTestBench.Runs.Tests;
 
 public sealed class ScenarioFlowDraftRunTests
 {
-    private const string Manual = """{"t":0,"at":"hcm","label":"Manual","text":"Observe synthetic result","ask":"Does it match?"}""";
-    private const string InfoA = """{"t":0,"at":"hcm","label":"A","text":"Branch A","check":"none"}""";
-    private const string InfoB = """{"t":0,"at":"hcm","label":"B","text":"Branch B","check":"none"}""";
-    private const string Send = """{"t":0,"from":"tc","to":"hcm","msg":"STAT","frame":{"dir":"REQ","result":0,"body":"CMD-1|P01"},"text":"Request"}""";
-    private const string Receive = """{"t":0,"from":"hcm","to":"tc","msg":"STAT","reply":true,"frame":{"dir":"REP","result":0,"body":"CMD-1|ACK"},"text":"Reply","expect":"Response"}""";
-    private const string Link = """{"id":"tc","name":"TC","client":"tc","server":"hcm","kind":"tcp","address":"127.0.0.1:57932","options":[["응답 제한","3","초"]]}""";
+    private const string Manual = """{"t":0,"at":"client","label":"Manual","text":"Observe synthetic result","ask":"Does it match?"}""";
+    private const string InfoA = """{"t":0,"at":"client","label":"A","text":"Branch A","check":"none"}""";
+    private const string InfoB = """{"t":0,"at":"client","label":"B","text":"Branch B","check":"none"}""";
+    private const string Send = """{"t":0,"from":"tc","to":"client","msg":"STAT","frame":{"dir":"REQ","result":0,"body":"CMD-1|P01"},"text":"Request"}""";
+    private const string Receive = """{"t":0,"from":"client","to":"tc","msg":"STAT","reply":true,"frame":{"dir":"REP","result":0,"body":"CMD-1|ACK"},"text":"Reply","expect":"Response"}""";
+    private const string Link = """{"id":"tc","name":"TC","client":"tc","server":"client","kind":"tcp","address":"127.0.0.1:57932","options":[["응답 제한","3","초"]]}""";
     private const string Message = """{"STAT":{"kind":"frame","title":"Status","fields":["Id","Port"]}}""";
     private static string Source(bool connected) =>
-        $$"""{"schema":"nexa-scenario/0.1","id":"flow-source","name":"Flow","participants":[{"id":"hcm","name":"HCM"},{"id":"tc","name":"TC"}],"modes":[{"id":"yes","name":"Yes","target":["hcm"],"hide":[],"caution":false},{"id":"no","name":"No","target":["hcm"],"hide":[],"caution":false}],"links":[{{(connected ? Link : "")}}],"messages":{{(connected ? Message : "{}")}},"scenarios":[{"id":"case","name":"Case","steps":[{{(connected ? Send + "," + Receive + "," : Manual + ",")}}{{InfoA}},{{InfoB}}]}]}""";
+        $$"""{"schema":"nexa-scenario/0.1","id":"flow-source","name":"Flow","participants":[{"id":"client","name":"client"},{"id":"tc","name":"TC"}],"modes":[{"id":"yes","name":"Yes","target":["client"],"hide":[],"caution":false},{"id":"no","name":"No","target":["client"],"hide":[],"caution":false}],"links":[{{(connected ? Link : "")}}],"messages":{{(connected ? Message : "{}")}},"scenarios":[{"id":"case","name":"Case","steps":[{{(connected ? Send + "," + Receive + "," : Manual + ",")}}{{InfoA}},{{InfoB}}]}]}""";
 
     private static ScenarioFlowDraftResult Compile(bool connected, string mode)
     {

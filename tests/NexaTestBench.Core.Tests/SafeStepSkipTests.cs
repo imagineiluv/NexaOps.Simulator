@@ -5,9 +5,9 @@ namespace NexaTestBench.Core.Tests;
 
 public sealed class SafeStepSkipTests
 {
-    private const string Info = """{"t":0,"at":"hcm","check":"none","label":"Info","text":"Informational annotation","skip":true}""";
+    private const string Info = """{"t":0,"at":"client","check":"none","label":"Info","text":"Informational annotation","skip":true}""";
     private static string Document(string step = Info, string mode = "", string scenario = "", string additional = "", string profile = "") =>
-        $$"""{"schema":"nexa-scenario/0.1","id":"skip","name":"Skip","participants":[{"id":"hcm","name":"HCM"},{"id":"tc","name":"TC"}],"modes":[{"id":"local","name":"Local","target":["hcm"],"hide":[]{{(mode.Length == 0 ? ",\"caution\":false" : mode)}}}],"links":[]{{profile}},"scenarios":[{"id":"test","name":"Test"{{scenario}},"steps":[{{step}},{"t":0,"at":"hcm","label":"Observe","text":"Observe result","ask":"Did the result match?"}{{additional}}]}]}""";
+        $$"""{"schema":"nexa-scenario/0.1","id":"skip","name":"Skip","participants":[{"id":"client","name":"client"},{"id":"tc","name":"TC"}],"modes":[{"id":"local","name":"Local","target":["client"],"hide":[]{{(mode.Length == 0 ? ",\"caution\":false" : mode)}}}],"links":[]{{profile}},"scenarios":[{"id":"test","name":"Test"{{scenario}},"steps":[{{step}},{"t":0,"at":"client","label":"Observe","text":"Observe result","ask":"Did the result match?"}{{additional}}]}]}""";
 
     [Fact]
     public void Explicit_informational_skip_survives_draft_roundtrip()
@@ -66,9 +66,9 @@ public sealed class SafeStepSkipTests
     [InlineData("H01", "S6F12")]
     [InlineData("H03", "S6F11")]
     [InlineData("H03", "S2F42")]
-    public void Actual_hcm_pack_rejects_skipping_ack_or_unanswered_primary(string scenarioId, string message)
+    public void Actual_client_pack_rejects_skipping_ack_or_unanswered_primary(string scenarioId, string message)
     {
-        var input = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "hcm-plc-tc-demo.json")))!;
+        var input = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "client-plc-tc-demo.json")))!;
         Assert.Empty(ProfileFile.Read(input.ToJsonString()).Problems);
         var scenario = input["scenarios"]!.AsArray().Single(node => node!["id"]!.GetValue<string>() == scenarioId)!;
         var step = scenario["steps"]!.AsArray().First(node => node!["msg"]?.GetValue<string>() == message)!;
@@ -98,7 +98,7 @@ public sealed class SafeStepSkipTests
     [Fact]
     public void Skip_cannot_hide_an_unvalidated_row_in_every_mode()
     {
-        var source = Document(Info.Replace("\"at\":\"hcm\"", "\"at\":\"tc\"")).Replace("\"hide\":[]", "\"hide\":[\"tc\"]");
+        var source = Document(Info.Replace("\"at\":\"client\"", "\"at\":\"tc\"")).Replace("\"hide\":[]", "\"hide\":[\"tc\"]");
         var result = ProfileFile.Read(source);
         Assert.Null(result.Profile);
         Assert.Contains(result.Problems, problem => problem.Contains("SKIP requires a step visible", StringComparison.Ordinal));

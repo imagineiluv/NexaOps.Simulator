@@ -11,9 +11,9 @@ executes the materialized visible rows. There is no secondary runtime or retry.
 Namespace NexaTestBench.Core:
 
     var result = ScenarioFlowDraftCompiler.Compile(new ScenarioFlowDraftRequest(
-        originalProfileJson, "hcm", "scenario-id",
+        originalProfileJson, "client", "scenario-id",
         [new ScenarioRepeatBlock(0, 1, 3)],
-        [new ScenarioModeBranchBlock(1, 1, 1, "hcm")]));
+        [new ScenarioModeBranchBlock(1, 1, 1, "client")]));
 
 The original source indexes are zero-based, not filtered/display positions.
 Repeat blocks are contiguous and disjoint; repeatCount is 2..8. A branch declares
@@ -96,7 +96,7 @@ or automatically resume uncertain effects. A branch must not cross a pending
 primary/secondary, interlock, timer or required criterion. The runtime must
 validate the graph and exclusive local link session before any socket opens.
 
-Acceptance gates: synthetic local HCM fixture, each selected branch separately
+Acceptance gates: synthetic local client fixture, each selected branch separately
 proven with zero unselected wire activity; missing/stale condition refused;
 iteration 2 failure prevents any iteration 3 traffic, while both existing
 attempts survive record reload; cancellation/timeout and ACK pairing remain

@@ -3,7 +3,7 @@
 Existing single-case tb_plan / tb_run_start inputs remain supported. Select a
 group explicitly rather than sending a scenario ID:
 
-    { "profile": "profiles/site.json", "mode": "hcm",
+    { "profile": "profiles/site.json", "mode": "client",
       "group": "Material handoff", "skipScenarioIds": ["CASE-02"] }
 
 For cases without a group, use ungrouped:true instead of group. Group labels are
@@ -25,11 +25,11 @@ It refuses to silently discard a bound preview; reopening a process does not
 reuse an old preview as authorization. A single-case preview does not clear
 an existing group binding.
 
-For **one individual case**, separately confirm operator/HCM reset and owner
+For **one individual case**, separately confirm operator/client reset and owner
 approval. Supply the exact scenario, group selector and fingerprint returned by
 the same MCP session (and optional original skipScenarioIds):
 
-    { "profile": "profiles/site.json", "mode": "hcm",
+    { "profile": "profiles/site.json", "mode": "client",
       "scenario": "CASE-01", "group": "Material handoff",
       "planFingerprint": "<exact 64 lowercase hex from tb_plan>",
       "confirm": true, "resetConfirmed": true, "timeoutSeconds": 60 }
@@ -45,8 +45,8 @@ Reset is operator attestation; literal loopback is not proof of simulator identi
 
 CLI parity is read-only:
 
-    NexaTestBench.Cli.exe profiles/site.json --mode hcm --group "Material handoff" --skip-scenario CASE-02 --list
-    NexaTestBench.Cli.exe profiles/site.json --mode hcm --ungrouped --list
+    NexaTestBench.Cli.exe profiles/site.json --mode client --group "Material handoff" --skip-scenario CASE-02 --list
+    NexaTestBench.Cli.exe profiles/site.json --mode client --ungrouped --list
 
 The JSON preview uses the same plan fingerprint and source-order membership.
 CLI group selection without --list, or with runtime arguments, is rejected.

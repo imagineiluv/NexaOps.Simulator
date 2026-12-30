@@ -110,9 +110,9 @@ internal static class Program
 
     private static Profile Fixture()
     {
-        using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("hcm.json") ?? throw new InvalidDataException("fixture missing");
+        using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("client.json") ?? throw new InvalidDataException("fixture missing");
         JsonNode fixture = JsonNode.Parse(stream) ?? throw new InvalidDataException("fixture");
-        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"]="fake-hcm-peer", ["name"]="Synthetic HCM peer",
+        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"]="fake-client-peer", ["name"]="Synthetic client peer",
             ["target"]=new JsonArray("plc","tc"), ["hide"]=new JsonArray(), ["caution"]=false });
         fixture["scenarios"] = new JsonArray(fixture["scenarios"]!.AsArray().Single(s => (string?)s!["id"]=="H01")!.DeepClone());
         var reservations = new List<TcpListener>();
@@ -140,7 +140,7 @@ internal static class Program
         {
             await using var harness = Desk("harness");
             await using var peer = Desk("peer");
-            TestMode harnessMode=profile.Modes.Single(m=>m.Id=="hcm"), peerMode=profile.Modes.Single(m=>m.Id=="fake-hcm-peer");
+            TestMode harnessMode=profile.Modes.Single(m=>m.Id=="client"), peerMode=profile.Modes.Single(m=>m.Id=="fake-client-peer");
             var test = new ScenarioRun(harness,new ScenarioPlan(profile,harnessMode,profile.Scenarios.Single()));
             var fake = new ScenarioRun(peer,new ScenarioPlan(profile,peerMode,profile.Scenarios.Single()));
             bool injected=false,lost=false;

@@ -28,7 +28,7 @@ never starts a run.
   invalidate that approval. All-excluded requests are Not Run.
 - Existing per-case safety checks still apply. Preparation and fresh cases
   receive individual confirmation. Fresh resets TestBench links only, not
-  HCM, PLC or SECS runtime state. Verify required equipment preconditions
+  client, PLC or SECS runtime state. Verify required equipment preconditions
   independently.
 - The batch stops at a failed, unchecked, stopped, unpersisted or cancelled
   attempt, readiness failure, residual signal, or a stop request. No later

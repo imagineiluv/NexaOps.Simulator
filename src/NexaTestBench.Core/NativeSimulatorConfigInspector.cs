@@ -20,7 +20,7 @@ public sealed record NativePlcMapping(string Name, string Address, int Port, Lin
     public string Frame => "binary-3E";
 }
 
-/// <summary>Candidate only: role is the side TestBench replaces, not the HCM's role.</summary>
+/// <summary>Candidate only: role is the side TestBench replaces, not the client's role.</summary>
 public sealed record NativeHsmsMapping(string Name, string Address, int Port, LinkRole Role, string EquipmentRole,
     int DeviceId, IReadOnlyList<LinkOption> Options, string? SmdFile, string? ScenarioFolder,
     string AutoReply, int LinkTest, bool SendS1F13);

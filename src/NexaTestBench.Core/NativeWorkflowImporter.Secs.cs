@@ -41,8 +41,8 @@ public static partial class NativeWorkflowImporter
             { state.Error("SECS.STEPS", source, "steps", "Provide 1–128 explicit native steps."); return; }
             if (start == "received" && (steps.Children[0] is not YamlMappingNode first || YText(first, "receive") is null))
                 state.Error("SECS.TRIGGER_UNSUPPORTED", source, "steps[0]", "Received trigger requires an explicit first receive step.");
-            string owner = state.Request.SecsOwner == NativeSecsOwner.TcHost ? "tc" : "hcm";
-            string counterpart = owner == "tc" ? "hcm" : "tc";
+            string owner = state.Request.SecsOwner == NativeSecsOwner.TcHost ? "tc" : "client";
+            string counterpart = owner == "tc" ? "client" : "tc";
             if (start == "connected") AddConnected(state, "start", 30);
             state.Warn("SECS.HSMS_READY_REVIEW", source, "link", "TestBench HSMS establishes its own communication-ready session; native transport-only handshake/automatic reply settings are not inferred from a scenario file.");
             int i = 0;
@@ -83,7 +83,7 @@ public static partial class NativeWorkflowImporter
                 if (primary.Function % 2 == 0) { state.Error("SECS.PRIMARY", source, loc, "A native primary must use an odd function; an unpaired secondary cannot be imported."); continue; }
                 if (primary.Wait != (secondary is not null))
                 { state.Error("SECS.REPLY_REQUIRED", source, loc, "An explicit matching reply/answer is required for W primaries; automatic or unspecified reply semantics are not inferred."); continue; }
-                if (secondary is not null && (secondary.Stream != primary.Stream || secondary.Function != primary.Function + 1 || secondary.Wait || !DirectionAllows(secondary.Direction, sender == "tc" ? "hcm" : "tc")))
+                if (secondary is not null && (secondary.Stream != primary.Stream || secondary.Function != primary.Function + 1 || secondary.Wait || !DirectionAllows(secondary.Direction, sender == "tc" ? "client" : "tc")))
                 { state.Error("SECS.REPLY_PAIR", source, loc, "SMD reply must be the opposite-direction matching secondary with W=false."); continue; }
                 if (primary.Wait && state.Request.SecsT3Seconds is null)
                 { state.Error("SECS.T3_REQUIRED", source, loc, "Supply the actual native T3 setting; the scenario file alone does not define it."); continue; }
@@ -94,16 +94,16 @@ public static partial class NativeWorkflowImporter
                 // Native receive and reply can match the provided SMD exemplar exactly (values:true),
                 // or just its shape. TestBench captures/renews incoming fields for shape-only matching.
                 if (!sends && sender == "tc" && YGet(step, "within") is not null)
-                    state.Warn("SECS.TIMING_REVIEW", source, loc, "The native equipment-owned receive deadline cannot be proven from a surrogate TC send; review HCM timing externally.");
+                    state.Warn("SECS.TIMING_REVIEW", source, loc, "The native equipment-owned receive deadline cannot be proven from a surrogate TC send; review client timing externally.");
                 bool primaryLoose = !sends && !values;
                 bool secondaryLoose = sends && !values;
                 AddSecsStep(state, primary, sender, sends ? overrides : new(), primaryLoose,
-                    !sends && sender == "hcm" ? deadline : null, loc + ".primary", false);
+                    !sends && sender == "client" ? deadline : null, loc + ".primary", false);
                 if (secondary is not null)
                 {
-                    string responseSender = sender == "tc" ? "hcm" : "tc";
+                    string responseSender = sender == "tc" ? "client" : "tc";
                     AddSecsStep(state, secondary, responseSender, !sends ? overrides : new(), secondaryLoose,
-                        sends && responseSender == "hcm" ? state.Request.SecsT3Seconds : null, loc + ".secondary", true);
+                        sends && responseSender == "client" ? state.Request.SecsT3Seconds : null, loc + ".secondary", true);
                 }
             }
         }
@@ -116,7 +116,7 @@ public static partial class NativeWorkflowImporter
 
     private static void AddConnected(DraftState state, string loc, double? within)
     {
-        var step = new JsonObject { ["from"] = "tc", ["to"] = "hcm", ["link"] = "tc", ["both"] = true, ["label"] = "Imported connected wait",
+        var step = new JsonObject { ["from"] = "tc", ["to"] = "client", ["link"] = "tc", ["both"] = true, ["label"] = "Imported connected wait",
             ["see"] = new JsonObject { ["open"] = "tc" }, ["text"] = "Wait for TestBench communication-ready HSMS", ["expect"] = "Communication ready" };
         if (within is double seconds) step["limit"] = Limit(seconds);
         state.Step(SecsKind, loc, "tc", step);
@@ -141,17 +141,17 @@ public static partial class NativeWorkflowImporter
         bool loose, double? within, string loc, bool secondary)
     {
         string source = state.Request.SecsScenario!.Name;
-        if (!message.Wait && !secondary && sender == "hcm") state.Warn("SECS.W_BIT_REVIEW", source, loc, "Incoming one-way W=false must be confirmed from wire evidence; the generated TestBench row does not assert W=false.");
+        if (!message.Wait && !secondary && sender == "client") state.Warn("SECS.W_BIT_REVIEW", source, loc, "Incoming one-way W=false must be confirmed from wire evidence; the generated TestBench row does not assert W=false.");
         if (loose)
-            state.Warn("SECS.MATCH_REVIEW", source, loc, sender == "hcm" ? "Native shape-only receive/reply is represented by SMD shape with fresh captured values (no exact exemplar comparison)." : "Native shape-only receive would accept other values; this imported surrogate stimulus uses only the supplied SMD exemplar. Review its value selection.");
-        if (loose && sender == "hcm" && message.Fields.Any(f => f.Type == "A" && f.Count > 0))
+            state.Warn("SECS.MATCH_REVIEW", source, loc, sender == "client" ? "Native shape-only receive/reply is represented by SMD shape with fresh captured values (no exact exemplar comparison)." : "Native shape-only receive would accept other values; this imported surrogate stimulus uses only the supplied SMD exemplar. Review its value selection.");
+        if (loose && sender == "client" && message.Fields.Any(f => f.Type == "A" && f.Count > 0))
         {
             state.Error("SECS.ASCII_MATCH_UNSUPPORTED", source, loc, "Native shape-only ASCII maximum-length matching is not equivalent to TestBench capture; specify an exact-value contract or edit the draft manually.");
             return;
         }
-        if (sender == "hcm" && message.Fields.Any(f => f.Type == "A"))
+        if (sender == "client" && message.Fields.Any(f => f.Type == "A"))
             state.Warn("SECS.ASCII_REVIEW", source, loc, "TestBench ASCII comparison trims trailing padding; strict byte-for-byte trailing whitespace behavior is not asserted by this draft.");
-        string[] varying = loose && sender == "hcm" ? message.Fields.Select(f => f.Name).ToArray() : [];
+        string[] varying = loose && sender == "client" ? message.Fields.Select(f => f.Name).ToArray() : [];
         var shapeText = message.Shape?.ToJsonString();
         var title = message.Name;
         if (state.Messages[message.Code] is JsonObject existing)
@@ -174,7 +174,7 @@ public static partial class NativeWorkflowImporter
             string value = Normalize(field.Type, overrides.GetValueOrDefault(field.Name, field.Value));
             using var valueShape = JsonDocument.Parse(JsonSerializer.Serialize($"{field.Name}:{field.Type}"));
             SecsShape? scalar = SecsShape.Read(valueShape.RootElement);
-            if (SmdValues.HasPlaceholder(value) || scalar is null || scalar.ValueOf(value) is null || (field.Type == "A" && ((field.Count > 0 && value.Length > field.Count) || value.EndsWith(' ') || (sender == "hcm" && !loose && value.Length == 0))))
+            if (SmdValues.HasPlaceholder(value) || scalar is null || scalar.ValueOf(value) is null || (field.Type == "A" && ((field.Count > 0 && value.Length > field.Count) || value.EndsWith(' ') || (sender == "client" && !loose && value.Length == 0))))
             { state.Error("SECS.SMD_VALUE", source, loc, "An SMD exemplar or override is not representable as its literal scalar type."); return; }
             // Reuse the native SML encoder after the stricter TestBench literal subset check.
             // Never evaluate SMD placeholders or broaden one scalar to a native array here.
@@ -182,7 +182,7 @@ public static partial class NativeWorkflowImporter
             { state.Error("SECS.SMD_VALUE", source, loc, "Native SML encoder cannot represent the selected TestBench scalar unchanged."); return; }
             items.Add(new JsonArray(field.Name, value));
         }
-        var step = new JsonObject { ["from"] = sender, ["to"] = sender == "tc" ? "hcm" : "tc", ["link"] = "tc", ["msg"] = message.Code,
+        var step = new JsonObject { ["from"] = sender, ["to"] = sender == "tc" ? "client" : "tc", ["link"] = "tc", ["msg"] = message.Code,
             ["text"] = $"Imported {sender} {message.Name}", ["expect"] = $"{message.Code} matches imported SMD contract" };
         if (message.Shape is not null) step["items"] = items;
         if (secondary) step["reply"] = true;

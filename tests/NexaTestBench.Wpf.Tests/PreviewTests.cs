@@ -30,13 +30,13 @@ public sealed class PreviewTests
             var model = new BenchViewModel(Path.Combine(AppContext.BaseDirectory, "profiles"),folder,_=>throw new InvalidOperationException("preview must never connect"),action=>action());
             Assert.Equal("indexer", model.Profile?.Profile.Id);
             Assert.Equal(5, model.Profiles.Count);
-            var hcm = Assert.Single(model.Profiles, item => item.Profile.Id == "hcm-plc-tc-demo");
-            model.Profile = hcm;
-            Assert.Equal("hcm", model.Mode?.Id);
+            var client = Assert.Single(model.Profiles, item => item.Profile.Id == "client-plc-tc-demo");
+            model.Profile = client;
+            Assert.Equal("client", model.Mode?.Id);
             Assert.Contains(model.Scenarios, scenario => scenario.Id == "H01");
-            var extended = Assert.Single(model.Profiles, item => item.Profile.Id == "hcm-plc-tc-extended-demo");
+            var extended = Assert.Single(model.Profiles, item => item.Profile.Id == "client-plc-tc-extended-demo");
             model.Profile = extended;
-            Assert.Equal("hcm", model.Mode?.Id);
+            Assert.Equal("client", model.Mode?.Id);
             Assert.Contains(model.Scenarios, scenario => scenario.Id == "H07");
             Assert.Contains(model.Scenarios, scenario => scenario.Id == "H15");
             model.Profile = model.Profiles[0];

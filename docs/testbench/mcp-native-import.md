@@ -10,7 +10,7 @@ Supply explicit root-relative source pairs:
 - plcWorkflow: .workflow; plcMap: .xml (MC3E bit signal import).
 - secsScenario: .yaml/.yml; secsSmd: .smd/.xml (HSMS).
 - order: plcThenSecs or secsThenPlc when both pairs are supplied.
-- secsOwner: tcHost or hcmEquipment, and positive numeric secsT3Seconds
+- secsOwner: tcHost or clientEquipment, and positive numeric secsT3Seconds
   (at most 86400), whenever SECS input is selected.
 - Optional plcAddress / secsAddress: literal 127.0.0.1:port only.
   Defaults are 127.0.0.1:57930 and 127.0.0.1:57931 respectively.

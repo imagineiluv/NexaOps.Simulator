@@ -103,7 +103,7 @@ public sealed partial class BenchViewModel
             "시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.",
             "연결 대상: " + string.Join(", ",RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>$"{item.Setup.Link.Name} {item.Setup.Address}")),
         };
-        if(plan.Scenario.Fresh)parts.Add("fresh는 TestBench 연결만 초기화합니다. HCM, PLC 또는 SECS 설비 내부 상태를 초기화하지 않습니다. 시험 전 실제 준비 상태와 필요한 초기화를 별도로 확인하세요.");
+        if(plan.Scenario.Fresh)parts.Add("fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC 또는 SECS 설비 내부 상태를 초기화하지 않습니다. 시험 전 실제 준비 상태와 필요한 초기화를 별도로 확인하세요.");
         if(plan.Scenario.Prep?.For(plan.Mode) is string prep) parts.Add($"시험 전 준비: {prep}");
         foreach(Step step in plan.Visible.Select(index=>plan.Scenario.Steps[index]).Where(step=>ScenarioPlan.Sends(step,plan.Mode)))
         {

@@ -10,10 +10,10 @@ public sealed class BoundedFlowSaveTests
     public void Saves_new_validated_draft_only_refuses_overwrite_and_changed_source()
     {
         const string source = """
-        {"schema":"nexa-scenario/0.1","id":"source","name":"Source","participants":[{"id":"hcm","name":"HCM"}],
-        "modes":[{"id":"yes","name":"Yes","target":["hcm"],"hide":[],"caution":false}],
+        {"schema":"nexa-scenario/0.1","id":"source","name":"Source","participants":[{"id":"client","name":"client"}],
+        "modes":[{"id":"yes","name":"Yes","target":["client"],"hide":[],"caution":false}],
         "links":[],"scenarios":[{"id":"case","name":"Case","steps":[
-        {"t":0,"at":"hcm","label":"Observe","text":"Observe synthetic result","ask":"Does it match?"}]}]}
+        {"t":0,"at":"client","label":"Observe","text":"Observe synthetic result","ask":"Does it match?"}]}]}
         """;
         var accepted = ScenarioFlowDraftCompiler.Compile(new(source, "yes", "case", [new(0, 1, 3)], []));
         Assert.True(accepted.IsSuccess, string.Join("\n", accepted.Diagnostics));

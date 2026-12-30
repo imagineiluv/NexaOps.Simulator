@@ -14,11 +14,11 @@ public sealed class StepSkipUiTests
 {
     private const string Document="""
 {"schema":"nexa-scenario/0.1","id":"skip-ui","name":"Skip UI",
-"participants":[{"id":"hcm","name":"HCM"},{"id":"tc","name":"TC"}],
-"modes":[{"id":"local","name":"Local","target":["hcm"],"hide":[],"caution":false}],
+"participants":[{"id":"client","name":"client"},{"id":"tc","name":"TC"}],
+"modes":[{"id":"local","name":"Local","target":["client"],"hide":[],"caution":false}],
 "links":[],"scenarios":[{"id":"test","name":"Test","steps":[
-{"t":0,"at":"hcm","check":"none","label":"Info","text":"Informational annotation"},
-{"t":0,"at":"hcm","label":"Observe","text":"Observe result","ask":"Did it match?"}
+{"t":0,"at":"client","check":"none","label":"Info","text":"Informational annotation"},
+{"t":0,"at":"client","label":"Observe","text":"Observe result","ask":"Did it match?"}
 ]}]}
 """;
 

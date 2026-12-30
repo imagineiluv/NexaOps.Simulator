@@ -10,19 +10,19 @@ using ConnectionState = NexaTestBench.Links.ConnectionState;
 
 namespace NexaTestBench.Runs.Tests;
 
-public sealed class HcmExtendedDemoTests
+public sealed class ClientExtendedDemoTests
 {
-    private const string FileName = "hcm-plc-tc-extended-demo.json";
+    private const string FileName = "client-plc-tc-extended-demo.json";
     private static string Read() => File.ReadAllText(Path.Combine("profiles", FileName));
 
     [Fact]
-    public void Companion_is_hcm_only_and_all_nine_scenarios_compile_without_manual_steps()
+    public void Companion_is_client_only_and_all_nine_scenarios_compile_without_manual_steps()
     {
         var result = ProfileFile.Read(Read());
         Assert.Empty(result.Problems);
         var profile = Assert.IsType<Profile>(result.Profile);
         var mode = Assert.Single(profile.Modes);
-        Assert.Equal(["hcm"], mode.Target);
+        Assert.Equal(["client"], mode.Target);
         Assert.Equal(Enumerable.Range(7, 9).Select(n => $"H{n:00}"), profile.Scenarios.Select(s => s.Id));
         foreach (var setup in LinkSetup.For(profile, mode))
             Assert.Equal("127.0.0.1", setup.Host);
@@ -42,7 +42,7 @@ public sealed class HcmExtendedDemoTests
         string scenario, string primary, string secondary)
     {
         JsonNode fixture = JsonNode.Parse(Read())!;
-        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"] = "fake-hcm", ["name"] = "Synthetic HCM peer",
+        fixture["modes"]!.AsArray().Add(new JsonObject { ["id"] = "fake-client", ["name"] = "Synthetic client peer",
             ["target"] = new JsonArray("plc", "tc"), ["hide"] = new JsonArray(), ["caution"] = false });
         fixture["scenarios"] = new JsonArray(fixture["scenarios"]!.AsArray().Single(s => (string?)s!["id"] == scenario)!.DeepClone());
         var reservations = new List<TcpListener>();
@@ -59,7 +59,7 @@ public sealed class HcmExtendedDemoTests
         var read = ProfileFile.Read(fixture.ToJsonString());
         Assert.Empty(read.Problems);
         Profile profile = read.Profile!;
-        string root = Directory.CreateTempSubdirectory("hcm-extended-").FullName;
+        string root = Directory.CreateTempSubdirectory("client-extended-").FullName;
         var pump = new Pump();
         try
         {
@@ -67,8 +67,8 @@ public sealed class HcmExtendedDemoTests
             {
                 await using var harness = Desk("harness");
                 await using var peer = Desk("peer");
-                var test = new ScenarioRun(harness, Plan("hcm"));
-                var fake = new ScenarioRun(peer, Plan("fake-hcm"));
+                var test = new ScenarioRun(harness, Plan("client"));
+                var fake = new ScenarioRun(peer, Plan("fake-client"));
                 using var wire = new WireRecord(Path.Combine(root, "harness.jsonl"), harness, test);
                 using var fakeWire = new WireRecord(Path.Combine(root, "peer.jsonl"), peer, fake);
                 var runs = await Task.WhenAll(test.RunAsync(), fake.RunAsync());
@@ -206,7 +206,7 @@ public sealed class HcmExtendedDemoTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Missing_ready_only_passes_if_hcm_supplies_stop_and_clear(bool missingStop)
+    public void Missing_ready_only_passes_if_client_supplies_stop_and_clear(bool missingStop)
     {
         WithStage("H14", stage =>
         {
@@ -266,7 +266,7 @@ public sealed class HcmExtendedDemoTests
     private static void WithStage(string scenario, Action<Stage> action)
     {
         var before = SynchronizationContext.Current;
-        var stage = new Stage(FileName, "hcm", scenario, text => text.Replace("\"fresh\": true", "\"fresh\": false", StringComparison.Ordinal))
+        var stage = new Stage(FileName, "client", scenario, text => text.Replace("\"fresh\": true", "\"fresh\": false", StringComparison.Ordinal))
             .Connected().Start();
         try
         {

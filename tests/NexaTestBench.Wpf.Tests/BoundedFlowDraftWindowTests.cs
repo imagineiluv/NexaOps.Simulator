@@ -10,12 +10,12 @@ namespace NexaTestBench.Wpf.Tests;
 public sealed class BoundedFlowDraftWindowTests
 {
     private const string Source = """
-        {"schema":"nexa-scenario/0.1","id":"source","name":"Source","participants":[{"id":"hcm","name":"HCM"}],
-        "modes":[{"id":"yes","name":"Yes","target":["hcm"],"hide":[],"caution":false},{"id":"no","name":"No","target":["hcm"],"hide":[],"caution":false}],
+        {"schema":"nexa-scenario/0.1","id":"source","name":"Source","participants":[{"id":"client","name":"client"}],
+        "modes":[{"id":"yes","name":"Yes","target":["client"],"hide":[],"caution":false},{"id":"no","name":"No","target":["client"],"hide":[],"caution":false}],
         "links":[],"scenarios":[{"id":"case","name":"Case","steps":[
-        {"t":0,"at":"hcm","label":"Observe","text":"Observe synthetic result","ask":"Does it match?"},
-        {"t":0,"at":"hcm","label":"A","check":"none","text":"A"},
-        {"t":0,"at":"hcm","label":"B","check":"none","text":"B"}]}]}
+        {"t":0,"at":"client","label":"Observe","text":"Observe synthetic result","ask":"Does it match?"},
+        {"t":0,"at":"client","label":"A","check":"none","text":"A"},
+        {"t":0,"at":"client","label":"B","check":"none","text":"B"}]}]}
         """;
 
     [Fact]

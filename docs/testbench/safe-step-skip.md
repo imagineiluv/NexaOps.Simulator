@@ -2,7 +2,7 @@
 
 A TestBench scenario may mark an existing **informational** row as excluded:
 
-    {"t":0,"at":"hcm","label":"Info","check":"none","text":"Informational annotation","skip":true}
+    {"t":0,"at":"client","label":"Info","check":"none","text":"Informational annotation","skip":true}
 
 The default is false. Skipping is not a general debugging jump or operator override.
 The original step index, position, Framework node, timestamps and trace remain.
@@ -33,7 +33,7 @@ visible row, and a profile revision change invalidates an exported older workflo
 An external adapter must implement the same semantics and supply the validated
 profile; exporting a definition is not authorization to execute it.
 
-For isolated HCM integration, skip entire selected scenarios/groups when a case is
+For isolated client integration, skip entire selected scenarios/groups when a case is
 out of scope. Arbitrary protocol-step skipping is deliberately unavailable in
 connected execution; use offline editing/preview to rearrange a debugging draft,
 then independently validate that draft.

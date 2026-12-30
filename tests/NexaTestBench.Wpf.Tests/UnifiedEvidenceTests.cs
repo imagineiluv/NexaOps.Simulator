@@ -8,7 +8,7 @@ public sealed class UnifiedEvidenceTests
 {
     private static ScenarioPlan Plan()
     {
-        var profile=ProfileFile.Open(Path.Combine(AppContext.BaseDirectory,"profiles","hcm-plc-tc-demo.json")).Profile!;
+        var profile=ProfileFile.Open(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.json")).Profile!;
         return new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0]);
     }
 
@@ -36,7 +36,7 @@ public sealed class UnifiedEvidenceTests
         {
             var path=Path.Combine(dir,"wire.jsonl");
             File.WriteAllLines(path,new[]{
-                "{\"kind\":\"record\",\"schema\":\"nexa-wire/0.1\",\"profile\":\"hcm-plc-tc-demo\",\"mode\":\"hcm\",\"scenario\":\"H01\"}",
+                "{\"kind\":\"record\",\"schema\":\"nexa-wire/0.1\",\"profile\":\"client-plc-tc-demo\",\"mode\":\"client\",\"scenario\":\"H01\"}",
                 "{\"kind\":\"begin\",\"at\":\"2026-01-01T00:00:00Z\"}",
                 "{\"kind\":\"signal\",\"at\":\"2026-01-01T00:00:02Z\",\"link\":\"plc\",\"signal\":\"StartRequest\",\"on\":true}",
                 "{\"kind\":\"secs\",\"at\":\"2026-01-01T00:00:01Z\",\"link\":\"tc\",\"sent\":true,\"code\":\"S2F41\",\"wait\":true,\"number\":7,\"body\":\"\"}"
