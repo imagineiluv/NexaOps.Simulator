@@ -41,13 +41,13 @@ secs:
     public void Actual_sta_preflight_button_requires_loaded_yaml_and_only_displays_read_only_candidate()=>PreviewTests.OnSta(()=>
     {
         using var fixture=new Fixture();
-        var page=new SimulatorSettingsPage(fixture.Folder,fixture.Runner);
-        var panel=(NativeCompatibilityPanel)((ContentControl)page.FindName("CompatibilityHost")).Content;
+        var page=new ConnectionPage(fixture.Folder,fixture.Runner);
+        var panel=page.View<NativeCompatibilityPanel>("check");
         panel.DeviceName.Text="PLC1";panel.LinkName.Text="SECS1";
         Click(panel.InspectButton);
         Assert.Null(panel.Result);
         Assert.Contains("YAML",panel.Status);
-        ReadYaml(page,"PlcHost");ReadYaml(page,"SecsHost");
+        ReadYaml(page,"plc");ReadYaml(page,"secs");
         var originalPlc=File.ReadAllBytes(fixture.PlcPath);var originalSecs=File.ReadAllBytes(fixture.SecsPath);var prefs=File.ReadAllBytes(fixture.PrefsPath);
         Click(panel.InspectButton);
         Assert.True(panel.Result!.CanMapTransport);
@@ -69,12 +69,11 @@ secs:
     public void Dirty_or_external_changed_yaml_invalidates_previous_preflight_without_writing()=>PreviewTests.OnSta(()=>
     {
         using var fixture=new Fixture();
-        var page=new SimulatorSettingsPage(fixture.Folder,fixture.Runner);
-        ReadYaml(page,"PlcHost");ReadYaml(page,"SecsHost");
-        var panel=(NativeCompatibilityPanel)((ContentControl)page.FindName("CompatibilityHost")).Content;
+        var page=new ConnectionPage(fixture.Folder,fixture.Runner);
+        ReadYaml(page,"plc");ReadYaml(page,"secs");
+        var panel=page.View<NativeCompatibilityPanel>("check");
         panel.DeviceName.Text="PLC1";panel.LinkName.Text="SECS1";Click(panel.InspectButton);Assert.NotNull(panel.Result);
-        var plc=(DependencyObject)((ContentControl)page.FindName("PlcHost")).Content;
-        var yaml=Descendants(plc).OfType<TextBox>().Single(box=>box.AcceptsReturn&&!box.IsReadOnly);
+        var yaml=page.View<SimulatorSettingsView>("plc").Yaml;Assert.False(yaml.IsReadOnly);
         string original=yaml.Text;yaml.Text+="\n# unsaved";
         Assert.Null(panel.Result);Click(panel.InspectButton);Assert.Null(panel.Result);
         yaml.Text=original;
@@ -107,11 +106,7 @@ secs:
             Assert.All(report.Settings,row=>Assert.DoesNotMatch("withheld|redacted|not set|opened",row.Value));
         }
     }
-    private static void ReadYaml(SimulatorSettingsPage page,string host)
-    {
-        var pane=(DependencyObject)((ContentControl)page.FindName(host)).Content;
-        Click(Descendants(pane).OfType<Button>().Single(b=>Equals(b.Content,"YAML 다시 읽기")));
-    }
+    private static void ReadYaml(ConnectionPage page,string section)=>Click(page.View<SimulatorSettingsView>(section).ReadButton);
     private static void Click(Button button)=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

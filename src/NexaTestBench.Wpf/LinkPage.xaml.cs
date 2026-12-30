@@ -11,6 +11,17 @@ public partial class LinkPage : UserControl
 {
     public LinkPage() => InitializeComponent();
     private BenchViewModel Model => (BenchViewModel)DataContext;
+
+    /// <summary>통신 종류에 맞는 시뮬레이터 설정의 이름. 그런 설정이 없는 종류면 null.</summary>
+    internal Func<string?,string?> SimulatorOf {get;set;}=_=>null;
+    internal event Action<string>? SimulatorRequested;
+    private void LinkChosen(object sender,SelectionChangedEventArgs e)
+    {
+        string? name=LinkTable.SelectedItem is LinkRow row?SimulatorOf(row.Item.Setup.Link.Kind):null;
+        SimulatorButton.Visibility=name is null?Visibility.Collapsed:Visibility.Visible;
+        SimulatorButton.ToolTip=$"{name} 설정 보기. 이 연결의 주소와 상태는 바뀌지 않음";
+    }
+    private void OpenSimulator(object sender,RoutedEventArgs e) { if(LinkTable.SelectedItem is LinkRow { Item.Setup.Link.Kind: { } kind }) SimulatorRequested?.Invoke(kind); }
     private void Connect(object sender,RoutedEventArgs e) { if(Model.SelectedLink is { } row) Model.Connect(row); }
     private void Disconnect(object sender,RoutedEventArgs e) { if(Model.SelectedLink is { } row) Model.Disconnect(row); }
     private void ConnectAll(object sender,RoutedEventArgs e)=>Model.ConnectAll();

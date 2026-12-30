@@ -21,13 +21,16 @@ public partial class MainWindow : Window
     private readonly string _memoryPath;
     private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
     private double _speed = 1;
+    private readonly ConnectionPage _connections;
+    /// <summary>시험에서 검사 프로그램을 실제로 띄우지 않게 바꾼다. 스레드마다 따로다.</summary>
+    [ThreadStatic] internal static ISimulatorProcessRunner? SimulatorRunner;
     public BenchViewModel Model { get; }
 
     public MainWindow(BenchViewModel model)
     {
         Model = model;
         InitializeComponent();
-        SimulatorSettingsHost.Content = new SimulatorSettingsPage(Model.DataFolder);
+        ConnectionHost.Content = _connections = new ConnectionPage(Model.DataFolder,SimulatorRunner);
         Title=$"NexaTestBench • WPF {TesterVersion.Current}";
         _memoryPath=Path.Combine(model.DataFolder,"window-wpf.json");
         _memory=WindowPrefs.Load(_memoryPath);
@@ -36,7 +39,9 @@ public partial class MainWindow : Window
         _dark=_memory.Dark;ApplyTheme();
         InitializeSharedCanvas();
         InitializeShell();
-        Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
+        // 예전 판의 네 번째 탭은 시뮬레이터 설정이었다. 지금은 연결 화면 안에 있다.
+        _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
+        Tabs.SelectedIndex=_memory.Tab==3?0:Math.Clamp(_memory.Tab,0,2);
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
         Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
@@ -182,6 +187,7 @@ public partial class MainWindow : Window
             bool leave=Model.HasResidual;
             if(leave && !Model.Confirm("남은 신호 확인",$"신호가 남았습니다: {Model.ResidualText}\n닫은 뒤에는 이 테스터에서 끌 수 없습니다.")) return;
             if(!Model.MayLoseUnsaved()) return;
+            if(_connections.Unsaved is {Count:>0} unsaved && !Model.Confirm("저장하지 않고 닫기",$"저장하지 않은 시뮬레이터 설정 변경이 있습니다: {string.Join(", ",unsaved)}\n닫으면 변경한 내용이 사라집니다.")) return;
             SavePlace();
             await Model.CloseAsync(leave);
             _closeApproved=true;
@@ -191,12 +197,15 @@ public partial class MainWindow : Window
         finally{_closing=false;}
     }
     internal void SelectScenario()=>Tabs.SelectedIndex=1;
+    /// <summary>연결 상태와 목록을 보인다. 시뮬레이터 설정을 보던 중이어도 목록으로 돌아온다.</summary>
+    internal void ShowLinks(){_connections.Show(ConnectionPage.LinkState);Tabs.SelectedIndex=0;}
+    internal void ShowSimulatorSettings(){_connections.ShowSettings();Tabs.SelectedIndex=0;}
 
     private async void HandleKeys(object sender,KeyEventArgs e)
     {
         if(e.Key==Key.F1){Help();e.Handled=true;return;}
         if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
-        {Tabs.SelectedIndex=e.Key==Key.D1?0:e.Key==Key.D2?1:e.Key==Key.D3?2:3;e.Handled=true;return;}
+        {if(e.Key==Key.D1)ShowLinks();else if(e.Key==Key.D4)ShowSimulatorSettings();else Tabs.SelectedIndex=e.Key==Key.D2?1:2;e.Handled=true;return;}
         if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
         {OpenProfile(sender,e);e.Handled=true;return;}
         if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)
@@ -233,7 +242,7 @@ public partial class MainWindow : Window
         Model.RememberChoices(_memory);
         SaveCanvasLayout();
         SaveShellLayout();
-        _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.Maximized=WindowState==WindowState.Maximized;
+        _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.ConnectionSection=_connections.Current;_memory.Maximized=WindowState==WindowState.Maximized;
         Rect area=WindowState==WindowState.Normal?new Rect(double.IsFinite(Left)?Left:0,double.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
         if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(double.IsFinite))_memory.Place=[area.X,area.Y,area.Width,area.Height];
         if(_memory.Save(_memoryPath) is string error)Model.ShowNotice(error);

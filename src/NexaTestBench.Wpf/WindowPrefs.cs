@@ -13,6 +13,8 @@ internal sealed class WindowPrefs
     public double[]? Place {get;set;}
     public bool Maximized {get;set;}
     public int Tab {get;set;}=1;
+    /// <summary>연결 화면에서 보던 구역의 이름.</summary>
+    public string? ConnectionSection {get;set;}
     public double LeftPane {get;set;}=250;
     public double RightPane {get;set;}=300;
     public double CanvasZoom {get;set;}=.85;

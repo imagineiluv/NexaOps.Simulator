@@ -33,7 +33,8 @@ internal sealed class NativeCompatibilityPanel : UserControl
 
         var selection=new Grid{Margin=new Thickness(0,0,0,4)};
         foreach(var width in new[]{new GridLength(1,GridUnitType.Star),new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})selection.ColumnDefinitions.Add(new(){Width=width});
-        var useLink=BenchDialogs.IconButton("SECS 시뮬레이터 설정의 링크 이름 가져오기",BenchIcons.Down,()=>LinkName.Text=_secs.Paths.LinkName);
+        var useLink=BenchDialogs.Button("이름 가져오기",null,()=>LinkName.Text=_secs.Paths.LinkName);
+        useLink.ToolTip="SECS 시뮬레이터 설정에 적은 링크 이름 가져오기";AutomationProperties.SetName(useLink,"SECS 링크 이름 가져오기");
         FrameworkElement[] cells=[NameField(DeviceName,"PLC 장치 이름","YAML의 devices에 적힌 name"),NameField(LinkName,"SECS 링크 이름","YAML의 secs에 적힌 name"),useLink,InspectButton];
         for(int column=0;column<cells.Length;column++){Grid.SetColumn(cells[column],column);selection.Children.Add(cells[column]);}
         // 이름 칸 아래에는 도움말이 있으므로 버튼은 입력 칸 높이에 맞춘다.
@@ -47,9 +48,9 @@ internal sealed class NativeCompatibilityPanel : UserControl
         header.Children.Add(line);header.Children.Add(_summary);
         DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
 
-        _settings=GridOf("설정 목록",("상태",nameof(NativeCompatibilitySetting.StatusText),110),("YAML 항목",nameof(NativeCompatibilitySetting.Path),270),
+        _settings=GridOf("설정 목록",("상태",nameof(NativeCompatibilitySetting.StatusText),130),("YAML 항목",nameof(NativeCompatibilitySetting.Path),270),
             ("값",nameof(NativeCompatibilitySetting.Value),170),("출처",nameof(NativeCompatibilitySetting.Origin),70),("설명",nameof(NativeCompatibilitySetting.Detail),0));
-        _diagnostics=GridOf("문제 목록",("구분",nameof(NativeCompatibilityDiagnostic.SeverityText),110),("위치",nameof(NativeCompatibilityDiagnostic.Path),270),
+        _diagnostics=GridOf("문제 목록",("구분",nameof(NativeCompatibilityDiagnostic.SeverityText),130),("위치",nameof(NativeCompatibilityDiagnostic.Path),270),
             ("설명",nameof(NativeCompatibilityDiagnostic.Message),0));
         _settingsTab.Content=_settings;_diagnosticsTab.Content=_diagnostics;
         var tabs=new TabControl{Margin=new Thickness(0,4,0,0)};

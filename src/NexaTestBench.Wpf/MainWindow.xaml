@@ -75,7 +75,7 @@
       </Grid>
     </Border>
     <TabControl Style="{DynamicResource Nx.Tabs}" x:Name="Tabs" SelectedIndex="1">
-      <TabItem Header="연결"><local:LinkPage/></TabItem>
+      <TabItem Header="연결"><ContentControl x:Name="ConnectionHost" Focusable="False"/></TabItem>
       <TabItem Header="워크플로우">
         <Grid>
           <Grid.ColumnDefinitions>
@@ -346,7 +346,6 @@
         </Grid>
       </TabItem>
       <TabItem Header="결과"><local:ResultPage/></TabItem>
-      <TabItem Header="PLC / SECS 설정"><ContentControl x:Name="SimulatorSettingsHost"/></TabItem>
     </TabControl>
   </DockPanel>
 </Window>

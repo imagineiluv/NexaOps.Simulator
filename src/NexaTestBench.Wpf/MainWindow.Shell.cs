@@ -81,7 +81,7 @@ public partial class MainWindow
     private void OpenLinkCard(object sender,RoutedEventArgs e)
     {
         if(sender is Button { DataContext:LinkRow row })Model.SelectedLink=row;
-        Tabs.SelectedIndex=0;
+        ShowLinks();
     }
     private void OpenHelp(object sender,RoutedEventArgs e)=>Help();
     private void ValidateCurrentPlan(object sender,RoutedEventArgs e)

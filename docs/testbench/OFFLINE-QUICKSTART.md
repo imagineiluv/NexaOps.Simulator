@@ -6,7 +6,7 @@
 2. 압축을 빈 로컬 폴더에 풉니다. 기존 버전 배포물에 덮어쓰지 않습니다.
 3. NexaTestBench.Wpf.exe를 열고 `profiles/client-plc-tc-demo.json` 또는 `profiles/client-plc-tc-extended-demo.json`을 선택합니다. [H01–H06](profiles/client-plc-tc-demo.md), [H07–H15](profiles/client-plc-tc-extended-demo.md)는 가상의 클라이언트 사양입니다.
 4. 워크플로우 편집기에서 원본 가져오기, 편집 및 오프라인 리허설을 사용합니다. 새 초안은 원본과 별도 저장합니다.
-5. PLC / SECS 설정의 호환성 확인은 읽기 전용입니다. 실제 설정 적용·장치 시작·연결을 자동 수행하지 않습니다.
+5. 연결 화면의 호환성 점검은 읽기 전용입니다. 실제 설정 적용·장치 시작·연결을 자동 수행하지 않습니다.
 6. MCP는 `NexaTestBench.Cli.exe mcp --root <로컬 시험 폴더>`로 연결합니다. 로컬 실행은 별도 사용자 허용과 실행 확인이 필요한 독립 시험 환경만 대상으로 합니다.
 
 실제 설비나 상위 운영 시스템에는 연결하지 마세요. 시험 전 승인된 클라이언트 개발 빌드 및 사양으로 예제 신호와 메시지를 검토하세요. 단순한 통신 성공이 고객 검증 또는 물리적 안전 보증을 의미하지 않습니다.
