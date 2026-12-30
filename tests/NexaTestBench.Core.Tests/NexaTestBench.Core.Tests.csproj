@@ -8,6 +8,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
     <ProjectReference Include="../../src/NexaTestBench.Core/NexaTestBench.Core.csproj" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/workflows/EQ01_PLC/lot-start-reply.workflow" Link="NativeSamples/lot-start-reply.workflow" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/EQ01_PLC_MAP.xml" Link="NativeSamples/EQ01_PLC_MAP.xml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/secs/scenarios/lot.scenario.yaml" Link="NativeSamples/lot.scenario.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/secs/scenarios/alive.scenario.yaml" Link="NativeSamples/alive.scenario.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/secs/example.smd" Link="NativeSamples/example.smd" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="oracle/mockup.json" Link="oracle/mockup.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
