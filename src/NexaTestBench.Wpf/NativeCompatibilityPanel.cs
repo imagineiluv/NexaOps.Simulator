@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Wpf;
@@ -10,41 +12,48 @@ namespace NexaTestBench.Wpf;
 internal sealed class NativeCompatibilityPanel : UserControl
 {
     private readonly SimulatorWorkspace _plc,_secs;
-    private readonly TextBlock _status=new(){TextWrapping=TextWrapping.Wrap};
-    private readonly TextBox _summary=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MinHeight=112,MaxHeight=160};
+    private readonly StatusBadgeWidget _verdict=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,8,0)};
+    private readonly TextBlock _status=new(){TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+    private readonly TextBox _summary=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        VerticalContentAlignment=VerticalAlignment.Top,Padding=new Thickness(10,8,10,8),Margin=new Thickness(3,6,3,4),MaxHeight=150};
     private readonly DataGrid _settings,_diagnostics;
-    internal TextBox DeviceName {get;}=new(){MinWidth=160,MaxLength=128,Margin=new Thickness(4)};
-    internal TextBox LinkName {get;}=new(){MinWidth=160,MaxLength=128,Margin=new Thickness(4)};
-    internal Button InspectButton {get;}=new(){Content="호환성 사전 점검",Margin=new Thickness(4),Padding=new Thickness(10,6,10,6)};
+    private readonly TabItem _settingsTab=new(),_diagnosticsTab=new();
+    internal TextBox DeviceName {get;}=new(){MaxLength=128};
+    internal TextBox LinkName {get;}=new(){MaxLength=128};
+    internal ButtonWidget InspectButton {get;}=BenchDialogs.Button("점검",BenchIcons.Checklist,null,ButtonVariant.Primary);
     internal NativeCompatibilityReport? Result {get;private set;}
     internal string Status=>_status.Text;
 
     public NativeCompatibilityPanel(SimulatorWorkspace plc,SimulatorWorkspace secs)
     {
         _plc=plc;_secs=secs;
-        var root=new DockPanel{Margin=new Thickness(8)};
+        var root=new DockPanel{Margin=new Thickness(10)};
         var header=new StackPanel();
-        header.Children.Add(new TextBlock{Text="PLC / SECS 호환성 사전 점검",FontSize=19,FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,5)});
-        header.Children.Add(Label("PLC와 SECS 탭에서 선택한 YAML을 각각 읽거나 저장한 뒤, 정확한 devices[].name 및 secs[].name을 입력하세요."));
-        header.Children.Add(Label("연결 설정의 매핑 가능 여부만 확인합니다. Native 에뮬레이터/시뮬레이터 기능 전체와 동일하지 않습니다. 설정 반영, 통신, 실행, 외부 참조 접근을 하지 않습니다."));
-        var selection=new WrapPanel{Margin=new Thickness(0,4,0,5)};
-        selection.Children.Add(Label("PLC 장치 이름"));selection.Children.Add(DeviceName);
-        selection.Children.Add(Label("SECS 링크 이름"));selection.Children.Add(LinkName);
-        selection.Children.Add(InspectButton);header.Children.Add(selection);
-        AutomationProperties.SetName(DeviceName,"호환성 PLC 장치 이름");AutomationProperties.SetName(LinkName,"호환성 SECS 링크 이름");
-        AutomationProperties.SetName(InspectButton,"호환성 사전 점검");
-        var useLink=new Button{Content="SECS 탭의 이름 가져오기",Margin=new Thickness(4),Padding=new Thickness(6,4,6,4)};
-        useLink.Click+=(_,_)=>LinkName.Text=_secs.Paths.LinkName;
-        selection.Children.Add(useLink);
-        header.Children.Add(_status);header.Children.Add(_summary);
+        header.Children.Add(BenchDialogs.Muted("PLC와 SECS의 연결 설정을 TestBench에서 쓸 수 있는지만 확인. 설정 반영, 통신, 실행은 하지 않고 YAML에 적힌 다른 파일도 열지 않음"));
+
+        var selection=new Grid{Margin=new Thickness(0,0,0,4)};
+        foreach(var width in new[]{new GridLength(1,GridUnitType.Star),new GridLength(1,GridUnitType.Star),GridLength.Auto,GridLength.Auto})selection.ColumnDefinitions.Add(new(){Width=width});
+        var useLink=BenchDialogs.IconButton("SECS 시뮬레이터 설정의 링크 이름 가져오기",BenchIcons.Down,()=>LinkName.Text=_secs.Paths.LinkName);
+        FrameworkElement[] cells=[NameField(DeviceName,"PLC 장치 이름","YAML의 devices에 적힌 name"),NameField(LinkName,"SECS 링크 이름","YAML의 secs에 적힌 name"),useLink,InspectButton];
+        for(int column=0;column<cells.Length;column++){Grid.SetColumn(cells[column],column);selection.Children.Add(cells[column]);}
+        // 이름 칸 아래에는 도움말이 있으므로 버튼은 입력 칸 높이에 맞춘다.
+        useLink.VerticalAlignment=InspectButton.VerticalAlignment=VerticalAlignment.Top;useLink.Margin=new Thickness(0,22,6,0);InspectButton.Margin=new Thickness(3,22,3,0);
+        AutomationProperties.SetName(InspectButton,"호환성 점검");
+        header.Children.Add(selection);
+
+        var line=new DockPanel{Margin=new Thickness(0,2,0,0)};
+        DockPanel.SetDock(_verdict,Dock.Left);line.Children.Add(_verdict);line.Children.Add(_status);
+        AutomationProperties.SetName(_summary,"점검 결과 요약");
+        header.Children.Add(line);header.Children.Add(_summary);
         DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
-        _settings=GridOf(("YAML 항목",nameof(NativeCompatibilitySetting.Path),270),("상태",nameof(NativeCompatibilitySetting.Status),130),
-            ("값 / 참조",nameof(NativeCompatibilitySetting.Value),180),("출처",nameof(NativeCompatibilitySetting.Origin),100),("설명",nameof(NativeCompatibilitySetting.Detail),450));
-        _diagnostics=GridOf(("진단",nameof(NativeCompatibilityDiagnostic.Code),210),("위치",nameof(NativeCompatibilityDiagnostic.Path),280),
-            ("심각도",nameof(NativeCompatibilityDiagnostic.Severity),90),("설명",nameof(NativeCompatibilityDiagnostic.Message),450));
-        var tabs=new TabControl{Margin=new Thickness(0,5,0,0)};
-        tabs.Items.Add(new TabItem{Header="설정별 매핑 상태",Content=_settings});
-        tabs.Items.Add(new TabItem{Header="경고 / 차단 사유",Content=_diagnostics});
+
+        _settings=GridOf("설정 목록",("상태",nameof(NativeCompatibilitySetting.StatusText),110),("YAML 항목",nameof(NativeCompatibilitySetting.Path),270),
+            ("값",nameof(NativeCompatibilitySetting.Value),170),("출처",nameof(NativeCompatibilitySetting.Origin),70),("설명",nameof(NativeCompatibilitySetting.Detail),0));
+        _diagnostics=GridOf("문제 목록",("구분",nameof(NativeCompatibilityDiagnostic.SeverityText),110),("위치",nameof(NativeCompatibilityDiagnostic.Path),270),
+            ("설명",nameof(NativeCompatibilityDiagnostic.Message),0));
+        _settingsTab.Content=_settings;_diagnosticsTab.Content=_diagnostics;
+        var tabs=new TabControl{Margin=new Thickness(0,4,0,0)};
+        tabs.Items.Add(_settingsTab);tabs.Items.Add(_diagnosticsTab);
         root.Children.Add(tabs);Content=root;
         DeviceName.TextChanged+=(_,_)=>Invalidate();LinkName.TextChanged+=(_,_)=>Invalidate();
         InspectButton.Click+=(_,_)=>Inspect();
@@ -53,13 +62,15 @@ internal sealed class NativeCompatibilityPanel : UserControl
     public void Invalidate()
     {
         Result=null;_summary.Clear();_settings.ItemsSource=null;_diagnostics.ItemsSource=null;
-        _status.Text="YAML을 읽거나 저장한 후 점검을 실행하세요. 결과는 점검 시점의 스냅샷이며 변경 후 다시 점검해야 합니다.";
+        _summary.Visibility=_verdict.Visibility=Visibility.Collapsed;
+        _settingsTab.Header="설정 목록";_diagnosticsTab.Header="문제 목록";
+        _status.Text="점검 전. PLC와 SECS의 YAML을 읽은 뒤 점검. 설정을 바꾸면 다시 점검 필요";
     }
     private void Inspect()
     {
         Invalidate();
         if(string.IsNullOrWhiteSpace(DeviceName.Text)||string.IsNullOrWhiteSpace(LinkName.Text))
-        {_status.Text="PLC 장치 이름과 SECS 링크 이름을 각각 명시적으로 선택하세요.";return;}
+        {_status.Text="PLC 장치 이름과 SECS 링크 이름 필요";return;}
         if(_plc.SnapshotForInspection(out string plcYaml) is string plcProblem)
         {_status.Text="PLC: "+plcProblem;return;}
         if(_secs.SnapshotForInspection(out string secsYaml) is string secsProblem)
@@ -69,21 +80,41 @@ internal sealed class NativeCompatibilityPanel : UserControl
             var inspection=NativeSimulatorConfigInspector.Inspect(plcYaml,secsYaml,DeviceName.Text,LinkName.Text);
             Result=NativeCompatibilityReport.From(inspection);
             _summary.Text=Result.Summary;_settings.ItemsSource=Result.Settings;_diagnostics.ItemsSource=Result.Diagnostics;
-            _status.Text=$"오프라인 사전 점검 완료 · {Result.Settings.Count}개 설정, {Result.Diagnostics.Count}개 진단 · 원본 저장/실행/연결 없음";
+            _verdict.Text=Result.Verdict;_verdict.Tone=Result.CanMapTransport?VisualTone.Success:VisualTone.Danger;
+            _summary.Visibility=_verdict.Visibility=Visibility.Visible;
+            _settingsTab.Header=$"설정 목록 ({Result.Settings.Count})";_diagnosticsTab.Header=$"문제 목록 ({Result.Diagnostics.Count})";
+            // 쓸 수 없을 때는 사유가 있는 목록을 먼저 보인다.
+            (Result.CanMapTransport?_settingsTab:_diagnosticsTab).IsSelected=true;
+            _status.Text="점검한 때의 결과. 저장, 실행, 연결은 하지 않음";
         }
         catch(Exception)
         {
             // Parsing diagnostics can contain secrets in implementation error messages; never echo them.
-            _status.Text="오프라인 점검을 완료하지 못했습니다. 원본 YAML과 선택 이름을 확인하세요.";
+            _status.Text="점검하지 못함. YAML과 입력한 이름 확인 필요";
         }
     }
-    private static TextBlock Label(string text)=>new(){Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,3,4,3),VerticalAlignment=VerticalAlignment.Center};
-    private static DataGrid GridOf(params (string Header,string Property,double Width)[] columns)
+    private static FormFieldWidget NameField(TextBox input,string label,string hint)
+    {
+        var field=new FormFieldWidget{Label=label,Hint=hint,Content=input,Margin=new Thickness(3,0,8,0)};
+        FormFieldWidget.SetLabelPlacement(field,LabelPlacement.Top);
+        AutomationProperties.SetName(input,label);
+        return field;
+    }
+    /// <summary>첫 열은 색 있는 배지로 보인다. 너비 0은 남는 자리를 모두 쓰고 긴 글은 줄을 바꾼다.</summary>
+    private static DataGrid GridOf(string name,params (string Header,string Property,double Width)[] columns)
     {
         var grid=new DataGrid{IsReadOnly=true,AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,
             EnableRowVirtualization=true,EnableColumnVirtualization=true,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
-        foreach(var column in columns)
-            grid.Columns.Add(new DataGridTextColumn {Header=column.Header,Binding=new Binding(column.Property),Width=column.Width});
+        AutomationProperties.SetName(grid,name);
+        var badge=new Style(typeof(StatusBadgeWidget));badge.Setters.Add(new Setter(MarginProperty,new Thickness(6,0,6,0)));
+        var wrap=new Style(typeof(TextBlock));wrap.Setters.Add(new Setter(TextBlock.TextWrappingProperty,TextWrapping.Wrap));wrap.Setters.Add(new Setter(VerticalAlignmentProperty,VerticalAlignment.Center));
+        foreach(var (header,property,width) in columns)
+        {
+            DataGridBoundColumn column=grid.Columns.Count==0?new TableStatusColumn{ToneBinding=new Binding("Tone"),ElementStyle=badge}:new DataGridTextColumn{ElementStyle=wrap};
+            column.Header=header;column.Binding=new Binding(property){Mode=BindingMode.OneWay};
+            column.Width=width==0?new DataGridLength(1,DataGridLengthUnitType.Star):width;if(width==0)column.MinWidth=260;
+            grid.Columns.Add(column);
+        }
         return grid;
     }
 }
