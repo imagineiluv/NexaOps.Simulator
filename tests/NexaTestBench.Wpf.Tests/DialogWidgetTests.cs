@@ -104,6 +104,34 @@ public sealed class DialogWidgetTests
     });
 
     [Fact]
+    public void Timeline_tells_what_a_bar_is_and_a_click_goes_to_its_row()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Assert.IsType<UnifiedEvidenceWindow>(Create("evidence",folder.Path));
+        var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1160,780);
+        var line=window.Timeline;var rows=line.Rows;Assert.Equal(2,rows.Count);
+        // 첫 기록은 SECS 줄의 왼쪽 끝, 1초 뒤의 신호는 PLC 줄의 오른쪽 끝에 있다.
+        var secs=new Point(72,68);var plc=new Point(70+line.ActualWidth-95,34);
+        Assert.Contains("S2F41",line.TextAt(secs));Assert.Contains("StartRequest",line.TextAt(plc));Assert.Contains("+1s",line.TextAt(plc));
+        Assert.Null(line.TextAt(new Point(400,34)));Assert.Null(line.TextAt(new Point(72,140)));
+
+        line.Pick(plc);
+        Assert.Equal("StartRequest",Assert.IsType<EvidenceTraffic>(window.TrafficGrid.SelectedItem).Name);
+        Assert.Same(window.TrafficGrid.SelectedItem,line.Selected);Assert.Contains("StartRequest",window.RawText);
+        // 표에서 고르면 타임라인의 표시도 따라간다.
+        window.TrafficGrid.SelectedItem=rows.Single(row=>row.Protocol=="SECS");
+        Assert.Equal("SECS",line.Selected!.Protocol);
+
+        // 겹친 막대는 누를 때마다 다음 기록으로 넘어간다.
+        var again=rows.Single(row=>row.Protocol=="PLC") with { Line=99,Value="OFF" };
+        line.Rows=[.. rows,again];line.InvalidateVisual();EmulatorShellTests.Arrange(root,1160,780);line.UpdateLayout();
+        Assert.Equal(2,line.RowsAt(plc).Count);Assert.Contains("1건 더 있음",line.TextAt(plc));
+        line.Pick(plc);Assert.NotEqual(99,line.Selected!.Line);line.Pick(plc);Assert.Equal(99,line.Selected!.Line);
+        Assert.Contains("밖의 기록",window.RawText);
+        window.Close();
+    });
+
+    [Fact]
     public void Evidence_times_show_seconds_and_milliseconds()=>PreviewTests.OnSta(()=>
     {
         using var folder=new Folder();
@@ -190,6 +218,7 @@ public sealed class DialogWidgetTests
         while(window.ReadButton.IsLoading&&DateTime.UtcNow<until)
             window.Dispatcher.Invoke(()=>Thread.Sleep(5),DispatcherPriority.Background);
         Assert.False(window.ReadButton.IsLoading);Assert.True(window.ReadButton.IsEnabled);
+        window.TrafficGrid.SelectedIndex=0;
         return window;
     }
 
