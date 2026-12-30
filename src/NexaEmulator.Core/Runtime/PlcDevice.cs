@@ -39,6 +39,7 @@ namespace NexaEmulator.Runtime
         private CommFaults _faults = new CommFaults();
         private readonly object _faultsGate = new object();
         private readonly object _readGate = new object();
+        private readonly object _updateGate = new object();
         private EventHandler<McDeviceReadEventArgs>? _read;
         private bool _started;
         private bool _suspended;
@@ -222,6 +223,21 @@ namespace NexaEmulator.Runtime
 
         private static string DecodeBits(PlcItem item, bool[] bits) =>
             item.Representation == ItemRepresentation.BIT ? ItemCodec.DecodeBits(bits) : ItemCodec.Decode(item.Representation, PackBits(bits), item.Multiplier);
+
+        /// <summary>
+        /// 항목의 지금 값으로 새 값을 정해 쓰고, 쓴 값을 돌려준다. 워크플로우 여럿이 같은 항목을 함께 올려도 하나도 빠지지 않는다.
+        /// 읽고 쓰는 사이에 클라이언트가 쓴 값은 막지 못한다(실제 PLC 프로그램도 같다).
+        /// </summary>
+        public string UpdateItem(PlcBlock block, PlcItem item, Func<string, string> next)
+        {
+            if (next is null) throw new ArgumentNullException(nameof(next));
+            lock (_updateGate)
+            {
+                var value = next(ReadItem(block, item));
+                WriteItem(block, item, value);
+                return value;
+            }
+        }
 
         /// <summary>블록의 모든 항목 값을 클라이언트처럼 쉼표로 이어 돌려준다.</summary>
         public string ReadBlock(PlcBlock block) => string.Join(",", block.Items.Select(i => ReadItem(block, i)));

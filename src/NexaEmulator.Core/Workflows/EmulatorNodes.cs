@@ -109,6 +109,9 @@ namespace NexaEmulator.Workflows
         private static readonly NodePropertyInfo VariableName = new NodePropertyInfo("name", "변수 이름(예: count. {$count}로 사용)", NodePropertyKind.Text, true);
         private static readonly NodePropertyInfo Args = new NodePropertyInfo("args", "넘길 값(부르기 전에 정할 변수, 한 줄에 하나. 예: port = 02)", NodePropertyKind.Args, false);
 
+        private static readonly NodePropertyInfo By = new NodePropertyInfo(ValueStep.By, "더할 수(빼기는 -1)", NodePropertyKind.Text, false, "1");
+        private static readonly NodePropertyInfo StepMin = new NodePropertyInfo(ValueStep.Min, "처음 값(최대를 넘으면 돌아갈 값, 비우면 0)", NodePropertyKind.Text, false);
+
         private static readonly NodePropertyInfo Workflow = new NodePropertyInfo("workflow", "부를 워크플로우(id나 이름)", NodePropertyKind.Text, true);
 
         public static IReadOnlyList<NodeTypeInfo> All { get; } = new[]
@@ -139,6 +142,11 @@ namespace NexaEmulator.Workflows
                     new NodePropertyInfo("tag", "쓸 태그", NodePropertyKind.Tag, true),
                     new NodePropertyInfo("item", "쓸 항목(하나뿐이면 비워도 됨)", NodePropertyKind.Item, false, null, "tag"),
                 }),
+            new NodeTypeInfo("plc.add", "값 증가(++)", "항목의 지금 값에 더할 수(기본 1)를 더해 그 항목에 쓰기. 빼기는 -1. " +
+                "최대를 넘으면 처음 값부터 다시(1~999 순번), 최대를 비우면 정수 항목은 폭을 넘을 때 0부터 다시(65535 다음은 0). " +
+                "0007 같은 글자 순번은 자리를 맞춰 0008. 정수(I·SI)와 글자(A) 항목만 가능. 다음 실행에도 이어서 셀 값에 사용.",
+                typeof(PlcAddNode), new[] { "out" },
+                new[] { Tag, Item, By, StepMin, new NodePropertyInfo(ValueStep.Max, "최대(비우면 항목 폭까지)", NodePropertyKind.Text, false) }),
             new NodeTypeInfo("plc.read", "값 읽기", "항목 여러 개의 지금 값을 실행 변수에 넣기. 한 줄에 하나씩 변수 = 태그.항목, 블록 전체는 앞글_ = 태그.*로 입력" +
                 "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽은 같은 순간의 값. 뒤에서 {$변수}나 조건 $변수 = 값으로 사용.",
                 typeof(PlcReadNode), new[] { "out" },
@@ -153,6 +161,10 @@ namespace NexaEmulator.Workflows
                 "변수는 이 실행과 이 실행이 부른 워크플로우에서 {$이름}으로, 조건에서는 $이름 = 값으로 사용.",
                 typeof(VarSetNode), new[] { "out" },
                 new[] { VariableName, new NodePropertyInfo("value", "값({$변수+1}도 가능)", NodePropertyKind.Text, false) }),
+            new NodeTypeInfo("var.add", "변수 증가(++)", "실행 변수의 지금 값에 더할 수(기본 1)를 더하기. 빼기는 -1. 아직 없는 변수는 0부터. " +
+                "최대를 넘으면 처음 값부터 다시. 변수는 실행이 끝나면 사라지므로 다음 실행에도 이어서 셀 값은 \"값 증가(++)\" 사용.",
+                typeof(VarAddNode), new[] { "out" },
+                new[] { VariableName, By, StepMin, new NodePropertyInfo(ValueStep.Max, "최대(비우면 제한 없음)", NodePropertyKind.Text, false) }),
             new NodeTypeInfo("var.random", "무작위 수", "최소~최대(둘 다 포함) 사이의 정수 하나를 골라 변수에 넣기.",
                 typeof(VarRandomNode), new[] { "out" },
                 new[] { VariableName, new NodePropertyInfo("min", "최소", NodePropertyKind.Integer, true, "1"), new NodePropertyInfo("max", "최대", NodePropertyKind.Integer, true, "100") }),
@@ -236,8 +248,8 @@ namespace NexaEmulator.Workflows
                         w.WriteEndArray();
                         break;
                     default:
-                        // value는 글자·숫자·참거짓을 모두 받는다.
-                        if (property.Name != "value") w.WriteString("type", "string");
+                        // value와 값 증가의 칸은 글자·숫자·참거짓을 모두 받는다.
+                        if (!(property.Name is "value" or ValueStep.By or ValueStep.Min or ValueStep.Max)) w.WriteString("type", "string");
                         break;
                 }
 
@@ -364,6 +376,8 @@ namespace NexaEmulator.Workflows
                 if (type == typeof(DelayNode)) return new DelayNode(_run);
                 if (type == typeof(LogNode)) return new LogNode(_run);
                 if (type == typeof(VarSetNode)) return new VarSetNode(_run);
+                if (type == typeof(VarAddNode)) return new VarAddNode(_run);
+                if (type == typeof(PlcAddNode)) return new PlcAddNode(_run);
                 if (type == typeof(VarRandomNode)) return new VarRandomNode(_run);
                 if (type == typeof(VarCheckNode)) return new VarCheckNode(_run);
                 if (type == typeof(FlowChanceNode)) return new FlowChanceNode(_run);
@@ -432,6 +446,11 @@ namespace NexaEmulator.Workflows
 
         /// <summary>태그·항목 이름의 변수를 푼다(<see cref="NameTemplate"/>). 풀린 이름이 장치에 없으면 실패한다.</summary>
         protected (string Tag, string? Item) Names(string tag, string? item) => NameTemplate.Expand(tag, item, Run.Device.Catalog, Run.Variables, Resolved);
+
+        /// <summary>값 증가 노드의 더할 수·처음 값·최대.</summary>
+        protected ValueStep Step(WorkflowNodeContext context) =>
+            ValueStep.Parse(Expand(OptionalText(context, ValueStep.By) ?? string.Empty), Expand(OptionalText(context, ValueStep.Min) ?? string.Empty),
+                Expand(OptionalText(context, ValueStep.Max) ?? string.Empty));
 
         /// <summary>이 노드가 이름 안의 변수를 푼 것(진행 기록에 붙인다).</summary>
         protected List<ResolvedName> Resolved { get; } = new List<ResolvedName>();
@@ -724,6 +743,54 @@ namespace NexaEmulator.Workflows
             var value = Expand(template);
             Run.Variables[name] = value;
             return Task.FromResult<(string?, string)>((null, "$" + name + " = " + Shown(value, template)));
+        }
+    }
+
+    internal sealed class PlcAddNode : EmulatorNode
+    {
+        public PlcAddNode(RunContext run) : base(run)
+        {
+        }
+
+        protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var (tag, itemName) = Names(Text(context, "tag"), OptionalText(context, "item"));
+            var step = Step(context);
+            var device = Run.Device;
+            var block = device.RequireBlock(tag);
+            var item = PlcDevice.RequireItem(block, itemName);
+            if (!ValueStep.Supports(item)) throw new InvalidOperationException(tag + "." + item.Name + ": 정수(I·SI)나 글자(A) 항목이 아니라 증가 불가.");
+            var shown = string.Empty;
+            var value = device.UpdateItem(block, item, current =>
+            {
+                string next;
+                (next, shown) = step.Next(current, ValueTemplate.RangeOf(block, item));
+                return next;
+            });
+            return Task.FromResult<(string?, string)>((null, tag + "." + item.Name + " ← " + value + " (" + shown + ")"));
+        }
+    }
+
+    internal sealed class VarAddNode : EmulatorNode
+    {
+        public VarAddNode(RunContext run) : base(run)
+        {
+        }
+
+        protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var name = RunVariables.RequireName(Text(context, "name"), "노드 " + context.NodeId);
+            var step = Step(context);
+            string value, shown;
+
+            // 나란히 도는 갈래가 같은 변수를 올려도 하나도 빠지지 않게 한다.
+            lock (Run.Variables)
+            {
+                (value, shown) = step.Next(Run.Variables.TryGetValue(name, out var current) ? current : string.Empty, null);
+                Run.Variables[name] = value;
+            }
+
+            return Task.FromResult<(string?, string)>((null, "$" + name + " = " + value + " (" + shown + ")"));
         }
     }
 
