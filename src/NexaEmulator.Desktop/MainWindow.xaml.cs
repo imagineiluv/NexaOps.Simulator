@@ -129,8 +129,8 @@ namespace NexaEmulator.Desktop
             WatchGrid.ItemsSource = _watch;
             CommGrid.ItemsSource = _comm;
             PropertyItems.ItemsSource = _properties;
-            _notices.Changed += (s, e) => UpdateNoticeBadge();
-            NoticeBar.ActionCommand = new RelayCommand(OpenNotices);
+            Notices.Cleared += (s, e) => NoticeBar.Close();
+            NoticeBar.ActionCommand = new RelayCommand(Notices.Open);
             NodeTypeList.ItemsSource = EmulatorNodeTypes.All.Select(t => new NodeTypeChoice(t)).ToList();
 
             _commView = CollectionViewSource.GetDefaultView(_comm);

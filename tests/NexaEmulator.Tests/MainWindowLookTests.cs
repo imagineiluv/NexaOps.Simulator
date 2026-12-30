@@ -11,6 +11,7 @@ using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Workflows;
 using NexaFramework.Design;
 using NexaOps.Common;
+using NexaOps.Common.Wpf;
 using Xunit;
 
 namespace NexaEmulator.Tests

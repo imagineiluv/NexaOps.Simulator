@@ -52,8 +52,16 @@ namespace NexaSimulator.Desktop
         /// <summary>연결을 시작했는지(기다리는 중도 참).</summary>
         public bool IsStarted => _session is not null;
 
-        /// <summary>주고받은 메시지 목록의 줄 수.</summary>
-        public int LiveCount => _live.Count;
+        /// <summary>주고받은 메시지 목록의 메시지 수. 연결이 끊긴 줄은 세지 않는다.</summary>
+        public int LiveCount => _live.Count(r => !r.IsEvent);
+
+        private List<LogEntry> LiveEntries() => _live.Where(r => !r.IsEvent).Select(r => r.Entry).ToList();
+
+        /// <summary>사람이 "끊기"를 눌러 끊기를 기다리는 중인지. 그렇게 끊긴 것은 경고하지 않는다.</summary>
+        private bool _dropping;
+
+        /// <summary>연결이 끊겼다고 막대에 띄운 글. 다시 연결되면 막대를 닫는다.</summary>
+        private string? _lostTitle;
 
         private void InitSession()
         {
@@ -226,6 +234,7 @@ namespace NexaSimulator.Desktop
             _session = session;
             _connected = false;
             _stateText = string.Empty;
+            _dropping = false;
             _toldDifferent.Clear();
             _doubt = null;
             NoticeBar.Close();
@@ -290,6 +299,7 @@ namespace NexaSimulator.Desktop
             // 연결된 채로 오는 말은 문제 보고다(S1F13에 답이 없다, 자동으로 답하지 못했다).
             var problem = connected && _connected;
             var changed = connected != _connected;
+            var lost = changed && !connected;
             _connected = connected;
             if (changed)
             {
@@ -306,6 +316,19 @@ namespace NexaSimulator.Desktop
             if (text == _stateText && !changed) return;
             _stateText = text;
             ShowState();
+            if (lost)
+            {
+                AddRow(SecsLogRow.ForDisconnect(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), text));
+                _lostTitle = _dropping ? null : text;
+                if (_dropping) Notify(NoticeLevel.Info, text);
+                else NotifyLink(NoticeLevel.Warning, text);
+                _dropping = false;
+                return;
+            }
+
+            // 다시 연결됐는데 끊겼다는 막대가 남아 있으면 지금 끊긴 것으로 보인다. 목록에는 그대로 있다.
+            if (connected && _lostTitle is not null && NoticeBar.IsOpen && NoticeBar.Title == _lostTitle) NoticeBar.Close();
+            if (connected) _lostTitle = null;
             Notify(text.StartsWith("포트 ", StringComparison.Ordinal) ? NoticeLevel.Warning : NoticeLevel.Info, text);
         }
 
@@ -582,6 +605,7 @@ namespace NexaSimulator.Desktop
         public bool DropConnection()
         {
             if (_session?.Drop() != true) return false;
+            _dropping = true;
             Notify(NoticeLevel.Info, "연결 끊음. 중지한 것은 아니라 곧 다시 연결.");
             return true;
         }
@@ -594,7 +618,7 @@ namespace NexaSimulator.Desktop
             var readable = row is not null && row.Entry.Problem is null;
             ResendButton.IsEnabled = readable && _session is not null && _connected;
             LiveToSmdButton.IsEnabled = readable;
-            LiveToScenarioButton.IsEnabled = LiveGrid.SelectedItems.Count > 0;
+            LiveToScenarioButton.IsEnabled = LiveGrid.SelectedItems.OfType<SecsLogRow>().Any(r => !r.IsEvent);
         }
 
         private void OnLiveMenuOpened(object sender, RoutedEventArgs e)
@@ -602,7 +626,7 @@ namespace NexaSimulator.Desktop
             ResendMenuItem.IsEnabled = ResendButton.IsEnabled;
             LiveToSmdMenuItem.IsEnabled = LiveToSmdButton.IsEnabled;
             LiveToScenarioMenuItem.IsEnabled = LiveToScenarioButton.IsEnabled;
-            LiveToViewerMenuItem.IsEnabled = _live.Count > 0;
+            LiveToViewerMenuItem.IsEnabled = LiveCount > 0;
         }
 
         private async void OnResend(object sender, RoutedEventArgs e) => await ResendSelectedAsync();
@@ -689,6 +713,11 @@ namespace NexaSimulator.Desktop
                 }
             }
 
+            AddRow(row);
+        }
+
+        private void AddRow(SecsLogRow row)
+        {
             // 맨 아래를 보고 있을 때만 따라 내려간다. 위의 줄이나 여러 줄을 골라 두었으면 그대로 둔다.
             var follow = LiveGrid.SelectedItem is null || (LiveGrid.SelectedItems.Count == 1 && ReferenceEquals(LiveGrid.SelectedItem, _live.LastOrDefault()));
             _live.Add(row);
@@ -739,13 +768,13 @@ namespace NexaSimulator.Desktop
 
         private void OnLiveToViewer(object sender, RoutedEventArgs e)
         {
-            if (_live.Count == 0)
+            if (LiveCount == 0)
             {
                 Notify(NoticeLevel.Info, "보낼 메시지 없음. 연결해 메시지를 주고받은 뒤 다시 누르기.");
                 return;
             }
 
-            ShowViewerEntries(_live.Select(r => r.Entry).ToList(), "주고받은 메시지", _session?.Settings.Role ?? SelectedRole());
+            ShowViewerEntries(LiveEntries(), "주고받은 메시지", _session?.Settings.Role ?? SelectedRole());
             Tabs.SelectedItem = ViewerTab;
         }
     }

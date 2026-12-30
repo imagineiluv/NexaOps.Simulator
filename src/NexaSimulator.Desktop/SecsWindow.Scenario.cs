@@ -93,9 +93,9 @@ namespace NexaSimulator.Desktop
         public bool MakeScenarioFromLive()
         {
             var chosen = new HashSet<object>(LiveGrid.SelectedItems.Cast<object>());
-            var rows = _live.Where(chosen.Contains).ToList();
+            var rows = _live.Where(r => !r.IsEvent && chosen.Contains(r)).ToList();
             if (rows.Count == 0) return false;
-            return ((ISendLogHost)this).MakeScenario(rows.Select(r => r.Entry).ToList(), _live.Select(r => r.Entry).ToList());
+            return ((ISendLogHost)this).MakeScenario(rows.Select(r => r.Entry).ToList(), LiveEntries());
         }
 
         bool ISendLogHost.MakeScenario(IReadOnlyList<LogEntry> requests, IReadOnlyList<LogEntry> all, bool verify)

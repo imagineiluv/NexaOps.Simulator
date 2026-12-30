@@ -997,7 +997,8 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 켜 둔 통신 이상(응답 지연, 틀린 응답, Select 안 함)은 접어 두어도 연결 칸에 주황색 칩으로 보인다. 켜 둔 것을 잊고 "왜 답이 늦지?" 하지 않게 하려는 것이다.
 
 - 받은 메시지의 Device ID가 설정과 다르면 "Device ID 다름: 상대 1, 이쪽 설정 0"처럼 두 값을 알린다. 알림의 "상대 값으로 다시 연결"을 누르면 Device ID를 상대 값으로 바꾸고 다시 연결한다. 상대가 S9F1(모르는 Device ID)로 답하거나, 메시지를 하나도 받기 전에 연결이 30초 안에 끝나도 Device ID를 확인하라고 알린다. 시뮬레이터 둘을 붙일 때 Device ID가 다르면 Select가 끝나지 않아 T6 뒤에 끊긴다. 콘솔은 같은 글을 경고로 적는다.
-- 끊기면 "연결 중지"를 누를 때까지 스스로 다시 붙는다(Passive는 다시 기다리고, Active는 T5 뒤에 다시 접속한다).
+- 끊기면 "연결 중지"를 누를 때까지 스스로 다시 붙는다(Passive는 다시 기다리고, Active는 T5 뒤에 다시 접속한다). 상대가 끊으면 창 위에 경고가 뜨고, 주고받은 메시지에 끊긴 시각이 한 줄 남는다.
+- 상태 줄의 "알림"을 누르면 지나간 알림(최근 300개)이 시각과 함께 보인다. 안 본 경고·오류 수가 배지로 붙는다.
 - Passive에서 그 포트를 다른 프로그램이 쓰고 있으면 알리고, 비면 연다.
 - 연결 설정, 마지막에 연 SMD, 칸 너비, 표의 열(너비·순서·숨김), 본문 보기(항목·글)는 `%LOCALAPPDATA%\NexaSimulator\layout.txt`에 기억한다(`--profile host`면 `layout-host.txt`). 이 파일이 없으면 0.4.x가 `%LOCALAPPDATA%\NexaEmulator\layout.txt`에 남긴 SECS 설정을 읽어 온다. 그 파일은 고치지 않는다.
 
@@ -1668,7 +1669,7 @@ claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simu
 | `src/NexaSimulator.Console` | SECS 시뮬레이터의 창 없는 콘솔 모드(`NexaSimulator.Console.exe`) |
 | `src/NexaSimulator.Desktop` | SECS 시뮬레이터의 WPF 화면(`NexaSimulator.exe`). 창은 `SecsWindow`, 명령줄은 `StartupOptions`다 |
 | `src/NexaOps.Common` | 두 제품이 같이 쓰는 로직: 파일을 안전하게 쓰기, 빌드 버전 읽기, 기대 시험 결과 파일(JUnit·TRX), 원격 제어의 HTTP 서버, YAML 오류 위치 |
-| `src/NexaOps.Common.Wpf` | 두 제품이 같이 쓰는 화면 부품: 색과 글자 크기(`Themes`), 밝게·어둡게, 알림 막대, 표의 열 기억, 창 배치 기억 |
+| `src/NexaOps.Common.Wpf` | 두 제품이 같이 쓰는 화면 부품: 색과 글자 크기(`Themes`), 밝게·어둡게, 알림 목록, 표의 열 기억, 창 배치 기억 |
 | `tests/NexaEmulator.Tests` | PLC 에뮬레이터의 xUnit 테스트. 샘플 핸드셰이크를 MC 프레임으로 끝까지 돌리는 테스트 포함. 프로젝트 파일 규칙(`ProjectFileTests`)은 솔루션의 모든 프로젝트를 본다 |
 | `tests/NexaSimulator.Tests` | SECS 시뮬레이터의 xUnit 테스트(`Secs*Tests`, `ScenarioTests`, `ProgramTests`) |
 | `samples` | 가짜 예제: emulator.yaml, emulator-ioconfig.yaml(IOConfig도 쓰는 것), 기대 시험(emulator.expect.yaml), MAP, IOConfig, 워크플로우(참고 워크플로우 포함), 클라이언트 로그(client-example.log)와 로그 형식 파일(`samples/log-formats`). `samples/ports`는 포트가 둘인 장치, `samples/scenario`는 로더·메인·언로더 시나리오 예제(기대 시험 포함), `samples/secs`는 SECS 예제(SMD, 로그, 로그 형식 파일, simulator.yaml) |

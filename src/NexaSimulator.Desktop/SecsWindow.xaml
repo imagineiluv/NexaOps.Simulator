@@ -64,6 +64,9 @@
           <DataTrigger Binding="{Binding IsSent}" Value="True">
             <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
           </DataTrigger>
+          <DataTrigger Binding="{Binding IsEvent}" Value="True">
+            <Setter Property="Foreground" Value="{DynamicResource Nx.Warning}" />
+          </DataTrigger>
         </Style.Triggers>
       </Style>
       <!-- 방향 그림: 보냄은 위로, 받음은 아래로. -->
@@ -75,6 +78,9 @@
         <Style.Triggers>
           <DataTrigger Binding="{Binding IsSent}" Value="True">
             <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsEvent}" Value="True">
+            <Setter Property="Foreground" Value="{DynamicResource Nx.Warning}" />
           </DataTrigger>
         </Style.Triggers>
       </Style>
@@ -194,6 +200,7 @@
           <nexa:ButtonWidget x:Name="StopScenariosButton" FillMode="Subtle" Variant="Danger" Padding="10,2" Click="OnStopScenarios" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                              Content="STOP" Icon="{x:Static controls:SimulatorIcons.Stop}" ToolTip="시나리오 모두 중지, 자동 시작도 끔 (Shift+F5)" AutomationProperties.Name="시나리오 모두 STOP" />
         </StackPanel>
+        <common:NoticeCenter x:Name="Notices" DockPanel.Dock="Right" Margin="12,0,0,0" />
         <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="24,0,0,0" Foreground="{DynamicResource Nx.TextMuted}" FontSize="{StaticResource Nx.FontSmall}"
                    TextTrimming="CharacterEllipsis" common:TrimmedToolTip.IsEnabled="True" AutomationProperties.LiveSetting="Polite" />
       </DockPanel>

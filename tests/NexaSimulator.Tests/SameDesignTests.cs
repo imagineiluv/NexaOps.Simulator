@@ -34,12 +34,11 @@ namespace NexaSimulator.Tests
             Assert.True(again.Count == 0, string.Join("\n", again));
         }
 
-        /// <summary>둥근 모서리는 테마의 두 값(칸, 카드)만 쓴다. 알림 수(NoticeBadge)는 알약이라 높이의 절반이다.</summary>
+        /// <summary>둥근 모서리는 테마의 두 값(칸, 카드)만 쓴다.</summary>
         [Fact]
         public void 모서리는_테마의_값을_쓴다()
         {
             var own = Products.SelectMany(Elements)
-                .Where(e => (string?)e.Element.Attribute(X + "Name") != "NoticeBadge")
                 .Select(e => (e.File, Value: (string?)e.Element.Attribute("CornerRadius")))
                 .Where(e => double.TryParse(e.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var radius) && radius > 4)
                 .Select(e => e.File + ": " + e.Value).ToList();
@@ -56,6 +55,7 @@ namespace NexaSimulator.Tests
                 bool Uses(string style) => all.Any(e => (string?)e.Attribute("Style") == "{StaticResource " + style + "}");
                 Assert.True(Uses("Nx.SideColumn"), product);
                 Assert.True(Uses("FloatingToolbar"), product);
+                Assert.Contains(all, e => e.Name.LocalName == "NoticeCenter");
                 Assert.True(Uses("SegmentGroup"), product);
                 Assert.True(all.Count(e => e.Name.LocalName == "ToolRowPanel") >= 2, product);
                 Assert.Contains(all, e => e.Name.LocalName == "ColumnDefinition" && (string?)e.Attribute("Width") == "320"
