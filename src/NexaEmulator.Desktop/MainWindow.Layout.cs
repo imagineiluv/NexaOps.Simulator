@@ -43,7 +43,34 @@ namespace NexaEmulator.Desktop
             _side = new SideFold(SideColumn, SideButton, ShowSidebar);
             RestoreColumnWidth(InspectorColumn, "inspector");
             foreach (var grid in new[] { RunGrid, TagGrid, WatchGrid, CommGrid, ParseGrid }) _gridLayouts[grid] = new GridLayout(grid, grid.Name, _layout);
+            LoadFilters();
         }
+
+        /// <summary>거르기를 되살린다. 찾는 글은 기억하지 않는다(다음에 열었을 때 줄이 빠져 보이지 않게).</summary>
+        private void LoadFilters()
+        {
+            var chip = _layout["filter.comm"] switch
+            {
+                "write" => CommWriteChip,
+                "connect" => CommConnectChip,
+                "disconnect" => CommDisconnectChip,
+                _ => CommAllChip,
+            };
+            chip.IsChecked = true;
+            ShowHostWritesBox.IsChecked = IsOn("filter.comm.internal", ShowHostWritesBox.IsChecked == true);
+            ShowReadsBox.IsChecked = IsOn("filter.comm.reads", ShowReadsBox.IsChecked == true);
+            HideIntervalRunsBox.IsChecked = IsOn("filter.runs.hideinterval", HideIntervalRunsBox.IsChecked == true);
+        }
+
+        private void SaveFilters()
+        {
+            _layout["filter.comm"] = CommWriteChip.IsChecked == true ? "write" : CommConnectChip.IsChecked == true ? "connect" : CommDisconnectChip.IsChecked == true ? "disconnect" : null;
+            _layout["filter.comm.internal"] = ShowHostWritesBox.IsChecked == true ? "1" : "0";
+            _layout["filter.comm.reads"] = ShowReadsBox.IsChecked == true ? "1" : "0";
+            _layout["filter.runs.hideinterval"] = HideIntervalRunsBox.IsChecked == true ? "1" : "0";
+        }
+
+        private bool IsOn(string name, bool unset) => _layout[name] is string value ? value == "1" : unset;
 
         private void SaveLayout()
         {
@@ -53,6 +80,7 @@ namespace NexaEmulator.Desktop
                 _layout["side"] = ColumnWidth(SideColumn);
                 _layout["inspector"] = ColumnWidth(InspectorColumn);
                 foreach (var grid in _gridLayouts.Values) grid.Save(_layout);
+                SaveFilters();
                 File.WriteAllText(LayoutFile, _layout.ToString());
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)

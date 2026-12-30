@@ -52,6 +52,7 @@ namespace NexaSimulator.Desktop
             NewItemFormatBox.ItemsSource = SmdItem.Formats;
             NewItemFormatBox.SelectedItem = "A";
             PresetBox.ItemsSource = SecsPresets.All;
+            OnlyMineBox.IsChecked = _layout["secs.onlymine"] == "1";
             if (_layout["secs.bodyview"] == "text") TextViewButton.IsChecked = true;
             if (double.TryParse(_layout["secs.messages"], NumberStyles.Float, CultureInfo.InvariantCulture, out var width) && width >= MessageColumn.MinWidth)
                 MessageColumn.Width = new GridLength(Math.Min(width, MessageColumn.MaxWidth));
@@ -64,6 +65,7 @@ namespace NexaSimulator.Desktop
         {
             _layout["secs.messages"] = Math.Round(MessageColumn.Width.Value).ToString(CultureInfo.InvariantCulture);
             _layout["secs.smd"] = _smdPath;
+            _layout["secs.onlymine"] = OnlyMineBox.IsChecked == true ? "1" : "0";
             _layout["secs.bodyview"] = TextViewButton.IsChecked == true ? "text" : "items";
         }
 
@@ -259,7 +261,8 @@ namespace NexaSimulator.Desktop
             try
             {
                 MessageGrid.ItemsSource = shown;
-                MessageGrid.SelectedItem = keep is not null && shown.Contains(keep) ? keep : shown.FirstOrDefault();
+                ApplySort(MessageGrid);
+                MessageGrid.SelectedItem = keep is not null && shown.Contains(keep) ? keep : MessageGrid.Items.Cast<SmdMessage>().FirstOrDefault();
             }
             finally
             {

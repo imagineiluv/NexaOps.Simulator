@@ -121,6 +121,9 @@ namespace NexaEmulator.Desktop
                 ThemeManager.ApplyTitleBar(this);
                 ScreenFit.Apply(this);
             };
+            WindowPlace.Restore(this, _layout, "window");
+            // 닫힌 뒤에는 크기를 알 수 없다.
+            Closing += (s, e) => WindowPlace.Save(this, _layout, "window");
 
             DeviceList.ItemsSource = _devices;
             WorkflowList.ItemsSource = _workflowRows;
@@ -138,6 +141,7 @@ namespace NexaEmulator.Desktop
             _commView.CollectionChanged += (s, e) => ShowCommEmpty();
             _tagView = CollectionViewSource.GetDefaultView(_tags);
             _tagView.Filter = TagFilter;
+            foreach (var grid in _gridLayouts.Values) grid.ApplySort();
             _workflowView = CollectionViewSource.GetDefaultView(_workflowRows);
             _workflowView.Filter = item => item is WorkflowRow row && row.Matches(WorkflowSearchBox.Text);
             _workflowRows.CollectionChanged += (s, e) => ShowWorkflowCount();
