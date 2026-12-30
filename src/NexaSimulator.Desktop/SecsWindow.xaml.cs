@@ -32,14 +32,16 @@ namespace NexaSimulator.Desktop
 
         /// <summary>칸을 코드로 채우는 동안 참이다. 그동안의 변경 사건은 사람이 고친 것으로 보지 않는다.</summary>
         private bool _loading;
+        public bool IsEditOnly { get; }
 
         /// <param name="layout">연결 설정과 칸 너비를 기억하는 곳(창이 닫힌 뒤 SimulatorStartup이 파일에 쓴다).</param>
         /// <param name="logFolder">주고받은 메시지를 적을 폴더. 비우면 사용자 폴더의 logs(%LOCALAPPDATA%\NexaSimulator\logs).</param>
         /// <param name="formatFolders">로그 형식 파일(*.json)을 찾을 폴더들. 비우면 사용자 폴더와 예제 폴더.</param>
         /// <param name="keepDays">기록 파일을 두는 날수. 비우면 14일.</param>
         /// <param name="scenarioFolder">기억한 폴더가 없을 때 열 시나리오 폴더. 비우면 사용자 폴더의 scenarios.</param>
-        public SecsWindow(LayoutStore layout, string? logFolder = null, string[]? formatFolders = null, int? keepDays = null, string? scenarioFolder = null)
+        public SecsWindow(LayoutStore layout, string? logFolder = null, string[]? formatFolders = null, int? keepDays = null, string? scenarioFolder = null, bool editOnly = false)
         {
+            IsEditOnly = editOnly;
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _logWriter = new SecsLogWriter(logFolder, keepDays ?? LogSettings.DefaultKeepDays);
             InitializeComponent();
@@ -85,6 +87,21 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>밝은 화면과 어두운 화면을 바꾼다. 고른 것은 다음에 띄울 때도 쓴다(사용자 폴더의 theme.txt).</summary>
+        internal void ShowOfflineWorkspace(OfflineWorkspace workspace)
+        {
+            Title += " · " + workspace.Link.Name + " (편집 전용)";
+            OfflineWorkspaceBanner.Visibility = Visibility.Visible;
+            OfflineWorkspaceText.Text = "편집 전용 · 연결/전송/시나리오 실행 차단 · " + workspace.Link.Name +
+                " · YAML 설정은 읽기 전용 (TestBench 설정에서 편집). SMD·시나리오 파일만 명시적으로 저장합니다.";
+            OfflineWorkspaceBanner.ToolTip = workspace.SettingsPath;
+            if (workspace.ScenarioFolder == null)
+            {
+                ScenarioTab.IsEnabled = false;
+                OfflineWorkspaceText.Text += " · scenarioFolder가 설정되지 않았습니다.";
+            }
+            if (workspace.SmdPath == null) OfflineWorkspaceText.Text += " · smdFile이 설정되지 않았습니다.";
+        }
+
         private void OnThemeChecked(object sender, RoutedEventArgs e)
         {
             if (!_loading)

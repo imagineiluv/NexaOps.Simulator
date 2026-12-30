@@ -45,7 +45,7 @@ namespace NexaSimulator.Desktop
         {
             _stepLink = new WindowLink(this);
             _engine = new ScenarioEngine(_stepLink);
-            ScenarioPane.Init(this, _engine, _stepLink, folder ?? DefaultScenarioFolder, _layout);
+            ScenarioPane.Init(this, _engine, _stepLink, folder ?? DefaultScenarioFolder, _layout, executionAllowed: !IsEditOnly);
             _engine.Started += _ => ShowScenarioState();
             _engine.Ended += _ => ShowScenarioState();
             _engine.AutomaticChanged += ShowScenarioState;
@@ -62,8 +62,8 @@ namespace NexaSimulator.Desktop
                 : held > 0 ? "자동 시작 꺼진 시나리오 " + Text(held) + "개"
                 : waiting > 0 ? "자동 시작 시나리오 " + Text(waiting) + "개" : string.Empty;
             ScenarioStateText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, running > 0 ? "Nx.Accent" : held > 0 ? "Nx.Warning" : "Nx.TextMuted");
-            StopScenariosButton.IsEnabled = running > 0 || waiting > 0;
-            ResumeScenariosButton.Visibility = running == 0 && held > 0 ? Visibility.Visible : Visibility.Collapsed;
+            StopScenariosButton.IsEnabled = !IsEditOnly && (running > 0 || waiting > 0);
+            ResumeScenariosButton.Visibility = !IsEditOnly && running == 0 && held > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void OnStopScenarios(object sender, RoutedEventArgs e) => StopScenarios();
@@ -77,7 +77,7 @@ namespace NexaSimulator.Desktop
             Notify(NoticeLevel.Info, "STOP: 시나리오 " + Text(running) + "개 중지, 자동 시작 꺼짐");
         }
 
-        private void OnResumeScenarios(object sender, RoutedEventArgs e) => _engine.Release(_engine.Held.ToArray());
+        private void OnResumeScenarios(object sender, RoutedEventArgs e) { if (!IsEditOnly) _engine.Release(_engine.Held.ToArray()); }
 
         /// <summary>받은 메시지를 시나리오에 알린다. 답을 고르기 전에 불러야 한다.</summary>
         private void TellScenarios(LogEntry entry)

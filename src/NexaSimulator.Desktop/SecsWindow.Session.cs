@@ -165,6 +165,7 @@ namespace NexaSimulator.Desktop
         /// <summary>칸에 적힌 설정으로 연결을 시작한다. 설정이 틀리면 알리고 거짓을 돌려준다.</summary>
         public bool StartSession()
         {
+            if (IsEditOnly) { Notify(NoticeLevel.Warning, "편집 전용 모드에서는 연결할 수 없습니다."); return false; }
             if (_session is not null) return true;
             SecsSessionSettings settings;
             try
@@ -313,12 +314,17 @@ namespace NexaSimulator.Desktop
         {
             var started = _session is not null;
             foreach (var box in new Control[] { RoleBox, ModeBox, AddressBox, PortBox, DeviceIdBox, T3Box, T5Box, T6Box, T7Box, T8Box, LinkTestBox, S1F13Box })
-                box.IsEnabled = !started;
+                box.IsEnabled = !started && !IsEditOnly;
+            ConnectButton.IsEnabled = !IsEditOnly;
+            if (IsEditOnly)
+                foreach (var box in new Control[] { AutoReplyBox, ReplyDelayBox, ReplyFaultBox, HoldSelectBox }) box.IsEnabled = false;
 
             ConnectText.Text = started ? "연결 중지" : "연결 시작";
             ConnectIcon.Data = Controls.SimulatorIcons.Of(started ? "\uE71A" : "\uE768");
+            if (IsEditOnly) ConnectText.Text = "연결 차단";
             System.Windows.Automation.AutomationProperties.SetName(ConnectButton, ConnectText.Text);
             StateText.Text = !started ? "연결 안 함" : _connected ? "연결됨" : "연결 중";
+            if (IsEditOnly) StateText.Text = "편집 전용";
             StateText.Tone = !started ? VisualTone.Neutral : _connected ? VisualTone.Success : VisualTone.Warning;
             StateDot.SetResourceReference(Shape.FillProperty, !started ? "Nx.TextSubtle" : _connected ? "Nx.Success" : "Nx.Warning");
             DropButton.IsEnabled = started && _connected;
