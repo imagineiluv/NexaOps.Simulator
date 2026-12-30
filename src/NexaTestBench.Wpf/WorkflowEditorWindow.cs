@@ -173,7 +173,7 @@ internal sealed class WorkflowEditorWindow : Window
         _scenario=Math.Max(0,Array.FindIndex(scenarios,choice=>choice.Id==scenarioId));
         _scenarios.SelectedIndex=scenarios.Length==0?-1:_scenario;
         _modes.SelectedIndex=modes.Length==0?-1:Math.Max(0,Array.FindIndex(modes,choice=>choice.Id==modeId));
-        AutomationProperties.SetName(_template,"추가할 단계 종류");AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"실행 모드");
+        AutomationProperties.SetName(_template,"추가할 단계 종류");AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"시험 방식");
         _refreshing=false;_index=-1;
     }
     private int StepCount=>_scenario>=0&&_scenario<_workspace.Draft.ItemsOf(DraftList.Scenarios).Count?_workspace.Draft.StepsOf(_scenario).Count:0;
@@ -257,7 +257,7 @@ internal sealed class WorkflowEditorWindow : Window
         timing.SetResourceReference(ForegroundProperty,"Nx.TextMuted");row.Children.Add(timing);body.Children.Add(row);
         if(card.Invalid||card.Included==false)
         {
-            var hint=new TextBlock{Text=card.Invalid?"검증 오류":"현재 모드 제외",FontSize=10};
+            var hint=new TextBlock{Text=card.Invalid?"검증 오류":"이 방식에서 제외",FontSize=10};
             hint.SetResourceReference(ForegroundProperty,"Nx.Warning");body.Children.Add(hint);
         }
         var item=new ListBoxItem{Content=body,HorizontalContentAlignment=HorizontalAlignment.Stretch};
@@ -293,13 +293,13 @@ internal sealed class WorkflowEditorWindow : Window
         Field(basic,step,"on","PLC 값",true,false,new[]{"true","false"});
         Field(basic,step,"text","설명",false,true);
         Field(basic,step,"expect","기대 결과",false,false);Field(basic,step,"ask","수동 확인 질문",false,false);Field(basic,step,"note","참고",false,false);
-        Field(basic,step,"limit","제한 시간 (JSON 문자열 또는 모드별 객체)",true,false);
+        Field(basic,step,"limit","제한 시간 (JSON 문자열 또는 시험 방식별 객체)",true,false);
         Field(basic,step,"since","기준 단계 (0부터 시작)",true,false);
         foreach(var key in new[]{"both","reply","wait","off","early"})Field(advanced,step,key,key,true,false,new[]{"true","false"});
         foreach(var key in new[]{"modes","do","check","frame","items","json","see"})Field(advanced,step,key,key+" (JSON)",true,false);
         foreach(var key in new[]{"tone","src","srcNote"})Field(advanced,step,key,key,false,false);
         _fields.Children.Add(basic);
-        _fields.Children.Add(new Expander{Header="고급 (모드·타이머·메시지 본문·관측 조건)",Content=advanced,Margin=new Thickness(0,8,0,0),IsExpanded=false});
+        _fields.Children.Add(new Expander{Header="고급 (시험 방식·타이머·메시지 본문·관측 조건)",Content=advanced,Margin=new Thickness(0,8,0,0),IsExpanded=false});
         _fields.Children.Add(new Expander{Header="원본 단계 JSON (읽기 전용)",Content=new TextBox{Text=step.ToJsonString(new JsonSerializerOptions{WriteIndented=true}),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MaxHeight=250,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Margin=new Thickness(0,8,0,0)});
     }
     private void SkipField(StackPanel panel,JsonObject step)
@@ -389,7 +389,7 @@ internal sealed class WorkflowEditorWindow : Window
         string? path=_workspace.SourcePath;
         if(asCopy||path is null||_workspace.IsBundled(path))
         {
-            var picker=new SaveFileDialog{Filter="프로파일 JSON (*.json)|*.json",DefaultExt=".json",AddExtension=true,OverwritePrompt=false,FileName="workflow-profile.json"};
+            var picker=new SaveFileDialog{Filter="프로필 JSON (*.json)|*.json",DefaultExt=".json",AddExtension=true,OverwritePrompt=false,FileName="workflow-profile.json"};
             if(picker.ShowDialog(this)!=true)return;path=picker.FileName;
         }
         bool replace=File.Exists(path)&&!StringComparer.OrdinalIgnoreCase.Equals(_workspace.SourcePath,path);
@@ -425,9 +425,9 @@ internal sealed class WorkflowEditorWindow : Window
         if(_workspace.Draft.Check().Count>0){_notice.Text="리허설 전에 초안 검증 오류를 수정하세요.";return;}
         var profile=ProfileFile.Read(_workspace.Draft.Written).Profile;
         if(profile is null||_scenario<0||_scenario>=profile.Scenarios.Count||profile.Modes.FirstOrDefault(mode=>mode.Id==ModeId) is not { } selected)
-        {_notice.Text="리허설할 시나리오와 모드를 선택하세요.";return;}
+        {_notice.Text="리허설할 시나리오와 시험 방식을 선택하세요.";return;}
         var scenario=profile.Scenarios[_scenario];
-        if(!profile.ScenariosOf(selected).Contains(scenario)){_notice.Text="선택 실행 모드에 표시되지 않는 시나리오입니다.";return;}
+        if(!profile.ScenariosOf(selected).Contains(scenario)){_notice.Text="선택한 시험 방식에 표시되지 않는 시나리오입니다.";return;}
         var rehearsal=new PlanRehearsalWindow(new ScenarioPlan(profile,selected,scenario)){Owner=this};
         rehearsal.MatchTheme(this);rehearsal.ShowDialog();
     }

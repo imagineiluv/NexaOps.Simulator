@@ -50,7 +50,7 @@ internal static class UnifiedEvidence
                 if(root.GetProperty("kind").GetString()!="record"||root.GetProperty("schema").GetString()!="nexa-wire/0.1"||
                    root.GetProperty("profile").GetString()!=plan.Profile.Id||root.GetProperty("mode").GetString()!=plan.Mode.Id||
                    root.GetProperty("scenario").GetString()!=plan.Scenario.Id)
-                    throw new InvalidDataException("통신 기록의 프로파일, 모드 또는 시나리오가 실행 기록과 다릅니다.");
+                    throw new InvalidDataException("통신 기록의 프로필, 시험 방식 또는 시나리오가 실행 기록과 다릅니다.");
             }
             catch(Exception error) when(error is JsonException or KeyNotFoundException or InvalidOperationException)
             {throw new InvalidDataException("통신 기록 헤더에 필요한 항목이 없습니다.");}
