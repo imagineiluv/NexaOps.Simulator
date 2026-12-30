@@ -89,7 +89,11 @@ function Save-Shot($Window, [string]$Path, [int]$Width, [int]$Height, [double]$S
     $context = $visual.RenderOpen()
     $area = New-Object System.Windows.Rect(0, 0, $root.ActualWidth, $root.ActualHeight)
     $context.DrawRectangle($Window.Background, $null, $area)
-    $context.DrawRectangle((New-Object System.Windows.Media.VisualBrush($root)), $null, $area)
+    # 창 밖으로 나간 그림(잘려 보이지 않는 것)까지 담으려고 전체를 눌러 그리지 않게, 창 안쪽만 그대로 옮긴다.
+    $brush = New-Object System.Windows.Media.VisualBrush($root)
+    $brush.ViewboxUnits = [System.Windows.Media.BrushMappingMode]::Absolute
+    $brush.Viewbox = $area
+    $context.DrawRectangle($brush, $null, $area)
     $context.Close()
     $bitmap.Render($visual)
     $encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
