@@ -16,6 +16,9 @@
 #   write : "태그.항목 = 값"을 ;로 나눠 여럿. 블록마다 일괄 쓰기 하나를 보낸다. 클라이언트 쓰기이므로
 #           source: client 쓰기 트리거(여기서는 lot-start-reply 워크플로우)가 걸린다.
 #   wait  : 조건이 within(기본 3s) 안에 참이 될 때까지 기다린다. 아니면 실패하고 남은 단계는 하지 않는다.
+#   link  : disconnect(연결 끊기), suspend(끊고 새 접속 막기), resume(다시 받기).
+#   fault : 통신 이상 넣기. 예: { response: noResponse, count: 1 }. off면 모두 끈다. write에 fails: true를 붙이면 실패해야 통과한다.
+#   조건에는 $clients(붙은 클라이언트 수)와 $listening(접속을 받으면 1)도 쓴다. 시험이 끝나면 원래대로 돌린다.
 #   delay : 이 단계 전에 쉬는 시간. write·wait 없이 delay만 적으면 쉬기만 한다.
 # 결과에는 "클라이언트 단계" 하나로 나온다. client 단계가 있으면 단계가 끝나고 when·then 기대가 모두 정해질 때 끝난다.
 name: EQ01 샘플 연기 시험

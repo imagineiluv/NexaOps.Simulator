@@ -104,6 +104,7 @@
     <Compile Include="Tags\TagSearch.cs" />
     <Compile Include="Tags\WriteDecoder.cs" />
     <Compile Include="Testing\CommLogReplay.cs" />
+    <Compile Include="Testing\ClientLink.cs" />
     <Compile Include="Testing\ExpectationFile.cs" />
     <Compile Include="Testing\WindowExpectations.cs" />
     <Compile Include="Testing\ExpectationRunner.cs" />

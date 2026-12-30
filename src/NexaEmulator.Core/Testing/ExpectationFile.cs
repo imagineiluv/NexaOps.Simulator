@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using NexaEmulator.Runtime;
 using NexaEmulator.Workflows;
 using NexaOps.Common;
 using YamlDotNet.Core;
@@ -51,6 +52,7 @@ namespace NexaEmulator.Testing
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
             .WithTypeConverter(new ConditionText())
             .WithTypeConverter(new WriteText())
+            .WithTypeConverter(new FaultText())
             .Build();
 
         /// <summary>시험 묶음 이름(JUnit testsuite). 비우면 파일 이름.</summary>
@@ -234,7 +236,7 @@ namespace NexaEmulator.Testing
         public TimeSpan DelayValue => DurationText.Parse(Delay, TimeSpan.Zero, "run.delay");
     }
 
-    /// <summary>클라이언트 단계 하나: <see cref="Write"/>, <see cref="Wait"/>, 또는 <see cref="Delay"/>만(쉬기).</summary>
+    /// <summary>클라이언트 단계 하나: <see cref="Write"/>, <see cref="Wait"/>, <see cref="Link"/>, <see cref="Fault"/>, 또는 <see cref="Delay"/>만(쉬기).</summary>
     public sealed class ClientStep
     {
         /// <summary>장치 이름. 장치가 하나면 생략한다.</summary>
@@ -246,6 +248,16 @@ namespace NexaEmulator.Testing
         /// </summary>
         [YamlConverter(typeof(WriteText))]
         public string? Write { get; set; }
+
+        /// <summary>write가 실패해야 통과하는 단계(거절, 응답 없음, 끊김). 통신 이상을 넣고 보낼 때 쓴다.</summary>
+        public bool Fails { get; set; }
+
+        /// <summary>장치 쪽에서 연결 다루기: disconnect(지금 끊기, 새 접속은 받음), suspend(끊고 새 접속 막기), resume(다시 받기).</summary>
+        public string? Link { get; set; }
+
+        /// <summary>넣을 통신 이상(원격 제어의 faults와 같은 이름). <c>off</c>면 모두 끈다. 시험이 끝나면 원래대로 돌린다.</summary>
+        [YamlConverter(typeof(FaultText))]
+        public CommFaults? Fault { get; set; }
 
         /// <summary>참이 될 때까지 기다릴 조건(when·then과 같은 글). 값의 자리표시는 이 단계를 시작할 때의 값으로 바꾼다.</summary>
         [YamlConverter(typeof(ConditionText))]
@@ -267,7 +279,9 @@ namespace NexaEmulator.Testing
         public TimeSpan DelayValue => DurationText.Parse(Delay, TimeSpan.Zero, "delay");
 
         [YamlIgnore]
-        public string DisplayName => !string.IsNullOrWhiteSpace(Write) ? "write " + OneLine(Write!)
+        public string DisplayName => !string.IsNullOrWhiteSpace(Write) ? "write " + OneLine(Write!) + (Fails ? " (실패 예상)" : string.Empty)
+            : !string.IsNullOrWhiteSpace(Link) ? "link " + Link!.Trim()
+            : Fault != null ? "fault " + (Fault.IsActive ? Fault.Describe() : "off")
             : !string.IsNullOrWhiteSpace(Wait) ? "wait " + OneLine(Wait!)
             : "delay " + DurationText.Format(DelayValue);
 
@@ -276,9 +290,12 @@ namespace NexaEmulator.Testing
             var where = number + "번째 client 단계";
             var hasWrite = !string.IsNullOrWhiteSpace(Write);
             var hasWait = !string.IsNullOrWhiteSpace(Wait);
-            if (hasWrite && hasWait) throw new FormatException(where + ": write와 wait는 한 단계에 하나만 가능. 단계 분리 필요.");
-            if (!hasWrite && !hasWait && string.IsNullOrWhiteSpace(Delay))
-                throw new FormatException(where + ": write(쓸 값), wait(기다릴 조건), delay(쉬기) 중 하나 필요.");
+            var kinds = new[] { (hasWrite, "write"), (hasWait, "wait"), (!string.IsNullOrWhiteSpace(Link), "link"), (Fault != null, "fault") }
+                .Where(k => k.Item1).Select(k => k.Item2).ToList();
+            if (kinds.Count > 1) throw new FormatException(where + ": " + string.Join("와 ", kinds) + "는 한 단계에 하나만 가능. 단계 분리 필요.");
+            if (kinds.Count == 0 && string.IsNullOrWhiteSpace(Delay))
+                throw new FormatException(where + ": write(쓸 값), wait(기다릴 조건), link(연결 끊기), fault(통신 이상), delay(쉬기) 중 하나 필요.");
+            if (Fails && !hasWrite) throw new FormatException(where + ": fails는 write와 함께 사용.");
             if (!hasWait && (!string.IsNullOrWhiteSpace(Within) || !string.IsNullOrWhiteSpace(Match)))
                 throw new FormatException(where + ": within·match는 wait와 함께 사용.");
             try
@@ -288,6 +305,7 @@ namespace NexaEmulator.Testing
                 ConditionList.NormalizeMatch(Match);
                 ConditionList.Parse(Wait);
                 WriteList.Parse(Write, null);
+                if (!string.IsNullOrWhiteSpace(Link)) Link = LinkActions.Normalize(Link!);
             }
             catch (FormatException ex)
             {
