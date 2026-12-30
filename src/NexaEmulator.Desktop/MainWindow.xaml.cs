@@ -500,10 +500,10 @@ namespace NexaEmulator.Desktop
         {
             if (_busy) return;
             CommitPendingEdits();
-            if (!ConfirmDiscard()) return;
             var dialog = new OpenFileDialog { Filter = EmulatorSettings.DialogFilter, Title = "에뮬레이터 설정(.yaml) 고르기" };
             if (_settingsPath != null) dialog.InitialDirectory = Path.GetDirectoryName(_settingsPath);
             if (dialog.ShowDialog(this) != true) return;
+            if (!ConfirmRestart() || !ConfirmDiscard()) return;
             _dirty = false;
             await RestartAsync(dialog.FileName);
         }
@@ -521,6 +521,12 @@ namespace NexaEmulator.Desktop
             }
 
             CommitPendingEdits();
+            if (!ConfirmRestart())
+            {
+                SetStatus("설정 저장됨. 다시 시작하면 적용.");
+                return;
+            }
+
             if (!ConfirmDiscard())
             {
                 SetStatus("설정 저장됨. 워크플로우를 저장한 뒤 다시 시작하면 적용.");
@@ -536,9 +542,19 @@ namespace NexaEmulator.Desktop
         {
             if (_busy) return;
             CommitPendingEdits();
-            if (!ConfirmDiscard()) return;
+            if (!ConfirmRestart() || !ConfirmDiscard()) return;
             _dirty = false;
             await RestartAsync(_settingsPath);
+        }
+
+        /// <summary>
+        /// 다시 띄우면 잃는 연결과 값을 보이고 묻는다. 저장 안 한 워크플로우보다 먼저 묻는다:
+        /// "저장 안 함"을 고른 뒤 여기서 취소하면 화면에 남은 변경이 저장된 것으로 보인다.
+        /// </summary>
+        private bool ConfirmRestart()
+        {
+            var question = _host is null ? null : Questions.Restart(_host.Devices.Select(d => d.Device).OfType<PlcDevice>());
+            return question is null || Dialogs.Ask(question) == DialogAnswer.Accept;
         }
 
         // ───────────────────────── 테마 ─────────────────────────

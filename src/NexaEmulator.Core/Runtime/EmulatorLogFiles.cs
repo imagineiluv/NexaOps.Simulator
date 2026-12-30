@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using NexaEmulator.Configuration;
 using NexaEmulator.Tags;
 using NexaEmulator.Workflows;
@@ -43,6 +45,8 @@ namespace NexaEmulator.Runtime
 
         private readonly BlockingCollection<Line> _queue = new BlockingCollection<Line>();
         private readonly Dictionary<string, (DateTime Day, StreamWriter Writer)> _writers = new Dictionary<string, (DateTime, StreamWriter)>(StringComparer.Ordinal);
+        /// <summary>오류 알림마다 파일에 남았는지. 알림을 받는 순서와 관계없이 먼저 찾은 쪽이 만든다.</summary>
+        private readonly ConditionalWeakTable<AppLogEventArgs, TaskCompletionSource<bool>> _saved = new ConditionalWeakTable<AppLogEventArgs, TaskCompletionSource<bool>>();
         private readonly Thread _thread;
         private readonly bool _intervalRuns;
         private readonly bool _reads;
@@ -77,6 +81,22 @@ namespace NexaEmulator.Runtime
 
         /// <summary>큐가 넘쳐 버린 줄 수.</summary>
         public int Dropped => Volatile.Read(ref _dropped);
+
+        /// <summary>
+        /// 이 오류가 기록 파일에 실제로 남았는지. 파일까지 밀어 쓴 뒤 true, 버렸거나 쓰지 못했으면 false.
+        /// 디스크가 막히면 끝나지 않을 수 있으므로 부르는 쪽이 기다릴 시간을 정한다.
+        /// </summary>
+        public Task<bool> WhenSaved(AppLogEventArgs error)
+        {
+            if (error is null) throw new ArgumentNullException(nameof(error));
+            var saved = SavedOf(error);
+            // 닫은 뒤의 오류는 받지 않으므로 끝낼 쪽이 없다. 닫기 전에 넣은 줄은 기록 스레드가 먼저 끝냈거나 마저 쓴다.
+            if (Volatile.Read(ref _disposed) != 0 && !_thread.IsAlive) saved.TrySetResult(false);
+            return saved.Task;
+        }
+
+        private TaskCompletionSource<bool> SavedOf(AppLogEventArgs error) =>
+            _saved.GetValue(error, _ => new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
 
         /// <summary>
         /// 설정대로 연다. 꺼져 있으면 null. 폴더를 만들지 못하면 경고를 남기고 null(장치는 그대로 띄운다).
@@ -208,7 +228,7 @@ namespace NexaEmulator.Runtime
         }
 
         private void OnEmulatorLog(object? sender, AppLogEventArgs e) =>
-            Enqueue(RunPrefix, e.Timestamp, "에뮬레이터", e.Source, null, "오류", null, null, e.Message);
+            Add(new Line(RunPrefix, e.Timestamp, new[] { "에뮬레이터", e.Source, null, "오류", null, null, e.Message }, null, SavedOf(e)));
 
         private void Enqueue(string prefix, DateTimeOffset at, params string?[] fields)
         {
@@ -218,9 +238,15 @@ namespace NexaEmulator.Runtime
 
         private void Add(Line line)
         {
-            if (Volatile.Read(ref _disposed) != 0) return;
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                line.Saved?.TrySetResult(false);
+                return;
+            }
+
             if (_queue.Count >= MaxQueued)
             {
+                line.Saved?.TrySetResult(false);
                 Interlocked.Increment(ref _dropped);
                 return;
             }
@@ -232,6 +258,7 @@ namespace NexaEmulator.Runtime
             catch (InvalidOperationException)
             {
                 // 닫는 중에 들어온 줄은 버린다.
+                line.Saved?.TrySetResult(false);
             }
         }
 
@@ -260,12 +287,14 @@ namespace NexaEmulator.Runtime
                     catch (Exception ex)
                     {
                         // 줄 하나를 만들지 못해도 기록 스레드는 이어 간다.
+                        line.Saved?.TrySetResult(false);
                         Interlocked.Increment(ref _dropped);
                         System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 줄을 만들지 못함: {0}", ex.Message);
                         continue;
                     }
 
-                    Write(line.Prefix, line.At.LocalDateTime.Date, text);
+                    var written = Write(line.Prefix, line.At.LocalDateTime.Date, text, flush: line.Saved != null);
+                    line.Saved?.TrySetResult(written);
                     if (_queue.Count == 0) Flush();
                 }
             }
@@ -277,12 +306,14 @@ namespace NexaEmulator.Runtime
             }
         }
 
-        private void Write(string prefix, DateTime day, string text)
+        private bool Write(string prefix, DateTime day, string text, bool flush)
         {
             try
             {
                 var writer = WriterFor(prefix, day);
                 writer.WriteLine(text);
+                if (flush) writer.Flush();
+                return true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -295,6 +326,7 @@ namespace NexaEmulator.Runtime
 
                 Interlocked.Increment(ref _dropped);
                 System.Diagnostics.Trace.TraceWarning("NexaEmulator 기록 파일 쓰기 실패: {0}", ex.Message);
+                return false;
             }
         }
 
@@ -404,12 +436,13 @@ namespace NexaEmulator.Runtime
         /// <summary>큐의 한 줄: 다 만든 칸(<see cref="Fields"/>), 또는 기록 스레드에서 칸을 만들 함수(<see cref="Build"/>).</summary>
         private sealed class Line
         {
-            public Line(string prefix, DateTimeOffset at, string?[]? fields, Func<string?[]>? build)
+            public Line(string prefix, DateTimeOffset at, string?[]? fields, Func<string?[]>? build, TaskCompletionSource<bool>? saved = null)
             {
                 Prefix = prefix;
                 At = at;
                 Fields = fields;
                 Build = build;
+                Saved = saved;
             }
 
             public string Prefix { get; }
@@ -419,6 +452,9 @@ namespace NexaEmulator.Runtime
             public string?[]? Fields { get; }
 
             public Func<string?[]>? Build { get; }
+
+            /// <summary>파일에 남았는지 알릴 곳(기다리는 줄만).</summary>
+            public TaskCompletionSource<bool>? Saved { get; }
         }
     }
 }

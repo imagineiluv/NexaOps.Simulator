@@ -6,6 +6,7 @@ using System.Windows;
 using Microsoft.Win32;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
+using NexaSimulator.Secs;
 using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
@@ -29,8 +30,8 @@ namespace NexaSimulator.Desktop
             if (string.IsNullOrWhiteSpace(plan)) plan = null;
             _rows = rows;
             Title = plan == null ? "전송 이력 · " + rows.Count + "건" : "전송 전 확인";
-            Summary.Text = plan ?? ("응답 일치 " + rows.Count(r => r.Comparison == "일치") + "건 · 다름 " +
-                rows.Count(r => r.Comparison == "다름") + "건 · 비교 불가 " + rows.Count(r => r.Comparison != "일치" && r.Comparison != "다름") + "건");
+            Summary.Text = plan ?? ("응답 일치 " + rows.Count(r => r.Compared == ReplyComparison.Same) + "건 · 다름 " +
+                rows.Count(r => r.Compared == ReplyComparison.Different) + "건 · 비교 불가 " + rows.Count(r => r.Compared != ReplyComparison.Same && r.Compared != ReplyComparison.Different) + "건");
             GridRows.ItemsSource = rows;
             GridRows.SelectedIndex = 0;
             Proceed.Visibility = plan == null ? Visibility.Collapsed : Visibility.Visible;

@@ -101,7 +101,7 @@ namespace NexaEmulator.Tests
             Assert.Contains(where, message);
             Assert.Contains(what, message);
             Assert.Contains("기대 입력 예: expectations: [{ device: 장치, when: 블록.항목 = 1, then: 블록.항목 = 0, within: 3s }].", message);
-            Assert.Contains("기대 name, device, when, then, within, never, match, count / client 단계 device, write, wait, match, within, delay.", message);
+            Assert.Contains("기대 name, device, when, then, within, never, match, count / client 단계 device, write, fails, link, fault, wait, match, within, delay.", message);
         }
 
         /// <summary>읽기는 처음 모르는 키에서 멈춘다. 나머지도 같이 알려야 한 번에 고친다.</summary>
@@ -173,7 +173,7 @@ namespace NexaEmulator.Tests
         [InlineData("expectations:\n  - then: A = 1\n    wrong: 1\n", "3행 5열: 모르는 키 'wrong'")]
         [InlineData("expectations:\n  - then: A = 1\n    count: many\n", "값 'many'를 읽지 못함")]
         [InlineData("client:\n  - write: A = 1\n    wait: B = 1\n", "1번째 client 단계: write와 wait는 한 단계에 하나만")]
-        [InlineData("client:\n  - within: 1s\n", "1번째 client 단계: write(쓸 값), wait(기다릴 조건), delay(쉬기) 중 하나")]
+        [InlineData("client:\n  - within: 1s\n", "1번째 client 단계: write(쓸 값), wait(기다릴 조건), link(연결 끊기), fault(통신 이상), delay(쉬기) 중 하나")]
         [InlineData("client:\n  - write: A = 1\n    within: 1s\n", "1번째 client 단계: within·match는 wait와 함께")]
         [InlineData("client:\n  - delay: 1s\n  - write: A\n", "2번째 client 단계: ")]
         [InlineData("client:\n  - wait: A ~ 1\n", "1번째 client 단계: 함께 볼 조건 1번째")]
@@ -918,6 +918,119 @@ namespace NexaEmulator.Tests
             Assert.Contains(problems, p => p.StartsWith("3번째 client 단계") && p.Contains("'OTHER' 없음"));
             Assert.Contains(problems, p => p.StartsWith("4번째 client 단계") && p.Contains("abc"));
             Assert.DoesNotContain(problems, p => p.StartsWith("5번째"));
+        }
+
+        /// <summary>통신 이상과 끊기 단계: 거절과 끊긴 뒤 다시 붙기를 파일 하나로 보고, 끝나면 장치를 원래대로 돌린다.</summary>
+        [Fact]
+        public async Task Client_steps_cut_the_link_and_inject_faults_and_put_the_device_back()
+        {
+            await using var host = await StartSampleAsync();
+            var device = host.Devices.Single().Device!;
+            device.SetFaults(new CommFaults { Scope = FaultScope.Reads, DelayMs = 5 });
+            var file = ExpectationFile.Parse(
+                "timeout: 30s\n" +
+                "expectations:\n" +
+                "  - name: 끊김\n" +
+                "    when: $clients = 0\n" +
+                "    then: $listening = 0\n" +
+                "    within: 5s\n" +
+                "client:\n" +
+                "  - fault: { scope: writes, tag: EQ01_LOT_START_REQ, response: errorEndCode, endCode: C05B, count: 1 }\n" +
+                "  - write: EQ01_LOT_START_REQ.QTY = 7\n    fails: true\n" +
+                "  - fault: off\n" +
+                "  - write: EQ01_LOT_START_REQ.QTY = 8\n" +
+                "  - wait: $clients >= 1; EQ01_LOT_START_REQ.QTY = 8\n" +
+                "  - link: suspend\n" +
+                "  - wait: $clients = 0; $listening = 0\n" +
+                "  - write: EQ01_LOT_START_REQ.QTY = 9\n    fails: true\n" +
+                "  - link: resume\n" +
+                "  - write: EQ01_LOT_START_REQ.QTY = 10\n" +
+                "  - link: disconnect\n" +
+                "  - wait: $clients = 0; $listening = 1\n" +
+                "  - write: EQ01_LOT_START_REQ.QTY = 11\n" +
+                "  - fault: { response: noResponse }\n" +
+                "  - link: suspend\n");
+            Assert.Equal(new[] { "fault 쓰기(EQ01_LOT_START_REQ): 오류 C05B 응답 (앞 1번)", "write EQ01_LOT_START_REQ.QTY = 7 (실패 예상)", "fault off", "link suspend" },
+                new[] { 0, 1, 2, 5 }.Select(i => file.Client[i].DisplayName));
+
+            using var runner = new ExpectationRunner(file, host);
+            Assert.Empty(runner.Check());
+            var cuts = new List<string>();
+            device.FaultInjected += (s, e) => { lock (cuts) cuts.Add(e.Message); };
+            var report = await runner.RunAsync(null, CancellationToken.None);
+            var client = report.Results[0];
+            Assert.True(client.Passed, string.Join(" / ", client.Failures));
+            Assert.Equal((15, 15), (client.Occurred, client.Satisfied));
+            Assert.Equal("11", device.ReadItem("EQ01_LOT_START_REQ", "QTY"));
+            Assert.Contains(client.Log, l => l.Contains(" 예상한 쓰기 실패: ") && l.Contains("C05B"));
+            Assert.Contains(client.Log, l => l.EndsWith(" 연결: 연결 끊고 새 접속 막기"));
+            Assert.True(report.Results[1].Occurred >= 2, report.Results[1].Summary);
+            lock (cuts) Assert.Contains("기대 시험에서 연결을 끊음.", cuts);
+
+            // 넣어 둔 통신 이상과 막은 접속이 뒤에 남지 않는다.
+            Assert.True(device.IsListening);
+            Assert.Equal((FaultScope.Reads, 5, FaultResponse.Normal), (device.Faults.Scope, device.Faults.DelayMs, device.Faults.Response));
+        }
+
+        /// <summary>러너가 끝내면서 제 연결을 닫은 것을 끊김으로 보지 않고, 실패해야 하는 쓰기가 되면 실패다.</summary>
+        [Fact]
+        public async Task Closing_the_runner_is_not_a_lost_link_and_a_write_that_should_fail_must_fail()
+        {
+            await using var host = await StartSampleAsync();
+            using (var runner = new ExpectationRunner(ExpectationFile.Parse(
+                       "expectations:\n  - never: $clients = 0; EQ01_LOT_START_REQ.QTY = 3\nclient:\n  - write: EQ01_LOT_START_REQ.QTY = 3\n"), host))
+            {
+                var report = await runner.RunAsync(null, CancellationToken.None);
+                Assert.True(report.Passed, string.Join(" / ", report.Results.SelectMany(r => r.Failures)));
+            }
+
+            using var wrong = new ExpectationRunner(ExpectationFile.Parse("client:\n  - write: EQ01_LOT_START_REQ.QTY = 4\n    fails: true\n"), host);
+            var failed = await wrong.RunAsync(null, CancellationToken.None);
+            Assert.Contains("실패해야 하는 쓰기가 성공함", Assert.Single(failed.Results[0].Failures));
+
+            using var names = new ExpectationRunner(ExpectationFile.Parse(
+                "expectations:\n  - then: $client = 1\nclient:\n  - wait: $online = 1\n  - fault: { tag: NO_SUCH, response: noResponse }\n"), host);
+            var problems = names.Check();
+            Assert.Contains(problems, p => p.Contains("$client 없음") && p.Contains("$clients"));
+            Assert.Contains(problems, p => p.Contains("$online 없음"));
+            Assert.Contains(problems, p => p.Contains("'NO_SUCH' 없음"));
+        }
+
+        [Theory]
+        [InlineData("fault: { delay: 5 }", "모르는 키 'delay'")]
+        [InlineData("fault: { response: silent }", "noResponse")]
+        [InlineData("fault: { response: 2 }", "noResponse")]
+        [InlineData("fault: { delayMs: fast }", "정수 필요")]
+        [InlineData("fault: { delayMs: 999999 }", "응답 지연은")]
+        [InlineData("fault: { scope: reads }", "넣을 이상 없음")]
+        [InlineData("fault: on", "fault: off")]
+        [InlineData("fault: { response: errorEndCode, endCode: XYZ }", "16진수")]
+        [InlineData("link: cut", "disconnect 연결 끊기")]
+        [InlineData("wait: A = 1\n    link: disconnect", "wait와 link는 한 단계에 하나만")]
+        [InlineData("wait: A = 1\n    fails: true", "fails는 write와 함께")]
+        public void Wrong_link_and_fault_steps_say_what_to_write(string step, string expected) =>
+            Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => ExpectationFile.Parse("client:\n  - " + step + "\n")).Message);
+
+        /// <summary>통신 이상에 항목이 늘면 기대 파일에서도 쓸 수 있어야 한다.</summary>
+        [Fact]
+        public void Every_fault_setting_can_be_written_in_an_expect_file()
+        {
+            var fault = ExpectationFile.Parse(
+                "client:\n  - fault: { scope: writes, tag: A, commands: '1401, 1402', delayMs: 1, response: errorEndCode, endCode: C056, count: 2, probability: 50, " +
+                "startAfterSeconds: 3, durationSeconds: 4, disconnectEverySeconds: 5 }\n").Client[0].Fault!;
+            var plain = new CommFaults();
+            foreach (var property in typeof(CommFaults).GetProperties().Where(p => p.CanWrite))
+                Assert.False(Equals(property.GetValue(plain), property.GetValue(fault)), property.Name + "을 읽지 못함");
+        }
+
+        [Fact]
+        public void Renaming_a_block_also_renames_the_fault_tag()
+        {
+            var changes = new List<NameChange>();
+            var text = ExpectationText.Rewrite("client:\n  - fault: { tag: OLD, response: noResponse } # 그대로\n  - wait: $clients = 0; OLD.REQ = 1\n", "x", _ => true,
+                (tag, item) => (tag == "OLD" ? "NEW" : tag, item), changes);
+            Assert.Equal("client:\n  - fault: { tag: NEW, response: noResponse } # 그대로\n  - wait: $clients = 0; NEW.REQ = 1\n", text);
+            Assert.Equal(2, changes.Count);
         }
 
         [Fact]

@@ -234,6 +234,61 @@ namespace NexaEmulator.Tests
         }
 
         [Fact]
+        public async Task A_device_that_does_not_stop_in_time_is_reported_and_the_rest_close()
+        {
+            var folder = NewFolder();
+            Directory.CreateDirectory(folder);
+            var stuck = "STUCK-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            var fine = "FINE-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            var logged = new List<AppLogEventArgs>();
+            EventHandler<AppLogEventArgs> collect = (s, e) => { if (e.Source.Contains(stuck) || e.Source.Contains(fine)) lock (logged) logged.Add(e); };
+            using var blocked = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            AppLog.Logged += collect;
+            try
+            {
+                SaveDelayWorkflow(folder, "slow", new TriggerSpec { Kind = TriggerKind.Startup }, 10000);
+                var host = await EmulatorHost.StartAsync(Settings(folder, (stuck, 0), (fine, 0)), engine =>
+                {
+                    if (engine.Device.Name != stuck) return;
+                    // 취소를 알리는 처리기가 돌아오지 않으면 실행이 끝나지 않는다.
+                    engine.Progress += (s, e) =>
+                    {
+                        if (e.Kind != RunEventKind.NodeFinished && e.Kind != RunEventKind.RunFinished) return;
+                        blocked.Set();
+                        release.Wait(TimeSpan.FromSeconds(30));
+                    };
+                });
+                await TestSupport.EventuallyAsync(() => host.Devices.All(d => d.Engine!.RunningCount == 1), "두 장치 실행 중");
+                var ports = host.Devices.Select(d => d.Device!.LocalEndPoint!.Port).ToList();
+
+                await host.DisposeAsync();
+
+                Assert.True(blocked.IsSet);
+                lock (logged)
+                {
+                    var warning = Assert.Single(logged);
+                    Assert.Equal("장치 " + stuck + " 닫기", warning.Source);
+                    Assert.Equal("워크플로우 실행 1개가 3초 안에 멈추지 않음. 실행이 남은 채 장치를 닫음.", warning.Message);
+                }
+
+                // 멈추지 못한 장치도 포트는 닫는다.
+                Assert.All(ports, port =>
+                {
+                    var free = new TcpListener(IPAddress.Loopback, port);
+                    free.Start();
+                    free.Stop();
+                });
+            }
+            finally
+            {
+                release.Set();
+                AppLog.Logged -= collect;
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public async Task Handler_exceptions_are_logged_instead_of_vanishing()
         {
             var name = "LOG-" + Guid.NewGuid().ToString("N").Substring(0, 6);

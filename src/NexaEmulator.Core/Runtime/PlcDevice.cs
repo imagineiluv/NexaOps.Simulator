@@ -161,7 +161,10 @@ namespace NexaEmulator.Runtime
         }
 
         /// <summary>클라이언트 연결을 지금 모두 끊는다. 새 접속은 받는다(클라이언트가 다시 붙는지 본다).</summary>
-        public void DisconnectClients() => _relay.DisconnectAll("화면에서 연결을 끊음.");
+        public void DisconnectClients() => DisconnectClients("화면에서 연결을 끊음.");
+
+        /// <param name="reason">통신 기록에 남길 말(누가 끊었는지).</param>
+        internal void DisconnectClients(string reason) => _relay.DisconnectAll(reason);
 
         public PlcBlock RequireBlock(string tagOrBlock) =>
             Catalog.FindBlock(tagOrBlock) ?? throw new KeyNotFoundException("장치 " + Name + "에 태그(블록) '" + tagOrBlock + "' 없음." + Catalog.MissingBlock(tagOrBlock).Hint);

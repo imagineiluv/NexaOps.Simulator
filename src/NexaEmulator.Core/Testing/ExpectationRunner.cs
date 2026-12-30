@@ -29,9 +29,11 @@ namespace NexaEmulator.Testing
         private readonly EmulatorHost _host;
         private readonly object _gate = new object();
         private readonly List<Tracker> _trackers = new List<Tracker>();
-        private readonly List<(PlcDevice Device, EventHandler<McDeviceWrittenEventArgs> Handler)> _subscriptions = new List<(PlcDevice, EventHandler<McDeviceWrittenEventArgs>)>();
+        private readonly List<(PlcDevice Device, EventHandler<McDeviceWrittenEventArgs> Written, EventHandler<ClientConnectionEventArgs> Link)> _subscriptions =
+            new List<(PlcDevice, EventHandler<McDeviceWrittenEventArgs>, EventHandler<ClientConnectionEventArgs>)>();
         private readonly CancellationTokenSource _stopping = new CancellationTokenSource();
         private readonly Dictionary<PlcDevice, ClientWriter> _writers = new Dictionary<PlcDevice, ClientWriter>();
+        private readonly Dictionary<PlcDevice, (CommFaults Faults, bool Listening)> _links = new Dictionary<PlcDevice, (CommFaults, bool)>();
         private readonly List<string> _clientFailures = new List<string>();
         private readonly List<string> _clientLog = new List<string>();
         private Task? _clientTask;
@@ -74,6 +76,7 @@ namespace NexaEmulator.Testing
                 problems.AddRange(ConditionList.Check(where + " when", spec.When, spec.Match, device.Catalog));
                 problems.AddRange(ConditionList.Check(where + " then", spec.Then, spec.Match, device.Catalog));
                 problems.AddRange(ConditionList.Check(where + " never", spec.Never, spec.Match, device.Catalog));
+                foreach (var text in new[] { spec.When, spec.Then, spec.Never }) problems.AddRange(LinkState.Check(where, text));
             }
 
             foreach (var run in _file.Run)
@@ -98,6 +101,9 @@ namespace NexaEmulator.Testing
                 if (!string.IsNullOrWhiteSpace(step.Write))
                     problems.AddRange(WriteList.Find(where + " write", null, null, null, step.Write, device.Catalog).Select(p => p.ToString()));
                 problems.AddRange(ConditionList.Check(where + " wait", step.Wait, step.Match, device.Catalog));
+                problems.AddRange(LinkState.Check(where, step.Wait));
+                if (!string.IsNullOrWhiteSpace(step.Fault?.Tag) && device.Catalog.FindBlock(step.Fault!.Tag!.Trim()) is null)
+                    problems.Add(where + " fault: 태그(블록) '" + step.Fault.Tag!.Trim() + "' 없음." + device.Catalog.MissingBlock(step.Fault.Tag.Trim()).Hint);
             }
 
             return problems;
@@ -125,8 +131,11 @@ namespace NexaEmulator.Testing
             foreach (var device in _trackers.Select(t => t.Device).Distinct())
             {
                 EventHandler<McDeviceWrittenEventArgs> handler = (s, e) => Evaluate(device);
+                EventHandler<ClientConnectionEventArgs> link = (s, e) => Evaluate(device);
                 device.Written += handler;
-                _subscriptions.Add((device, handler));
+                device.ClientConnected += link;
+                device.ClientDisconnected += link;
+                _subscriptions.Add((device, handler, link));
             }
 
             foreach (var run in _file.Run)
@@ -209,12 +218,20 @@ namespace NexaEmulator.Testing
             Unsubscribe();
             _stopping.Cancel();
             if (_clientTask != null) await _clientTask.ConfigureAwait(false); // 취소를 받아 실패로 남기고 끝난다
-            CloseWriters();
-            lock (_gate)
+            try
             {
-                var results = _trackers.Select(t => t.Finish(endedAt)).ToList();
-                if (_clientTask != null) results.Insert(0, ClientResult(endedAt));
-                return new ExpectationReport(_file.DisplayName, _startedAt, endedAt, ending, results, stopped);
+                lock (_gate)
+                {
+                    var results = _trackers.Select(t => t.Finish(endedAt)).ToList();
+                    if (_clientTask != null) results.Insert(0, ClientResult(endedAt));
+                    return new ExpectationReport(_file.DisplayName, _startedAt, endedAt, ending, results, stopped);
+                }
+            }
+            finally
+            {
+                // 마지막으로 조건을 본 뒤에 닫는다. 먼저 닫으면 러너가 스스로 끊은 것을 연결 조건($clients)이 본다.
+                CloseWriters();
+                RestoreLinks();
             }
         }
 
@@ -223,9 +240,11 @@ namespace NexaEmulator.Testing
             Unsubscribe();
             _stopping.Cancel();
             CloseWriters();
+            RestoreLinks();
         }
 
-        private static bool UsesDevice(ClientStep step) => !string.IsNullOrWhiteSpace(step.Write) || !string.IsNullOrWhiteSpace(step.Wait);
+        private static bool UsesDevice(ClientStep step) =>
+            !string.IsNullOrWhiteSpace(step.Write) || !string.IsNullOrWhiteSpace(step.Wait) || !string.IsNullOrWhiteSpace(step.Link) || step.Fault != null;
 
         /// <summary>client 단계를 차례로 한다. 실패하면 이유를 남기고 멈춘다. 예외를 던지지 않는다.</summary>
         private async Task RunClientAsync(CancellationToken stop)
@@ -247,9 +266,22 @@ namespace NexaEmulator.Testing
                         {
                             text = await Writer(device!).WriteAsync(step.Write!, stop).ConfigureAwait(false);
                         }
+                        catch (ClientWriteException ex) when (step.Fails)
+                        {
+                            ClientLog("예상한 쓰기 실패: " + ex.Message);
+                            Message?.Invoke(device!.Name, "클라이언트 쓰기 실패(예상): " + ex.Message);
+                            lock (_gate) _clientDone++;
+                            continue;
+                        }
                         catch (Exception ex) when (ex is ClientWriteException || ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is ArgumentException)
                         {
                             ClientFail(where + ": " + ex.Message);
+                            return;
+                        }
+
+                        if (step.Fails)
+                        {
+                            ClientFail(where + ": 실패해야 하는 쓰기가 성공함: " + text);
                             return;
                         }
 
@@ -280,6 +312,12 @@ namespace NexaEmulator.Testing
                         ClientLog("wait 참, " + Seconds(took) + " 뒤: " + text);
                         Message?.Invoke(device!.Name, "클라이언트 기다림 참(" + Seconds(took) + "): " + text);
                     }
+                    else if (!string.IsNullOrWhiteSpace(step.Link) || step.Fault != null)
+                    {
+                        var text = ChangeLink(device!, step);
+                        ClientLog(text);
+                        Message?.Invoke(device!.Name, text);
+                    }
                     else
                     {
                         ClientLog("대기함: " + DurationText.Format(step.DelayValue));
@@ -303,6 +341,55 @@ namespace NexaEmulator.Testing
             }
         }
 
+        /// <summary>연결을 끊거나 통신 이상을 바꾼다. 처음 바꾸기 전 상태를 적어 두고 끝날 때 돌린다.</summary>
+        private string ChangeLink(PlcDevice device, ClientStep step)
+        {
+            lock (_links)
+            {
+                // 닫은 뒤에 바꾸면 돌려놓을 곳이 없다.
+                if (_stopping.IsCancellationRequested) throw new OperationCanceledException();
+                if (!_links.ContainsKey(device)) _links[device] = (device.Faults, device.IsListening);
+                if (step.Fault != null)
+                {
+                    device.SetFaults(step.Fault);
+                    return "통신 이상: " + (step.Fault.IsActive ? step.Fault.Describe() : "모두 끔");
+                }
+
+                switch (step.Link)
+                {
+                    case LinkActions.Suspend:
+                        device.Suspend();
+                        break;
+                    case LinkActions.Resume:
+                        device.Resume();
+                        break;
+                    default:
+                        device.DisconnectClients("기대 시험에서 연결을 끊음.");
+                        break;
+                }
+            }
+
+            // 이 러너의 연결도 끊겼다. 버려 두면 다음 쓰기가 끊긴 연결로 나가 실패할 수 있다.
+            if (step.Link != LinkActions.Resume) CloseWriter(device);
+            return "연결: " + LinkActions.Describe(step.Link!);
+        }
+
+        /// <summary>단계가 바꾼 통신 이상과 접속 받기를 원래대로 돌린다.</summary>
+        private void RestoreLinks()
+        {
+            lock (_links)
+            {
+                foreach (var pair in _links)
+                {
+                    pair.Key.SetFaults(pair.Value.Faults);
+                    if (pair.Value.Listening && !pair.Key.IsListening) pair.Key.Resume();
+                    else if (!pair.Value.Listening && pair.Key.IsListening) pair.Key.Suspend();
+                }
+
+                _links.Clear();
+            }
+        }
+
         /// <summary>
         /// 조건이 참이 될 때까지 기다린다. 메모리가 바뀔 때마다(쓴 쪽 스레드에서 바로) 그리고 50ms마다 보므로 잠깐 참이 됐다 돌아가도 놓치지 않는다.
         /// 값의 자리표시는 시작할 때 바꾼다. 조건을 보지 못하면 예외.
@@ -310,7 +397,7 @@ namespace NexaEmulator.Testing
         private static async Task<(bool Met, string Text, TimeSpan Took)> WaitAsync(PlcDevice device, ClientStep step, CancellationToken stop)
         {
             var conditions = ConditionList.Parse(step.Wait);
-            if (conditions.Any(c => ValueTemplate.HasBraces(c.Value))) conditions = ConditionList.Expand(conditions, device);
+            if (conditions.Any(c => ValueTemplate.HasBraces(c.Value))) conditions = ConditionList.Expand(conditions, device, LinkState.Of(device));
             var started = DateTimeOffset.Now;
             var deadline = started + step.WithinValue;
             var met = new TaskCompletionSource<(string Text, DateTimeOffset At)>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -321,7 +408,7 @@ namespace NexaEmulator.Testing
                 if (met.Task.IsCompleted) return;
                 try
                 {
-                    var (result, text) = ConditionList.Evaluate(conditions, step.Match, device);
+                    var (result, text) = ConditionList.Evaluate(conditions, step.Match, device, LinkState.Of(device));
                     last = text;
                     var observed = DateTimeOffset.Now;
                     if (result && observed <= deadline) met.TrySetResult((text, observed));
@@ -333,7 +420,10 @@ namespace NexaEmulator.Testing
             }
 
             EventHandler<McDeviceWrittenEventArgs> handler = (s, e) => Look();
+            EventHandler<ClientConnectionEventArgs> link = (s, e) => Look();
             device.Written += handler;
+            device.ClientConnected += link;
+            device.ClientDisconnected += link;
             try
             {
                 Look();
@@ -353,6 +443,8 @@ namespace NexaEmulator.Testing
             finally
             {
                 device.Written -= handler;
+                device.ClientConnected -= link;
+                device.ClientDisconnected -= link;
             }
         }
 
@@ -362,6 +454,16 @@ namespace NexaEmulator.Testing
             {
                 if (!_writers.TryGetValue(device, out var writer)) _writers[device] = writer = new ClientWriter(device);
                 return writer;
+            }
+        }
+
+        private void CloseWriter(PlcDevice device)
+        {
+            lock (_writers)
+            {
+                if (!_writers.TryGetValue(device, out var writer)) return;
+                writer.Dispose();
+                _writers.Remove(device);
             }
         }
 
@@ -407,7 +509,13 @@ namespace NexaEmulator.Testing
 
         private void Unsubscribe()
         {
-            foreach (var (device, handler) in _subscriptions) device.Written -= handler;
+            foreach (var (device, handler, link) in _subscriptions)
+            {
+                device.Written -= handler;
+                device.ClientConnected -= link;
+                device.ClientDisconnected -= link;
+            }
+
             _subscriptions.Clear();
         }
 
@@ -678,7 +786,7 @@ namespace NexaEmulator.Testing
             {
                 try
                 {
-                    return ConditionList.Expand(conditions, Device);
+                    return ConditionList.Expand(conditions, Device, LinkState.Of(Device));
                 }
                 catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException)
                 {
@@ -692,7 +800,7 @@ namespace NexaEmulator.Testing
             {
                 try
                 {
-                    return ConditionList.Evaluate(conditions, Spec.Match, Device).Result;
+                    return ConditionList.Evaluate(conditions, Spec.Match, Device, LinkState.Of(Device)).Result;
                 }
                 catch (Exception ex) when (ex is FormatException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is ArgumentException)
                 {
@@ -706,9 +814,9 @@ namespace NexaEmulator.Testing
                 try
                 {
                     var expanded = expand && conditions.Any(c => ValueTemplate.HasBraces(c.Value))
-                        ? ConditionList.Expand(conditions, Device)
+                        ? ConditionList.Expand(conditions, Device, LinkState.Of(Device))
                         : conditions;
-                    var (result, described) = ConditionList.Evaluate(expanded, Spec.Match, Device);
+                    var (result, described) = ConditionList.Evaluate(expanded, Spec.Match, Device, LinkState.Of(Device));
                     text = described;
                     return result;
                 }

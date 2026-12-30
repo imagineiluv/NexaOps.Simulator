@@ -1,7 +1,9 @@
 using NexaOps.Common;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using NexaEmulator.Runtime;
 using NexaFramework.Design;
 using NexaFramework.Design.ViewModels;
 
@@ -50,6 +52,36 @@ namespace NexaEmulator.Desktop
                 IsDestructive = true,
             };
         }
+
+        /// <summary>
+        /// 장치를 다시 띄우기 전에 잃는 것: 끊길 클라이언트 연결과 사라질 메모리 값(0이나 빈 글이 아닌 항목). 잃는 것이 없으면 물을 것이 없어 null.
+        /// </summary>
+        public static DialogQuestion? Restart(IEnumerable<PlcDevice> devices)
+        {
+            if (devices is null) throw new ArgumentNullException(nameof(devices));
+            var running = devices.ToList();
+            var clients = running.Sum(d => d.ConnectedClientCount);
+            var values = running.Sum(d => d.Catalog.Blocks.Sum(b => b.Items.Count(i => HasValue(d.ReadItem(b, i)))));
+            if (clients == 0 && values == 0) return null;
+            var lines = new List<string>();
+            if (clients > 0) lines.Add("클라이언트 연결 " + clients + "개 끊김.");
+            if (values > 0)
+            {
+                lines.Add("메모리 값 " + values.ToString("N0", CultureInfo.InvariantCulture) + "개 사라짐. 설정에 있는 시작 값만 다시 씀.");
+                lines.Add("남길 값은 태그 탭의 '상태 저장'으로 먼저 저장.");
+            }
+
+            return new DialogQuestion("장치 다시 시작", string.Join(Environment.NewLine, lines))
+            {
+                Tone = VisualTone.Warning,
+                AcceptText = "다시 시작",
+                CancelText = "취소",
+                IsDestructive = true,
+            };
+        }
+
+        private static bool HasValue(string value) =>
+            value.Trim().Length > 0 && !(double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && number == 0);
 
         /// <summary>오류가 남은 설정을 저장할 때.</summary>
         public static DialogQuestion SaveWithErrors(IReadOnlyCollection<string> errors)

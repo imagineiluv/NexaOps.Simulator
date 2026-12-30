@@ -30,7 +30,7 @@ namespace NexaSimulator.Desktop
         public bool EnsureReplayReady() => false;
         public IReadOnlyList<ReplayReceipt> ReadReplayHistory() => new ReplayReceipt[0];
         public Task<SendOutcome> SendAsync(System.Guid operationId, LogEntry entry, string? name) =>
-            Task.FromResult(new SendOutcome("연습 모드", "muted", "실제 전송 없음"));
+            Task.FromResult(new SendOutcome("연습 모드", SendState.Unjudged, "실제 전송 없음"));
     }
 
     public partial class SecsWindow
