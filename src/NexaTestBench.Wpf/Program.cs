@@ -18,6 +18,7 @@ internal static class Program
             single.CallFirst();return;
         }
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var splash = Nexa.Startup.StartupImage.Show("NexaOps.Simulator");
         string home = TesterFolder.Current;
         string samples = Path.Combine(AppContext.BaseDirectory, "profiles");
         var library = new ProjectLibrary(home);
@@ -47,6 +48,7 @@ internal static class Program
                 else application.Shutdown();
             };
             if (input != null) model.OpenDropped(input);
+            splash?.Dispose();
             window.Show();
             if (project == null) return;
             try { library.Register(project, opened: true); }
@@ -96,6 +98,7 @@ internal static class Program
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
+                    splash?.Dispose();
                     MessageBox.Show(e.Message, "프로젝트를 열지 못했습니다");
                 }
             }
@@ -108,6 +111,7 @@ internal static class Program
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
+                    splash?.Dispose();
                     MessageBox.Show(e.Message, "이전 프로젝트를 열지 못했습니다");
                 }
 
@@ -115,6 +119,7 @@ internal static class Program
             while (true)
             {
                 var dialog = new ProjectDialog(home, samples);
+                splash?.Dispose();
                 if (dialog.ShowDialog() != true) { application.Shutdown(); return; }
                 try
                 {
@@ -123,6 +128,7 @@ internal static class Program
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
+                    splash?.Dispose();
                     MessageBox.Show(e.Message, "프로젝트를 열지 못했습니다");
                 }
             }

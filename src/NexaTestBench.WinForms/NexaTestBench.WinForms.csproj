@@ -7,6 +7,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup Condition="'$(NexaSplashDirectory)' != '' and Exists('$(NexaSplashDirectory)\NexaOps.Simulator.jpg')">
+    <EmbeddedResource Include="$(NexaSplashDirectory)\NexaOps.Simulator.jpg">
+      <LogicalName>Nexa.Startup.jpg</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
     <ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" />

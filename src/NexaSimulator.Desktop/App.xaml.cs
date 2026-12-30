@@ -34,8 +34,11 @@ namespace NexaSimulator.Desktop
             ThemeManager.LoadSaved();
             try
             {
-                SimulatorStartup.Open(options, options.IsEditOnly ? string.Empty : options.LayoutFile,
-                    options.IsEditOnly ? null : LayoutStore.FileFor(LegacyProduct)).Show();
+                Window window;
+                using (Nexa.Startup.StartupImage.Show("NexaOps.Simulator"))
+                    window = SimulatorStartup.Open(options, options.IsEditOnly ? string.Empty : options.LayoutFile,
+                        options.IsEditOnly ? null : LayoutStore.FileFor(LegacyProduct));
+                window.Show();
             }
             catch (ArgumentException ex)
             {

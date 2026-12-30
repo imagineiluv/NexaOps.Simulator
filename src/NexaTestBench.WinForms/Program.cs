@@ -30,6 +30,7 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Tell(e.ExceptionObject as Exception ?? new InvalidOperationException($"{e.ExceptionObject}"), ending: true);
         TaskScheduler.UnobservedTaskException += (_, e) => errors.Write(e.Exception, SignalsOn());
 
+        using (StartupImage.Open())
         window = new MainWindow(Path.Combine(AppContext.BaseDirectory, "profiles"), Path.Combine(data, "links.json"), args.FirstOrDefault())
         {
             Failed = error => errors.Write(error, SignalsOn()),

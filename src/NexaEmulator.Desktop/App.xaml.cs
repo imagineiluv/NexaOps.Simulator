@@ -46,7 +46,8 @@ namespace NexaEmulator.Desktop
             base.OnStartup(e);
             try
             {
-                MainWindow = CreateInitialWindow(e.Args);
+                using (Nexa.Startup.StartupImage.Show("NexaEmulator"))
+                    MainWindow = CreateInitialWindow(e.Args);
                 if (MainWindow is SettingsWindow) ShutdownMode = ShutdownMode.OnMainWindowClose;
                 MainWindow.Show();
             }

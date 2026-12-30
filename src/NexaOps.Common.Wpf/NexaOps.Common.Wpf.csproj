@@ -89,6 +89,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Compile Include="StartupImage.cs" />
     <Compile Include="AccessibleName.cs" />
     <Compile Include="CompactToolbar.cs" />
     <Compile Include="DesignTheme.cs" />
