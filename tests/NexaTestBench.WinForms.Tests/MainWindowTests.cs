@@ -11,11 +11,13 @@ public sealed class MainWindowTests
     public void Every_step_of_every_included_scenario_can_be_shown() => OnWindow(window =>
     {
         int shown = 0;
+        var profileIds = new HashSet<string>();
         var programs = Find<SelectWidget>(window);
         var modes = Find<SegmentedControlWidget>(window);
         for (int program = 0; program < programs.Items.Count; program++)
         {
             programs.SelectedIndex = program;
+            profileIds.Add(window.Plan!.Profile.Id);
             foreach (string mode in modes.Items.Select(item => item.Value).ToArray())
             {
                 modes.SelectedValue = mode;
@@ -34,7 +36,8 @@ public sealed class MainWindowTests
             }
         }
 
-        Assert.Equal(4, programs.Items.Count);
+        Assert.Equal(5, programs.Items.Count);
+        Assert.Equal(new[] { "hcm-plc-tc-demo", "hcm-plc-tc-extended-demo", "indexer", "my-cim", "sample" }, profileIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
         Assert.True(shown > 100, $"{shown}단계");
     });
 
@@ -182,7 +185,7 @@ public sealed class MainWindowTests
 
         Assert.Same(before, window.Plan);
         Assert.Contains("모르는 항목이 있습니다(targets)", window.NoticeText);
-        Assert.Equal(4, Find<SelectWidget>(window).Items.Count);
+        Assert.Equal(5, Find<SelectWidget>(window).Items.Count);
     });
 
     [Fact]
@@ -195,7 +198,7 @@ public sealed class MainWindowTests
         Assert.True(window.OpenProfile(path));
 
         SelectWidget programs = Find<SelectWidget>(window);
-        Assert.Equal(4, programs.Items.Count);
+        Assert.Equal(5, programs.Items.Count);
         Assert.Equal("바꾼 이름", programs.SelectedItem);
         Assert.Equal("바꾼 이름", window.Plan!.Profile.Name);
         Assert.Empty(window.NoticeText);
