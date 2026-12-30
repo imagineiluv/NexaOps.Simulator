@@ -10,6 +10,7 @@ internal static class BenchIcons
     public static Geometry Breakpoint { get; } = Parse("M12,6 A6,6 0 1 1 11.99,6 Z");
     public static Geometry BreakpointsOff { get; } = Parse("M12,6 A6,6 0 1 1 11.99,6 Z M4.5,19.5 L19.5,4.5");
     public static Geometry Checklist { get; } = Parse("M4,6 L5.5,7.5 L8.5,4.5 M12,6 H20 M4,12 L5.5,13.5 L8.5,10.5 M12,12 H20 M4,18 L5.5,19.5 L8.5,16.5 M12,18 H20");
+    public static Geometry Compare { get; } = Parse("M4,8 H19 M15,4 L19,8 L15,12 M20,16 H5 M9,12 L5,16 L9,20");
     public static Geometry First { get; } = Parse("M4.5,5 V19 M12.5,6 L7.5,12 L12.5,18 M19.5,6 L14.5,12 L19.5,18");
     public static Geometry Fit { get; } = Parse("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15");
     public static Geometry Help { get; } = Parse("M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 Z M9.5,9.5 A2.5,2.5 0 1 1 12,12.2 V13.5 M12,16.3 V16.4");
