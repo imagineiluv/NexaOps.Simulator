@@ -101,10 +101,8 @@
                         <Button Click="OpenLinkCard" Style="{DynamicResource Nx.GhostButton}" Padding="0" MinHeight="0" Margin="0,0,0,5" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Name}" ToolTip="연결 상세 열기"><Border Style="{DynamicResource Nx.Card}" Padding="8,5" ToolTip="{Binding Reason}">
                           <StackPanel>
                             <DockPanel>
-                              <TextBlock DockPanel.Dock="Right" Text="{Binding State}" FontSize="10" Margin="5,0,0,0">
-                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding State}" Value="연결됨"><Setter Property="Foreground" Value="{DynamicResource Nx.Success}"/></DataTrigger><DataTrigger Binding="{Binding State}" Value="접속 실패"><Setter Property="Foreground" Value="{DynamicResource Nx.Danger}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                              </TextBlock>
-                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                              <local:StateBadge DockPanel.Dock="Right" Mark="{Binding Mark}" Margin="5,0,0,0"/>
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                             </DockPanel>
                             <TextBlock Text="{Binding Address}" FontFamily="{DynamicResource Nx.MonoFont}" FontSize="10" Foreground="{DynamicResource Nx.TextMuted}" TextTrimming="CharacterEllipsis"/>
                           </StackPanel>
