@@ -161,7 +161,7 @@ public sealed class MainScreenTests
         window.Close();
     });
 
-    private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
+    internal static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
     {
         // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -169,7 +169,7 @@ public sealed class MainScreenTests
         var panel=(FrameworkElement)window.Content;Layout(panel);
         return (window,panel);
     }
-    private static void Layout(FrameworkElement panel,Size? size=null)
+    internal static void Layout(FrameworkElement panel,Size? size=null)
     {
         Size room=size??new Size(1350,820);
         panel.Measure(room);panel.Arrange(new Rect(room));panel.UpdateLayout();
@@ -178,7 +178,7 @@ public sealed class MainScreenTests
         .Where(badge=>badge.DataContext is Scenario&&badge.Visibility==Visibility.Visible).ToDictionary(badge=>((Scenario)badge.DataContext).Id,badge=>badge.Text);
     private static Rect Place(FrameworkElement element,Visual panel)=>element.TransformToAncestor(panel).TransformBounds(new Rect(element.RenderSize));
     private static Color Fill(Control control)=>((SolidColorBrush)control.Background).Color;
-    private static void Run(BenchViewModel model,string id,StepResult answer)
+    internal static void Run(BenchViewModel model,string id,StepResult answer)
     {
         model.Confirm=(_,_)=>true;model.Scenario=model.Scenarios.Single(scenario=>scenario.Id==id);
         Task run=model.StartAsync();Wait(()=>model.IsAnswering||run.IsCompleted);
