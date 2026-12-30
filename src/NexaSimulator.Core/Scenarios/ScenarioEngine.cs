@@ -83,6 +83,7 @@ namespace NexaSimulator.Scenarios
         private readonly List<ScenarioRun> _running = new List<ScenarioRun>();
         private readonly List<StepSequence> _answering = new List<StepSequence>();
         private readonly Dictionary<Scenario, (TimeSpan Every, CancellationTokenSource Stop)> _timers = new Dictionary<Scenario, (TimeSpan, CancellationTokenSource)>();
+        private readonly HashSet<Scenario> _held = new HashSet<Scenario>();
         private IReadOnlyList<Scenario> _scenarios = new Scenario[0];
 
         // 저절로 시작할 수 있는지: 연결되면 켜지고, 끊기거나 모두 멈추면 꺼진다.
@@ -109,7 +110,22 @@ namespace NexaSimulator.Scenarios
             }
         }
 
+        /// <summary>사람이 중지해 저절로 시작하지 않는 시나리오.</summary>
+        public IReadOnlyList<Scenario> Held
+        {
+            get
+            {
+                lock (_gate) return _scenarios.Where(_held.Contains).ToArray();
+            }
+        }
+
+        /// <summary>때가 되면 저절로 시작할 시나리오의 수. 연결되기 전이어도 센다.</summary>
+        public int AutomaticCount => AutoStart ? Scenarios.Count(s => s.IsAutomatic && !IsHeld(s)) : 0;
+
         public event Action<ScenarioRun>? Started;
+
+        /// <summary>저절로 시작할 시나리오가 바뀌었다(목록이 바뀜, 중지, 재개).</summary>
+        public event Action? AutomaticChanged;
 
         /// <summary>단계가 시작하거나 끝났다.</summary>
         public event Action<ScenarioRun, StepProgress>? Stepped;
@@ -127,6 +143,37 @@ namespace NexaSimulator.Scenarios
         {
             lock (_gate) _scenarios = scenarios.ToArray();
             SetTimers();
+            AutomaticChanged?.Invoke();
+        }
+
+        /// <summary>사람이 중지했는지. 그런 시나리오는 <see cref="Release"/> 전에는 저절로 시작하지 않는다.</summary>
+        public bool IsHeld(Scenario scenario)
+        {
+            lock (_gate) return _held.Contains(scenario);
+        }
+
+        /// <summary>
+        /// 사람이 중지한다. 도는 것을 멈추고 저절로 시작하지도 않게 한다. 다시 연결돼도 <see cref="Release"/> 전에는 시작하지 않는다.
+        /// </summary>
+        public void Hold(Scenario scenario, string? why = null) => Hold(new[] { scenario }, why);
+
+        /// <summary>도는 것을 모두 중지하고, 저절로 시작하는 시나리오도 모두 시작하지 않게 한다.</summary>
+        public void HoldAll(string? why = null) => Hold(Scenarios.Concat(Running.Select(r => r.Scenario)).Distinct().ToArray(), why);
+
+        /// <summary>중지한 시나리오가 다시 저절로 시작하게 한다. 지금 바로 시작하지는 않는다.</summary>
+        public void Release(params Scenario[] scenarios)
+        {
+            lock (_gate) _held.ExceptWith(scenarios);
+            SetTimers();
+            AutomaticChanged?.Invoke();
+        }
+
+        private void Hold(IReadOnlyCollection<Scenario> scenarios, string? why)
+        {
+            lock (_gate) _held.UnionWith(scenarios.Where(s => s.IsAutomatic));
+            SetTimers();
+            foreach (var run in Running.Where(r => scenarios.Contains(r.Scenario))) run.Stop(why);
+            AutomaticChanged?.Invoke();
         }
 
         /// <summary>시나리오를 시작한다. 이미 돌고 있으면 null.</summary>
@@ -193,7 +240,7 @@ namespace NexaSimulator.Scenarios
         private IReadOnlyList<Scenario> Automatic(ScenarioStart kind)
         {
             if (!AutoStart) return new Scenario[0];
-            return Scenarios.Where(s => s.IsAutomatic && s.StartKind == kind).ToArray();
+            return Scenarios.Where(s => s.IsAutomatic && s.StartKind == kind && !IsHeld(s)).ToArray();
         }
 
         /// <summary>간격마다 시작하는 시나리오의 타이머를 지금 목록에 맞춘다.</summary>

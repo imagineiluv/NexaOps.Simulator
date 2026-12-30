@@ -84,6 +84,7 @@
                 <nexa:IconWidget Data="{x:Static nexa:Icons.Play}" Size="14" />
               </MenuItem.Icon>
             </MenuItem>
+            <MenuItem x:Name="StopMenuItem" Header="STOP" Click="OnStopOrResume" />
             <MenuItem x:Name="EnableMenuItem" Header="자동 시작 끄기" Click="OnToggleEnabled" />
             <Separator />
             <MenuItem x:Name="CopyMenuItem" Header="복사" Click="OnCopy">
@@ -149,7 +150,9 @@
                 <nexa:ButtonWidget x:Name="CheckWorkflowButton" FillMode="Subtle" Icon="{x:Static nexa:Icons.Check}" Content="검사" Click="OnCheckGraph" ToolTip="단계와 SMD 검사. 실행하지 않고 워크플로우만 컴파일" />
                 <nexa:ButtonWidget x:Name="SaveButton" FillMode="Subtle" Click="OnSave" Margin="8,0,0,0" AutomationProperties.Name="시나리오 저장"
                                    ToolTip="수정한 시나리오 모두 저장 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" />
-                <nexa:ButtonWidget x:Name="RunButton" Variant="Primary" Click="OnRun" Margin="8,0,0,0" Padding="16,6" AutomationProperties.Name="실행" ToolTip="실행·중지 (F5)"
+                <nexa:ButtonWidget x:Name="StopButton" FillMode="Subtle" Click="OnStopOrResume" Margin="8,0,0,0" AutomationProperties.Name="시나리오 STOP" IsEnabled="False"
+                                   Content="STOP" Icon="{x:Static controls:SimulatorIcons.Stop}" ToolTipService.ShowOnDisabled="True" />
+                <nexa:ButtonWidget x:Name="RunButton" Variant="Primary" Click="OnRun" Margin="8,0,0,0" Padding="16,6" AutomationProperties.Name="실행" ToolTip="실행 (F5)"
                                    Content="실행" Icon="{x:Static nexa:Icons.Play}" />
               </StackPanel>
             </common:ToolRowPanel>

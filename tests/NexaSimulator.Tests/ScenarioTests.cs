@@ -582,6 +582,42 @@ namespace NexaSimulator.Tests
         }
 
         [Fact]
+        public async Task A_scenario_stopped_by_hand_does_not_start_again_until_it_is_released()
+        {
+            await using var pair = new Pair("all",
+                Scenario.Parse("name: 간격\nstart: every 100ms\nsteps:\n  - send: S1F1_AreYouThere\n"),
+                Scenario.Parse("name: 연결\nstart: connected\nsteps:\n  - delay: 60s\n"),
+                Scenario.Parse("name: 받음\nstart: received\nsteps:\n  - receive: S2F41_Start\n    answer: S2F42_HostCommandAck\n"));
+            await pair.ConnectAsync();
+            await TestSupport.EventuallyAsync(() => pair.HostReceived(1, 1).Count >= 2, "간격마다 돌아야 한다.");
+            Assert.Equal(3, pair.Engine.AutomaticCount);
+
+            pair.Engine.HoldAll("사람이 중지");
+            await TestSupport.EventuallyAsync(() => pair.Engine.Running.Count == 0, "모두 멈춰야 한다.");
+            Assert.Equal(0, pair.Engine.AutomaticCount);
+            var before = pair.HostReceived(1, 1).Count;
+            await Within(pair.Host.SendAsync(2, 41, true, Start()));
+            // 다시 연결돼도, 목록을 다시 넣어도 시작하지 않는다.
+            await pair.DisconnectAsync();
+            await pair.ConnectAsync();
+            pair.Engine.Use(pair.Engine.Scenarios);
+            await Task.Delay(400);
+            Assert.Empty(pair.Engine.Running);
+            Assert.Equal(0, pair.HostReceived(1, 1).Count);
+            Assert.True(before >= 2);
+
+            // 직접 실행은 된다. 하나만 풀면 그것만 다시 저절로 돈다.
+            var connected = pair.Engine.Scenarios[1];
+            var run = pair.Engine.Start(connected)!;
+            pair.Engine.Release(pair.Engine.Scenarios[0]);
+            await TestSupport.EventuallyAsync(() => pair.HostReceived(1, 1).Count >= 2, "푼 것은 다시 돌아야 한다.");
+            pair.Engine.Hold(connected, "사람이 중지");
+            await Within(run.Completion);
+            Assert.Equal("사람이 중지", run.Problem);
+            Assert.Equal(1, pair.Engine.AutomaticCount);
+        }
+
+        [Fact]
         public async Task A_timed_scenario_repeats_and_skips_while_it_still_runs()
         {
             await using var pair = new Pair("all",
