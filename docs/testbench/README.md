@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 - Sample profiles: `samples/testbench` (portable output preserves `profiles/`)
 - Build boundary: `NexaTestBench.slnx`, `build/testbench`, and `tools/Build-TestBench.ps1`
 - Private build inputs: ignored `build/testbench/private`; local ZIPs: ignored `build/testbench/artifacts`
-- The existing `NexaOps.Simulator.sln`, .NET Framework 4.8 workflow, vendor DLLs and protected `dist` output remain separate.
+- `NexaOps.Simulator.sln` lists the TestBench projects too, but only its `TestBench` solution configuration builds or restores them. `Debug` and `Release` keep building the two .NET Framework 4.8 products alone, so `build.ps1`, vendor DLLs and the protected `dist` output stay as they were.
+- Visual Studio needs .NET 10 support to build TestBench. Visual Studio 2022 17.8 shows the projects but cannot build them; use `tools/Build-TestBench.ps1` there.
 
 ### 참조 방향
 
