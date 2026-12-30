@@ -16,18 +16,19 @@ internal sealed partial class MainWindow
 
     private ScenarioRun? _run;
     private RunRecord? _record;
-    private LeftSignals? _left;
     private string? _turnedOff;
-    private bool _turningOff, _closing;
+    private bool _stillOn, _turningOff, _closing;
     private (int?, RunPrompt)? _asking;
 
     internal ScenarioRun? Run => _run;
     internal RunRecord? Record => _record;
     internal RunBook Book => _book;
-    internal LeftSignals? LeftOn => _left;
+
+    /// <summary>설비에 켜 둔 채 남은 신호. 없으면 null. 시험이 연결에 적어 둔 것을 그대로 보인다.</summary>
+    internal LeftSignals? LeftOn => _desk.LeftOn is LinkItem plc ? new(plc.LeftOn, _stillOn) : null;
 
     /// <summary>지금 설비에 켜져 있는, 테스터가 켠 신호.</summary>
-    internal IReadOnlyList<string> SignalsOn => _run?.SignalsOn ?? _left?.Names ?? [];
+    internal IReadOnlyList<string> SignalsOn => _run?.SignalsOn ?? LeftOn?.Names ?? [];
 
     /// <summary>시험을 끝까지 하지 못하게 한 오류를 남기는 방법.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -47,16 +48,14 @@ internal sealed partial class MainWindow
 
     private bool IsAsking => _run?.Prompt is RunPrompt.Answer or RunPrompt.Finish;
 
-    private LinkItem? SignalItem => _desk.ItemsOf(_plan!.Profile, _plan.Mode).FirstOrDefault(item => item.Setup.Link.Signals && item.Setup.Role != LinkRole.None);
-
     /// <summary>켜 둔 신호가 남았는데 끌 연결이 없다.</summary>
-    private bool IsCutOff => _left is not null && SignalItem?.Status.State != ConnectionState.Connected;
+    private bool IsCutOff => _desk.LeftOn is LinkItem plc && plc.Status.State != ConnectionState.Connected;
 
     private bool HasLinkProblem => LinksOf(_plan!).Any(item => _desk.ProblemsOf(item).Count > 0);
 
     private bool CanStart => _plan is not null && CanStartNow(_plan);
 
-    private bool CanStartNow(ScenarioPlan plan) => _run is null && _left is null && !LinksOf(plan).Any(item => _desk.ProblemsOf(item).Count > 0) &&
+    private bool CanStartNow(ScenarioPlan plan) => _run is null && LeftOn is null && !LinksOf(plan).Any(item => _desk.ProblemsOf(item).Count > 0) &&
         (plan.Scenario.Fresh || LinksOf(plan).All(item => item.Status.State == ConnectionState.Connected));
 
     /// <summary>지금 시나리오를 시험한다. 실제 설비에 보내거나 미리 할 일이 있으면 먼저 묻는다.</summary>
@@ -65,14 +64,21 @@ internal sealed partial class MainWindow
         if (!CanStart) return;
         Stop();
         ScenarioPlan plan = _plan!;
-        if (StartQuestion.IsNeeded(plan))
+        bool asked = StartQuestion.IsNeeded(plan);
+        if (asked)
         {
             using QuestionCard card = StartQuestion.Of(plan, LinksOf(plan).Select(item => item.Setup));
             // 묻는 동안 연결이 끊겼을 수 있다.
             if (!Ask(card) || !CanStart) return;
         }
 
-        var run = new ScenarioRun(_desk, plan);
+        var run = new ScenarioRun(_desk, plan) { IsConfirmed = asked };
+        if (run.Refusal is string refusal)
+        {
+            ShowNotice(refusal, VisualTone.Warning);
+            return;
+        }
+
         // 끝난 뒤 제품의 로그와 한 건씩 비교할 수 있게 오간 것을 모두 남긴다.
         WireRecord? wire = _book.WireOf(run.Record) is string file ? new WireRecord(file, _desk, run) : null;
         _run = run;
@@ -105,14 +111,14 @@ internal sealed partial class MainWindow
 
     internal async Task TurnOffAsync()
     {
-        if (_left is null || _turningOff || IsCutOff) return;
-        (LinkItem plc, int count) = (SignalItem!, _left.Names.Count);
+        if (_desk.LeftOn is not LinkItem plc || _turningOff || IsCutOff) return;
+        int count = plc.LeftOn.Count;
         _turningOff = true;
         ShowRunState();
-        IReadOnlyList<string> still = await SignalWriter.TurnOffAsync(_desk, plc, _left.Names);
+        IReadOnlyList<string> still = await SignalWriter.TurnOffAsync(_desk, plc);
         _turningOff = false;
         if (IsDisposed) return;
-        _left = still.Count == 0 ? null : new(still, StillOn: plc.Status.State == ConnectionState.Connected);
+        _stillOn = plc.Status.State == ConnectionState.Connected;
         _turnedOff = still.Count == 0 ? $"신호 {count}개가 OFF인 것을 확인했습니다." : null;
         ShowStep(Position);
         ShowLinks();
@@ -131,11 +137,11 @@ internal sealed partial class MainWindow
             _closing = true;
             _run.Stop();
         }
-        else if (_left is not null)
+        else if (LeftOn is not null)
         {
             using var card = new QuestionCard(
-                $"설비에 켜 둔 신호 {_left.Names.Count}개가 남았습니다. 끄지 않고 닫을까요?", "닫은 뒤에는 테스터로 이 신호를 끌 수 없습니다.",
-                [.. _left.Names.Select((name, index) => new PropertyListItem(index == 0 ? "켜 둔 신호" : string.Empty, $"{name} {_plan!.Profile.Signals[name]}") { Monospace = true })],
+                $"설비에 켜 둔 신호 {LeftOn.Names.Count}개가 남았습니다. 끄지 않고 닫을까요?", "닫은 뒤에는 테스터로 이 신호를 끌 수 없습니다.",
+                [.. LeftOn.Names.Select((name, index) => new PropertyListItem(index == 0 ? "켜 둔 신호" : string.Empty, $"{name} {_plan!.Profile.Signals[name]}") { Monospace = true })],
                 [], "끄지 않고 닫기") { IsDangerous = true };
             e.Cancel = !Ask(card);
         }
@@ -144,8 +150,7 @@ internal sealed partial class MainWindow
     private void EndRun(RunRecord record)
     {
         _clock.Stop();
-        (_run, _asking) = (null, null);
-        _left = record.LeftOn.Count > 0 ? new(record.LeftOn, StillOn: false) : null;
+        (_run, _asking, _stillOn) = (null, null, false);
         KeepResult(record);
         ShowRows();
         ShowStep(Position);
@@ -211,12 +216,12 @@ internal sealed partial class MainWindow
     private void ShowRunState()
     {
         if (_plan is null) return;
-        bool running = _run is not null, free = !running && _left is null;
+        bool running = _run is not null, free = !running && LeftOn is null;
         _list.Locked = running;
         _list.Show(_plan.Profile.ScenariosOf(_plan.Mode), _plan.Scenario, scenario => LastOf(scenario)?.Verdict);
         _chart.SelectionEnabled = !running;
         _profilePicker.Enabled = _modePicker.Enabled = _open.Enabled = _edit.Enabled = _replay.Enabled = free;
-        _modeNote.Text = _left is null ? _plan.Mode.Note ?? string.Empty : "켜 둔 신호를 끈 뒤에 프로그램과 시험 방식을 바꿀 수 있습니다.";
+        _modeNote.Text = LeftOn is null ? _plan.Mode.Note ?? string.Empty : "켜 둔 신호를 끈 뒤에 프로그램과 시험 방식을 바꿀 수 있습니다.";
         _tabs.SetTabDetail(ScenarioTab, !running ? PlayingAs : IsAsking ? "답 필요" : "시험 중");
         // 최소화해도 작업 표시줄에서 보이게 맨 앞에 적는다.
         Text = IsAsking ? $"답 필요 · {_plan.Scenario.Id} · {WindowName}" : WindowName;
@@ -232,7 +237,7 @@ internal sealed partial class MainWindow
         }
 
         bool next = _record?.Verdict == RunVerdict.Pass && CanStart && NextScenario() is not null;
-        bool link = IsCutOff || (_left is null && !CanStart), off = _left is not null && !IsCutOff;
+        bool link = IsCutOff || (LeftOn is null && !CanStart), off = LeftOn is not null && !IsCutOff;
         _startNote.Text = StartNote();
         (_toLinks.Visible, _turnOff.Visible) = (link, off);
         _turnOff.Enabled = !_turningOff;
@@ -266,7 +271,7 @@ internal sealed partial class MainWindow
     private string StartNote()
     {
         if (_turningOff) return "신호를 끄고 다시 읽는 중입니다.";
-        if (_left is not null) return IsCutOff ? $"다시 연결해 신호 {_left.Names.Count}개를 끄세요." : $"켜 둔 신호 {_left.Names.Count}개가 {(_left.StillOn ? "아직 ON입니다." : "남았습니다.")}";
+        if (LeftOn is not null) return IsCutOff ? $"다시 연결해 신호 {LeftOn.Names.Count}개를 끄세요." : $"켜 둔 신호 {LeftOn.Names.Count}개가 {(LeftOn.StillOn ? "아직 ON입니다." : "남았습니다.")}";
         if (_turnedOff is not null) return _turnedOff;
         if (HasLinkProblem) return "연결 설정을 확인하세요.";
         if (!CanStart) return "먼저 연결하세요.";
@@ -303,7 +308,7 @@ internal sealed partial class MainWindow
     private LinkItem[] LinksOf(ScenarioPlan plan) => [.. _desk.ItemsOf(plan.Profile, plan.Mode).Where(item => plan.Links.Contains(item.Setup.Link))];
 
     internal LinkHold HoldOf(LinkItem item) =>
-        _run is not null ? LinkHold.Run : _left is not null && item.Setup.Link.Signals ? LinkHold.Signals : LinkHold.None;
+        _run is not null ? LinkHold.Run : item.LeftOn.Count > 0 ? LinkHold.Signals : LinkHold.None;
 
     private int PositionOf(int index) => _plan!.Visible.TakeWhile(visible => visible != index).Count();
 }

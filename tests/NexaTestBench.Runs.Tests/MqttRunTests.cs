@@ -35,7 +35,7 @@ public sealed class MqttRunTests
             RunRecord record = pump.Run(async () =>
             {
                 foreach (LinkItem item in desk.ItemsOf(profile, vendor)) item.Setup.Set(LinkSetup.PortField, port.ToString());
-                RunRecord done = await new ScenarioRun(desk, new ScenarioPlan(profile, vendor, profile.Scenarios.Single(scenario => scenario.Id == "E01"))).RunAsync();
+                RunRecord done = await new ScenarioRun(desk, new ScenarioPlan(profile, vendor, profile.Scenarios.Single(scenario => scenario.Id == "E01"))) { IsConfirmed = true }.RunAsync();
                 await desk.DisposeAsync();
                 return done;
             });

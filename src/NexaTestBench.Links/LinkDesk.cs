@@ -14,6 +14,9 @@ public sealed class LinkItem
     /// <summary>마지막으로 읽은 신호. 연결하지 않았거나 아직 읽지 못했으면 null.</summary>
     public IReadOnlyDictionary<string, bool>? Signals { get; internal set; }
 
+    /// <summary>테스터가 켰고, 시험이 끝난 뒤에도 꺼진 것을 확인하지 못한 신호. 실제 설비의 PLC에만 남는다.</summary>
+    public IReadOnlyList<string> LeftOn { get; internal set; } = [];
+
     internal ILinkConnection? Connection { get; set; }
     /// <summary>Endpoint captured when the current connection was created; edits do not rewrite it.</summary>
     public string? OpenedAddress { get; internal set; }
@@ -74,6 +77,9 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
     /// <summary>시험 중인 시나리오가 다루는 메시지인지 알려 준다. 그런 메시지에는 저절로 답하지 않는다. 시험 중이 아니면 null.</summary>
     public Func<LinkItem, LinkMessage, bool>? IsAwaited { get; set; }
 
+    /// <summary>설비에 켜 둔 신호가 남은 연결. 없으면 null. 프로필과 시험 방식을 가리지 않고 찾는다.</summary>
+    public LinkItem? LeftOn => _items.Values.SelectMany(items => items).FirstOrDefault(item => item.LeftOn.Count > 0);
+
     /// <summary>새 것부터 적은 연결 기록.</summary>
     public IEnumerable<LinkLogEntry> LogOf(Profile profile) => _log.Where(entry => entry.ProfileId == profile.Id);
 
@@ -101,6 +107,7 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
                 if (now is not null && IsSame(was.Setup, now.Setup))
                 {
                     (now.Status, now.Signals, now.Connection, now.Closing, now.OpenedAddress) = (was.Status, was.Signals, was.Connection, was.Closing, was.OpenedAddress);
+                    now.LeftOn = was.LeftOn;
                     was.Connection = null;
                     was.OpenedAddress = null;
                     continue;
@@ -118,6 +125,9 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
         Changed?.Invoke();
         return told;
     }
+
+    /// <summary>시험이 끝났거나 신호를 끈 뒤에, 아직 켜져 있는 신호를 적어 둔다. 남아 있는 동안에는 다음 시험이 시작되지 않는다.</summary>
+    public void KeepLeftOn(LinkItem plc, IEnumerable<string> signals) => plc.LeftOn = [.. signals];
 
     public IReadOnlyList<LinkProblem> ProblemsOf(LinkItem item) =>
         item.Setup.Problems(ItemsOf(item.Setup.Profile, item.Setup.Mode).Select(other => other.Setup));

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Threading;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 using Xunit;
@@ -33,6 +34,72 @@ public sealed class RunTests
         }
         finally { Directory.Delete(folder,true); }
     });
+
+    [Fact]
+    public void A_signal_left_on_keeps_every_run_away_until_it_is_turned_off() => PreviewTests.OnSta(() =>
+    {
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        Dispatcher ui=Dispatcher.CurrentDispatcher;
+        try
+        {
+            var plc=new PlcFake();
+            var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,
+                setup=>setup.Link.Signals ? plc : new ConnectedFake(()=>{}),action=>ui.BeginInvoke(action)) { Confirm=(_,_)=>true };
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="indexer");
+            model.Mode=model.Modes.First(mode=>mode.Id=="vendor");
+            model.Scenario=model.Scenarios.First(s=>s.Id=="S05-1");
+            Assert.True(model.Plan!.NeedsCaution);
+            model.ConnectAll();
+            Wait(()=>model.CanStart);
+            Task run=model.StartAsync();
+            // 사람이 확인한 시험이라 엔진이 거절하지 않고 신호를 켠다.
+            Wait(()=>plc.Levels["SendAble"]);
+            Task stop=model.StopAndWaitAsync();
+            Wait(()=>stop.IsCompleted && run.IsCompleted);
+            Assert.Equal("SendAble",model.ResidualText);
+            Assert.False(model.CanStart);
+            Assert.True(model.CanTurnOff);
+
+            Task off=model.TurnOffAsync();
+            Wait(()=>off.IsCompleted);
+            Assert.False(plc.Levels["SendAble"]);
+            Assert.False(model.HasResidual);
+            Assert.True(model.CanStart);
+            Task closed=model.DisposeAsync().AsTask();
+            Wait(()=>closed.IsCompleted);
+        }
+        finally { Directory.Delete(folder,true); }
+    });
+
+    private static void Wait(Func<bool> done)
+    {
+        var frame=new DispatcherFrame();
+        DateTime end=DateTime.UtcNow.AddSeconds(15);
+        var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(10) };
+        timer.Tick+=(_,_)=>{ if(done() || DateTime.UtcNow>=end) frame.Continue=false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+        Assert.True(done());
+    }
+
+    /// <summary>쓴 값을 그대로 돌려주는 PLC. 안전 신호는 켜져 있다.</summary>
+    private sealed class PlcFake : ISignalLink
+    {
+        public Dictionary<string,bool> Levels { get; } = ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","indexer.json"))).Profile!
+            .Signals.Keys.ToDictionary(name=>name,name=>name is "Alive" or "NetReady" or "Emergency" or "TransferPermit");
+        public event Action<LinkStatus>? StatusChanged;
+        public event Action<string>? Noted {add{} remove{}}
+        public event Action<IReadOnlyDictionary<string,bool>>? SignalsChanged;
+        public event Action<IReadOnlyList<string>>? SignalsRead {add{} remove{}}
+        public void Start(){StatusChanged?.Invoke(new(ConnectionState.Connected));Tell();}
+        public Task SetAsync(string signal,bool on,CancellationToken token){Levels[signal]=on;Tell();return Task.CompletedTask;}
+        public Task<bool> ReadAsync(string signal,CancellationToken token)=>Task.FromResult(Levels[signal]);
+        public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+        private void Tell()=>SignalsChanged?.Invoke(new Dictionary<string,bool>(Levels));
+    }
 
     private sealed class ConnectedFake(Action sent) : IMessageLink
     {

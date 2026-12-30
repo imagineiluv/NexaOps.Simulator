@@ -230,7 +230,7 @@ public sealed class CliRunTests : IDisposable
                 var desk = new LinkDesk(new LinkChanges(Path.Combine(_folder, "other.json")), action => thread.Post(_ => action(), null));
                 TestMode mode = played.Modes.Single(item => item.Id == "of-b");
                 foreach (LinkItem item in desk.ItemsOf(played, mode)) item.Setup.Set(LinkSetup.PortField, ports[item.Setup.Link.Id]);
-                var run = new ScenarioRun(desk, new ScenarioPlan(played, mode, played.Scenarios[0]));
+                var run = new ScenarioRun(desk, new ScenarioPlan(played, mode, played.Scenarios[0])) { IsConfirmed = true };
                 Task<RunRecord> running = run.RunAsync();
                 await Task.WhenAny(running, tested);
                 run.Stop();

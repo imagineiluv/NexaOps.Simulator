@@ -466,12 +466,12 @@ internal sealed partial class MainWindow : Form
         LinkItem[] used = UsedLinks();
         int connected = used.Count(item => item.Status.State == ConnectionState.Connected);
         bool wrong = used.Any(item => _desk.ProblemsOf(item).Count > 0), all = used.Length > 0 && connected == used.Length;
-        bool running = _run is not null, left = _left is not null;
+        bool running = _run is not null, left = LeftOn is not null;
         _tabs.SetTabDetail(LinkTab, used.Length == 0 ? null : $"{connected}/{used.Length}");
         _linkCount.Text = running ? (IsAsking ? $"{_plan.Scenario.Id} 시험이 답을 기다립니다. " : string.Empty) + "시험 중에는 연결을 바꿀 수 없습니다."
-            : left ? SignalItem?.Status.State == ConnectionState.Connected
-                ? $"켜 둔 신호 {_left!.Names.Count}개를 시나리오 화면에서 끈 뒤에 연결을 끊을 수 있습니다."
-                : $"설비에 켜 둔 신호 {_left!.Names.Count}개가 남았습니다. 다시 연결한 뒤 끄세요."
+            : left ? !IsCutOff
+                ? $"켜 둔 신호 {LeftOn!.Names.Count}개를 시나리오 화면에서 끈 뒤에 연결을 끊을 수 있습니다."
+                : $"설비에 켜 둔 신호 {LeftOn!.Names.Count}개가 남았습니다. 다시 연결한 뒤 끄세요."
             : used.Length == 0 ? "이 시험 방식에는 연결할 것이 없습니다." : wrong ? "설정을 확인할 연결이 있습니다." : $"{used.Length}개 중 {connected}개 연결됨";
         _linkAll.Visible = !all && !running;
         _toScenario.Visible = all || running;
@@ -519,7 +519,7 @@ internal sealed partial class MainWindow : Form
         position = Math.Clamp(position, 0, last);
         _chart.CurrentIndex = position;
         if (HasWave) _signals.CurrentStep = position;
-        _detail.Show(_plan, position, _record, _run, _left);
+        _detail.Show(_plan, position, _record, _run, LeftOn);
         _detailScroll.PerformLayout();
         if (!keepScroll) _detailScroll.ScrollOffset = Point.Empty;
         _position.Text = $"{position + 1} / {last + 1} 단계";

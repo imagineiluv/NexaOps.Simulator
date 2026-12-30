@@ -22,7 +22,7 @@ public sealed partial class BenchViewModel
     public bool HasResidual => _left.Count>0;
     public bool CanTurnOff => HasResidual && _run is null && !_turningOff && SignalItem?.Status.State==ConnectionState.Connected;
     public string ResidualText => string.Join(", ",_left);
-    private LinkItem? SignalItem=>Links.Select(row=>row.Item).FirstOrDefault(item=>item.Setup.Link.Signals && item.Setup.Role!=LinkRole.None);
+    private LinkItem? SignalItem=>_desk.LeftOn;
     private LinkItem[] RunLinks(ScenarioPlan plan)=>_desk.ItemsOf(plan.Profile,plan.Mode).Where(item=>plan.Links.Contains(item.Setup.Link)).ToArray();
     public string RunStatus => _turningOff ? "신호 OFF 확인 중" : HasResidual ? $"남은 신호: {ResidualText}. 먼저 OFF를 확인하세요."
         : _run is { } run ? $"{(_series?$"회차 {_round} · ":"")}{run.Todo ?? "시험 중"} · {(run.Position is int index ? run.ElapsedOf(index):0):0.0}s"
@@ -55,13 +55,16 @@ public sealed partial class BenchViewModel
     private async Task<bool> RunOneAsync()
     {
         if(!CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
+        bool asked=false;
         if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
         {
             if(!Confirm(plan.NeedsCaution ? plan.Mode.Caution! : "시험 시작 확인",StartText(plan)) ||
                !ReferenceEquals(Plan,plan) || !CanStart || _series&&_stopSeries) return false;
+            asked=true;
         }
 
-        var run=new ScenarioRun(_desk,plan);
+        var run=new ScenarioRun(_desk,plan) { IsConfirmed=asked };
+        if(run.Refusal is string refusal) {Notice=refusal;return false;}
         WireRecord? wire = _book.WireOf(run.Record) is string path ? new WireRecord(path,_desk,run) : null;
         _run=run; Record=run.Record;
         run.Changed+=UpdatedRun;
@@ -81,7 +84,6 @@ public sealed partial class BenchViewModel
             run.Changed-=UpdatedRun;
             wire?.Dispose();
             if(wire?.Problem is string problem) Notice=problem;
-            _left=run.Record.IsOver?run.Record.LeftOn:run.SignalsOn;
             _run=null;
             if(run.Record.IsOver)
             {
@@ -150,7 +152,7 @@ public sealed partial class BenchViewModel
         if(!CanTurnOff) return;
         _turningOff=true;
         NotifyRunState();
-        try { _left=await SignalWriter.TurnOffAsync(_desk,plc,_left); }
+        try { await SignalWriter.TurnOffAsync(_desk,plc); }
         finally { _turningOff=false;RefreshStates(); }
     }
 

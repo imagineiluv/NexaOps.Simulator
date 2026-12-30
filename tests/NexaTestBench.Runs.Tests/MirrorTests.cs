@@ -42,7 +42,7 @@ public sealed class MirrorTests
         {
             TestMode of = profile.Modes.Single(item => item.Id == mode);
             foreach (LinkItem item in desk.ItemsOf(profile, of)) item.Setup.Set(LinkSetup.PortField, ports[item.Setup.Link.Id].ToString());
-            return new ScenarioRun(desk, new ScenarioPlan(profile, of, profile.Scenarios[0])).RunAsync();
+            return new ScenarioRun(desk, new ScenarioPlan(profile, of, profile.Scenarios[0])) { IsConfirmed = true }.RunAsync();
         }
     }
 

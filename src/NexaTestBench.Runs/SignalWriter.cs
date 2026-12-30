@@ -22,9 +22,10 @@ public static class SignalWriter
         return true;
     }
 
-    /// <summary>신호를 모두 끄고 다시 읽는다. 끄지 못한 신호를 돌려준다.</summary>
-    public static async Task<IReadOnlyList<string>> TurnOffAsync(LinkDesk desk, LinkItem plc, IReadOnlyList<string> signals)
+    /// <summary>시험이 끝난 뒤 켜져 있는 신호를 모두 끄고 다시 읽는다. 끄지 못한 신호를 돌려준다.</summary>
+    public static async Task<IReadOnlyList<string>> TurnOffAsync(LinkDesk desk, LinkItem plc)
     {
+        IReadOnlyList<string> signals = plc.LeftOn;
         string list = string.Join(", ", signals);
         desk.Note(plc, $"테스터가 켠 신호를 끕니다. {list}");
         var left = new List<string>();
@@ -42,6 +43,7 @@ public static class SignalWriter
             }
         }
 
+        desk.KeepLeftOn(plc, left);
         desk.Note(plc, left.Count == 0 ? $"다시 읽어 OFF를 확인했습니다. {list}" : $"OFF를 확인하지 못했습니다. {string.Join(", ", left)}");
         return left;
     }

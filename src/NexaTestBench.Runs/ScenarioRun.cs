@@ -82,6 +82,15 @@ public sealed partial class ScenarioRun
     /// <remarks>사람이 볼 단계는 확인 못 함으로 적는다. 사람이 없어서 생긴 일은 NG로 적지 않고 시험을 중단한다.</remarks>
     public TimeSpan? Alone { get; init; }
 
+    /// <summary>무엇을 실제 설비에 보내는지 사람이 보고 시작해도 된다고 했다.</summary>
+    public bool IsConfirmed { get; init; }
+
+    /// <summary>지금 시작하면 안 되는 사유. 시작해도 되면 null. 창이 없어도 지켜지게 <see cref="RunAsync"/>가 스스로 본다.</summary>
+    public string? Refusal =>
+        _desk.LeftOn is LinkItem plc ? $"설비에 켜 둔 신호 {plc.LeftOn.Count}개({string.Join(", ", plc.LeftOn)})를 끄기 전에는 시험 불가."
+        : Plan.NeedsCaution && !IsConfirmed ? "실제 설비에 보내는 시험이라 사람의 확인 없이는 시작 불가."
+        : null;
+
     /// <summary>지금까지의 기록. 시험하는 동안 단계가 늘어난다.</summary>
     public RunRecord Record { get; }
 
@@ -133,7 +142,7 @@ public sealed partial class ScenarioRun
         Wake();
     }
 
-    /// <summary>시험하고 기록을 돌려준다. 한 번만 부를 수 있다.</summary>
+    /// <summary>시험하고 기록을 돌려준다. 한 번만 부를 수 있다. 시작하면 안 되면 아무것도 보내지 않고 예외를 던진다.</summary>
     public async Task<RunRecord> RunAsync()
     {
         if (Interlocked.Exchange(ref _invoked, 1) != 0) throw new InvalidOperationException("This scenario run has already been started.");
@@ -148,6 +157,7 @@ public sealed partial class ScenarioRun
 
     private async Task<RunRecord> RunOwnedAsync()
     {
+        if (Refusal is string why) throw new InvalidOperationException(why);
         // Validate the canonical graph before preparation can open a connection.
         ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(Plan);
         if (Plan.Profile.FlowLocalOnly && (_items.Count != Plan.Links.Count || _items.Any(item =>
@@ -186,6 +196,7 @@ public sealed partial class ScenarioRun
                 if (Plan.Scenario.Fresh && item.Status.State == ConnectionState.Waiting) _desk.Disconnect(item);
             (Position, Prompt, Todo) = (null, RunPrompt.None, null);
             Record.Close([.. _inbox.Where(arrival => !arrival.Taken).Select(arrival => arrival.Message.Summary)], SignalsOn);
+            if (SignalLink is LinkItem plc) _desk.KeepLeftOn(plc, SignalsOn);
             _desk.Note(Plan.Profile, $"{name} 시험이 끝났습니다. {StepText.Of(Record.Verdict)}.");
             Changed?.Invoke();
         }

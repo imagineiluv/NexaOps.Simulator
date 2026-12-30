@@ -78,7 +78,7 @@ public sealed class McpProtocolLoopbackTests
                     await using var desk = new LinkDesk(new LinkChanges(Path.Combine(root, "peer-unused.json")), action => thread.Post(_ => action(), null));
                     TestMode mode = profile.Modes.Single(m => m.Id == "of-b");
                     foreach (var item in desk.ItemsOf(profile, mode)) McpWorkspace.Guard(item.Setup);
-                    var run = new ScenarioRun(desk, new ScenarioPlan(profile, mode, profile.Scenarios.Single(s => s.Id == "P01")));
+                    var run = new ScenarioRun(desk, new ScenarioPlan(profile, mode, profile.Scenarios.Single(s => s.Id == "P01"))) { IsConfirmed = true };
                     using var registration = timeout.Token.Register(() => thread.Post(_ => run.Stop(), null));
                     // A terminal result on B is not permission to stop A. Let A finish
                     // naturally; the existing timeout registration handles actual cancellation.
