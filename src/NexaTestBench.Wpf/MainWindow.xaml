@@ -114,9 +114,10 @@
                 <TextBlock Text="워크플로우" FontWeight="SemiBold" Margin="1,14,0,6"/>
                 <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding GroupFilter}" DisplayMemberPath="Display" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그룹 필터" Margin="0,0,0,5"/>
                 <DockPanel Margin="0,0,0,4">
-                  <nexa:ButtonWidget x:Name="ScenarioSearchButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Search}" Margin="2,0,0,0" Click="FindScenario" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="그룹 안에서 찾기" ToolTip="그룹 안에서 찾기"/>
-                  <TextBox x:Name="ScenarioSearch" nexa:Appearance.Placeholder="이름 또는 ID" AutomationProperties.Name="시나리오 찾기" KeyDown="ScenarioSearchKey" ToolTip="이름이나 ID로 찾기. 배치 범위는 그대로"/>
+                  <nexa:ButtonWidget x:Name="ScenarioSearchButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Search}" Margin="2,0,0,0" Click="FindScenario" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="그룹 안에서 찾기" ToolTip="첫 항목 선택 (Enter)"/>
+                  <TextBox x:Name="ScenarioSearch" nexa:Appearance.Placeholder="이름 또는 ID" AutomationProperties.Name="시나리오 찾기" KeyDown="ScenarioSearchKey" TextChanged="ScenarioSearchChanged" ToolTip="이름이나 ID로 거르기. Enter: 첫 항목 선택, Esc: 지우기. 배치 범위는 그대로"/>
                 </DockPanel>
+                <TextBlock x:Name="SearchCount" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" Margin="2,0,0,4"/>
                 <DockPanel x:Name="SkipRow" Margin="2,0,0,4" Visibility="{Binding HasScenarioSkips,Converter={StaticResource ShowIfTrue}}">
                   <nexa:ButtonWidget DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Close}" MinHeight="24" MinWidth="24" Margin="0" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" AutomationProperties.Name="SKIP 모두 해제" ToolTip="SKIP 모두 해제"/>
                   <TextBlock Text="{Binding SkipSummary}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" ToolTip="{Binding SkipSummary}" VerticalAlignment="Center"/>
@@ -203,16 +204,6 @@
                   <ScrollViewer x:Name="CanvasViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                     <local:WorkflowCanvas x:Name="ScenarioCanvas" IsHitTestVisible="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그림"/>
                   </ScrollViewer>
-                  <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" Style="{DynamicResource Nx.Card}" Padding="3">
-                    <StackPanel Orientation="Horizontal">
-                      <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.ZoomOut}" Margin="0" Click="CanvasZoomOut" AutomationProperties.Name="작게" ToolTip="작게"/>
-                      <TextBlock x:Name="CanvasZoomText" Text="85%" Width="40" TextAlignment="Center" FontSize="11" VerticalAlignment="Center"/>
-                      <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.ZoomIn}" Margin="0" Click="CanvasZoomIn" AutomationProperties.Name="크게" ToolTip="크게"/>
-                      <Border Width="1" Height="18" Margin="5,0" Background="{DynamicResource Nx.Border}"/>
-                      <nexa:ButtonWidget x:Name="FitCanvasButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Fit}" Margin="0" Click="CanvasFit" AutomationProperties.Name="화면 맞춤" ToolTip="화면 맞춤: 단계가 모두 보이게"/>
-                      <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Layout}" Margin="0" Click="CanvasResetLayout" AutomationProperties.Name="자동 배치" ToolTip="자동 배치: 보이는 위치만 초기화. 순서와 실행에는 영향 없음"/>
-                    </StackPanel>
-                  </Border>
                 </Grid>
               </TabItem>
               <TabItem Header="시퀀스 / 미리보기">
@@ -232,6 +223,17 @@
                 </DockPanel>
               </TabItem>
             </TabControl>
+            <!-- 카드를 가리지 않게 탭 이름과 같은 줄에 둔다. -->
+            <Border x:Name="CanvasTools" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,8,0"><Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ScenarioPresentation}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+              <StackPanel Orientation="Horizontal">
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.ZoomOut}" Margin="0" Click="CanvasZoomOut" AutomationProperties.Name="작게" ToolTip="작게"/>
+                <TextBlock x:Name="CanvasZoomText" Text="85%" Width="40" TextAlignment="Center" FontSize="11" VerticalAlignment="Center"/>
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.ZoomIn}" Margin="0" Click="CanvasZoomIn" AutomationProperties.Name="크게" ToolTip="크게"/>
+                <Border Width="1" Height="18" Margin="5,0" Background="{DynamicResource Nx.Border}"/>
+                <nexa:ButtonWidget x:Name="FitCanvasButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Fit}" Margin="0" Click="CanvasFit" AutomationProperties.Name="화면 맞춤" ToolTip="화면 맞춤: 단계가 모두 보이게"/>
+                <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Layout}" Margin="0" Click="CanvasResetLayout" AutomationProperties.Name="자동 배치" ToolTip="자동 배치: 보이는 위치만 초기화. 순서와 실행에는 영향 없음"/>
+              </StackPanel>
+            </Border>
             <GridSplitter x:Name="WaveSplitter" Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Nx.Border}"/>
             <DockPanel Grid.Row="3" Background="{DynamicResource Nx.Surface}" LastChildFill="True">
               <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0" Padding="6,0">
@@ -300,23 +302,22 @@
                 <TabItem Header="속성">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
-                      <TextBlock Text="단계 이름" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Description}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="방향" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Direction}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="실행 종류" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.KindText}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="계획 시각 (초)" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Time,StringFormat=F2}" Margin="0,2,0,12"/>
-                      <TextBlock Text="설명" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Text}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="메모" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Note}" TextWrapping="Wrap"/>
+                      <local:DetailField Label="단계 이름" Text="{Binding SelectedRow.Description}"/>
+                      <local:DetailField Label="방향" Text="{Binding SelectedRow.Direction}"/>
+                      <local:DetailField Label="실행 종류" Text="{Binding SelectedRow.KindText}"/>
+                      <local:DetailField Label="계획 시각 (초)" Text="{Binding SelectedRow.Time,StringFormat=F2}"/>
+                      <local:DetailField Label="설명" Text="{Binding SelectedRow.Step.Text}"/>
+                      <local:DetailField Label="메모" Text="{Binding SelectedRow.Step.Note}"/>
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
                 <TabItem Header="조건" ToolTip="조건 / 트리거">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
-                      <TextBlock Text="선택한 시험 방식의 동작" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.ActionText}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="기대 조건" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Expect}" TextWrapping="Wrap" Margin="0,2,0,12"/>
-                      <TextBlock Text="수동 판정 질문" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Ask}" TextWrapping="Wrap" Margin="0,2,0,12"/><TextBlock Text="제한 시간" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Limit}" Margin="0,2,0,12"/>
-                      <TextBlock Text="연결 / 메시지 / 신호" Style="{DynamicResource Nx.FieldLabel}"/>
-                      <TextBlock Text="{Binding SelectedRow.Step.Link}" TextWrapping="Wrap"/><TextBlock Text="{Binding SelectedRow.Step.Message}" TextWrapping="Wrap"/><TextBlock Text="{Binding SelectedRow.Step.Signal}" TextWrapping="Wrap"/>
+                      <local:DetailField Label="선택한 시험 방식의 동작" Text="{Binding SelectedRow.ActionText}"/>
+                      <local:DetailField Label="기대 조건" Text="{Binding SelectedRow.Step.Expect}"/>
+                      <local:DetailField Label="수동 판정 질문" Text="{Binding SelectedRow.Step.Ask}"/><local:DetailField Label="제한 시간" Text="{Binding SelectedRow.Limit}"/>
+                      <local:DetailField Label="연결" Text="{Binding SelectedRow.Step.Link}"/><local:DetailField Label="메시지" Text="{Binding SelectedRow.Step.Message}"/><local:DetailField Label="신호" Text="{Binding SelectedRow.Step.Signal}"/>
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
