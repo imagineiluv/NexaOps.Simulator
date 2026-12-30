@@ -76,6 +76,21 @@ public static class ResultReport
         if (session.Imported) Info(html, "기록", "다른 곳에서 시험해 가져온 기록");
         if (session.Memo.Length > 0) Info(html, "메모", session.Memo);
         html.Append("</dl>\n");
+        if (profile.FlowLocalOnly)
+        {
+            html.Append("<h2>FLOW selected-path occurrence evidence</h2>\n")
+                .Append("<p class=\"part\">Only the selected path was eligible to run. NotSelected and NotVisible rows have no pass/fail result.</p>\n")
+                .Append($"<p class=\"part\">Source revision: <code>{E(profile.FlowSourceRevision!)}</code></p>\n")
+                .Append("<table><thead><tr><th>Occurrence ID</th><th>Disposition</th><th>Latest run result</th></tr></thead><tbody>\n");
+            RunRecord? latest = session.Runs.LastOrDefault();
+            foreach (ScenarioFlowOccurrence occurrence in profile.FlowOccurrences)
+            {
+                string result = occurrence.OutputIndex is int index
+                    ? latest?.Of(index)?.Result.ToString() ?? "Not executed" : "Not applicable";
+                html.Append($"<tr><td>{E(occurrence.OccurrenceId)}</td><td>{E(occurrence.Disposition.ToString())}</td><td>{E(result)}</td></tr>\n");
+            }
+            html.Append("</tbody></table>\n");
+        }
 
         html.Append($"<h2>{(part ? "전체 시험의 종합 결과" : "종합 결과")}</h2>\n<p>{Verdict(tally.Overall, tally.OverallText)} · {E(tally.Text)}</p>\n");
         html.Append("<h2>판정 결과</h2>\n");

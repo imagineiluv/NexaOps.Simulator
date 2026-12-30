@@ -26,6 +26,11 @@ public sealed class Profile
     public string? Version { get; init; }
     public string? Equipment { get; init; }
     public string? SignalNote { get; init; }
+    /// <summary>Exact source revision for a generated, loopback-only bounded flow draft.</summary>
+    public string? FlowSourceRevision { get; init; }
+    public int? FlowSourceStepCount { get; init; }
+    public bool FlowLocalOnly => FlowSourceRevision is not null;
+    public IReadOnlyList<ScenarioFlowOccurrence> FlowOccurrences { get; init; } = [];
     public required IReadOnlyList<Participant> Participants { get; init; }
     public required IReadOnlyList<TestMode> Modes { get; init; }
     public required IReadOnlyList<ProfileLink> Links { get; init; }

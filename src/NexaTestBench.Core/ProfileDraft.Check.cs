@@ -16,7 +16,7 @@ public sealed record DraftProblem(string Text, string Where, DraftList? List, in
 public sealed partial class ProfileDraft
 {
     private static readonly string[]
-        ProfileNames = ["id", "name", "version", "equipment", "signalNote", "signalsOn", "safetyOn"],
+        ProfileNames = ["id", "name", "version", "equipment", "signalNote", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences"],
         ParticipantNames = ["id", "name", "sub"],
         ModeNames = ["id", "name", "target", "hide", "note", "caution"],
         LinkNames = ["id", "name", "client", "server", "kind", "via", "topic", "address", "options", "match", "note", "signals"],
