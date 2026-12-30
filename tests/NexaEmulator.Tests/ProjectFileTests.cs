@@ -52,6 +52,16 @@ namespace NexaEmulator.Tests
                 (string?)XDocument.Load(Path.Combine(root, p)).Root!.Attribute("Sdk")));
         }
 
+        [Fact]
+        public void TestBench_samples_are_not_copied_by_legacy_plc_packaging()
+        {
+            var path = Path.Combine(TestSupport.RepoRoot(), "src", "NexaEmulator.Desktop", "NexaEmulator.Desktop.csproj");
+            var wildcard = XDocument.Load(path).Descendants(Ms + "Content")
+                .Single(item => (string?)item.Attribute("Include") == @"..\..\samples\**\*.*");
+            var excludes = ((string)wildcard.Attribute("Exclude")!).Split(';');
+            Assert.Contains(@"..\..\samples\secs\**\*.*", excludes);
+            Assert.Contains(@"..\..\samples\testbench\**\*.*", excludes);
+        }
         [Theory]
         [MemberData(nameof(Projects))]
         public void Project_is_classic_and_targets_net48_with_csharp9(string project)
