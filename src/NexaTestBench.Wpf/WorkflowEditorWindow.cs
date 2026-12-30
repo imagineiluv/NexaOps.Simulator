@@ -196,6 +196,7 @@ internal sealed class WorkflowEditorWindow : Window
         var basic=new StackPanel();var advanced=new StackPanel();
         Field(basic,step,"t","계획 시간(초)",true,true);
         Field(basic,step,"label","표시명",false,false);
+        SkipField(basic,step);
         Field(basic,step,"at","참여자(로컬 확인)",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
         Field(basic,step,"from","보내는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
         Field(basic,step,"to","받는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
@@ -213,6 +214,18 @@ internal sealed class WorkflowEditorWindow : Window
         _fields.Children.Add(basic);
         _fields.Children.Add(new Expander{Header="고급 (모드·타이머·메시지 본문·관측 조건)",Content=advanced,Margin=new Thickness(0,8,0,0),IsExpanded=false});
         _fields.Children.Add(new Expander{Header="원본 단계 JSON (읽기 전용)",Content=new TextBox{Text=step.ToJsonString(new JsonSerializerOptions{WriteIndented=true}),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MaxHeight=250,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Margin=new Thickness(0,8,0,0)});
+    }
+    private void SkipField(StackPanel panel,JsonObject step)
+    {
+        // Explicit user edit only. Never rewrite check, action, timing or judgment to make a row eligible.
+        string before=step["skip"]?.ToJsonString()??"";
+        bool touched=false;
+        var toggle=new CheckBox{Content="정보 단계 SKIP 요청",IsChecked=ProfileDraft.FlagOf(step,"skip"),Margin=new Thickness(5,6,5,2)};
+        AutomationProperties.SetName(toggle,"정보 단계 SKIP");
+        toggle.Checked+=(_,_)=>touched=true;toggle.Unchecked+=(_,_)=>touched=true;
+        panel.Children.Add(toggle);
+        panel.Children.Add(Label("실행 시 SKIP / 확인 못 함(Unchecked), Pass 아님. check:none 정보 표시 단계만 허용됩니다. 실제 통신, PLC, 조작, 판정, 대기, 제한 시간/의존성 및 fresh/replay/caution은 제외 불가입니다. 적용 후 전체 프로파일 검증을 확인하세요."));
+        _inputs["skip"]=(before,()=>touched?(toggle.IsChecked==true?"true":""):before,true,false);
     }
     private void Field(StackPanel panel,JsonObject step,string key,string label,bool json,bool required,IEnumerable<string>? choices=null)
     {

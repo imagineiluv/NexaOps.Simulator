@@ -56,7 +56,9 @@ internal sealed class WorkflowDraftWorkspace
                 ?"PLC":message is not null?ProfileDraft.TextOf(Draft.Root["messages"]?[message],"kind")?.ToUpperInvariant()??"MESSAGE":"LOCAL";
             string direction=ProfileDraft.TextOf(step,"at")??$"{ProfileDraft.TextOf(step,"from")??"?"} → {ProfileDraft.TextOf(step,"to")??"?"}";
             bool? included=plan is null?null:plan.Visible.Contains(index);
-            return new WorkflowCard(index,title,protocol,direction,step["t"]?.ToJsonString()??"?",included==true?plan!.KindOf(index).ToString():included==false?"Hidden":"Draft",
+            string kind=included==true?plan!.KindOf(index).ToString():included==false?"Hidden":"Draft";
+            if(ProfileDraft.FlagOf(step,"skip"))kind+=" · SKIP 요청 (미확인)";
+            return new WorkflowCard(index,title,protocol,direction,step["t"]?.ToJsonString()??"?",kind,
                 ProfileDraft.TextOf(step,"text")??"",included,problems.Any(problem=>problem.List==DraftList.Scenarios&&problem.Item==scenario&&problem.Step==index));
         }).ToArray();
     }

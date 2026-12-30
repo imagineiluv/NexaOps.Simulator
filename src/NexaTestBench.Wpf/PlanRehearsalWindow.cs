@@ -96,7 +96,7 @@ internal sealed class PlanRehearsalWindow : Window
         var selected=(RowsGrid.SelectedItem as Item)?.Index;
         _refreshing=true;
         var items=Rehearsal.Rows.Select(row=>new Item(row.Index,row.Number,Rehearsal.Current?.Index==row.Index?"➜":"",
-            Rehearsal.HasBreakpoint(row.Index)?"●":"",row.Kind.ToString(),row.Step.Time,row.Direction,row.Description)).ToArray();
+            Rehearsal.HasBreakpoint(row.Index)?"●":"",row.Step.Skip?"계획 SKIP":row.Kind.ToString(),row.Step.Time,row.Direction,row.Description)).ToArray();
         RowsGrid.ItemsSource=items;
         int? target=followCursor?Rehearsal.Current?.Index:selected;
         RowsGrid.SelectedItem=items.FirstOrDefault(item=>item.Index==target)??items.FirstOrDefault();
@@ -123,6 +123,7 @@ internal sealed class PlanRehearsalWindow : Window
             row.Direction,row.Description,step.Text,step.Note??"",
             $"기대: {step.Expect??""}",$"수동 확인: {step.Ask??""}",$"계획 제한: {row.Limit}",row.ActionText
         };
+        if(step.Skip)lines.Add("계획 SKIP 요청: 실제 실행에서 승인된 정보 단계만 Unchecked/SKIP로 기록됩니다. 이 리허설은 판정하지 않습니다.");
         if(step.Signal is { } signal)lines.Add($"계획 PLC 신호: {signal} = {step.On?.ToString()??"(미지정)"} (값을 실제로 읽거나 쓰지 않음)");
         if(MessageContent.Of(step,Rehearsal.Plan.Profile) is { } content)
         {

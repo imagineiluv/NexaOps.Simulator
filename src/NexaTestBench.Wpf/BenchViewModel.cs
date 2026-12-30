@@ -17,7 +17,7 @@ public sealed record PlanRow(int Index, int Number, Step Step, StepKind Kind, st
     string Direction, string Limit, double Time, string Verdict = "", string Actual = "", StepRecord? ActualStep = null, string ActionText = "", string KindText = "")
 {
     public string Caption => $"{Number}. {Description}";
-    public string VerdictText=>ActualStep is { } record?ResultTable.ResultTextOf(record.Result,Kind):"";
+    public string VerdictText=>ActualStep is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ActualStep is { } record?ResultTable.ResultTextOf(record.Result,Kind):"";
     public string Details => $"{Direction} · {KindText}\n{Description}\n{Step.Text}\n{Step.Note}\n기대: {Step.Expect}\n제한 시간: {Limit}\n{ActionText}\n{Actual}";
 }
 
@@ -151,11 +151,11 @@ public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDispo
             StepRecord? actual = record?.Of(index);
             string direction = step.At is string at ? plan.Profile.NameOf(at) :
                 $"{plan.Profile.NameOf(step.From!)} {(step.Both ? "↔" : "→")} {plan.Profile.NameOf(step.To!)}";
-            return new PlanRow(index, position + 1, step, plan.KindOf(index), StepText.NameOf(step, plan.Profile), direction,
+            return new PlanRow(index, position + 1, step, plan.KindOf(index), StepText.NameOf(step, plan.Profile)+(step.Skip?" [계획 SKIP]":""), direction,
                 plan.LimitOf(index) is StepLimit limit ? $"{limit.Name} {limit.Seconds:g} s" : "",
                 actual?.Time ?? step.Time, actual?.Result.ToString() ?? "",
                 actual is null ? "" : $"{actual.Why}\n{actual.Note}\n{string.Join("\n", actual.Checks.Select(check => $"{check.Name}: {check.Expected} → {check.Actual} ({check.State})"))}",
-                actual,step.Do?.For(plan.Mode)??"",StepText.KindOf(step,plan.KindOf(index),plan.Mode));
+                actual,step.Do?.For(plan.Mode)??"",StepText.KindOf(step,plan.KindOf(index),plan.Mode)+(step.Skip?" · 계획 SKIP":""));
         }).ToArray();
     }
 
