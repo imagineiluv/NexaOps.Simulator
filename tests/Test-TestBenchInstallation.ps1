@@ -6,7 +6,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('nexa-install-verification-'+[Guid]:
 [void][IO.Directory]::CreateDirectory($root)
 $folder=Join-Path $root 'package'
 [void][IO.Directory]::CreateDirectory((Join-Path $folder 'profiles'))
-$files=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/hcm-plc-tc-demo.json','profiles/hcm-plc-tc-demo.md')
+$files=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/hcm-plc-tc-demo.json','profiles/hcm-plc-tc-demo.md','profiles/hcm-plc-tc-extended-demo.json','profiles/hcm-plc-tc-extended-demo.md','OPERATIONS.md')
 foreach($file in $files){
     $path=Join-Path $folder $file
     [IO.File]::WriteAllText($path, $(if($file.EndsWith('.v1')){'NexaTestBench.Mcp.v1'}else{'synthetic test fixture'}))
@@ -37,6 +37,11 @@ try {
     Reject {& $verifier -PackageFolder $folder} 'path traversal'
     Write-Manifest ($inventory+@($inventory[0]))
     Reject {& $verifier -PackageFolder $folder} 'duplicate manifest path'
+    $extended=Join-Path $folder 'profiles/hcm-plc-tc-extended-demo.md'
+    [IO.File]::Delete($extended)
+    Write-Manifest @($inventory | Where-Object {$_.path -ne 'profiles/hcm-plc-tc-extended-demo.md'})
+    Reject {& $verifier -PackageFolder $folder} 'extended profile guide missing'
+    [IO.File]::WriteAllText($extended,'synthetic test fixture')
     Write-Manifest $inventory
     Reject {& $verifier -PackageFolder $folder -RunCliSmoke} 'untrusted execution request'
     [IO.File]::Delete((Join-Path $folder 'NexaTestBench.Mcp.v1'))

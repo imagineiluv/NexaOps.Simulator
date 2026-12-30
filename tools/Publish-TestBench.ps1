@@ -30,6 +30,8 @@ Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/README.md') -Destination
 Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OPERATIONS.md') -Destination $folder
 if (!(Test-Path -LiteralPath (Join-Path $folder 'profiles/hcm-plc-tc-demo.json') -PathType Leaf)) { throw 'Package missing HCM demo profile.' }
 Copy-Item -LiteralPath (Join-Path $repo 'samples/testbench/hcm-plc-tc-demo.md') -Destination (Join-Path $folder 'profiles')
+if (!(Test-Path -LiteralPath (Join-Path $folder 'profiles/hcm-plc-tc-extended-demo.json') -PathType Leaf)) { throw 'Package missing extended HCM demo profile.' }
+Copy-Item -LiteralPath (Join-Path $repo 'samples/testbench/hcm-plc-tc-extended-demo.md') -Destination (Join-Path $folder 'profiles')
 $inventory=Get-ChildItem -LiteralPath $folder -File -Recurse | Sort-Object FullName | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring($folder.Length+1).Replace('\','/'); bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } }
 $inventory | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $folder 'testbench-manifest.json') -Encoding UTF8
 $verified = & (Join-Path $PSScriptRoot 'Verify-TestBenchInstallation.ps1') -PackageFolder $folder

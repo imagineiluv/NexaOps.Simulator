@@ -37,7 +37,7 @@ foreach ($entry in $entries) {
     if ($relative -eq $marker -or $expected.ContainsKey($relative) -or [string]$entry.sha256 -notmatch '^[0-9a-fA-F]{64}$' -or ([string]$entry.bytes -notmatch '^\d+$') -or [long]$entry.bytes -lt 0) { throw 'Invalid or duplicate manifest entry.' }
     $expected.Add($relative,$entry)
 }
-$required=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/hcm-plc-tc-demo.json','profiles/hcm-plc-tc-demo.md')
+$required=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/hcm-plc-tc-demo.json','profiles/hcm-plc-tc-demo.md','profiles/hcm-plc-tc-extended-demo.json','profiles/hcm-plc-tc-extended-demo.md','OPERATIONS.md')
 foreach($name in $required){if(!$expected.ContainsKey($name)){throw "Required file not inventoried: $name"}}
 $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $stack=[Collections.Generic.Stack[string]]::new()
@@ -59,21 +59,26 @@ if($seen.Count -ne $expected.Count){throw "Missing package file(s): $(($expected
 if([IO.File]::ReadAllText((Join-Path $root 'NexaTestBench.Mcp.v1')).Trim() -ne 'NexaTestBench.Mcp.v1'){throw 'Invalid MCP compatibility marker.'}
 $cliSmoke='NotRun'
 if($RunCliSmoke){
-    # The fixture list command is read-only and makes no device connection.
-    $info=[Diagnostics.ProcessStartInfo]::new()
-    $info.FileName=Join-Path $root 'NexaTestBench.Cli.exe'
-    $info.Arguments='"'+(Join-Path $root 'profiles/hcm-plc-tc-demo.json')+'" --list'
-    $info.WorkingDirectory=$root
-    $info.UseShellExecute=$false;$info.CreateNoWindow=$true
-    $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
-    $process=[Diagnostics.Process]::Start($info)
-    try{
-        $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
-        if(!$process.WaitForExit(30000)){$process.Kill();throw 'Packaged CLI smoke timed out.'}
-        $text=$stdout.GetAwaiter().GetResult()
-        $missing=@(1..6|Where-Object{$text -notmatch ('H0'+$_)})
-        if($process.ExitCode -ne 0 -or $missing.Count -ne 0) { throw 'Packaged CLI list did not verify all six HCM cases.' }
-        $cliSmoke='Passed'
-    }finally{$process.Dispose()}
+    # Both list commands are read-only; no device connection.
+    foreach ($fixture in @(
+        @{File='profiles/hcm-plc-tc-demo.json'; Cases=@(1..6)},
+        @{File='profiles/hcm-plc-tc-extended-demo.json'; Cases=@(7..15)}
+    )) {
+        $info=[Diagnostics.ProcessStartInfo]::new()
+        $info.FileName=Join-Path $root 'NexaTestBench.Cli.exe'
+        $info.Arguments='"'+(Join-Path $root $fixture.File)+'" --list'
+        $info.WorkingDirectory=$root
+        $info.UseShellExecute=$false;$info.CreateNoWindow=$true
+        $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
+        $process=[Diagnostics.Process]::Start($info)
+        try {
+            $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
+            if(!$process.WaitForExit(30000)){$process.Kill();throw 'Packaged CLI smoke timed out.'}
+            $text=$stdout.GetAwaiter().GetResult()
+            $missing=@($fixture.Cases|Where-Object{$text -notmatch ('\bH{0:00}\b' -f $_)})
+            if($process.ExitCode -ne 0 -or $missing.Count -ne 0){throw "Packaged CLI list did not verify required cases: $($fixture.File)"}
+        } finally {$process.Dispose()}
+    }
+    $cliSmoke='Passed'
 }
 [pscustomobject]@{status='Verified'; manifestSha256=$manifestHash; trust=$(if($ExpectedManifestSha256){'ExpectedDigestMatched'}else{'IntegrityOnly'}); fileCount=$seen.Count; bytes=$bytes; marker='NexaTestBench.Mcp.v1'; cliSmoke=$cliSmoke; requiredRuntime='Self-contained Windows x64; no .NET SDK required'; os=[Environment]::OSVersion.VersionString; processArchitecture=$env:PROCESSOR_ARCHITECTURE}
