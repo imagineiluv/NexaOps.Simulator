@@ -69,6 +69,8 @@ public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDispo
         set
         {
             if (_mode == value || !CanChangeSelection) return;
+            // 프로필이 바뀌어 목록이 새로 채워지면 화면이 잠깐 빈 값을 보낸다. 고를 수 있는 방식이 있으면 받지 않는다.
+            if (value is null && Modes.Count > 0) return;
             _mode = value;
             ResetGroupContext();
             _scenario = Scenarios.FirstOrDefault();

@@ -83,6 +83,30 @@ public sealed class EmulatorShellTests
         finally{Directory.Delete(folder,true);}
     });
     [Fact]
+    public void Choosing_a_profile_in_the_list_keeps_a_mode_and_its_scenarios()=>PreviewTests.OnSta(()=>
+    {
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+        try
+        {
+            var vm=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new Exception("No live link"),a=>a());
+            var window=new MainWindow(vm);window.SelectScenario();
+            var root=(FrameworkElement)window.Content;Arrange(root,1280,800);
+            ComboBox Named(string name)=>Descendants(root).OfType<ComboBox>().Single(box=>System.Windows.Automation.AutomationProperties.GetName(box)==name);
+            ComboBox profiles=Named("프로그램"),modes=Named("시험 방식");
+            Assert.True(vm.Profiles.Count>2);
+            foreach(var profile in vm.Profiles.Concat(vm.Profiles.Reverse()))
+            {
+                profiles.SelectedItem=profile;Arrange(root,1280,800);
+                Assert.Same(profile,vm.Profile);
+                Assert.True(vm.Mode is not null,$"{profile.Profile.Id}: 시험 방식이 비었습니다.");
+                Assert.Contains(vm.Mode,vm.Modes);Assert.Same(vm.Mode,modes.SelectedItem);
+                Assert.NotEmpty(vm.Scenarios);Assert.NotNull(vm.Scenario);
+            }
+            vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
+        }
+        finally{Directory.Delete(folder,true);}
+    });
+    [Fact]
     public void Editor_visual_reset_keeps_unapplied_property_input_and_clean_editor_renders()=>PreviewTests.OnSta(()=>
     {
         var sample=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json"));
