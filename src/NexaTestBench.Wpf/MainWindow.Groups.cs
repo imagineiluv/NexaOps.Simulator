@@ -14,6 +14,15 @@ public sealed class ScenarioSkippedConverter:IMultiValueConverter
         =>targetTypes.Select(_=>Binding.DoNothing).ToArray();
 }
 
+/// <summary>시나리오 카드에 붙일 마지막 판정. 시험한 적이 없으면 없다.</summary>
+public sealed class ScenarioMarkConverter:IMultiValueConverter
+{
+    public object? Convert(object[] values,Type targetType,object parameter,CultureInfo culture)
+        =>values.Length==2&&values[0] is string id&&values[1] is IReadOnlyDictionary<string,StateMark> marks?marks.GetValueOrDefault(id):null;
+    public object[] ConvertBack(object value,Type[] targetTypes,object parameter,CultureInfo culture)
+        =>targetTypes.Select(_=>Binding.DoNothing).ToArray();
+}
+
 public partial class MainWindow
 {
     private void ToggleBatchSkip(object sender,RoutedEventArgs e)

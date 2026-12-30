@@ -187,7 +187,7 @@ public sealed class WorkflowGroupTests
         Assert.Equal("SKIP 1개 (이 그룹 1개)",model.SkipSummary);
         window.Close();
     });
-    private static void Capture(FrameworkElement panel,string name)
+    internal static void Capture(FrameworkElement panel,string name)
     {
         var folder=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_GROUP_CAPTURE_DIR");
         if(string.IsNullOrWhiteSpace(folder))return;
@@ -196,13 +196,13 @@ public sealed class WorkflowGroupTests
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output=File.Create(Path.Combine(folder,name+".png"));encoder.Save(output);Assert.True(output.Length>1000);
     }
-    private static IEnumerable<DependencyObject> Visuals(DependencyObject source)
+    internal static IEnumerable<DependencyObject> Visuals(DependencyObject source)
     {
         yield return source;
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(source);i++)
             foreach(var child in Visuals(VisualTreeHelper.GetChild(source,i)))yield return child;
     }
-    private sealed class Fixture:IDisposable
+    internal sealed class Fixture:IDisposable
     {
         public string Folder{get;}=Directory.CreateTempSubdirectory("grouped-workflow-").FullName;
         public int Opened{get;private set;}
@@ -215,6 +215,6 @@ public sealed class WorkflowGroupTests
             Model=new BenchViewModel(profiles,Path.Combine(Folder,"data"),_=>{Opened++;throw new InvalidOperationException("skipped link must not open");},a=>a());
             Assert.True(Model.Open(file));
         }
-        public void Dispose(){Model.DisposeAsync().AsTask().GetAwaiter().GetResult();Directory.Delete(Folder,true);}
+        public void Dispose(){SynchronizationContext.SetSynchronizationContext(null);Model.DisposeAsync().AsTask().GetAwaiter().GetResult();Directory.Delete(Folder,true);}
     }
 }
