@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using NexaTestBench.Core;
@@ -14,7 +16,12 @@ public abstract class PlanChart : FrameworkElement
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty SelectedRowProperty = DependencyProperty.Register(nameof(SelectedRow), typeof(PlanRow), typeof(PlanChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-            (source,e)=>{if(source is SequenceChart chart && e.NewValue is PlanRow row)chart.Reveal(row);}));
+            (source,e)=>
+            {
+                // 그림에는 줄마다 요소가 없으므로 고른 단계를 차트의 상태로 읽어 준다.
+                AutomationProperties.SetItemStatus(source,(e.NewValue as PlanRow)?.Caption??"");
+                if(source is SequenceChart chart && e.NewValue is PlanRow row)chart.Reveal(row);
+            }));
 
     public ScenarioPlan? Plan { get => (ScenarioPlan?)GetValue(PlanProperty); set => SetValue(PlanProperty, value); }
     public IReadOnlyList<PlanRow> Rows { get => (IReadOnlyList<PlanRow>?)GetValue(RowsProperty) ?? []; set => SetValue(RowsProperty, value); }
@@ -38,11 +45,47 @@ public abstract class PlanChart : FrameworkElement
     }
 }
 
+/// <summary>참여자 사이의 흐름. 아래로 내려도 참여자 이름은 위에 남고, 방향키로 단계를 옮긴다.</summary>
 public sealed class SequenceChart : PlanChart
 {
     private const double Header = 52, RowHeight = 45, Side = 68;
     /// <summary>고른 줄의 바탕. 더 진하면 그 위의 판정 글자가 흐려져서, 고른 줄은 왼쪽의 막대로 알린다.</summary>
     internal const double HighlightOpacity = .06;
+    private readonly DrawingVisual _head = new();
+    private ScrollViewer? _viewport;
+
+    public SequenceChart()
+    {
+        AddVisualChild(_head);
+        // 전체를 두르는 기본 초점 표시 대신 고른 줄을 두른다.
+        Focusable = true;
+        FocusVisualStyle = null;
+        IsKeyboardFocusedChanged += (_, _) => InvalidateVisual();
+        _ = new HoverTip(this, TextAt);
+    }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _head : throw new ArgumentOutOfRangeException(nameof(index));
+
+    /// <summary>지금 보이는 맨 위. 참여자 이름은 여기에 그린다.</summary>
+    internal double HeaderTop => Math.Clamp(_viewport?.VerticalOffset ?? 0, 0, Math.Max(0, ActualHeight - Header));
+    private double LaneWidth => Math.Max(30, (ActualWidth - Side * 2) / Math.Max(1, Plan?.Participants.Count ?? 1));
+
+    private void Follow()
+    {
+        DependencyObject? above = VisualTreeHelper.GetParent(this);
+        while (above is not null and not ScrollViewer) above = VisualTreeHelper.GetParent(above);
+        if (!ReferenceEquals(above, _viewport))
+        {
+            if (_viewport is not null) _viewport.ScrollChanged -= Scrolled;
+            _viewport = above as ScrollViewer;
+            if (_viewport is not null) _viewport.ScrollChanged += Scrolled;
+        }
+        _head.Offset = new Vector(0, HeaderTop);
+    }
+
+    private void Scrolled(object sender, ScrollChangedEventArgs e) => _head.Offset = new Vector(0, HeaderTop);
+
     protected override Size MeasureOverride(Size availableSize) =>
         new(Math.Max(440, double.IsInfinity(availableSize.Width) ? 620 : availableSize.Width), Math.Max(Header + Rows.Count * RowHeight, 240));
 
@@ -50,18 +93,23 @@ public sealed class SequenceChart : PlanChart
     {
         base.OnRender(dc);
         dc.DrawRectangle(Surface, null, new Rect(RenderSize));
+        Follow();
+        using DrawingContext head = _head.RenderOpen();
         if (Plan is null) return;
         var participants = Plan.Participants;
         if (participants.Count == 0) return;
-        double laneWidth = Math.Max(30, (ActualWidth - Side * 2) / participants.Count);
+        double laneWidth = LaneWidth;
         var positions=participants.Select((part,index)=>(part.Id,index)).ToDictionary(item=>item.Id,item=>item.index);
         double X(string? id) => Side + (positions.GetValueOrDefault(id??"") + .5) * laneWidth;
         var thin = new Pen(Line, 1);
+        head.DrawRectangle(Surface, null, new Rect(0, 0, ActualWidth, Header));
+        head.DrawLine(thin, new Point(0, Header), new Point(ActualWidth, Header));
+        if (IsKeyboardFocused && SelectedRow is null) head.DrawRectangle(null, new Pen(Accent, 2), new Rect(1, 1, Math.Max(0, ActualWidth - 2), Header - 2));
         foreach (Participant participant in participants)
         {
             double x = X(participant.Id);
-            Label(dc, participant.Name, new Point(x-laneWidth*.45, 8), Ink, 13, laneWidth*.9,center:true);
-            Label(dc, Plan.Mode.Target.Contains(participant.Id) ? "시험 대상" : "테스터", new Point(x-laneWidth*.45, 28), Ink, 11, laneWidth*.9,center:true);
+            Label(head, participant.Name, new Point(x-laneWidth*.45, 8), Ink, 13, laneWidth*.9,center:true);
+            Label(head, RoleOf(participant), new Point(x-laneWidth*.45, 28), Quiet, 11, laneWidth*.9,center:true);
             dc.DrawLine(new Pen(Line, 1) { DashStyle = DashStyles.Dash }, new Point(x, Header), new Point(x, Header+Rows.Count*RowHeight));
         }
         foreach (PlanRow row in Rows)
@@ -93,8 +141,35 @@ public sealed class SequenceChart : PlanChart
                 Label(dc,row.Description,new Point(left+4,y+6),Ink,12,Math.Max(1,right-left-8));
             }
             bool judged = row.VerdictText.Length > 0;
+            if (IsKeyboardFocused && SelectedRow?.Index == row.Index)
+                dc.DrawRectangle(null, new Pen(Accent, 2), new Rect(1, y + 1, Math.Max(0, ActualWidth - 2), RowHeight - 2));
             Label(dc,judged ? row.VerdictText : row.Limit,new Point(ActualWidth-Side,y+12),judged && row.Verdict is "Pass" or "Fail" ? color : Quiet,11,Side-4);
         }
+    }
+
+    private string RoleOf(Participant participant) => Plan!.Mode.Target.Contains(participant.Id) ? "시험 대상" : "테스터";
+
+    /// <summary>그 자리의 풍선 도움말. 칸이 좁아 잘린 이름과 설명을 모두 적는다.</summary>
+    internal string? TextAt(Point at)
+    {
+        if (Plan is null || at.X < 0 || at.X > ActualWidth) return null;
+        if (at.Y < HeaderTop + Header)
+        {
+            int lane = (int)Math.Floor((at.X - Side) / LaneWidth);
+            return at.Y >= HeaderTop && lane >= 0 && lane < Plan.Participants.Count
+                ? $"{Plan.Participants[lane].Name} · {RoleOf(Plan.Participants[lane])}" + (Plan.Participants[lane].Sub is { Length: > 0 } sub ? $"\n{sub}" : "") : null;
+        }
+        if (RowAt(at) is not { } row) return null;
+        var lines = new List<string> { row.Caption, $"{row.Direction} · {row.KindText}", row.Step.Text };
+        if (row.Limit.Length > 0) lines.Add($"제한 시간: {row.Limit}");
+        if (row.VerdictText.Length > 0) lines.Add($"결과: {row.VerdictText}");
+        return string.Join('\n', lines.Where(line => !string.IsNullOrWhiteSpace(line)).Distinct());
+    }
+
+    private PlanRow? RowAt(Point at)
+    {
+        int row = (int)Math.Floor((at.Y - Header) / RowHeight);
+        return at.Y >= HeaderTop + Header && row >= 0 && row < Rows.Count ? Rows[row] : null;
     }
 
     private static void DrawArrow(DrawingContext dc, Brush color, double x,double y,int sign)
@@ -104,16 +179,42 @@ public sealed class SequenceChart : PlanChart
         dc.DrawLine(new Pen(color,1.6),new Point(tail,y+4),new Point(x,y));
     }
 
+    /// <summary>한 줄을 보일 때 필요한 자리. 위에 남는 참여자 이름이 줄을 가리지 않게 그만큼 위까지 넣는다.</summary>
+    internal Rect PlaceOf(PlanRow row) => new(0, (row.Number - 1) * RowHeight, ActualWidth, Header + RowHeight);
+
     internal void Reveal(PlanRow row)
     {
-        if(IsLoaded)BringIntoView(new Rect(0,Header+(row.Number-1)*RowHeight,ActualWidth,RowHeight));
+        if(IsLoaded)BringIntoView(PlaceOf(row));
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        int row = (int)Math.Floor((e.GetPosition(this).Y-Header)/RowHeight);
-        if (row >= 0 && row < Rows.Count) SetCurrentValue(SelectedRowProperty,Rows[row]);
+        Focus();
+        if (RowAt(e.GetPosition(this)) is { } row) SetCurrentValue(SelectedRowProperty,row);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        // 시험하는 동안에는 마우스와 같이 키로도 바꾸지 않는다.
+        if (e.Handled || !IsHitTestVisible || Keyboard.Modifiers != ModifierKeys.None || Next(e.Key) is not { } row) return;
+        SetCurrentValue(SelectedRowProperty, row);
+        e.Handled = true;
+    }
+
+    /// <summary>키를 눌렀을 때 고를 줄. 옮기는 키가 아니면 null.</summary>
+    internal PlanRow? Next(Key key)
+    {
+        if (Rows.Count == 0) return null;
+        int now = Rows.ToList().FindIndex(row => row.Index == SelectedRow?.Index);
+        int page = Math.Max(1, (int)(((_viewport?.ViewportHeight ?? 0) - Header) / RowHeight) - 1);
+        int? next = key switch
+        {
+            Key.Down => now + 1, Key.Up => now < 0 ? 0 : now - 1, Key.PageDown => now + page, Key.PageUp => now - page,
+            Key.Home => 0, Key.End => Rows.Count - 1, _ => null,
+        };
+        return next is int to ? Rows[Math.Clamp(to, 0, Rows.Count - 1)] : null;
     }
 }
 
