@@ -143,7 +143,8 @@ namespace NexaEmulator.Desktop
             _tagView.Filter = TagFilter;
             foreach (var grid in _gridLayouts.Values) grid.ApplySort();
             _workflowView = CollectionViewSource.GetDefaultView(_workflowRows);
-            _workflowView.Filter = item => item is WorkflowRow row && row.Matches(WorkflowSearchBox.Text);
+            _workflowView.Filter = item => item is WorkflowRow row && WorkflowGroupFilter.Accepts(row.Group) && row.Matches(WorkflowSearchBox.Text);
+            InitGroups();
             _workflowRows.CollectionChanged += (s, e) => ShowWorkflowCount();
 
             TriggerKindBox.ItemsSource = new[]
@@ -401,6 +402,7 @@ namespace NexaEmulator.Desktop
         {
             ShowEditor(null, null);
             _workflowRows.Clear();
+            ShowGroups();
             _tags.Clear();
             _devices.Clear();
             _commStats.Clear();

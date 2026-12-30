@@ -131,6 +131,12 @@ namespace NexaSimulator.Desktop.ViewModels
 
         public string Title => Name + (IsDirty ? " *" : string.Empty);
 
+        /// <summary>그룹 이름. 없거나 파일을 읽지 못했으면 null.</summary>
+        public string? Group => GroupChoice.Clean(Scenario?.Group);
+
+        /// <summary>읽지 못했거나, 고칠 곳이 있거나, 마지막 실행이 실패했는지.</summary>
+        public bool HasError => Error != null || Problems.Count > 0 || Tone == "danger";
+
         public string StartText
         {
             get
@@ -218,7 +224,7 @@ namespace NexaSimulator.Desktop.ViewModels
         private static string Clock(ScenarioRun run) =>
             (run.StartedAt + run.Elapsed).ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " (" + run.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "초)";
 
-        public void Refresh() => Changed(nameof(Title), nameof(StartText));
+        public void Refresh() => Changed(nameof(Title), nameof(StartText), nameof(Group));
     }
 
     /// <summary>단계 표의 한 줄.</summary>

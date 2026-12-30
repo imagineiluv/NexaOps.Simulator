@@ -1,0 +1,13 @@
+<UserControl x:Class="NexaOps.Common.Wpf.GroupFilter"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nexa="urn:nexaframework:design"
+             Focusable="False" Visibility="Collapsed">
+  <!-- 목록 위의 그룹 거르기. 그룹이 하나도 없으면 보이지 않는다. 두 제품이 같이 쓴다. -->
+  <StackPanel>
+    <ComboBox x:Name="GroupBox" AutomationProperties.Name="그룹 필터" ToolTip="고른 그룹만 목록에 표시. 숨은 것도 그대로 실행"
+              DisplayMemberPath="Text" SelectionChanged="OnSelected" />
+    <Button x:Name="HiddenErrorButton" nexa:Appearance.FillMode="Flat" HorizontalAlignment="Left" Padding="4,2" MinHeight="24" Margin="0,4,0,0" Visibility="Collapsed"
+            Foreground="{DynamicResource Nx.Danger}" Click="OnShowHidden" ToolTip="다른 그룹에 오류가 있음. 누르면 전체 표시" />
+  </StackPanel>
+</UserControl>

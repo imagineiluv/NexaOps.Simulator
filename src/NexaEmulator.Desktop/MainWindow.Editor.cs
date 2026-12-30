@@ -33,13 +33,14 @@ namespace NexaEmulator.Desktop
             try
             {
                 var open = model != null;
-                foreach (var element in new UIElement[] { WorkflowNameBox, DeleteWorkflowButton, CheckButton, SaveButton, RunButton, InspectorPanel, CanvasToolbar })
+                foreach (var element in new UIElement[] { WorkflowNameBox, WorkflowGroupPicker, DeleteWorkflowButton, CheckButton, SaveButton, RunButton, InspectorPanel, CanvasToolbar })
                     element.IsEnabled = open;
                 CanvasToolbar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
                 UpdateWorkflowPauseButton();
                 EmptyEditorText.Visibility = !open && _settingsPath != null ? Visibility.Visible : Visibility.Collapsed;
                 FlowCanvas.Model = model;
                 WorkflowNameBox.Text = model?.Name ?? string.Empty;
+                WorkflowGroupPicker.Group = model?.Group;
                 ShowTrigger();
                 ShowWorkflowInfo();
                 ShowSelectedNode();
@@ -90,7 +91,7 @@ namespace NexaEmulator.Desktop
             return true;
         }
 
-        private bool SaveEditing()
+        private bool SaveEditing(bool followGroup = true)
         {
             if (_editing is null || _editingPath is null) return false;
             CommitPendingEdits();
@@ -107,6 +108,7 @@ namespace NexaEmulator.Desktop
             _dirty = false;
             _history?.MarkSaved();
             ShowWorkflowInfo();
+            if (followGroup) FollowGroup(_editing);
             _device?.Engine?.Reload();
             var (_, errors) = _editing.Compile();
             if (errors.Count > 0)
@@ -119,6 +121,7 @@ namespace NexaEmulator.Desktop
         private void CommitPendingEdits()
         {
             if (!TagPicker.CommitFocused(Keyboard.FocusedElement as DependencyObject) && Keyboard.FocusedElement is TextBox box) box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            WorkflowGroupPicker.Commit();
             ApplyNodeLabel();
             ApplyTrigger();
         }

@@ -229,6 +229,11 @@ namespace NexaEmulator.Workflows
         private IReadOnlyDictionary<string, JsonElement> _graphExtensions = JsonValues.Empty;
         private IReadOnlyDictionary<string, JsonElement> _editorExtensions = JsonValues.Empty;
 
+        /// <summary>그룹 이름을 적는 자리: metadata.extensions["nexa.plcemu"].group.</summary>
+        internal const string GroupKey = "group";
+
+        private string? _group;
+
         public WorkflowModel(string id, string name)
         {
             Id = id;
@@ -240,6 +245,13 @@ namespace NexaEmulator.Workflows
         public string Name { get; set; }
 
         public string? Description { get; set; }
+
+        /// <summary>목록에서 묶어 볼 그룹 이름. 없으면 null. 실행에는 쓰지 않는다.</summary>
+        public string? Group
+        {
+            get => _group;
+            set => _group = GroupChoice.Clean(value);
+        }
 
         public TriggerSpec Trigger { get; set; } = new TriggerSpec();
 
@@ -313,6 +325,7 @@ namespace NexaEmulator.Workflows
             var model = new WorkflowModel(metadata?.Id ?? "workflow", metadata?.Name ?? metadata?.Id ?? "workflow")
             {
                 Description = metadata?.Description,
+                Group = GroupOf(metadata?.Extensions),
                 Trigger = TriggerSpec.FromExtensions(metadata?.Extensions),
                 _definitionExtensions = definition.Extensions ?? JsonValues.Empty,
                 _metadataExtensions = metadata?.Extensions ?? JsonValues.Empty,
@@ -345,6 +358,10 @@ namespace NexaEmulator.Workflows
             return model;
         }
 
+        private static string? GroupOf(IReadOnlyDictionary<string, JsonElement>? extensions) =>
+            extensions != null && extensions.TryGetValue(TriggerSpec.ExtensionKey, out var root) && root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty(GroupKey, out var group) && group.ValueKind == JsonValueKind.String ? group.GetString() : null;
+
         public WorkflowDefinition ToDefinition()
         {
             var nodes = Nodes.Select(n => new WorkflowNodeDefinition(
@@ -368,7 +385,7 @@ namespace NexaEmulator.Workflows
 
             return new WorkflowDefinition(
                 new WorkflowGraphDefinition(nodes, edges, _graphExtensions),
-                new WorkflowMetadata(Id, Name, string.IsNullOrWhiteSpace(Description) ? null : Description, null, Trigger.ToExtensions(_metadataExtensions)),
+                new WorkflowMetadata(Id, Name, string.IsNullOrWhiteSpace(Description) ? null : Description, null, Trigger.ToExtensions(_metadataExtensions, Group)),
                 new WorkflowEditorMetadata(editorNodes, new Dictionary<string, WorkflowEdgeEditorMetadata>(StringComparer.Ordinal), _editorExtensions),
                 _definitionExtensions);
         }
@@ -634,6 +651,7 @@ namespace NexaEmulator.Workflows
             Id = other.Id;
             Name = other.Name;
             Description = other.Description;
+            Group = other.Group;
             Trigger = other.Trigger;
             _definitionExtensions = other._definitionExtensions;
             _metadataExtensions = other._metadataExtensions;

@@ -1,0 +1,24 @@
+<UserControl x:Class="NexaOps.Common.Wpf.GroupPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+  <!-- 그룹을 고르거나 새 이름을 적는 칸. 비우면 그룹 없음. 두 제품이 같이 쓴다. -->
+  <Grid>
+    <ComboBox x:Name="NameBox" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="그룹"
+              ToolTip="그룹 선택 또는 새 이름 입력. 비우면 그룹 없음"
+              DropDownOpened="OnOpened" DropDownClosed="OnClosed" PreviewKeyDown="OnKey" LostKeyboardFocus="OnLostFocus" />
+    <TextBlock Text="그룹 없음" Margin="9,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource Nx.TextSubtle}">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Text, ElementName=NameBox}" Value="">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+  </Grid>
+</UserControl>

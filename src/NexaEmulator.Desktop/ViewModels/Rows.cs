@@ -189,6 +189,9 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public string Name => Entry.Name;
 
+        /// <summary>그룹 이름. 없거나 파일을 읽지 못했으면 null.</summary>
+        public string? Group => Entry.Model?.Group;
+
         public string Trigger => Entry.Trigger.Describe();
 
         public string Subtitle => Trigger + (_last.Length == 0 ? string.Empty : " · " + _last);
@@ -239,7 +242,7 @@ namespace NexaEmulator.Desktop.ViewModels
         public string PauseGlyph => _paused ? IconGlyphs.Play : IconGlyphs.Stop;
 
         /// <summary>
-        /// 목록에서 찾는 글에 맞는지. 띄어 쓴 낱말이 모두 이름, 파일 이름, 트리거, 노드가 쓰는 태그·항목·조건 가운데 어딘가에 있어야 한다(대소문자는 가리지 않는다).
+        /// 목록에서 찾는 글에 맞는지. 띄어 쓴 낱말이 모두 이름, 그룹, 파일 이름, 트리거, 노드가 쓰는 태그·항목·조건 가운데 어딘가에 있어야 한다(대소문자는 가리지 않는다).
         /// 빈 글에는 늘 맞는다.
         /// </summary>
         public bool Matches(string? text)
@@ -255,6 +258,7 @@ namespace NexaEmulator.Desktop.ViewModels
             // 값과 기록 글은 태그를 넣은 것({태그.항목})만 본다. 값 "1" 같은 것까지 보면 찾는 뜻이 없다.
             static string OnlyWithTags(string? text) => text != null && text.IndexOf('{') >= 0 ? text : string.Empty;
             yield return Name;
+            yield return Group ?? string.Empty;
             yield return System.IO.Path.GetFileNameWithoutExtension(Entry.FilePath);
             yield return Trigger;
             if (Entry.Trigger.Kind == TriggerKind.Write)

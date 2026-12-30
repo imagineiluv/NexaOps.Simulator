@@ -71,11 +71,12 @@
           <TextBlock x:Name="FolderText" Style="{StaticResource Nx.Muted}" Margin="10,1,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </DockPanel>
+      <common:GroupFilter x:Name="ScenarioGroupFilter" DockPanel.Dock="Top" Margin="0,0,0,8" />
       <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
-        <TextBox x:Name="FlowSearch" nexa:Appearance.Placeholder="이름으로 찾기…" AutomationProperties.Name="시나리오 검색" ToolTip="시나리오 이름 검색" Padding="28,6,8,6" TextChanged="OnFlowSearch" />
+        <TextBox x:Name="FlowSearch" nexa:Appearance.Placeholder="이름으로 찾기…" AutomationProperties.Name="시나리오 검색" ToolTip="시나리오 이름과 그룹 검색" Padding="28,6,8,6" TextChanged="OnFlowSearch" />
         <nexa:IconWidget Data="{x:Static nexa:Icons.Search}" Size="14" Margin="10,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Nx.TextSubtle}" IsHitTestVisible="False" />
       </Grid>
-      <ListBox x:Name="ScenarioList" AutomationProperties.Name="시나리오 목록" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+      <ListBox x:Name="ScenarioList" SelectionMode="Extended" AutomationProperties.Name="시나리오 목록" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                ItemContainerStyle="{DynamicResource SideListItem}" SelectionChanged="OnScenarioSelected" PreviewMouseRightButtonDown="OnGridRightButtonDown">
         <ListBox.ContextMenu>
           <ContextMenu Opened="OnScenarioMenuOpened">
@@ -87,6 +88,11 @@
             <MenuItem x:Name="StopMenuItem" Header="STOP" Click="OnStopOrResume" />
             <MenuItem x:Name="EnableMenuItem" Header="자동 시작 끄기" Click="OnToggleEnabled" />
             <Separator />
+            <MenuItem x:Name="SetGroupMenuItem" Header="그룹 정하기…" Click="OnSetGroup" ToolTip="Ctrl·Shift로 시나리오를 여러 개 고르면 한꺼번에 변경">
+              <MenuItem.Icon>
+                <nexa:IconWidget Data="{x:Static nexa:Icons.FolderOpen}" Size="14" />
+              </MenuItem.Icon>
+            </MenuItem>
             <MenuItem x:Name="CopyMenuItem" Header="복사" Click="OnCopy">
               <MenuItem.Icon>
                 <nexa:IconWidget Data="{x:Static nexa:Icons.Copy}" Size="14" />
@@ -103,6 +109,7 @@
           <DataTemplate>
             <StackPanel>
               <DockPanel>
+                <ContentPresenter DockPanel.Dock="Right" Content="{Binding Group}" ContentTemplate="{StaticResource GroupPill}" />
                 <nexa:IconWidget DockPanel.Dock="Left" Style="{StaticResource StateGlyph}" Data="{Binding Glyph, Converter={x:Static controls:SimulatorIcons.FromGlyph}}" Margin="0,0,6,0" />
                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" common:TrimmedToolTip.IsEnabled="True" />
               </DockPanel>
@@ -142,7 +149,10 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
               <nexa:ButtonWidget x:Name="DeleteButton" DockPanel.Dock="Right" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" Click="OnDelete" AutomationProperties.Name="고른 시나리오 삭제" ToolTip="고른 시나리오 삭제" />
               <nexa:ButtonWidget x:Name="CopyButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" Click="OnCopy" Margin="8,0,0,0" AutomationProperties.Name="고른 시나리오 복사" ToolTip="고른 시나리오 복사" />
-              <TextBox x:Name="NameBox" Style="{StaticResource Nx.TitleBox}" AutomationProperties.Name="시나리오 이름" TextChanged="OnNameChanged" HorizontalAlignment="Left" MinWidth="240" ToolTip="시나리오 이름(누르면 수정)" />
+              <common:ToolRowPanel KeepWidth="160">
+                <TextBox x:Name="NameBox" Style="{StaticResource Nx.TitleBox}" AutomationProperties.Name="시나리오 이름" TextChanged="OnNameChanged" HorizontalAlignment="Left" MinWidth="160" ToolTip="시나리오 이름(누르면 수정)" />
+                <common:GroupPicker x:Name="ScenarioGroupPicker" Width="130" HorizontalAlignment="Left" VerticalAlignment="Center" />
+              </common:ToolRowPanel>
             </DockPanel>
             <common:ToolRowPanel KeepWidth="140">
               <TextBlock x:Name="RunHint" Style="{StaticResource Nx.Muted}" Margin="7,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

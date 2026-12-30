@@ -35,6 +35,7 @@ namespace NexaEmulator.Desktop
             try
             {
                 Directory.CreateDirectory(engine.Folder);
+                made.Model.Group = WorkflowGroupFilter.NewGroup;
                 made.Model.Save(path);
                 engine.Reload();
                 WorkflowSearchBox.Clear(); // 새 카드가 걸러져 안 보이지 않게 한다.

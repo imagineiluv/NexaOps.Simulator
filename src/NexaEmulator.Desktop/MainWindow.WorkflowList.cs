@@ -24,10 +24,10 @@ namespace NexaEmulator.Desktop
             try
             {
                 _workflowRows.Clear();
-                var engine = _device?.Engine;
+                if (_device?.Engine is WorkflowEngine engine)
+                    foreach (var entry in engine.Workflows) _workflowRows.Add(new WorkflowRow(entry));
+                ShowGroups();
                 ShowWorkflowCount();
-                if (engine is null) return;
-                foreach (var entry in engine.Workflows) _workflowRows.Add(new WorkflowRow(entry));
                 WorkflowList.SelectedItem = _workflowRows.FirstOrDefault(r => PathEquals(r.Entry.FilePath, selectedPath));
             }
             finally
@@ -38,7 +38,9 @@ namespace NexaEmulator.Desktop
 
         // ── 목록에서 찾기
 
-        private void OnWorkflowSearchChanged(object sender, TextChangedEventArgs e)
+        private void OnWorkflowSearchChanged(object sender, TextChangedEventArgs e) => RefreshWorkflowList();
+
+        private void RefreshWorkflowList()
         {
             // 거르면 숨은 카드의 고르기가 풀린다. 열어 둔 워크플로우가 다시 보이면 다시 고른 것으로 둔다(열지는 않는다).
             var loading = _loading;
@@ -68,10 +70,12 @@ namespace NexaEmulator.Desktop
         {
             var text = WorkflowSearchBox.Text;
             var searching = text.Trim().Length > 0;
-            var shown = _workflowRows.Count(r => r.Matches(text));
+            var matching = _workflowRows.Where(r => r.Matches(text)).ToList();
+            var shown = matching.Count(r => WorkflowGroupFilter.Accepts(r.Group));
 
-            WorkflowCountText.Text = searching ? shown + " / " + _workflowRows.Count : string.Empty;
-            WorkflowEmptyText.Text = _workflowRows.Count == 0 ? "워크플로우 없음. +로 새로 만들기." : "맞는 워크플로우 없음";
+            WorkflowCountText.Text = searching ? shown + " / " + _workflowRows.Count(r => WorkflowGroupFilter.Accepts(r.Group)) : string.Empty;
+            WorkflowEmptyText.Text = _workflowRows.Count == 0 ? "워크플로우 없음. +로 새로 만들기."
+                : "맞는 워크플로우 없음" + (matching.Count > 0 ? ". 다른 그룹에 " + matching.Count + "개" : string.Empty);
             WorkflowEmptyText.Visibility = shown == 0 && _device?.Engine != null ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -115,7 +119,7 @@ namespace NexaEmulator.Desktop
             }
             while (File.Exists(Path.Combine(engine.Folder, id + ".workflow")));
 
-            var model = new WorkflowModel(id, "새 워크플로우 " + (number - 1));
+            var model = new WorkflowModel(id, "새 워크플로우 " + (number - 1)) { Group = WorkflowGroupFilter.NewGroup };
             model.AddNode(EmulatorNodeTypes.Find("log")!, 40, 40).Properties["message"] = JsonValues.String("시작");
             var path = Path.Combine(engine.Folder, id + ".workflow");
             model.Save(path);
@@ -217,8 +221,9 @@ namespace NexaEmulator.Desktop
         private void OnWorkflowListKeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key != Key.Delete || !(WorkflowList.SelectedItem is WorkflowRow row)) return;
-            DeleteWorkflow(row.Entry.FilePath);
             e.Handled = true;
+            if (WorkflowList.SelectedItems.Count > 1) SetStatus("삭제는 하나씩. 카드 하나만 선택 필요.");
+            else DeleteWorkflow(row.Entry.FilePath);
         }
 
         // 오른쪽 단추는 카드를 고르지(열지) 않고 메뉴만 연다. 열려 있는 편집을 건드리지 않는다.
