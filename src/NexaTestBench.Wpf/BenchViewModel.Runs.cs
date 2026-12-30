@@ -1,3 +1,4 @@
+using NexaFramework.Design;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 using NexaTestBench.Runs;
@@ -58,7 +59,7 @@ public sealed partial class BenchViewModel
         bool asked=false;
         if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
         {
-            if(!Confirm(plan.NeedsCaution ? plan.Mode.Caution! : "시험 시작 확인",StartText(plan)) ||
+            if(!AskStart(QuestionFor(plan)) ||
                !ReferenceEquals(Plan,plan) || !CanStart || _series&&_stopSeries) return false;
             asked=true;
         }
@@ -97,35 +98,40 @@ public sealed partial class BenchViewModel
         return run.Record.IsOver && persisted;
     }
 
-    private string StartText(ScenarioPlan plan)
+    internal StartQuestion QuestionFor(ScenarioPlan plan)
     {
-        var parts=new List<string>
-        {
-            $"{plan.Scenario.Id} {plan.Scenario.Name}",
-            "시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.",
-            "연결 대상: " + string.Join(", ",RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>$"{item.Setup.Link.Name} {item.Setup.Address}")),
-        };
-        if(plan.Scenario.Fresh)parts.Add("fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC 또는 SECS 설비 내부 상태를 초기화하지 않습니다. 시험 전 실제 준비 상태와 필요한 초기화를 별도로 확인하세요.");
-        if(plan.Scenario.Prep?.For(plan.Mode) is string prep) parts.Add($"시험 전 준비: {prep}");
+        var targets=RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>item.Setup).Select(setup=>
+            setup.Role==LinkRole.Listen?new StartItem(setup.Link.Name,setup.Address,"접속 대기"):
+            ReplayGuard.IsHere(setup.Host)?new StartItem(setup.Link.Name,setup.Address,"이 PC"):new StartItem(setup.Link.Name,setup.Address,"다른 PC",VisualTone.Warning)).ToArray();
+        // 신호와 메시지는 보내는 순서대로 한 목록에 둔다.
+        var sent=new List<StartItem>();
         foreach(Step step in plan.Visible.Select(index=>plan.Scenario.Steps[index]).Where(step=>ScenarioPlan.Sends(step,plan.Mode)))
         {
             if(step.Message is string message)
             {
                 MessageDefinition definition=plan.Profile.Messages[message];
-                parts.Add($"메시지: {message} {definition.Title} {string.Join(" · ",step.Examples(definition).Select(example=>$"{example.Name}={example.Value}"))}");
+                sent.Add(new(message,$"{definition.Title} {string.Join(" · ",step.Examples(definition).Select(example=>$"{example.Name}={example.Value}"))}".Trim(),"메시지",VisualTone.Info));
             }
-            if(step.Signal is string signal) parts.Add($"신호: {signal} {plan.Profile.Signals[signal]} {(step.On==true?"ON":"OFF")}");
+            if(step.Signal is string signal) sent.Add(new(signal,plan.Profile.Signals[signal],step.On==true?"ON":"OFF",step.On==true?VisualTone.Success:VisualTone.Neutral));
         }
+        var groups=new List<StartGroup>();
+        void Group(string label,params IReadOnlyList<StartItem> items) {if(items.Count>0)groups.Add(new(label,items));}
+        Group("연결 대상",targets);Group("보내는 순서",[..sent]);
+        if(plan.Scenario.Prep?.For(plan.Mode) is string prep) Group("시험 전 준비",new StartItem(prep));
+        var parts=new List<string>{"시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다."};
+        if(plan.Scenario.Fresh)parts.Add(FreshText+" 시험 전 실제 준비 상태와 필요한 초기화를 별도로 확인하세요.");
         if(plan.NeedsCaution) parts.Add(plan.ChecksSafety ? "송신 전 실제 PLC 안전 신호 재확인: "+string.Join(", ",plan.Profile.SafetyOn) : "프로필의 송신 전 PLC 안전 신호 확인이 설정되지 않았습니다.");
         if(plan.Scenario.Replay)
         {
-            parts.Add($"로그 재생 메시지/신호 수: {ReplayGuard.SentCount(plan)}");
+            Group("로그 재생",new StartItem($"메시지와 신호 {ReplayGuard.SentCount(plan)}개"));
             var away=ReplayGuard.Away(plan,RunLinks(plan).Select(item=>item.Setup)).ToArray();
             if(away.Length>0) parts.Add("다른 PC 재생 대상: "+string.Join(", ",away.Select(link=>link.Address))+". 실제 설비가 아닌지 확인하세요.");
         }
         parts.Add("설비 주변 안전 및 시험 대상을 확인했다면 진행하세요.");
-        return string.Join("\n",parts);
+        return new(plan.NeedsCaution?plan.Mode.Caution!:"시험 시작 확인",$"{plan.Scenario.Id} {plan.Scenario.Name}",plan.NeedsCaution?plan.Mode.Caution:null,groups,parts);
     }
+    /// <summary>시작할 때 연결을 새로 여는 시나리오(프로필의 fresh)에 붙는 주의.</summary>
+    private const string FreshText="시작할 때 TestBench의 연결을 끊고 새로 엽니다. 클라이언트, PLC, SECS 설비의 내부 상태는 초기화하지 않습니다.";
 
     private void UpdatedRun()
     {

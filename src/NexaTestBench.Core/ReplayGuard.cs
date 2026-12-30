@@ -21,5 +21,6 @@ public static class ReplayGuard
 
     private static bool IsAway(LinkSetup link) => link.Role is LinkRole.Dial or LinkRole.Join && !IsHere(link.Host);
 
-    private static bool IsHere(string host) => host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out IPAddress? address) && IPAddress.IsLoopback(address));
+    /// <summary>주소가 이 PC를 가리키는지. 모르는 이름은 다른 PC로 본다.</summary>
+    public static bool IsHere(string host) => host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out IPAddress? address) && IPAddress.IsLoopback(address));
 }

@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
         Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
+        Model.ConfirmStart = question=>ConfirmDialog.Ask(this,question);
         _clock.Tick+=(_,_)=>{if(Model.IsRunning)Model.NotifyRunState();Model.Pulse();};
         _clock.Start();
         Closing+=CloseWindow;
