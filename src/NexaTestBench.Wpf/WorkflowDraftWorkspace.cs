@@ -21,7 +21,7 @@ internal sealed class WorkflowDraftWorkspace
     {
         SourcePath=sourcePath is null?null:Path.GetFullPath(sourcePath);
         BundledFolder=Path.GetFullPath(bundledFolder);
-        Draft=ProfileDraft.Read(original)??throw new InvalidDataException("프로파일 JSON을 편집할 수 없습니다.");
+        Draft=ProfileDraft.Read(original)??throw new InvalidDataException("프로필 JSON을 편집할 수 없습니다.");
         if(SourcePath is not null&&!UnsafePath(SourcePath)&&File.Exists(SourcePath))
         {
             _sourceBytes=File.ReadAllBytes(SourcePath);
@@ -132,12 +132,12 @@ internal sealed class WorkflowDraftWorkspace
         try
         {
             path=Path.GetFullPath(path);
-            if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))return "프로파일은 JSON 파일이어야 합니다.";
-            if(IsBundled(path))return "설치된 기본 프로파일은 수정할 수 없습니다. 다른 이름으로 저장하세요.";
+            if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))return "프로필은 JSON 파일이어야 합니다.";
+            if(IsBundled(path))return "설치된 기본 프로필은 수정할 수 없습니다. 다른 이름으로 저장하세요.";
             if(UnsafePath(path)||UnsafePath(path+".bak"))return "링크 또는 바로가기 경로에는 저장할 수 없습니다.";
             var problems=Draft.Check();
             if(problems.Count>0)return string.Join("\n",problems.Select(problem=>problem.Text));
-            if(ProfileFile.Read(Draft.Written).Profile is null)return "프로파일 검증 실패.";
+            if(ProfileFile.Read(Draft.Written).Profile is null)return "프로필 검증 실패.";
             bool same=StringComparer.OrdinalIgnoreCase.Equals(SourcePath,path);
             byte[]? before=File.Exists(path)?File.ReadAllBytes(path):null;
             if(same&&(!_sourceMatches||!Equal(_sourceBytes,before)))return "원본 파일이 다른 곳에서 변경되었습니다. 다른 이름으로 저장하거나 다시 여세요.";
@@ -147,7 +147,7 @@ internal sealed class WorkflowDraftWorkspace
             byte[] content=Utf8.GetBytes(Draft.Written);
             using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {stream.Write(content);stream.Flush(true);}
-            if(ProfileFile.Open(temp).Profile is null)return "저장할 프로파일의 재검증 실패.";
+            if(ProfileFile.Open(temp).Profile is null)return "저장할 프로필의 재검증 실패.";
             if(UnsafePath(path)||UnsafePath(path+".bak")||!Equal(before,File.Exists(path)?File.ReadAllBytes(path):null))
                 return "저장 중 대상 파일이 변경되었습니다. 다시 시도하세요.";
             if(before is null)File.Move(temp,path);

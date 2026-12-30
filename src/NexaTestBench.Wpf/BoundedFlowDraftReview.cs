@@ -57,7 +57,7 @@ internal sealed class BoundedFlowDraftReview
         if (profileJson.Length > ScenarioFlowDraftCompiler.MaximumProfileBytes ||
             Encoding.UTF8.GetByteCount(profileJson) > ScenarioFlowDraftCompiler.MaximumProfileBytes)
         {
-            SourceProblems = ["원본 프로파일이 1 MiB 제한을 초과합니다."];
+            SourceProblems = ["원본 프로필이 1 MiB 제한을 초과합니다."];
             return;
         }
         SourceRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profileJson))).ToLowerInvariant();
@@ -69,14 +69,14 @@ internal sealed class BoundedFlowDraftReview
         }
         if (profile.FlowLocalOnly)
         {
-            SourceProblems = ["생성된 FLOW 초안이 아닌 원본 프로파일을 선택하세요."];
+            SourceProblems = ["생성된 FLOW 초안이 아닌 원본 프로필을 선택하세요."];
             return;
         }
         TestMode? mode = profile.Modes.FirstOrDefault(item => item.Id == modeId);
         Scenario? scenario = mode is null ? null : profile.ScenariosOf(mode).FirstOrDefault(item => item.Id == scenarioId);
         if (mode is null || scenario is null)
         {
-            SourceProblems = ["선택한 시험 모드 또는 시나리오가 원본 프로파일과 일치하지 않습니다."];
+            SourceProblems = ["선택한 시험 방식 또는 시나리오가 원본 프로필과 일치하지 않습니다."];
             return;
         }
         SourceTitle = $"{profile.Name} · {mode.Name} ({mode.Id}) · {scenario.Name} ({scenario.Id})";

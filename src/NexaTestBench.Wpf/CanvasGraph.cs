@@ -74,7 +74,7 @@ public sealed class CanvasGraph
     {
         string first=kind.Split(" · ")[0],rest=kind[first.Length..];
         if(Enum.TryParse<StepKind>(first,out var known))return(known,StepText.ShortKindOf(known)+rest);
-        return(null,first switch{"Hidden"=>"이 모드에서 제외","Draft"=>"초안",_=>first}+rest);
+        return(null,first switch{"Hidden"=>"이 방식에서 제외","Draft"=>"초안",_=>first}+rest);
     }
     internal static string RowSummary(PlanRow row)=>$"{row.Direction} | {row.KindText}"+(row.ActualStep is null?"":" | "+row.VerdictText);
     /// <summary>카드 폭에 한 줄로 들어가는 짧은 말. 판정하지 않는 단계는 그 사실을 꼭 적는다.</summary>

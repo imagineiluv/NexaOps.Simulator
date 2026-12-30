@@ -112,7 +112,7 @@ public sealed class SharedCanvasTests
             new WorkflowCard(2,"C","SECS","equipment","2","Hidden","",false,false),
             new WorkflowCard(3,"D","LOCAL","equipment","3","Draft","",null,false)]).Nodes;
         Assert.Equal(["사람 확인","PLC 쓰기","SECS 수신","표시"],nodes.Select(node=>node.DisplayName));
-        Assert.Equal(["equipment | 사람 판정 · SKIP 요청 (미확인) | 0.5초","equipment | 송신 | 1초","equipment | 이 모드에서 제외 | 2초","equipment | 초안 | 3초"],nodes.Select(node=>node.Summary()));
+        Assert.Equal(["equipment | 사람 판정 · SKIP 요청 (미확인) | 0.5초","equipment | 송신 | 1초","equipment | 이 방식에서 제외 | 2초","equipment | 초안 | 3초"],nodes.Select(node=>node.Summary()));
     }
     [Fact]
     public void Draft_canvas_retains_hidden_steps_but_edges_follow_only_mode_visible_order()=>PreviewTests.OnSta(()=>
