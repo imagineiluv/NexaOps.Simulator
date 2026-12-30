@@ -1687,6 +1687,8 @@ claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simu
 
 ## 레포 구조
 
+폴더 사이의 방향은 [docs/folder-directions.md](docs/folder-directions.md)에 적었다.
+
 | 경로 | 내용 |
 | --- | --- |
 | `src/NexaEmulator.Core` | PLC 에뮬레이터의 로직: 설정, MAP·IOConfig 읽기, 장치(MC 서버), 워크플로우 노드·트리거·실행, 기대 시험·통신 기록 재생·부하 시험(`Testing`), 원격 제어, MC 클라이언트, 에이전트용 MCP 서버(`Mcp`) |
