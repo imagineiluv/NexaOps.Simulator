@@ -69,6 +69,8 @@ internal abstract class SocketLink(LinkSetup setup) : LinkConnection(setup)
         }
     }
 
+    protected virtual void Listening() { }
+
     private async Task ListenAsync(CancellationToken stop)
     {
         if (!IPAddress.TryParse(Host, out _) && Host != "localhost")
@@ -92,6 +94,7 @@ internal abstract class SocketLink(LinkSetup setup) : LinkConnection(setup)
             return;
         }
 
+        Listening();
         WaitForPeer(stop);
         try
         {
