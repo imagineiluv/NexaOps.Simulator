@@ -283,14 +283,17 @@
               <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0" Padding="10,6"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsAnswering}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding CanFinish}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding CanMiss}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
                 <StackPanel>
                   <TextBlock Text="{Binding SelectedRow.Step.Ask}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,2,0,4"/>
-                  <TextBox x:Name="AnswerNote" IsEnabled="{Binding IsAnswering}" AutomationProperties.Name="판정 메모" MinHeight="30" ToolTip="판정 메모"/>
-                  <WrapPanel>
-                    <nexa:ButtonWidget Icon="{x:Static nexa:Icons.Check}" Content="1 맞음" Click="AnswerPass" IsEnabled="{Binding IsAnswering}"/>
-                    <nexa:ButtonWidget Icon="{x:Static nexa:Icons.Close}" Content="2 다름" Click="AnswerFail" IsEnabled="{Binding IsAnswering}"/>
-                    <nexa:ButtonWidget Icon="{x:Static local:BenchIcons.Help}" Content="3 확인 못 함" Click="AnswerUnknown" IsEnabled="{Binding IsAnswering}"/>
-                    <nexa:ButtonWidget Icon="{x:Static nexa:Icons.Check}" Content="완료" Click="FinishStep" IsEnabled="{Binding CanFinish}"/>
-                    <nexa:ButtonWidget Icon="{x:Static nexa:Icons.Close}" Content="오지 않음" Click="MissStep" IsEnabled="{Binding CanMiss}"/>
-                  </WrapPanel>
+                  <!-- 지금 누를 수 있는 단추만 보인다. 맞음과 다름은 색, 아이콘, 자리로 갈라 잘못 누르지 않게 한다. -->
+                  <StackPanel x:Name="AnswerChoices" Visibility="{Binding IsAnswering,Converter={StaticResource ShowIfTrue}}">
+                    <TextBox x:Name="AnswerNote" nexa:Appearance.Placeholder="판정 메모" IsEnabled="{Binding IsAnswering}" AutomationProperties.Name="판정 메모" MinHeight="30" ToolTip="판정 메모"/>
+                    <UniformGrid Columns="2" Margin="0,4,0,0">
+                      <nexa:ButtonWidget x:Name="PassButton" Icon="{x:Static nexa:Icons.Check}" Content="1 맞음" Click="AnswerPass" IsEnabled="{Binding IsAnswering}" MinHeight="40" Margin="0,0,3,0" Foreground="{DynamicResource {x:Static nexa:ThemeKeys.SuccessText}}" BorderBrush="{DynamicResource {x:Static nexa:ThemeKeys.SuccessText}}" Background="{DynamicResource {x:Static nexa:ThemeKeys.SuccessSoft}}"/>
+                      <nexa:ButtonWidget x:Name="FailButton" Icon="{x:Static nexa:Icons.Close}" Content="2 다름" Click="AnswerFail" IsEnabled="{Binding IsAnswering}" MinHeight="40" Margin="3,0,0,0" Foreground="{DynamicResource {x:Static nexa:ThemeKeys.DangerText}}" BorderBrush="{DynamicResource {x:Static nexa:ThemeKeys.DangerText}}" Background="{DynamicResource {x:Static nexa:ThemeKeys.DangerSoft}}"/>
+                    </UniformGrid>
+                    <nexa:ButtonWidget x:Name="UnknownButton" Icon="{x:Static local:BenchIcons.Help}" Content="3 확인 못 함" Click="AnswerUnknown" IsEnabled="{Binding IsAnswering}" Margin="0,6,0,0"/>
+                  </StackPanel>
+                  <nexa:ButtonWidget x:Name="FinishButton" Icon="{x:Static nexa:Icons.Check}" Content="완료" Click="FinishStep" IsEnabled="{Binding CanFinish}" Visibility="{Binding CanFinish,Converter={StaticResource ShowIfTrue}}" MinHeight="40" Margin="0,4,0,0"/>
+                  <nexa:ButtonWidget x:Name="MissButton" Icon="{x:Static nexa:Icons.Close}" Content="오지 않음" Click="MissStep" IsEnabled="{Binding CanMiss}" Visibility="{Binding CanMiss,Converter={StaticResource ShowIfTrue}}" MinHeight="40" Margin="0,4,0,0"/>
                 </StackPanel>
               </Border>
               <TabControl x:Name="InspectorTabs" Style="{DynamicResource Nx.TabsFill}">
