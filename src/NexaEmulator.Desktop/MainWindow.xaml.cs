@@ -121,6 +121,9 @@ namespace NexaEmulator.Desktop
                 ThemeManager.ApplyTitleBar(this);
                 ScreenFit.Apply(this);
             };
+            WindowPlace.Restore(this, _layout, "window");
+            // 닫힌 뒤에는 크기를 알 수 없다.
+            Closing += (s, e) => WindowPlace.Save(this, _layout, "window");
 
             DeviceList.ItemsSource = _devices;
             WorkflowList.ItemsSource = _workflowRows;
@@ -129,8 +132,8 @@ namespace NexaEmulator.Desktop
             WatchGrid.ItemsSource = _watch;
             CommGrid.ItemsSource = _comm;
             PropertyItems.ItemsSource = _properties;
-            _notices.Changed += (s, e) => UpdateNoticeBadge();
-            NoticeBar.ActionCommand = new RelayCommand(OpenNotices);
+            Notices.Cleared += (s, e) => NoticeBar.Close();
+            NoticeBar.ActionCommand = new RelayCommand(Notices.Open);
             NodeTypeList.ItemsSource = EmulatorNodeTypes.All.Select(t => new NodeTypeChoice(t)).ToList();
 
             _commView = CollectionViewSource.GetDefaultView(_comm);
@@ -138,6 +141,7 @@ namespace NexaEmulator.Desktop
             _commView.CollectionChanged += (s, e) => ShowCommEmpty();
             _tagView = CollectionViewSource.GetDefaultView(_tags);
             _tagView.Filter = TagFilter;
+            foreach (var grid in _gridLayouts.Values) grid.ApplySort();
             _workflowView = CollectionViewSource.GetDefaultView(_workflowRows);
             _workflowView.Filter = item => item is WorkflowRow row && row.Matches(WorkflowSearchBox.Text);
             _workflowRows.CollectionChanged += (s, e) => ShowWorkflowCount();
@@ -249,7 +253,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex)
             {
                 if (_host is null) ReleaseGuard(); // 아무것도 돌지 않으니 다른 쪽이 띄울 수 있게 한다.
-                Notify(NoticeLevel.Error, "장치 시작 실패", ex.Message);
+                Notify(NoticeLevel.Error, "장치 시작 실패", ErrorText.Of(ex));
             }
             finally
             {
@@ -293,7 +297,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex)
             {
-                Notify(NoticeLevel.Error, "설정 읽기 실패: " + Path.GetFileName(settingsPath), ex.Message);
+                Notify(NoticeLevel.Error, "설정 읽기 실패: " + Path.GetFileName(settingsPath), ErrorText.Of(ex));
                 return;
             }
 

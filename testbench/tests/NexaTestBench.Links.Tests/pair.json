@@ -1,0 +1,30 @@
+{
+ "schema":"nexa-scenario/0.1","id":"pair","name":"양쪽 역할 시험",
+ "participants":[{"id":"a","name":"A"},{"id":"b","name":"B"}],
+ "modes":[
+  {"id":"wait","name":"기다리는 쪽","target":["a"],"hide":[],"caution":false},
+  {"id":"dial","name":"접속하는 쪽","target":["b"],"hide":[],"caution":false}
+ ],
+ "links":[
+  {"id":"frame","name":"명령","client":"a","server":"b","kind":"tcp","address":"127.0.0.1:1","options":[["접속 제한","2","초"],["응답 제한","2","초"]]},
+  {"id":"json","name":"작업","client":"a","server":"b","kind":"tcp","address":"127.0.0.1:2"},
+  {"id":"plc","name":"신호","client":"a","server":"b","kind":"mc3e","signals":true,"address":"127.0.0.1:3","options":[["응답 제한","2","초"],["읽는 주기","0.02","초"]]},
+  {"id":"hsms","name":"보고","client":"a","server":"b","kind":"hsms","address":"127.0.0.1:4","options":[["세션 번호","7"],["T3","2","초"],["T5","0.2","초"],["T6","2","초"],["T7","2","초"],["T8","2","초"]]}
+ ],
+ "signals":{"Ready":"M100","Start":"M101","Far":"M400","Door":"X1F"},
+ "signalsOn":["Ready","Door"],
+ "messages":{
+  "RGET":{"kind":"frame","title":"꺼내기","fields":["번호","곳"],"replyFields":["번호","표시"]},
+  "JOB":{"kind":"json","title":"작업"},
+  "S6F11":{"kind":"secs","title":"보고","body":["CEID:U4"]}
+ },
+ "scenarios":[
+  {"id":"P01","name":"주고받기","steps":[
+   {"t":0,"from":"a","to":"b","link":"frame","msg":"RGET","frame":{"dir":"REQ","result":0,"body":"C-1|P01"},"text":"명령","expect":"맞음"},
+   {"t":1,"from":"b","to":"a","reply":true,"link":"frame","msg":"RGET","frame":{"dir":"REP","result":48,"body":"C-1|ACK"},"text":"답","expect":"맞음"},
+   {"t":2,"from":"a","to":"b","link":"json","msg":"JOB","json":{"id":"J-1"},"text":"작업","expect":"맞음"},
+   {"t":3,"from":"a","to":"b","link":"hsms","msg":"S6F11","items":[["CEID","1"]],"text":"보고","expect":"맞음"},
+   {"t":4,"from":"b","to":"a","sig":"Start","on":true,"text":"신호","expect":"맞음"}
+  ]}
+ ]
+}

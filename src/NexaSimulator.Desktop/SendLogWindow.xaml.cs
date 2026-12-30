@@ -12,6 +12,7 @@ using NexaGEM.Abstractions;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Secs;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -334,7 +335,7 @@ namespace NexaSimulator.Desktop
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException ||
                                        ex is System.Text.Json.JsonException || ex is InvalidOperationException)
             {
-                _summary = "영속 이력 조회 실패: " + ex.Message;
+                _summary = "영속 이력 조회 실패: " + ErrorText.Of(ex);
                 ShowState();
             }
         }
@@ -491,7 +492,7 @@ namespace NexaSimulator.Desktop
                         throw new FormatException(r.Row.SxFy + " 변환값이 원래 메시지 정의와 맞지 않음.");
                 }
             }
-            catch (FormatException ex) { _summary = ex.Message; ShowState(); return null; }
+            catch (FormatException ex) { _summary = ErrorText.Of(ex); ShowState(); return null; }
             _summary = null;
             ShowState();
             return plan;
@@ -914,7 +915,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
             {
-                ChangeSummary.Text = "저장 실패 · " + ex.Message;
+                ChangeSummary.Text = "저장 실패 · " + ErrorText.Of(ex);
             }
         }
 

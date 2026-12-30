@@ -1,3 +1,4 @@
+using NexaOps.Common;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -418,9 +419,9 @@ namespace NexaSimulator.Secs
         {
             if (ErrorReply(ex) is string error) return error + " 오류 응답 받음.";
             if (ex is SecsTimeoutException timeout && !string.IsNullOrEmpty(timeout.TimerName)) return timeout.TimerName + " 시간 초과.";
-            if (ex is SecsException && ex.InnerException is SocketException socket) return socket.Message;
+            if (ex is SecsException && ex.InnerException is SocketException socket) return ErrorText.Of(socket);
             if (ex is AggregateException many && many.InnerException is not null) return Explain(many.InnerException);
-            return ex.Message;
+            return ErrorText.Of(ex);
         }
 
         /// <inheritdoc />
@@ -590,7 +591,7 @@ namespace NexaSimulator.Secs
                 catch (Exception ex) when (ex is ObjectDisposedException || ex is SocketException || ex is InvalidOperationException)
                 {
                     stop.ThrowIfCancellationRequested();
-                    throw new IOException(ex.Message, ex);
+                    throw new IOException(ErrorText.Of(ex), ex);
                 }
                 finally
                 {
@@ -608,7 +609,7 @@ namespace NexaSimulator.Secs
                 {
                     client.Close();
                     stop.ThrowIfCancellationRequested();
-                    throw new IOException(ex.Message, ex);
+                    throw new IOException(ErrorText.Of(ex), ex);
                 }
             }
 

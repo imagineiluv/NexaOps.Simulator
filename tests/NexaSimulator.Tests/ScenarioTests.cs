@@ -702,7 +702,7 @@ namespace NexaSimulator.Tests
             var run = pair.Engine.Start(pair.Engine.Scenarios[0])!;
             await Within(run.Completion);
             Assert.Equal(pass ? ScenarioRunState.Done : ScenarioRunState.Failed, run.State);
-            if (expected == 1) Assert.Contains("process completion not verified", pair.Steps.Single());
+            if (expected == 1) Assert.Contains("처리가 끝났는지는 확인하지 않음", pair.Steps.Single());
         }
 
         // ── 콘솔 ────────────────────────────────────────────────

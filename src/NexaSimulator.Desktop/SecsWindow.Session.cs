@@ -52,8 +52,16 @@ namespace NexaSimulator.Desktop
         /// <summary>연결을 시작했는지(기다리는 중도 참).</summary>
         public bool IsStarted => _session is not null;
 
-        /// <summary>주고받은 메시지 목록의 줄 수.</summary>
-        public int LiveCount => _live.Count;
+        /// <summary>주고받은 메시지 목록의 메시지 수. 연결이 끊긴 줄은 세지 않는다.</summary>
+        public int LiveCount => _live.Count(r => !r.IsEvent);
+
+        private List<LogEntry> LiveEntries() => _live.Where(r => !r.IsEvent).Select(r => r.Entry).ToList();
+
+        /// <summary>사람이 "끊기"를 눌러 끊기를 기다리는 중인지. 그렇게 끊긴 것은 경고하지 않는다.</summary>
+        private bool _dropping;
+
+        /// <summary>연결이 끊겼다고 막대에 띄운 글. 다시 연결되면 막대를 닫는다.</summary>
+        private string? _lostTitle;
 
         private void InitSession()
         {
@@ -165,6 +173,7 @@ namespace NexaSimulator.Desktop
         /// <summary>칸에 적힌 설정으로 연결을 시작한다. 설정이 틀리면 알리고 거짓을 돌려준다.</summary>
         public bool StartSession()
         {
+            if (IsEditOnly) { Notify(NoticeLevel.Warning, "편집 전용 모드: 연결 불가"); return false; }
             if (_session is not null) return true;
             SecsSessionSettings settings;
             try
@@ -173,7 +182,7 @@ namespace NexaSimulator.Desktop
             }
             catch (ArgumentException ex)
             {
-                Notify(NoticeLevel.Error, "연결 설정 확인 필요.", ex.Message);
+                Notify(NoticeLevel.Error, "연결 설정 확인 필요.", ErrorText.Of(ex));
                 return false;
             }
 
@@ -226,6 +235,7 @@ namespace NexaSimulator.Desktop
             _session = session;
             _connected = false;
             _stateText = string.Empty;
+            _dropping = false;
             _toldDifferent.Clear();
             _doubt = null;
             NoticeBar.Close();
@@ -290,6 +300,7 @@ namespace NexaSimulator.Desktop
             // 연결된 채로 오는 말은 문제 보고다(S1F13에 답이 없다, 자동으로 답하지 못했다).
             var problem = connected && _connected;
             var changed = connected != _connected;
+            var lost = changed && !connected;
             _connected = connected;
             if (changed)
             {
@@ -306,6 +317,19 @@ namespace NexaSimulator.Desktop
             if (text == _stateText && !changed) return;
             _stateText = text;
             ShowState();
+            if (lost)
+            {
+                AddRow(SecsLogRow.ForDisconnect(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), text));
+                _lostTitle = _dropping ? null : text;
+                if (_dropping) Notify(NoticeLevel.Info, text);
+                else NotifyLink(NoticeLevel.Warning, text);
+                _dropping = false;
+                return;
+            }
+
+            // 다시 연결됐는데 끊겼다는 막대가 남아 있으면 지금 끊긴 것으로 보인다. 목록에는 그대로 있다.
+            if (connected && _lostTitle is not null && NoticeBar.IsOpen && NoticeBar.Title == _lostTitle) NoticeBar.Close();
+            if (connected) _lostTitle = null;
             Notify(text.StartsWith("포트 ", StringComparison.Ordinal) ? NoticeLevel.Warning : NoticeLevel.Info, text);
         }
 
@@ -313,12 +337,17 @@ namespace NexaSimulator.Desktop
         {
             var started = _session is not null;
             foreach (var box in new Control[] { RoleBox, ModeBox, AddressBox, PortBox, DeviceIdBox, T3Box, T5Box, T6Box, T7Box, T8Box, LinkTestBox, S1F13Box })
-                box.IsEnabled = !started;
+                box.IsEnabled = !started && !IsEditOnly;
+            ConnectButton.IsEnabled = !IsEditOnly;
+            if (IsEditOnly)
+                foreach (var box in new Control[] { AutoReplyBox, ReplyDelayBox, ReplyFaultBox, HoldSelectBox }) box.IsEnabled = false;
 
             ConnectText.Text = started ? "연결 중지" : "연결 시작";
             ConnectIcon.Data = Controls.SimulatorIcons.Of(started ? "\uE71A" : "\uE768");
+            if (IsEditOnly) ConnectText.Text = "연결 차단";
             System.Windows.Automation.AutomationProperties.SetName(ConnectButton, ConnectText.Text);
             StateText.Text = !started ? "연결 안 함" : _connected ? "연결됨" : "연결 중";
+            if (IsEditOnly) StateText.Text = "편집 전용";
             StateText.Tone = !started ? VisualTone.Neutral : _connected ? VisualTone.Success : VisualTone.Warning;
             StateDot.SetResourceReference(Shape.FillProperty, !started ? "Nx.TextSubtle" : _connected ? "Nx.Success" : "Nx.Warning");
             DropButton.IsEnabled = started && _connected;
@@ -333,7 +362,7 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>옆 칸이 이보다 낮으면 연결 설정을 스스로 접어 메시지 목록에 자리를 준다.</summary>
-        private const double RoomySideHeight = 560;
+        private const double RoomySideHeight = 584;
 
         /// <summary>사람이 연결 설정을 펴거나 접은 것. 건드리지 않았으면 null이고 창 높이를 따른다.</summary>
         private bool? _linkOpen;
@@ -341,7 +370,8 @@ namespace NexaSimulator.Desktop
         /// <summary>연결 설정 칸을 펴고 접는다. 연결하는 동안에는 바꿀 수 없으므로 늘 접는다(위의 요약 두 줄이 대신 보인다).</summary>
         private void ShowLinkFields()
         {
-            var open = _session is null && (_linkOpen ?? (SidePanel.ActualHeight <= 0 || SidePanel.ActualHeight >= RoomySideHeight));
+            var open = _session is null && (_linkOpen ?? (SideScroll.ActualHeight <= 0 || SideScroll.ActualHeight >= RoomySideHeight));
+            SidePanel.MinHeight = open ? 640 : 440; // 이보다 낮으면 옆 칸을 스크롤한다. 메시지 목록은 늘 몇 줄 보인다.
             LinkFoldBox.IsChecked = open;
             LinkFoldBox.Visibility = _session is null ? Visibility.Visible : Visibility.Collapsed;
             ConnectionFields.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -423,8 +453,8 @@ namespace NexaSimulator.Desktop
             }
             catch (SmdException ex)
             {
-                ShowEditorError(ex.Message);
-                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", ex.Message);
+                ShowEditorError(ErrorText.Of(ex));
+                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", ErrorText.Of(ex));
                 return;
             }
 
@@ -471,7 +501,7 @@ namespace NexaSimulator.Desktop
             }
             catch (InvalidOperationException ex)
             {
-                Notify(NoticeLevel.Warning, what + " 보내지 못함.", ex.Message);
+                Notify(NoticeLevel.Warning, what + " 보내지 못함.", ErrorText.Of(ex));
             }
             catch (OperationCanceledException)
             {
@@ -541,7 +571,12 @@ namespace NexaSimulator.Desktop
         private void OnMoreChanged(object sender, RoutedEventArgs e) => ShowMore();
 
         /// <summary>덜 쓰는 설정(타이머, 통신 이상 흉내)을 펴거나 접는다.</summary>
-        private void ShowMore() => MorePanel.Visibility = MoreBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        private void ShowMore()
+        {
+            var open = MoreBox.IsChecked == true;
+            MorePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            SimulatorBody.MinHeight = open ? 780 : 560;
+        }
 
         /// <summary>켜 둔 통신 이상을 칩으로 보인다. 설정을 접어 두어도 켜져 있는 것을 잊지 않게 한다.</summary>
         private void ShowFaultChips()
@@ -572,7 +607,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
             {
-                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못함.", ex.Message);
+                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못함.", ErrorText.Of(ex));
             }
         }
 
@@ -582,6 +617,7 @@ namespace NexaSimulator.Desktop
         public bool DropConnection()
         {
             if (_session?.Drop() != true) return false;
+            _dropping = true;
             Notify(NoticeLevel.Info, "연결 끊음. 중지한 것은 아니라 곧 다시 연결.");
             return true;
         }
@@ -594,7 +630,7 @@ namespace NexaSimulator.Desktop
             var readable = row is not null && row.Entry.Problem is null;
             ResendButton.IsEnabled = readable && _session is not null && _connected;
             LiveToSmdButton.IsEnabled = readable;
-            LiveToScenarioButton.IsEnabled = LiveGrid.SelectedItems.Count > 0;
+            LiveToScenarioButton.IsEnabled = LiveGrid.SelectedItems.OfType<SecsLogRow>().Any(r => !r.IsEvent);
         }
 
         private void OnLiveMenuOpened(object sender, RoutedEventArgs e)
@@ -602,7 +638,7 @@ namespace NexaSimulator.Desktop
             ResendMenuItem.IsEnabled = ResendButton.IsEnabled;
             LiveToSmdMenuItem.IsEnabled = LiveToSmdButton.IsEnabled;
             LiveToScenarioMenuItem.IsEnabled = LiveToScenarioButton.IsEnabled;
-            LiveToViewerMenuItem.IsEnabled = _live.Count > 0;
+            LiveToViewerMenuItem.IsEnabled = LiveCount > 0;
         }
 
         private async void OnResend(object sender, RoutedEventArgs e) => await ResendSelectedAsync();
@@ -689,6 +725,11 @@ namespace NexaSimulator.Desktop
                 }
             }
 
+            AddRow(row);
+        }
+
+        private void AddRow(SecsLogRow row)
+        {
             // 맨 아래를 보고 있을 때만 따라 내려간다. 위의 줄이나 여러 줄을 골라 두었으면 그대로 둔다.
             var follow = LiveGrid.SelectedItem is null || (LiveGrid.SelectedItems.Count == 1 && ReferenceEquals(LiveGrid.SelectedItem, _live.LastOrDefault()));
             _live.Add(row);
@@ -739,13 +780,13 @@ namespace NexaSimulator.Desktop
 
         private void OnLiveToViewer(object sender, RoutedEventArgs e)
         {
-            if (_live.Count == 0)
+            if (LiveCount == 0)
             {
                 Notify(NoticeLevel.Info, "보낼 메시지 없음. 연결해 메시지를 주고받은 뒤 다시 누르기.");
                 return;
             }
 
-            ShowViewerEntries(_live.Select(r => r.Entry).ToList(), "주고받은 메시지", _session?.Settings.Role ?? SelectedRole());
+            ShowViewerEntries(LiveEntries(), "주고받은 메시지", _session?.Settings.Role ?? SelectedRole());
             Tabs.SelectedItem = ViewerTab;
         }
     }

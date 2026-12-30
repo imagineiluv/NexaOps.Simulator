@@ -390,19 +390,19 @@ namespace NexaSimulator.Scenarios
 
             if (reply != null && AckReceipt.Name(reply.Stream, reply.Function) is string knownAck &&
                 !AckReceipt.TryRead(reply, out _))
-                return (false, knownAck + " format/code cannot be verified.", "ACK verification failed");
+                return (false, knownAck + "의 형식이나 값을 확인하지 못함.", "ACK 확인 못함");
 
             if (step.AckCode.HasValue)
             {
                 if (reply == null || !AckReceipt.TryRead(reply, out var code))
-                    return (false, "ACK format could not be verified.", "ACK verification failed");
+                    return (false, "답의 ACK 형식을 확인하지 못함.", "ACK 확인 못함");
                 if (code != step.AckCode.Value)
-                    return (false, "Expected ACK " + step.AckCode.Value + ", received " + code, "ACK differs");
-                return (true, "Expected ACK " + code + " received; process completion not verified.", "ACK matched");
+                    return (false, "ACK " + KoreanText.Object(step.AckCode.Value) + " 기다렸지만 " + code + " 받음", "ACK 다름");
+                return (true, "기다린 ACK " + code + " 받음. 처리가 끝났는지는 확인하지 않음.", "ACK 맞음");
             }
 
             if (reply != null && AckReceipt.TryRead(reply, out var transportCode) && transportCode != 0)
-                return (true, "보냄: " + title + " → 답 " + replyText + " (transport only, ACK " + transportCode + "; process completion not verified)", "Transport only, ACK " + transportCode);
+                return (true, "보냄: " + title + " → 답 " + replyText + " (ACK " + transportCode + ", 처리가 끝났는지는 확인하지 않음)", "답 받음, ACK " + transportCode);
 
             return (true, "보냄: " + title + (reply is null ? string.Empty : " → 답 " + replyText), reply is null ? "보냄" : "보냄, 답 " + replyText);
         }
@@ -445,7 +445,7 @@ namespace NexaSimulator.Scenarios
                         SmdCheck.Find(link.Smd, found.Stream, found.Function, found.Body?.Item, other).Definition?.Name ?? string.Empty;
                     var answer = found.Wait && !string.IsNullOrWhiteSpace(step.Answer) ? StepChecker.Find(link.Smd, step.Answer!) : null;
                     if (!string.IsNullOrWhiteSpace(step.Answer) && answer == null)
-                        return (false, "Received request cannot be answered as specified (W bit or definition missing).", "Reply not verified");
+                        return (false, "받은 메시지에 정한 답을 할 수 없음(W가 없거나 정의가 없음).", "답 확인 못함");
                     Item? expectedAnswer = null;
                     if (answer != null)
                     {
@@ -463,7 +463,7 @@ namespace NexaSimulator.Scenarios
                     if (answer != null)
                     {
                         if (!(link is IStepWireEvidence evidence))
-                            return (false, "Reply transport evidence unavailable.", "Reply not verified");
+                            return (false, "답이 나갔는지 확인할 수 없는 연결.", "답 확인 못함");
                         while (true)
                         {
                             // Dynamic placeholders are resolved exactly once when the answer is constructed;
@@ -476,7 +476,7 @@ namespace NexaSimulator.Scenarios
                             }
                             if (evidence.HasSentReply(found, answer.Function, expectedAnswer)) break;
                             if (!link.IsConnected || !await PauseAsync(step.WithinValue, started, stop))
-                                return (false, "Reply was constructed but no correlated transport write was observed.", "Reply not verified");
+                                return (false, "답을 만들었지만 나간 기록이 없음.", "답 확인 못함");
                         }
                     }
 

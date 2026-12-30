@@ -97,7 +97,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex)
             {
                 ShowEditor(null, null);
-                Notify(NoticeLevel.Error, "워크플로우 열기 실패: " + Path.GetFileName(row.Entry.FilePath), row.Entry.FilePath + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "워크플로우 열기 실패: " + Path.GetFileName(row.Entry.FilePath), row.Entry.FilePath + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -169,7 +169,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Warning, "다른 곳에서 바뀐 파일 읽기 실패: " + name + " — " + ex.Message);
+                Notify(NoticeLevel.Warning, "다른 곳에서 바뀐 파일 읽기 실패: " + name + " — " + ErrorText.Of(ex));
                 return;
             }
 
@@ -246,7 +246,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is OperationCanceledException)
             {
-                Notify(NoticeLevel.Error, "워크플로우 삭제 실패: " + Path.GetFileName(path), path + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "워크플로우 삭제 실패: " + Path.GetFileName(path), path + Environment.NewLine + ErrorText.Of(ex));
                 return;
             }
 

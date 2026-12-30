@@ -5,7 +5,7 @@
         xmlns:vm="clr-namespace:NexaEmulator.Desktop.ViewModels"
         xmlns:common="clr-namespace:NexaOps.Common.Wpf;assembly=NexaOps.Common.Wpf"
         xmlns:nexa="urn:nexaframework:design"
-        Title="NexaEmulator — 설비 PLC" Height="900" Width="1500" MinWidth="1100" MinHeight="640"
+        Title="NexaEmulator — 설비 PLC" Height="900" Width="1500" MinWidth="800" MinHeight="460"
         Icon="/Assets/NexaEmulator.ico" WindowStartupLocation="CenterScreen"
         nexa:WindowTheme.IsEnabled="True">
   <Window.Resources>
@@ -264,7 +264,7 @@
     <!-- ───────── 머리 ───────── -->
     <Border DockPanel.Dock="Top" Style="{StaticResource Nx.HeaderBar}" Height="48" Padding="16,0,12,0">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" common:CompactToolbar.IsEnabled="True" common:CompactToolbar.Room="260">
           <nexa:ButtonWidget x:Name="OpenSettingsButton" FillMode="Flat" AutomationProperties.Name="설정 열기" Click="OnOpenSettings" ToolTip="에뮬레이터 설정(emulator.yaml)을 골라 장치 다시 띄우기 (Ctrl+O)" Content="설정 열기" Icon="{x:Static nexa:Icons.File}" />
           <nexa:ButtonWidget x:Name="EditSettingsButton" FillMode="Flat" AutomationProperties.Name="설정 편집" Click="OnEditSettings" Margin="2,0,0,0"
                   ToolTip="설정 만들기·수정(장치, 주소, 포트, MAP, 워크플로우 폴더)" Content="설정 편집" Icon="{x:Static nexa:Icons.Settings}" />
@@ -291,6 +291,7 @@
                   ToolTip="도움말 (F1)" />
         </StackPanel>
         <DockPanel VerticalAlignment="Center">
+          <nexa:ButtonWidget x:Name="SideButton" AutomationProperties.Name="옆 칸 접기" ToolTip="옆 칸 접기" FillMode="Flat" Icon="{x:Static controls:EmulatorIcons.Side}" Margin="-8,0,8,0" />
           <!-- 로고. 앱 아이콘(Assets\NexaEmulator.svg)과 같은 그림이다. 색은 테마를 따른다. -->
           <Viewbox Width="26" Height="26" Margin="0,0,12,0">
             <Canvas Width="96" Height="96">
@@ -340,75 +341,7 @@
           <TextBlock x:Name="DeviceSummaryText" FontSize="{StaticResource Nx.FontSmall}" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Right" x:Name="LastEventText" FontSize="{StaticResource Nx.FontSmall}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" />
-        <Grid DockPanel.Dock="Right" Margin="0,0,16,0" VerticalAlignment="Center">
-          <Button x:Name="NoticeButton" nexa:Appearance.FillMode="Flat" Padding="8,2" MinHeight="26" FocusVisualStyle="{StaticResource FocusInside}" Click="OnNoticeButton"
-                  AutomationProperties.Name="알림 목록" ToolTip="알림 목록(상태 줄에 지나간 알림, 경고, 오류)">
-            <StackPanel Orientation="Horizontal">
-              <nexa:IconWidget Data="{x:Static controls:EmulatorIcons.Bell}" Size="14" />
-              <TextBlock Text="알림" Margin="6,0,0,0" FontSize="{StaticResource Nx.FontSmall}" />
-              <Border x:Name="NoticeBadge" CornerRadius="8" Padding="6,0,6,1" Margin="6,0,0,0" Visibility="Collapsed" Background="{DynamicResource Nx.Danger}">
-                <TextBlock x:Name="NoticeBadgeText" FontSize="{StaticResource Nx.FontCaption}" FontWeight="SemiBold" Foreground="{DynamicResource Nx.AccentText}" />
-              </Border>
-            </StackPanel>
-          </Button>
-          <Popup x:Name="NoticePopup" PlacementTarget="{Binding ElementName=NoticeButton}" Placement="Top" VerticalOffset="-6" StaysOpen="False"
-                 AllowsTransparency="True" PopupAnimation="Fade" Closed="OnNoticePopupClosed">
-            <Border Width="480" MaxHeight="460" Margin="8" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}"
-                    BorderThickness="1" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" PreviewKeyDown="OnNoticePopupKey">
-              <Border.Effect>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.18" />
-              </Border.Effect>
-              <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="16,12,10,10">
-                  <Button DockPanel.Dock="Right" x:Name="ClearNoticesButton" nexa:Appearance.FillMode="Flat" Padding="8,2" Click="OnClearNotices"
-                          Content="모두 지우기" />
-                  <TextBlock Text="알림" FontWeight="SemiBold" VerticalAlignment="Center" />
-                  <TextBlock x:Name="NoticeCountText" Style="{StaticResource Nx.Muted}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                </DockPanel>
-                <TextBlock x:Name="NoNoticeText" DockPanel.Dock="Top" Style="{StaticResource Nx.Muted}" Margin="16,4,16,16" Text="알림 없음" />
-                <ListBox x:Name="NoticeList" AutomationProperties.Name="알림" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nx.Border}"
-                         Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0,4">
-                  <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                      <Setter Property="AutomationProperties.Name" Value="{Binding SpokenText}" />
-                      <Setter Property="Template">
-                        <Setter.Value>
-                          <ControlTemplate TargetType="ListBoxItem">
-                            <Border x:Name="Bd" Background="Transparent" Padding="16,7,14,7">
-                              <ContentPresenter />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                              <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nx.SurfaceAlt}" />
-                              </Trigger>
-                              <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Nx.AccentFaint}" />
-                              </Trigger>
-                            </ControlTemplate.Triggers>
-                          </ControlTemplate>
-                        </Setter.Value>
-                      </Setter>
-                    </Style>
-                  </ListBox.ItemContainerStyle>
-                  <ListBox.ItemTemplate>
-                    <DataTemplate>
-                      <DockPanel>
-                        <nexa:IconWidget DockPanel.Dock="Left" Tone="{Binding Tone}" VerticalAlignment="Top" Margin="0,2,10,0" />
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Nx.Muted}" FontFamily="{StaticResource Nx.MonoFont}"
-                                   VerticalAlignment="Top" Margin="10,1,0,0" />
-                        <StackPanel>
-                          <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding Detail}" Style="{StaticResource Nx.Muted}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                     Visibility="{Binding HasDetail, Converter={StaticResource Nx.BoolToVisibility}}" />
-                        </StackPanel>
-                      </DockPanel>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </DockPanel>
-            </Border>
-          </Popup>
-        </Grid>
+        <common:NoticeCenter x:Name="Notices" DockPanel.Dock="Right" Margin="0,0,16,0" />
         <TextBlock x:Name="StatusText" FontSize="{StaticResource Nx.FontSmall}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" Margin="24,0"
                    TextTrimming="CharacterEllipsis" />
       </DockPanel>
@@ -422,8 +355,9 @@
       </Grid.ColumnDefinitions>
 
       <!-- ───────── 옆 칸 ───────── -->
-      <Border Style="{StaticResource Nx.SideColumn}">
-        <DockPanel Margin="12,14,12,10">
+      <Border x:Name="Sidebar" Style="{StaticResource Nx.SideColumn}">
+        <common:TallView>
+        <DockPanel MinHeight="460" Margin="12,14,12,10">
           <TextBlock DockPanel.Dock="Top" Text="장치" Style="{StaticResource Nx.H2}" Margin="0,0,0,10" />
           <ListBox DockPanel.Dock="Top" x:Name="DeviceList" AutomationProperties.Name="장치" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource DeviceCardItem}" MaxHeight="300"
                    SelectionChanged="OnDeviceSelected" PreviewMouseRightButtonDown="OnDeviceListRightButtonDown">
@@ -574,8 +508,9 @@
             </StackPanel>
           </Grid>
         </DockPanel>
+        </common:TallView>
       </Border>
-      <GridSplitter Grid.Column="0" Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" Margin="0,0,-3,0"
+      <GridSplitter x:Name="SidebarSplitter" Grid.Column="0" Style="{StaticResource Nx.ColumnSplitter}" HorizontalAlignment="Right" Margin="0,0,-3,0"
                     MouseDoubleClick="OnSideSplitterReset" AutomationProperties.Name="옆 칸 너비"
                     ToolTip="끌어서 옆 칸 너비 조절(두 번 누르면 처음 너비)" />
 
@@ -606,8 +541,8 @@
                   <StackPanel Orientation="Horizontal">
                     <nexa:ButtonWidget FillMode="Subtle" x:Name="CheckButton" Click="OnCheckWorkflow" ToolTip="컴파일 오류와 태그 경고 확인" Content="검사" Icon="{x:Static nexa:Icons.Check}" />
                     <nexa:ButtonWidget FillMode="Subtle" x:Name="SaveButton" Click="OnSaveWorkflow" Margin="8,0,0,0" ToolTip="파일에 저장하고 바로 적용 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" />
-                    <nexa:ButtonWidget FillMode="Subtle" x:Name="PauseWorkflowButton" Click="OnTogglePauseWorkflow" Margin="8,0,0,0" AutomationProperties.Name="워크플로우 정지"
-                            ToolTip="진행 중인 실행과 자동 실행(트리거) 모두 정지" Content="정지" Icon="{x:Static controls:EmulatorIcons.Stop}" />
+                    <nexa:ButtonWidget FillMode="Subtle" x:Name="PauseWorkflowButton" Click="OnTogglePauseWorkflow" Margin="8,0,0,0" AutomationProperties.Name="워크플로우 STOP"
+                            ToolTip="실행 중지, 자동 실행(트리거)도 끔" Content="STOP" Icon="{x:Static controls:EmulatorIcons.Stop}" />
                     <nexa:ButtonWidget x:Name="RunButton" Variant="Primary" Click="OnRunWorkflow" Margin="8,0,0,0" Padding="16,6"
                             ToolTip="트리거와 관계없이 지금 한 번 실행" Content="실행" Icon="{x:Static nexa:Icons.Play}" />
                   </StackPanel>
@@ -647,7 +582,7 @@
 
                   <TextBlock x:Name="EmptyEditorText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                              Foreground="{DynamicResource Nx.TextMuted}" IsHitTestVisible="False"
-                             Text="왼쪽에서 워크플로우를 고르거나 +로 새로 만들기" />
+                             Text="옆 칸에서 워크플로우를 고르거나 +로 새로 만들기" />
                   <StackPanel x:Name="FirstStartPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                     <TextBlock Text="PLC 설정을 선택하세요" Style="{StaticResource Nx.H2}" HorizontalAlignment="Center" Margin="0,0,0,12" />
                     <WrapPanel HorizontalAlignment="Center">
@@ -995,7 +930,8 @@
 
         <!-- ── 태그 ── -->
         <TabItem Header="태그">
-          <DockPanel Margin="16,12,16,12">
+          <common:TallView>
+          <DockPanel MinHeight="480" Margin="16,12,16,12">
             <common:ToolRowPanel DockPanel.Dock="Top" Margin="0,0,0,12" KeepWidth="300">
               <DockPanel>
                 <Grid DockPanel.Dock="Left" Width="300" VerticalAlignment="Top">
@@ -1124,11 +1060,13 @@
             </Border>
             </Grid>
           </DockPanel>
+          </common:TallView>
         </TabItem>
 
         <!-- ── 통신 ── -->
         <TabItem Header="통신">
-          <Grid Margin="16,12,16,12">
+          <common:TallView>
+          <Grid MinHeight="560" Margin="16,12,16,12">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
@@ -1367,6 +1305,7 @@
               </DockPanel>
             </Border>
           </Grid>
+          </common:TallView>
         </TabItem>
       </TabControl>
     </Grid>

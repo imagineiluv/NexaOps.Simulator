@@ -77,7 +77,7 @@ namespace NexaEmulator.Desktop
                     break;
                 case RunEventKind.NodeFinished when e.NodeId != null:
                     var failed = e.Status == "실패" || e.Status == "취소";
-                    FlowCanvas.SetNodeState(e.NodeId, failed ? NodeVisualState.Failed : NodeVisualState.Succeeded, failed ? null : e.Status, e.Timestamp);
+                    FlowCanvas.SetNodeState(e.NodeId, failed ? NodeVisualState.Failed : e.Status == RunRow.TimeoutPort ? NodeVisualState.Warning : NodeVisualState.Succeeded, failed ? null : e.Status, e.Timestamp);
                     break;
             }
         }

@@ -11,6 +11,7 @@ using NexaFramework.Design.Wpf;
 using NexaSimulator.Desktop.Controls;
 using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Scenarios;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop.Controls
 {
@@ -261,7 +262,7 @@ namespace NexaSimulator.Desktop
             }
             catch (FormatException ex)
             {
-                RunHint.Text = ex.Message;
+                RunHint.Text = ErrorText.Of(ex);
                 RunButton.IsEnabled = false;
             }
         }

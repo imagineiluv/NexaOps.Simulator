@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,34 +26,39 @@ namespace NexaSimulator.Desktop
 
         private readonly LayoutStore _layout;
         private readonly SecsLogWriter _logWriter;
-        private readonly GridLayout[] _gridLayouts;
+        private readonly GridLayout[] _gridLayouts = Array.Empty<GridLayout>();
 
         /// <summary>창을 닫았는지. 닫은 뒤에 도착한 통신 사건은 버린다.</summary>
         private bool _closed;
 
         /// <summary>칸을 코드로 채우는 동안 참이다. 그동안의 변경 사건은 사람이 고친 것으로 보지 않는다.</summary>
         private bool _loading;
+        public bool IsEditOnly { get; }
 
         /// <param name="layout">연결 설정과 칸 너비를 기억하는 곳(창이 닫힌 뒤 SimulatorStartup이 파일에 쓴다).</param>
         /// <param name="logFolder">주고받은 메시지를 적을 폴더. 비우면 사용자 폴더의 logs(%LOCALAPPDATA%\NexaSimulator\logs).</param>
         /// <param name="formatFolders">로그 형식 파일(*.json)을 찾을 폴더들. 비우면 사용자 폴더와 예제 폴더.</param>
         /// <param name="keepDays">기록 파일을 두는 날수. 비우면 14일.</param>
         /// <param name="scenarioFolder">기억한 폴더가 없을 때 열 시나리오 폴더. 비우면 사용자 폴더의 scenarios.</param>
-        public SecsWindow(LayoutStore layout, string? logFolder = null, string[]? formatFolders = null, int? keepDays = null, string? scenarioFolder = null)
+        public SecsWindow(LayoutStore layout, string? logFolder = null, string[]? formatFolders = null, int? keepDays = null, string? scenarioFolder = null, bool editOnly = false)
         {
+            IsEditOnly = editOnly;
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _logWriter = new SecsLogWriter(logFolder, keepDays ?? LogSettings.DefaultKeepDays);
             InitializeComponent();
+            _side = new SideFold(MessageColumn, SideButton, ShowSidebar);
             ScenarioSidebar.Child = ScenarioPane.TakeSidePart();
             DesignTheme.Follow(this);
             VersionText.Text = BuildInfo.Display;
             System.Windows.Automation.AutomationProperties.SetName(VersionText, "버전 " + BuildInfo.Display);
             VersionText.ToolTip = SimulatorProduct.Line;
+            Title = "NexaSimulator " + BuildInfo.Version + " — SECS 시뮬레이터";
             SourceInitialized += (s, e) =>
             {
                 ThemeManager.ApplyTitleBar(this);
                 ScreenFit.Apply(this);
             };
+            WindowPlace.Restore(this, _layout, "secs.window");
             _logWriter.Failed += text => Dispatcher.BeginInvoke(new Action(() => Notify(NoticeLevel.Warning, text)));
 
             _loading = true;
@@ -73,11 +79,12 @@ namespace NexaSimulator.Desktop
             _gridLayouts = new[]
             {
                 new GridLayout(MessageGrid, "SecsMessages", _layout),
-                new GridLayout(LiveGrid, "SecsLive", _layout),
+                new GridLayout(LiveGrid, "SecsLive", _layout, keepsSort: false),
                 new GridLayout(ViewerGrid, "SecsViewer", _layout),
                 new GridLayout(ScenarioPane.StepGrid, "SecsScenarioSteps", _layout),
             };
 
+            Notices.Cleared += (s, e) => NoticeBar.Close();
             Tabs.SelectionChanged += OnTabChanged;
             PreviewKeyDown += OnWindowKeyDown;
             Closing += OnWindowClosing;
@@ -85,6 +92,21 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>밝은 화면과 어두운 화면을 바꾼다. 고른 것은 다음에 띄울 때도 쓴다(사용자 폴더의 theme.txt).</summary>
+        internal void ShowOfflineWorkspace(OfflineWorkspace workspace)
+        {
+            Title += " · " + workspace.Link.Name + " (편집 전용)";
+            OfflineWorkspaceBanner.Visibility = Visibility.Visible;
+            OfflineWorkspaceText.Text = "편집 전용 · 연결/전송/시나리오 실행 차단 · " + workspace.Link.Name +
+                " · YAML 설정 읽기 전용 (TestBench 설정에서 편집). SMD·시나리오 파일만 명시적 저장";
+            OfflineWorkspaceBanner.ToolTip = workspace.SettingsPath;
+            if (workspace.ScenarioFolder == null)
+            {
+                ScenarioTab.IsEnabled = false;
+                OfflineWorkspaceText.Text += " · scenarioFolder 미설정";
+            }
+            if (workspace.SmdPath == null) OfflineWorkspaceText.Text += " · smdFile 미설정";
+        }
+
         private void OnThemeChecked(object sender, RoutedEventArgs e)
         {
             if (!_loading)
@@ -105,20 +127,22 @@ namespace NexaSimulator.Desktop
         /// <summary>사용자 형식 폴더와 프로그램 옆 예제 폴더(SecsCommands.DefaultFormatFolders).</summary>
         public static string[] DefaultFormatFolders() => SecsCommands.DefaultFormatFolders();
 
-        /// <summary>알린다(메시지 상자 대신). 상태 줄에 보이고, 성공·경고·오류는 창 위 알림 막대에도 띄운다.</summary>
+        /// <summary>알린다(메시지 상자 대신). 상태 줄에 보이고 알림 목록에 남긴다. 성공·경고·오류는 창 위 알림 막대에도 띄운다.</summary>
         private void Notify(NoticeLevel level, string title, string? detail = null) => Notify(level, title, detail, null, null);
 
         /// <summary>알림 막대에 단추 하나를 붙여 알린다.</summary>
         private void Notify(NoticeLevel level, string title, string? detail, string? action, Action? run)
         {
-            StatusText.Text = DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
+            var notice = Notices.Add(level, title, detail);
+            StatusText.Text = notice.Time.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
             StatusText.SetResourceReference(
                 TextBlock.ForegroundProperty,
                 level == NoticeLevel.Error ? "Nx.Danger" : level == NoticeLevel.Warning ? "Nx.Warning" : "Nx.TextMuted");
-            if (level == NoticeLevel.Info) return;
-            NoticeBar.ActionText = action;
-            NoticeBar.ActionCommand = run is null ? null : new RelayCommand(run);
-            NoticeBar.Show(DesignTheme.ToneOf(level), title, detail);
+            if (!notice.ShowsBar) return;
+            // 할 일이 따로 없으면 지나간 알림을 여는 단추다.
+            NoticeBar.ActionText = action ?? "알림 목록";
+            NoticeBar.ActionCommand = new RelayCommand(run ?? Notices.Open);
+            NoticeBar.Show(DesignTheme.ToneOf(level), title, notice.Detail);
         }
 
         private DialogAnswer Ask(DialogQuestion question)
@@ -134,15 +158,28 @@ namespace NexaSimulator.Desktop
         {
             // 탭 안의 표·목록이 일으킨 선택 사건도 여기로 올라온다.
             if (!ReferenceEquals(e.OriginalSource, Tabs)) return;
+            ShowSidebar();
+            if (ReferenceEquals(Tabs.SelectedItem, ViewerTab)) RefreshViewerIfStale();
+        }
+
+        private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            VersionText.Visibility = e.NewSize.Width < SideFold.VersionWidth ? Visibility.Collapsed : Visibility.Visible;
+            _side.Resize(e.NewSize.Width);
+        }
+
+        private void ShowSidebar()
+        {
             bool viewer = ReferenceEquals(Tabs.SelectedItem, ViewerTab);
             bool scenario = ReferenceEquals(Tabs.SelectedItem, ScenarioTab);
             // 로그 뷰어는 한 줄이 길어 옆 칸 없이 다 쓴다. 다른 탭은 옆 칸의 내용만 바뀐다.
-            ConnectionSidebar.Visibility = viewer || scenario ? Visibility.Collapsed : Visibility.Visible;
-            ScenarioSidebar.Visibility = scenario ? Visibility.Visible : Visibility.Collapsed;
-            SidebarSplitter.Visibility = viewer ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetColumn(Tabs, viewer ? 0 : 1);
-            Grid.SetColumnSpan(Tabs, viewer ? 2 : 1);
-            if (viewer) RefreshViewerIfStale();
+            bool wide = viewer || _side.IsFolded;
+            SideButton.IsEnabled = !viewer;
+            ConnectionSidebar.Visibility = wide || scenario ? Visibility.Collapsed : Visibility.Visible;
+            ScenarioSidebar.Visibility = scenario && !wide ? Visibility.Visible : Visibility.Collapsed;
+            SidebarSplitter.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(Tabs, wide ? 0 : 1);
+            Grid.SetColumnSpan(Tabs, wide ? 2 : 1);
         }
 
         /// <summary>닫아도 되는지 묻는다(저장 안 한 SMD와 시나리오). 그만두면 거짓.</summary>
@@ -155,6 +192,9 @@ namespace NexaSimulator.Desktop
             return true;
         }
 
+        // 줄 목록을 바꾸면 표가 정렬을 버린다. 창을 만드는 동안에는 GridLayout이 아직 없고, 만들 때 스스로 되살린다.
+        private void ApplySort(DataGrid grid) => _gridLayouts.FirstOrDefault(g => ReferenceEquals(g.Grid, grid))?.ApplySort();
+
         private void OnWindowClosing(object? sender, CancelEventArgs e)
         {
             if (!ConfirmDiscardSmd() || !ScenarioPane.ConfirmDiscard())
@@ -163,6 +203,7 @@ namespace NexaSimulator.Desktop
                 return;
             }
 
+            WindowPlace.Save(this, _layout, "secs.window");
             SaveSessionLayout();
             foreach (var grid in _gridLayouts) grid.Save(_layout);
             SaveSmdLayout();

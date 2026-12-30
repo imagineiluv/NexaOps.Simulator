@@ -45,7 +45,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "로그로 워크플로우 만들기 실패", ex.Message);
+                Notify(NoticeLevel.Error, "로그로 워크플로우 만들기 실패", ErrorText.Of(ex));
             }
         }
     }

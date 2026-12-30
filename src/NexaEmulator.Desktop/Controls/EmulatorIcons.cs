@@ -11,7 +11,6 @@ namespace NexaEmulator.Desktop.Controls
     /// <summary>라이브러리의 <see cref="Icons"/>에 없는 그림. 같은 24칸 바탕에 선으로만 그린다.</summary>
     public static class EmulatorIcons
     {
-        public static Geometry Bell { get; } = Parse("M6,16 V11 A6,6 0 0 1 18,11 V16 L20,18 H4 Z M10,21 H14");
         public static Geometry Branch { get; } = Parse("M4,12 H10 L15,6 H20 M10,12 L15,18 H20 M17,3 L20,6 L17,9 M17,15 L20,18 L17,21");
         public static Geometry Call { get; } = Parse("M13,4 H20 V11 M20,4 L11,13 M17,14 V20 H4 V7 H10");
         public static Geometry Checklist { get; } = Parse("M4,6 L5.5,7.5 L8.5,4.5 M12,6 H20 M4,12 L5.5,13.5 L8.5,10.5 M12,12 H20 M4,18 L5.5,19.5 L8.5,16.5 M12,18 H20");
@@ -35,6 +34,7 @@ namespace NexaEmulator.Desktop.Controls
         public static Geometry Rename { get; } = Parse("M4,18 L9,6 L14,18 M5.8,14 H12.2 M18,5 V19 M16,5 H20 M16,19 H20");
         public static Geometry Repeat { get; } = Parse("M4,11 V7 H20 M17,4 L20,7 L17,10 M20,13 V17 H4 M7,14 L4,17 L7,20");
         public static Geometry Shuffle { get; } = Parse("M4,7 H8 L15,17 H20 M4,17 H8 L10,14.2 M13,9.8 L15,7 H20 M17,4 L20,7 L17,10 M17,14 L20,17 L17,20");
+        public static Geometry Side { get; } = Parse("M4,5 H20 V19 H4 Z M10,5 V19");
         public static Geometry Stop { get; } = Parse("M6,6 H18 V18 H6 Z");
         public static Geometry Stopwatch { get; } = Parse("M12,6 A7.5,7.5 0 1 1 11.99,6 Z M12,9.5 V13.5 M9.5,3 H14.5 M18.5,6 L20,7.5");
         public static Geometry Sun { get; } = Parse("M12,8 A4,4 0 1 1 11.99,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M2.5,12 H4.5 M19.5,12 H21.5 M5.3,5.3 L6.7,6.7 M17.3,17.3 L18.7,18.7 M18.7,5.3 L17.3,6.7 M6.7,17.3 L5.3,18.7");

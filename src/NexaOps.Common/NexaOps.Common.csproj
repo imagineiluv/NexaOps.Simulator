@@ -42,6 +42,7 @@
     <Compile Include="BuildInfo.cs" />
     <Compile Include="ConsoleLines.cs" />
     <Compile Include="DurationText.cs" />
+    <Compile Include="ErrorText.cs" />
     <Compile Include="ExpectationPaths.cs" />
     <Compile Include="ExpectationReport.cs" />
     <Compile Include="ExpectationReportWriter.cs" />

@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Tags;
 using NexaEmulator.Workflows;
+using NexaOps.Common;
 
 namespace NexaEmulator.Desktop.Controls
 {
@@ -143,7 +144,7 @@ namespace NexaEmulator.Desktop.Controls
                 }
                 catch (FormatException ex)
                 {
-                    note = "표로 보려면 글 수정 필요: " + ex.Message;
+                    note = "표로 보려면 글 수정 필요: " + ErrorText.Of(ex);
                 }
 
                 ShowMode(s_preferText || note != null, note);

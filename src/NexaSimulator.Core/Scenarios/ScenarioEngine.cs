@@ -341,7 +341,7 @@ namespace NexaSimulator.Scenarios
             }
             catch (Exception ex)
             {
-                run.End(ScenarioRunState.Failed, Where(run) + ex.GetType().Name + ": " + ex.Message);
+                run.End(ScenarioRunState.Failed, Where(run) + ErrorText.Of(ex));
             }
 
             lock (_gate)

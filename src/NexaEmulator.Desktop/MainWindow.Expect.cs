@@ -90,7 +90,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (!(ex is OperationCanceledException))
             {
-                Notify(NoticeLevel.Error, "기대 시험(" + name + ") 실행 실패: " + ex.Message);
+                Notify(NoticeLevel.Error, "기대 시험(" + name + ") 실행 실패: " + ErrorText.Of(ex));
             }
             catch (OperationCanceledException)
             {

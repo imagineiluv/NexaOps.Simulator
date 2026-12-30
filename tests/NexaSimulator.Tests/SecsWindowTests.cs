@@ -995,7 +995,7 @@ namespace NexaSimulator.Tests
             File.WriteAllText(legacyFile, Legacy);
             var layoutFile = Path.Combine(_folder, "own", "layout-eq.txt");
             var window = Start(StartupOptions.Parse(new[] { SampleSmd(), "--profile", "eq", "--device", "9" }), layoutFile, legacyFile);
-            Assert.Equal("SECS 시뮬레이터 · eq", window.Title);
+            Assert.EndsWith(" — SECS 시뮬레이터 · eq", window.Title);
             Assert.Equal("7001", Box(window, "PortBox").Text);
             Assert.Equal(1, ((ComboBox)window.FindName("RoleBox")).SelectedIndex);
             Assert.Equal("9", Box(window, "DeviceIdBox").Text); // 명령줄이 기억한 값보다 앞선다.
@@ -1016,7 +1016,7 @@ namespace NexaSimulator.Tests
             // 자기 파일이 생긴 뒤에는 옛 파일을 보지 않는다. 프로필이 없으면 제목에 이름이 없다.
             File.WriteAllText(legacyFile, "secs.port=1\n");
             var again = Start(new StartupOptions(), layoutFile, legacyFile);
-            Assert.Equal("SECS 시뮬레이터", again.Title);
+            Assert.EndsWith(" — SECS 시뮬레이터", again.Title);
             Assert.Equal("7002", Box(again, "PortBox").Text);
             Assert.Equal(16, again.Smd.Messages.Count); // 마지막에 쓴 SMD를 다시 연다.
             again.Close();
@@ -1052,16 +1052,26 @@ namespace NexaSimulator.Tests
 
                 window.Width = window.MinWidth;
                 window.Height = window.MinHeight;
-                window.UpdateLayout();
+                WpfThread.Settle();
+                // 좁으면 옆 칸이 접힌다. 단추를 누르면 펴진다.
+                Assert.Equal(Visibility.Collapsed, Part("ConnectionSidebar").Visibility);
+                Part("SideButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                WpfThread.Settle();
+                Assert.Equal(Visibility.Visible, Part("ConnectionSidebar").Visibility);
                 Assert.Equal(Visibility.Collapsed, Part("ConnectionFields").Visibility);
                 // 머리글(34)과 세 줄(30씩)은 온전히 보인다.
                 Assert.True(Part("MessageGrid").ActualHeight >= 124, "메시지 목록 높이 " + Part("MessageGrid").ActualHeight);
 
-                // 아래 칸의 바닥이 탭의 바닥을 넘지 않는다.
+                // 낮아서 다 보이지 않는 아래 칸은 스크롤하면 바닥까지 보인다.
                 var tabs = Part("Tabs");
                 var live = Part("LiveGrid");
+                var scroll = (ScrollViewer)Part("SimulatorBody").Parent;
+                scroll.ScrollToEnd();
+                WpfThread.Settle();
+                Assert.True(live.ActualHeight >= 90, "주고받은 메시지 높이 " + live.ActualHeight);
                 var bottom = live.TranslatePoint(new Point(0, live.ActualHeight), tabs).Y;
                 Assert.True(bottom <= tabs.ActualHeight, "아래 칸 바닥 " + bottom + ", 탭 높이 " + tabs.ActualHeight);
+                Assert.True(tabs.TranslatePoint(new Point(tabs.ActualWidth, 0), window).X <= window.ActualWidth, "탭의 오른쪽이 잘린다");
 
                 // 사람이 펴면 창이 작아도 펴 두고, 다음 창도 그대로다.
                 var fold = (CheckBox)window.FindName("LinkFoldBox");
@@ -1514,6 +1524,37 @@ namespace NexaSimulator.Tests
                 if (window != main) window.Close();
                 Assert.True(area.Contains(bounds), window.Title + " 창 " + bounds + "이 작업 영역 " + area + " 밖에 있다.");
             }
+        });
+
+        [Fact]
+        public void The_window_size_the_sort_and_the_filters_are_remembered() => _wpf.Run(() =>
+        {
+            var layout = new LayoutStore();
+            var window = Open(layout);
+            Assert.True(window.OpenSmd(SampleSmd()));
+            // CI의 화면(1024×768)에도 들어가는 크기.
+            window.Width = 900;
+            window.Height = 640;
+            layout["grid.SecsMessages.@sort"] = "이름,desc"; // 닫을 때 지금 정렬로 다시 적는다.
+            ((ToggleButton)window.FindName("OnlyMineBox")).IsChecked = true;
+            ((ToggleButton)window.FindName("ErrorsOnlyBox")).IsChecked = true;
+            WpfThread.Settle();
+            window.Close();
+            Assert.Null(layout["grid.SecsMessages.@sort"]);
+            Assert.Equal("900x640", layout["secs.window"]);
+
+            layout["grid.SecsMessages.@sort"] = "이름,desc";
+            var next = Open(layout);
+            Assert.Equal((900d, 640d), (next.ActualWidth, next.ActualHeight));
+            Assert.True(((ToggleButton)next.FindName("OnlyMineBox")).IsChecked);
+            Assert.True(((ToggleButton)next.FindName("ErrorsOnlyBox")).IsChecked);
+            ((ToggleButton)next.FindName("OnlyMineBox")).IsChecked = false;
+            Assert.True(next.OpenSmd(SampleSmd()));
+            var names = Grid(next, "MessageGrid").Items.Cast<SmdMessage>().Select(m => m.Name).ToList();
+            Assert.True(names.Count > 2);
+            Assert.True(string.Compare(names.First(), names.Last(), StringComparison.CurrentCulture) > 0, string.Join(",", names));
+            next.Close();
+            Assert.Equal("이름,desc", layout["grid.SecsMessages.@sort"]);
         });
 
         private SecsWindow Open(LayoutStore? layout = null)

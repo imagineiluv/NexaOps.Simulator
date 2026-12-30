@@ -98,7 +98,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
             {
-                Notify(NoticeLevel.Error, "기록 폴더 열기 실패", folder + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "기록 폴더 열기 실패", folder + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -203,7 +203,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -255,6 +255,7 @@ namespace NexaEmulator.Desktop
             var bits = row.Bits;
             var decoded = catalog is null ? new List<DecodedItem>() : WriteDecoder.Decode(catalog, row.DataDevice, row.DataStart, words, bits).ToList();
             ParseGrid.ItemsSource = decoded.Select((d, i) => new ParseRow(d, i % ToneKeys.Length)).ToList();
+            _gridLayouts[ParseGrid].ApplySort();
 
             var count = words?.Count ?? bits?.Count ?? 0;
             var tones = Enumerable.Repeat(-1, count).ToArray();

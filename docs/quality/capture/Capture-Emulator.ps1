@@ -80,6 +80,7 @@ try {
     $loading = $w.GetType().GetField('_loading', [System.Reflection.BindingFlags]'Instance, NonPublic')
     $loading.SetValue($w, $true)
     $w.FindName($Theme + 'ThemeButton').IsChecked = $true
+    [NexaOps.Common.Wpf.ThemeManager]::Apply(($Theme -eq 'Dark'), $false) # 기억하지 않는다
     $loading.SetValue($w, $false)
     # 기억해 둔 칸 너비 대신 처음 너비로 찍는다.
     $w.FindName('SideColumn').Width = New-Object System.Windows.GridLength(264)

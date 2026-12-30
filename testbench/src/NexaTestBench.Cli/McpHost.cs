@@ -1,0 +1,407 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NexaTestBench.Core;
+using NexaTestBench.Runs;
+using NexaTestBench.Traces;
+
+namespace NexaTestBench.Cli;
+
+/// <summary>Local, newline-framed MCP stdio server. stdout is reserved for JSON-RPC.</summary>
+internal static class McpHost
+{
+    private const int MaxLine = 4 * 1024 * 1024;
+    private const int MaxResult = 64 * 1024;
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private const string Version = "2025-06-18";
+
+    public static int Start(string[] args, CancellationToken stop)
+    {
+        if (args.Length is < 2 or > 3 || args[0] != "--root" || (args.Length == 3 && args[2] != "--allow-local-run"))
+            throw new ArgumentException("Usage: NexaTestBench.Cli mcp --root <absolute local project root> [--allow-local-run]");
+        var utf8 = new UTF8Encoding(false, true);
+        using var input = new StreamReader(Console.OpenStandardInput(), utf8);
+        using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { NewLine = "\n", AutoFlush = true };
+        Console.SetOut(Console.Error);
+        RunAsync(args[1], args.Length == 3, input, output, stop).GetAwaiter().GetResult();
+        return 0;
+    }
+
+    internal static async Task RunAsync(string root, bool execution, TextReader input, TextWriter output, CancellationToken stop)
+    {
+        var workspace = new McpWorkspace(root);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        using var tools = new Tools(workspace, execution, lifetime.Token);
+        var active = new Dictionary<string, (CancellationTokenSource Stop, Task Task)>();
+        var writeLock = new SemaphoreSlim(1);
+        bool initialized = false;
+        Task Write(object value)
+        {
+            string line = JsonSerializer.Serialize(value, Json);
+            return Send();
+            async Task Send()
+            {
+                await writeLock.WaitAsync().ConfigureAwait(false);
+                try { await output.WriteLineAsync(line).ConfigureAwait(false); await output.FlushAsync().ConfigureAwait(false); }
+                finally { writeLock.Release(); }
+            }
+        }
+        Task Error(JsonNode? id, int code, string message) => Write(new { jsonrpc = "2.0", id, error = new { code, message } });
+        Task Reply(JsonNode? id, object result) => Write(new { jsonrpc = "2.0", id, result });
+        try
+        {
+            while (!lifetime.IsCancellationRequested)
+            {
+                string? line;
+                try { line = await ReadLine(input, lifetime.Token).ConfigureAwait(false); }
+                catch (InvalidDataException) { await Error(null, -32700, "Request exceeds maximum size."); break; }
+                if (line is null) break;
+                JsonObject? req;
+                try { using var parsed = JsonDocument.Parse(line, new JsonDocumentOptions { AllowDuplicateProperties = false }); req = JsonNode.Parse(parsed.RootElement.GetRawText()) as JsonObject; }
+                catch (JsonException) { await Error(null, -32700, "Invalid JSON."); continue; }
+                if (req is null) { await Error(null, -32600, "Invalid request."); continue; }
+                JsonNode? id = req["id"];
+                string? method = Text(req, "method");
+                if (Text(req, "jsonrpc") != "2.0" || method is null
+                    || (id is not null && id.GetValueKind() is not (JsonValueKind.Number or JsonValueKind.String)))
+                { await Error(null, -32600, "Invalid request."); continue; }
+                var p = req["params"] as JsonObject ?? new JsonObject();
+                if (method == "notifications/cancelled")
+                {
+                    string? key = p["requestId"]?.ToJsonString();
+                    if (key is not null && active.TryGetValue(key, out var pending)) pending.Stop.Cancel();
+                    continue;
+                }
+                if (id is null) continue; // includes initialized and unknown notifications
+                if (method == "initialize")
+                {
+                    initialized = true;
+                    string requested = Text(p, "protocolVersion") ?? Version;
+                    await Reply(id, new { protocolVersion = requested is "2024-11-05" or "2025-03-26" ? requested : Version,
+                        capabilities = new { tools = new { listChanged = false } }, serverInfo = new { name = "NexaTestBench", version = TesterVersion.Current.ToString() },
+                        instructions = "Local scenario testbench (SECS/PLC). Inspect/validate/plan first. Draft creation requires approval. Execution is optional and loopback-only." });
+                    continue;
+                }
+                if (method == "ping") { await Reply(id, new { }); continue; }
+                if (!initialized) { await Error(id, -32002, "Initialize first."); continue; }
+                if (method == "tools/list") { await Reply(id, new { tools = tools.List() }); continue; }
+                if (method != "tools/call") { await Error(id, -32601, "Method not found."); continue; }
+                foreach (string finished in active.Where(item => item.Value.Task.IsCompleted).Select(item => item.Key).ToArray())
+                { active[finished].Stop.Dispose(); active.Remove(finished); }
+                string requestId = id.ToJsonString();
+                if (active.Count >= 4 || active.ContainsKey(requestId)) { await Error(id, -32000, "Busy or duplicate request ID."); continue; }
+                string? name = Text(p, "name");
+                if (name is null || (p["arguments"] is not null && p["arguments"] is not JsonObject))
+                { await Error(id, -32602, "Invalid tool arguments."); continue; }
+                var args = p["arguments"] as JsonObject ?? new JsonObject();
+                var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                var request = Task.Run(async () =>
+                {
+                    bool isError = false;
+                    string result;
+                    try
+                    {
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        object value = tools.Call(name, args, cancellation.Token);
+                        result = JsonSerializer.Serialize(value, Json);
+                        if (result.Length > MaxResult) throw new ArgumentException("Result exceeds 64 KiB. Use a smaller profile or trace.");
+                    }
+                    catch (OperationCanceledException) { result = "Cancelled."; isError = true; }
+                    catch (ArgumentException e) { result = SafeError(e.Message); isError = true; }
+                    catch (McpPolicyException e) { result = e.Message; isError = true; }
+                    catch (Exception) { result = "Tool failed. Check the allowed path, arguments and file access."; isError = true; }
+                    await Reply(id, new { content = new[] { new { type = "text", text = result } }, isError });
+                });
+                active.Add(requestId, (cancellation, request));
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally
+        {
+            lifetime.Cancel();
+            try { await Task.WhenAll(active.Values.Select(x => x.Task)).ConfigureAwait(false); }
+            finally
+            {
+                foreach (var item in active.Values) item.Stop.Dispose();
+                await tools.StopAsync().ConfigureAwait(false);
+                writeLock.Dispose();
+            }
+        }
+    }
+
+    private static async Task<string?> ReadLine(TextReader reader, CancellationToken stop)
+    {
+        // Character-by-character reading is bounded before allocation beyond the input limit.
+        var line = new StringBuilder();
+        char[] buffer = new char[1];
+        while (await reader.ReadAsync(buffer.AsMemory(), stop).ConfigureAwait(false) != 0)
+        {
+            if (buffer[0] == '\n') return line.ToString().TrimEnd('\r');
+            if (line.Length == MaxLine) throw new InvalidDataException();
+            line.Append(buffer[0]);
+        }
+        return line.Length == 0 ? null : line.ToString();
+    }
+
+    private static string? Text(JsonObject obj, string name) => obj[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    private static string SafeError(string message) => message.Length <= 300 ? message : message[..300];
+
+    private sealed class Tools(McpWorkspace workspace, bool execution, CancellationToken lifetime) : IDisposable
+    {
+        private readonly object gate = new();
+        private Run? latest;
+        private sealed class Run(string id, string folder, CancellationTokenSource stop)
+        {
+            public string Id { get; } = id;
+            public string Folder { get; } = folder;
+            public CancellationTokenSource Stop { get; } = stop;
+            public Task? Task { get; set; }
+            public int? ExitCode { get; set; }
+            public bool UserCancelled { get; set; }
+            public string State { get; set; } = "running";
+        }
+
+        private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
+            new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => new { type = f.type }),
+                required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
+
+        public object[] List()
+        {
+            object[] items =
+            [
+                Tool("tb_profiles", "List validated NexaTestBench profiles in project root or profiles folder.", true, []),
+                Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, [], ("profile", "string"), ("json", "string")),
+                Tool("tb_plan", "Inspect SECS/PLC scenario steps, protocol endpoints and manual checks without connecting.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
+                Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
+                Tool("tb_create_draft", "With explicit user approval, create a validated JSON profile at a new project-relative path. Never overwrites or runs.", false, ["path", "json", "confirm"], ("path", "string"), ("json", "string"), ("confirm", "boolean")),
+                Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, ["path"], ("path", "string")),
+                Tool("tb_trace_compare", "Compare two local trace files with existing Work comparison engine. No output files or connections.", true, ["profile", "mode", "baseline", "actual"], ("profile", "string"), ("mode", "string"), ("baseline", "string"), ("actual", "string")),
+                Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
+            ];
+            return execution ? [.. items,
+                Tool("tb_run_start", "After explicit user approval, start one named scenario on isolated literal 127.0.0.1 test endpoints only. Never uses machine settings. Returns run ID; poll status.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer")),
+                Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
+                Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
+            ] : items;
+        }
+
+        public object Call(string name, JsonObject args, CancellationToken stop)
+        {
+            stop.ThrowIfCancellationRequested();
+            CheckArguments(name, args);
+            switch (name)
+            {
+                case "tb_profiles": return new { profiles = workspace.Profiles(stop) };
+                case "tb_validate":
+                    ProfileReadResult read = Text(args, "json") is string json
+                        ? ProfileFile.Read(json) : workspace.ReadProfile(Need(args, "profile"));
+                    return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
+                        errorCount = read.Problems.Count, profile = read.Profile?.Id };
+                case "tb_plan":
+                    var plan = Plan(args);
+                    return new { profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
+                        replay = plan.Scenario.Replay, links = LinkSetup.For(plan.Profile, plan.Mode).Where(s => plan.Links.Contains(s.Link))
+                            .Select(s => new { s.Link.Id, protocol = s.Link.Kind, role = s.Role.ToString(), localOnly = McpWorkspace.IsLocalHost(s.Host), s.Port }),
+                        steps = plan.Visible.Select(i => new { index = i, kind = plan.KindOf(i).ToString(), plan.Scenario.Steps[i].Message, plan.Scenario.Steps[i].Signal,
+                            plan.Scenario.Steps[i].From, plan.Scenario.Steps[i].To, limitSeconds = plan.LimitOf(i)?.Seconds }).ToArray() };
+                case "tb_workflow_export": return WorkflowExport(Plan(args), stop);
+                case "tb_create_draft":
+                    Confirm(args);
+                    workspace.CreateDraft(Need(args, "path"), Need(args, "json"));
+                    return new { created = true, path = Need(args, "path") };
+                case "tb_result": return Result(Need(args, "path"));
+                case "tb_trace_compare":
+                    var traceProfile = Profile(args);
+                    var traceMode = Mode(traceProfile, args);
+                    string baseline = workspace.File(Need(args, "baseline")), actual = workspace.File(Need(args, "actual"));
+                    var baseTrace = new TraceReader(traceProfile, traceMode, TimeZoneInfo.Local).Read([baseline]);
+                    stop.ThrowIfCancellationRequested();
+                    var actualTrace = new TraceReader(traceProfile, traceMode, TimeZoneInfo.Local).Read([actual]);
+                    stop.ThrowIfCancellationRequested();
+                    var comparison = TraceComparison.Run(baseTrace, actualTrace, CompareRules.Of(traceProfile));
+                    return new { verdict = comparison.Verdict.ToString(), baselineEvents = baseTrace.Events.Count, actualEvents = actualTrace.Events.Count,
+                        rows = comparison.Rows.Count, counts = comparison.Counts.Select(c => new { verdict = c.Verdict.ToString(), kind = c.Kind.ToString(), c.Count }),
+                        notCompared = comparison.NotCompared.Select(l => new { l.Id, protocol = l.Kind }) };
+                case "tb_replay_preview":
+                    var replayProfile = Profile(args);
+                    var mode = Mode(replayProfile, args);
+                    if (mode.Caution is not null) throw new ArgumentException("Cannot preview a caution mode.");
+                    var draft = new ReplayMaker(replayProfile, mode, TimeZoneInfo.Local) { Places = [workspace.File(Need(args, "log"))] }.Draft();
+                    return new { valid = draft.Json is not null, partial = draft.IsPartial, steps = draft.Steps,
+                        notes = draft.Notes.Select(n => new { n.Blocks }).ToArray(), candidateScenarios = draft.Json is null ? null : ProfileFile.Read(draft.Json).Profile?.Scenarios.Select(s => new { s.Id, steps = s.Steps.Count, s.Replay }).ToArray(), containsRawPayload = false };
+                case "tb_run_start" when execution: return StartRun(args, stop);
+                case "tb_run_status" when execution: return Status(args, false);
+                case "tb_run_cancel" when execution: return Status(args, true);
+                default: throw new ArgumentException("Unknown or disabled tool.");
+            }
+        }
+
+        private static void CheckArguments(string name, JsonObject args)
+        {
+            string[] allowed = name switch
+            {
+                "tb_profiles" => [],
+                "tb_validate" => ["profile", "json"],
+                "tb_plan" or "tb_workflow_export" => ["profile", "mode", "scenario"],
+                "tb_create_draft" => ["path", "json", "confirm"],
+                "tb_result" => ["path"],
+                "tb_trace_compare" => ["profile", "mode", "baseline", "actual"],
+                "tb_replay_preview" => ["profile", "mode", "log"],
+                "tb_run_start" => ["profile", "mode", "scenario", "confirm", "timeoutSeconds"],
+                "tb_run_status" or "tb_run_cancel" => ["runId"],
+                _ => throw new ArgumentException("Unknown or disabled tool.")
+            };
+            if (args.Any(p => !allowed.Contains(p.Key, StringComparer.Ordinal)))
+                throw new ArgumentException("Unknown tool argument.");
+            if (name == "tb_validate" && (Text(args, "profile") is null) == (Text(args, "json") is null))
+                throw new ArgumentException("Supply exactly one of profile or json.");
+        }
+
+        private static object WorkflowExport(ScenarioPlan plan, CancellationToken stop)
+        {
+            // A large valid input profile is allowed in the workspace, but this tool's output
+            // is bounded. Refuse an excessively large graph before compiler/codec allocations.
+            if (plan.Visible.Count > 256) throw new ArgumentException("Workflow exceeds the 256-node export limit. Use a smaller scenario.");
+            stop.ThrowIfCancellationRequested();
+            ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(plan);
+            ReadOnlyMemory<byte> bytes = workflow.ExportUtf8();
+            if (bytes.Length > MaxResult) throw new ArgumentException("Workflow exceeds the 64 KiB export limit. Use a smaller scenario.");
+            stop.ThrowIfCancellationRequested();
+            // Return the actual Framework canonical document, not the test plan or a proprietary wrapper.
+            // It contains stable original step indexes and a profile fingerprint, not message/PLC/endpoint values.
+            return new
+            {
+                format = "NexaFramework.Workflow/v2",
+                profile = plan.Profile.Id,
+                mode = plan.Mode.Id,
+                scenario = plan.Scenario.Id,
+                workflow = JsonNode.Parse(bytes.Span),
+                adapterContract = new
+                {
+                    nodeType = ScenarioWorkflowCompiler.StepTypeId,
+                    executorInterface = "NexaTestBench.Runs.IScenarioWorkflowStepExecutor",
+                    requiresPreparedWorkSession = true,
+                    standaloneExecutable = false,
+                    import = "ScenarioWorkflowCompiler.Import(exactValidatedPlan, workflowUtf8)",
+                    run = "ScenarioWorkflow.RunAsync(preparedStepExecutor, timeProvider, cancellationToken)",
+                    nativeWorkEntry = "ScenarioRun.RunAsync()",
+                    maxParallelism = 1,
+                    automaticRetry = false,
+                    automaticResume = false,
+                    note = "A Framework host must supply the exact matching Work profile/mode/scenario and prepared Work adapter/session owning timing, prompts, links, protocol and safety. Export is not execution authorization."
+                }
+            };
+        }
+        private static string SafeDiagnostic(string message)
+        {
+            string bounded = SafeError(message);
+            return new[] { "password", "secret", "credential", "token", "authorization", "api_key" }
+                .Any(word => bounded.Contains(word, StringComparison.OrdinalIgnoreCase))
+                ? "Credential-related profile validation error (details omitted)." : bounded;
+        }
+
+        private object Result(string path)
+        {
+            if (!Path.GetFileName(path).Equals("result.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Only result.json is supported.");
+            var value = JsonNode.Parse(File.ReadAllText(workspace.File(path))) as JsonObject;
+            if (value is null || Text(value, "schema") != RunBook.ResultSchema) throw new ArgumentException("Invalid TestBench result.");
+            // Explicit fields, no arbitrary embedded text, paths, or wire payloads.
+            return new { schema = Text(value, "schema"), profile = SafeId(value, "profile"), mode = SafeId(value, "mode"), exitCode = Int(value, "exitCode"),
+                scenarios = (value["scenarios"] as JsonArray ?? []).OfType<JsonObject>().Take(200).Select(s => new { id = SafeId(s, "id"), result = Verdict(s), seconds = Number(s, "seconds") }).ToArray() };
+        }
+
+        private static string? SafeId(JsonObject obj, string key)
+        {
+            string? value = Text(obj, key);
+            return value is { Length: > 0 and <= 96 } && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
+        }
+        private static string Verdict(JsonObject obj) => Text(obj, "result") switch
+        {
+            "pass" => "pass", "fail" => "fail", "unchecked" => "unchecked", "stopped" => "stopped", "not-run" => "not-run", _ => "unknown"
+        };
+        private static int? Int(JsonObject obj, string key) => obj[key] is JsonValue v && v.TryGetValue<int>(out int n) && n is >= 0 and <= 4 ? n : null;
+        private static double? Number(JsonObject obj, string key) => obj[key] is JsonValue v && v.TryGetValue<double>(out double n) && double.IsFinite(n) && n >= 0 ? n : null;
+
+        private Profile Profile(JsonObject args) => workspace.ReadProfile(Need(args, "profile")).Profile
+            ?? throw new ArgumentException("Invalid profile. Run tb_validate first.");
+        private static TestMode Mode(Profile profile, JsonObject args) => profile.Modes.SingleOrDefault(m => m.Id == Need(args, "mode"))
+            ?? throw new ArgumentException("Unknown mode ID.");
+        private ScenarioPlan Plan(JsonObject args)
+        {
+            Profile profile = Profile(args);
+            TestMode mode = Mode(profile, args);
+            Scenario scenario = profile.ScenariosOf(mode).SingleOrDefault(s => s.Id == Need(args, "scenario"))
+                ?? throw new ArgumentException("Unknown scenario ID.");
+            return new ScenarioPlan(profile, mode, scenario);
+        }
+
+        private static string Need(JsonObject args, string key) => Text(args, key) is { Length: > 0 } value
+            ? value : throw new ArgumentException("Missing " + key + ".");
+        private static void Confirm(JsonObject args)
+        {
+            if (args["confirm"] is not JsonValue v || !v.TryGetValue<bool>(out bool confirmed) || !confirmed)
+                throw new ArgumentException("Explicit user approval is required.");
+        }
+
+        private object StartRun(JsonObject args, CancellationToken request)
+        {
+            Confirm(args);
+            var plan = Plan(args);
+            if (plan.Mode.Caution is not null || plan.Scenario.Replay)
+                throw new ArgumentException("Caution and replay scenarios are not executable by MCP.");
+            foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode)) McpWorkspace.Guard(setup);
+            int seconds = 60;
+            if (args["timeoutSeconds"] is not null && (args["timeoutSeconds"] is not JsonValue timeout || !timeout.TryGetValue<int>(out seconds) || seconds is < 1 or > 300))
+                throw new ArgumentException("timeoutSeconds must be between 1 and 300.");
+            lock (gate)
+            {
+                if (latest?.Task is { IsCompleted: false }) throw new ArgumentException("A local run is already active.");
+                request.ThrowIfCancellationRequested();
+                latest?.Stop.Dispose();
+                string id = Guid.NewGuid().ToString("N");
+                string folder = workspace.NewRunFolder(id);
+                // Snapshot validated profile. No mutable project source or PC links.json can affect execution.
+                string snapshot = Path.Combine(folder, "profile.json");
+                File.WriteAllText(snapshot, plan.Profile.Written, new UTF8Encoding(false));
+                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime));
+                run.Stop.CancelAfter(TimeSpan.FromSeconds(seconds));
+                latest = run;
+                run.Task = Task.Run(() =>
+                {
+                    try
+                    {
+                        string resultFolder = Path.Combine(folder, "result");
+                        int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true)
+                            .Start([snapshot, "--mode", plan.Mode.Id, "--scenario", plan.Scenario.Id, "--out", resultFolder, "--wait", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+                        lock (gate)
+                        {
+                            run.ExitCode = code;
+                            run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : code switch { 0 => "pass", 1 => "fail", 2 => "unresolved", 4 => "manual-pending", _ => "invalid" };
+                        }
+                    }
+                    catch (Exception) { lock (gate) run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : "failed"; }
+                });
+                return new { runId = id, state = "running", output = Path.GetRelativePath(workspace.Root, Path.Combine(folder, "result", "result.json")) };
+            }
+        }
+
+        private object Status(JsonObject args, bool cancel)
+        {
+            lock (gate)
+            {
+                if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
+                if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
+                return new { runId = run.Id, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
+                    output = Path.GetRelativePath(workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
+            }
+        }
+
+        public async Task StopAsync()
+        {
+            Run? run;
+            lock (gate) { run = latest; run?.Stop.Cancel(); }
+            if (run?.Task is not null) await run.Task.ConfigureAwait(false);
+        }
+        public void Dispose() { latest?.Stop.Dispose(); }
+    }
+}

@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using System.Xml.Linq;
 using NexaGEM.Abstractions;
 using NexaSimulator.Secs;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -71,7 +72,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is CryptographicException || ex is ArgumentException)
-            { DraftStatus.Text = "자동 저장 실패"; DraftStatus.ToolTip = ex.Message; }
+            { DraftStatus.Text = "자동 저장 실패"; DraftStatus.ToolTip = ErrorText.Of(ex); }
         }
 
         private void OnRecover(object sender, RoutedEventArgs e)
@@ -81,7 +82,7 @@ namespace NexaSimulator.Desktop
             try { Recover(); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is CryptographicException ||
                 ex is FormatException || ex is System.Xml.XmlException || ex is ArgumentException || ex is InvalidOperationException)
-            { DraftStatus.Text = "복구 실패"; DraftStatus.ToolTip = ex.Message; }
+            { DraftStatus.Text = "복구 실패"; DraftStatus.ToolTip = ErrorText.Of(ex); }
         }
 
         public void Recover()

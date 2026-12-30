@@ -393,7 +393,7 @@ namespace NexaEmulator.Desktop
             catch (FormatException ex)
             {
                 // 고칠 수 있게 친 글은 두고, 칸 아래에 이유를 보인다(모델은 앞 값 그대로).
-                row.Error = ex.Message;
+                row.Error = ErrorText.Of(ex);
                 return;
             }
 

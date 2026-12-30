@@ -124,7 +124,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "워크플로우 복제 실패: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "워크플로우 복제 실패: " + Path.GetFileName(path), ErrorText.Of(ex));
             }
         }
 
@@ -149,7 +149,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
                 ShowEditor(null, null);
-                Notify(NoticeLevel.Error, "워크플로우 열기 실패: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "워크플로우 열기 실패: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return;
             }
 

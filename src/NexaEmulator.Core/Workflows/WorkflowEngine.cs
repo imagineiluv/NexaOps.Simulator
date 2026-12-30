@@ -486,8 +486,8 @@ namespace NexaEmulator.Workflows
                 }
                 catch (Exception ex)
                 {
-                    run.Emit(RunEventKind.RunFinished, null, WorkflowRunStatus.Faulted.ToString(), ex.Message);
-                    return new RunSummary(runId, WorkflowRunStatus.Faulted, ex.Message);
+                    run.Emit(RunEventKind.RunFinished, null, WorkflowRunStatus.Faulted.ToString(), ErrorText.Of(ex));
+                    return new RunSummary(runId, WorkflowRunStatus.Faulted, ErrorText.Of(ex));
                 }
             }
             finally
@@ -645,7 +645,7 @@ namespace NexaEmulator.Workflows
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
-                return new WorkflowEntry(path, null, null, new[] { ex.Message }, Array.Empty<string>());
+                return new WorkflowEntry(path, null, null, new[] { ErrorText.Of(ex) }, Array.Empty<string>());
             }
 
             var (compiled, errors) = model.Compile();

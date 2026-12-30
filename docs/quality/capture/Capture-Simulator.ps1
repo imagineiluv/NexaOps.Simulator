@@ -133,6 +133,7 @@ try {
     $loading = $w.GetType().GetField('_loading', [System.Reflection.BindingFlags]'Instance, NonPublic')
     $loading.SetValue($w, $true)
     $w.FindName($Theme + 'ThemeButton').IsChecked = $true
+    [NexaOps.Common.Wpf.ThemeManager]::Apply(($Theme -eq 'Dark'), $false) # 기억하지 않는다
     $loading.SetValue($w, $false)
     $notice = $w.FindName('NoticeBar')
     $tabs = $w.FindName('Tabs')
@@ -143,7 +144,7 @@ try {
     # ── 조회 실패: 읽지 못하는 SMD ──
     [void]$w.OpenSmd($brokenSmd)
     Shot 'smd-open-failed'
-    $notice.Hide()
+    $notice.Close()
 
     # ── 연결 끊김 1: 연결을 시작하고 상대를 기다림 ──
     [void]$w.OpenSmd($smdPath)
@@ -153,7 +154,7 @@ try {
     $w.FindName('T3Box').Text = '2'
     [void]$w.StartSession()
     Pump 800
-    $notice.Hide()
+    $notice.Close()
     Shot 'waiting'
 
     # ── 정상: 호스트가 붙어 메시지를 주고받음 ──
@@ -169,7 +170,7 @@ try {
     Pump 200
     Wait-Task ($w.SendSelectedAsync())
     Pump 500
-    $notice.Hide()
+    $notice.Close()
     $w.FindName('ItemGrid').SelectedIndex = 6
     $live = $w.FindName('LiveGrid')
     function Select-LastLive {
@@ -231,12 +232,12 @@ try {
     $w.FindName('ReplyFaultBox').SelectedIndex = 5
     $more = $w.FindName('MoreBox')
     $more.IsChecked = $true; Send-Click $more
-    $notice.Hide()
+    $notice.Close()
     Shot 'timers-faults'
     $more.IsChecked = $false; Send-Click $more
     $w.FindName('ReplyDelayBox').Text = '0'
     $w.FindName('ReplyFaultBox').SelectedIndex = 0
-    $notice.Hide()
+    $notice.Close()
 
     # ── 알람 1: 정의와 형식이 다른 메시지를 받음 ──
     $wrong = [NexaGEM.Abstractions.Item]::L([NexaGEM.Abstractions.Item[]]@([NexaGEM.Abstractions.Item]::A('PAUSE')))
@@ -244,7 +245,7 @@ try {
     Pump 500
     Select-LastLive
     Shot 'alarm-format-differs'
-    $notice.Hide()
+    $notice.Close()
 
     # ── 알람 2: 요청을 보냈는데 답이 없음(T3 시간 초과). 상대에 응답 정의가 없는 메시지를 보낸다 ──
     $messages.SelectedItem = ($w.Smd.Messages | Where-Object { $_.Name -eq 'S2F17_DateTimeRequest' })
@@ -253,14 +254,14 @@ try {
     Pump 500
     Select-LastLive
     Shot 'alarm-no-reply'
-    $notice.Hide()
+    $notice.Close()
 
     # ── 연결 끊김 2: 붙어 있던 상대가 끊음 ──
     $peer.DisposeAsync().AsTask().Wait(10000) | Out-Null
     $peer = $null
     Pump 1500
     Shot 'disconnected'
-    $notice.Hide()
+    $notice.Close()
     $w.StopSession()
     Pump 500
 
@@ -271,7 +272,7 @@ try {
     [void]$w.OpenLog((Join-Path $samples 'example-vendor.log'))
     $viewer = $w.FindName('ViewerGrid')
     if ($viewer.Items.Count -gt 0) { $viewer.SelectedIndex = 0 }
-    $notice.Hide()
+    $notice.Close()
     Shot 'viewer'
     [void]$w.OpenLog($brokenLog)
     Shot 'viewer-open-failed'

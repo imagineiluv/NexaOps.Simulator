@@ -87,7 +87,7 @@ namespace NexaEmulator.Desktop
                 }
                 catch (Exception ex)
                 {
-                    row.Value = "! " + ex.Message;
+                    row.Value = "! " + ErrorText.Of(ex);
                 }
             }
         }
@@ -108,9 +108,9 @@ namespace NexaEmulator.Desktop
                 e.Cancel = true;
                 _tagEditing = true;
                 box.SetResourceReference(BackgroundProperty, "Nx.DangerSoft");
-                box.ToolTip = ex.Message;
-                AutomationProperties.SetItemStatus(box, "오류: " + ex.Message);
-                Notify(NoticeLevel.Warning, row.BlockName + "." + row.ItemName + " 쓰기 실패: " + ex.Message, "값을 수정하거나 Esc로 되돌리기");
+                box.ToolTip = ErrorText.Of(ex);
+                AutomationProperties.SetItemStatus(box, "오류: " + ErrorText.Of(ex));
+                Notify(NoticeLevel.Warning, row.BlockName + "." + row.ItemName + " 쓰기 실패: " + ErrorText.Of(ex), "값을 수정하거나 Esc로 되돌리기");
                 return;
             }
 
@@ -142,7 +142,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "메모리 상태 저장 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "메모리 상태 저장 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -173,7 +173,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "IOConfig 초기값 내보내기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "IOConfig 초기값 내보내기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
                 return;
             }
 
@@ -202,7 +202,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is System.Text.Json.JsonException)
             {
-                Notify(NoticeLevel.Error, "메모리 상태 불러오기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "메모리 상태 불러오기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
                 return;
             }
 
@@ -263,7 +263,7 @@ namespace NexaEmulator.Desktop
             }
             catch (ExternalException ex)
             {
-                Notify(NoticeLevel.Error, "클립보드 복사 실패", ex.Message);
+                Notify(NoticeLevel.Error, "클립보드 복사 실패", ErrorText.Of(ex));
                 return;
             }
 
@@ -291,7 +291,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "목록 내보내기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "목록 내보내기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 
@@ -306,7 +306,7 @@ namespace NexaEmulator.Desktop
             }
             catch (ExternalException ex)
             {
-                Notify(NoticeLevel.Error, "클립보드 읽기 실패", ex.Message);
+                Notify(NoticeLevel.Error, "클립보드 읽기 실패", ErrorText.Of(ex));
                 return;
             }
 
@@ -341,7 +341,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "목록 파일 읽기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "목록 파일 읽기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
                 return;
             }
 
@@ -424,7 +424,7 @@ namespace NexaEmulator.Desktop
             }
             catch (FormatException ex)
             {
-                Notify(NoticeLevel.Warning, row.BlockName + "." + row.ItemName + " 넣기 실패", ex.Message);
+                Notify(NoticeLevel.Warning, row.BlockName + "." + row.ItemName + " 넣기 실패", ErrorText.Of(ex));
                 return;
             }
 
@@ -547,7 +547,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "내보내기 실패", dialog.FileName + Environment.NewLine + ErrorText.Of(ex));
             }
         }
 

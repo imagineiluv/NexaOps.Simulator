@@ -27,6 +27,7 @@ namespace NexaSimulator.Desktop
         {
             if (options is null) throw new ArgumentNullException(nameof(options));
             if (layoutFile is null) throw new ArgumentNullException(nameof(layoutFile));
+            if (options.Workspace is OfflineWorkspace workspace) return OpenOffline(workspace);
             var layout = Read(layoutFile) ?? FromLegacy(legacyLayoutFile) ?? new LayoutStore();
             options.ApplyTo(layout);
             var window = new SecsWindow(layout, logFolder, scenarioFolder: scenarioFolder);
@@ -38,6 +39,23 @@ namespace NexaSimulator.Desktop
         }
 
         /// <summary>배치를 파일에 적는다. 쓰지 못하면 알리고 넘어간다(배치를 기억하지 못할 뿐이다).</summary>
+        private static SecsWindow OpenOffline(OfflineWorkspace workspace)
+        {
+            // Deliberately never load or persist a remembered layout, profile, SMD or scenario folder.
+            var layout = new LayoutStore();
+            workspace.ApplyTo(layout);
+            // A missing scenario folder is not an instruction to browse the previous project.
+            string folder = workspace.ScenarioFolder ?? Path.Combine(Path.GetTempPath(), "NexaSecs-Unconfigured-" + Guid.NewGuid().ToString("N"));
+            var window = new SecsWindow(layout, keepDays: 0, scenarioFolder: folder, editOnly: true);
+            window.ShowOfflineWorkspace(workspace);
+            if (workspace.SmdPath != null && !window.OpenSmd(workspace.SmdPath))
+            {
+                window.Close();
+                throw new ArgumentException("설정의 SMD 파일 열기 실패: " + workspace.SmdPath);
+            }
+            return window;
+        }
+
         public static void Save(string layoutFile, LayoutStore layout)
         {
             try
@@ -47,7 +65,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                AppLog.Warning("창 배치 저장", ex.Message);
+                AppLog.Warning("창 배치 저장", ErrorText.Of(ex));
             }
         }
 

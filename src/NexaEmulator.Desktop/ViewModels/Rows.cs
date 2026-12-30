@@ -234,7 +234,7 @@ namespace NexaEmulator.Desktop.ViewModels
         /// <summary>정지·재개 메뉴. 읽지 못한 워크플로우는 돌지 않으므로 끈다.</summary>
         public bool CanPause => Entry.IsRunnable;
 
-        public string PauseMenuText => _paused ? "재개" : "정지";
+        public string PauseMenuText => _paused ? "재개" : "STOP";
 
         public string PauseGlyph => _paused ? IconGlyphs.Play : IconGlyphs.Stop;
 
@@ -493,34 +493,6 @@ namespace NexaEmulator.Desktop.ViewModels
         }
     }
 
-    /// <summary>알림 목록 한 줄.</summary>
-    public sealed class NoticeRow
-    {
-        public NoticeRow(Notice notice)
-        {
-            Notice = notice;
-            Tone = DesignTheme.ToneOf(notice.Level);
-            Time = notice.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        }
-
-        public Notice Notice { get; }
-
-        public VisualTone Tone { get; }
-
-        public string Time { get; }
-
-        public string Title => Notice.Title;
-
-        public string? Detail => Notice.Detail;
-
-        public bool HasDetail => Notice.Detail != null;
-
-        /// <summary>화면 읽기 프로그램이 읽는 글.</summary>
-        public string SpokenText =>
-            (Notice.Level == NoticeLevel.Error ? "오류, " : Notice.Level == NoticeLevel.Warning ? "경고, " : string.Empty) + Time + ", " + Title +
-            (Detail is null ? string.Empty : ". " + Detail);
-    }
-
     /// <summary>고른 노드의 출력 포트와 그 포트에서 이어지는 노드.</summary>
     public sealed class PortRow
     {
@@ -652,6 +624,9 @@ namespace NexaEmulator.Desktop.ViewModels
     /// <summary>진행 기록 한 줄. Tone은 화면 색(accent, muted, success, danger, warning).</summary>
     public sealed class RunRow
     {
+        /// <summary>조건이 오지 않은 채 제한 시간이 지난 노드가 나가는 포트. 실행은 이어지지만 성공은 아니다.</summary>
+        internal const string TimeoutPort = "timeout";
+
         public RunRow(RunEvent e)
         {
             Time = e.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
@@ -676,7 +651,7 @@ namespace NexaEmulator.Desktop.ViewModels
                     break;
                 case RunEventKind.NodeFinished:
                     Kind = "노드 끝";
-                    Tone = failed ? "danger" : "success";
+                    Tone = failed ? "danger" : Status == TimeoutPort ? "warning" : "success";
                     break;
                 case RunEventKind.RunFinished:
                     Kind = "실행 끝";

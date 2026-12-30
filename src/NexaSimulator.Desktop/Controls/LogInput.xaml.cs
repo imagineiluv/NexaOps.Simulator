@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using NexaGEM.Abstractions;
 using NexaSimulator.Secs;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop.Controls
 {
@@ -119,7 +120,7 @@ namespace NexaSimulator.Desktop.Controls
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Failed?.Invoke("로그 파일 열기 실패: " + Path.GetFileName(path) + ". " + ex.Message);
+                Failed?.Invoke("로그 파일 열기 실패: " + Path.GetFileName(path) + ". " + ErrorText.Of(ex));
                 return false;
             }
         }

@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using NexaGEM.Abstractions;
+using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop;
 using NexaSimulator.Desktop.ViewModels;
 using NexaSimulator.Scenarios;
@@ -346,10 +347,9 @@ namespace NexaSimulator.Tests
                 Assert.Null(fit.Content);
                 Assert.Equal("화면 맞춤", System.Windows.Automation.AutomationProperties.GetName(fit));
                 // 화면이 작은 PC에서는 창을 넓힐 수 없으므로 옆 칸을 접어 캔버스를 넓힌다.
-                var side = (ColumnDefinition)window.FindName("MessageColumn");
-                side.MinWidth = 0;
-                side.Width = new GridLength(0);
+                window.Width = SideFold.Narrow; // 테두리를 빼면 경계보다 좁다.
                 WpfThread.Settle();
+                Assert.Equal(Visibility.Collapsed, ((FrameworkElement)window.FindName("ScenarioSidebar")).Visibility);
                 Assert.Equal("화면 맞춤", fit.Content);
             }
             finally

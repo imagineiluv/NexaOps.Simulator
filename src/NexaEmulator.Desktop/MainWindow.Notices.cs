@@ -26,73 +26,11 @@ namespace NexaEmulator.Desktop
         /// </summary>
         private void Notify(NoticeLevel level, string title, string? detail = null)
         {
-            var notice = _notices.Add(level, title, detail);
+            var notice = Notices.Add(level, title, detail);
             StatusText.Text = notice.Time.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + title;
             StatusText.SetResourceReference(TextBlock.ForegroundProperty,
                 level == NoticeLevel.Error ? "Nx.Danger" : level == NoticeLevel.Warning ? "Nx.Warning" : "Nx.TextMuted");
             if (notice.ShowsBar) NoticeBar.Show(DesignTheme.ToneOf(level), title, notice.Detail);
-            if (NoticePopup.IsOpen) ShowNoticeList();
-        }
-
-        private void UpdateNoticeBadge()
-        {
-            var text = _notices.BadgeText();
-            NoticeBadge.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            NoticeBadgeText.Text = text;
-            NoticeBadge.SetResourceReference(Border.BackgroundProperty, _notices.UnreadErrors > 0 ? "Nx.Danger" : "Nx.Warning");
-            AutomationProperties.SetName(NoticeButton, text.Length == 0 ? "알림 목록" : "알림 목록, 안 본 " + text);
-        }
-
-        private void OnNoticeButton(object sender, RoutedEventArgs e)
-        {
-            // 열린 목록 밖(이 단추)을 누르면 목록이 먼저 닫힌다. 그 누름으로 다시 열지 않는다.
-            if ((DateTime.UtcNow - _noticeClosedAt).TotalMilliseconds < 300) return;
-            OpenNotices();
-        }
-
-        private void OpenNotices()
-        {
-            ShowNoticeList();
-            NoticePopup.IsOpen = true;
-            _notices.MarkAllRead();
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (NoticeList.Items.Count > 0 && NoticeList.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem first) first.Focus();
-                else ClearNoticesButton.Focus();
-            }), DispatcherPriority.Input);
-        }
-
-        private void ShowNoticeList()
-        {
-            var count = _notices.Items.Count;
-            NoticeList.ItemsSource = _notices.Items.Select(n => new NoticeRow(n)).ToList();
-            var problems = _notices.Problems;
-            NoticeCountText.Text = count == 0 ? string.Empty : count + "개" + (problems > 0 ? " · 경고·오류 " + problems + "개" : string.Empty);
-            NoNoticeText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            NoticeList.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private void OnClearNotices(object sender, RoutedEventArgs e)
-        {
-            _notices.Clear();
-            ShowNoticeList();
-            NoticeBar.Close();
-            ClearNoticesButton.Focus();
-        }
-
-        private void OnNoticePopupKey(object sender, KeyEventArgs e)
-        {
-            if (e.Key != Key.Escape) return;
-            NoticePopup.IsOpen = false;
-            NoticeButton.Focus();
-            e.Handled = true;
-        }
-
-        private void OnNoticePopupClosed(object? sender, EventArgs e)
-        {
-            _noticeClosedAt = DateTime.UtcNow;
-            // 목록을 연 동안 온 경고·오류도 본 것으로 한다.
-            _notices.MarkAllRead();
         }
 
         /// <summary>에뮬레이터가 삼킨 예외(처리기 오류 등)를 통신 기록에 알림으로 남긴다.</summary>
@@ -101,7 +39,7 @@ namespace NexaEmulator.Desktop
             Post(() =>
             {
                 InsertComm(CommRow.ForNotice("에뮬레이터", "오류 — " + e.Source + ": " + e.Message));
-                Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, e.Message + Environment.NewLine + "통신 기록과 기록 파일에도 저장됨");
+                Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, (e.Exception is null ? e.Message : ErrorText.Of(e.Exception)) + Environment.NewLine + "통신 기록과 기록 파일에도 저장됨");
             });
         }
 

@@ -44,6 +44,31 @@ namespace NexaEmulator.Tests
         private static string Order(DataGrid grid) => string.Join(",", grid.Columns.OrderBy(c => c.DisplayIndex).Select(c => ((string)c.Header).Split(' ')[0]));
 
         [Fact]
+        public void The_sort_comes_back_survives_new_rows_and_can_be_cleared()
+        {
+            WithGrid("grid.T.@sort=주소,desc\n", (grid, layout) =>
+            {
+                Assert.Equal(System.ComponentModel.ListSortDirection.Descending, grid.Columns[1].SortDirection);
+                grid.ItemsSource = new[] { "A", "CCC", "BB" };
+                layout.ApplySort();
+                Assert.Equal(new[] { "CCC", "BB", "A" }, grid.Items.Cast<string>());
+                Assert.Equal("grid.T.@sort=주소,desc\n", Saved(layout));
+
+                layout.ClearSort();
+                Assert.Equal(new[] { "A", "CCC", "BB" }, grid.Items.Cast<string>());
+                Assert.Null(grid.Columns[1].SortDirection);
+                Assert.Equal(string.Empty, Saved(layout, "grid.T.@sort=주소,desc\n"));
+            });
+        }
+
+        [Theory]
+        [InlineData("없는 열,asc")]
+        [InlineData("주소,up")]
+        [InlineData("주소")]
+        public void A_sort_that_cannot_be_read_is_ignored(string text) =>
+            WithGrid("grid.T.@sort=" + text + "\n", (grid, layout) => Assert.Empty(grid.Items.SortDescriptions));
+
+        [Fact]
         public void Only_what_differs_from_the_start_is_written_and_comes_back()
         {
             var text = string.Empty;
@@ -92,7 +117,7 @@ namespace NexaEmulator.Tests
                 // IOConfig가 없을 때의 IOName처럼 프로그램이 숨긴 열은 메뉴에 없다.
                 layout.SetAvailable(grid.Columns[1], false);
                 var items = layout.CreateMenu().Items.OfType<MenuItem>().ToList();
-                Assert.Equal(new[] { "블록", "값", "열 너비·순서 처음대로" }, items.Select(i => i.Header));
+                Assert.Equal(new[] { "블록", "값", "정렬 해제", "열 너비·순서 처음대로" }, items.Select(i => i.Header));
                 Assert.All(items.Take(2), i => Assert.True(i.IsChecked && i.IsEnabled && i.StaysOpenOnClick));
 
                 items[0].IsChecked = false;
@@ -108,7 +133,7 @@ namespace NexaEmulator.Tests
                 Assert.Equal(Visibility.Collapsed, grid.Columns[1].Visibility);
 
                 grid.Columns[2].Width = 300;
-                items[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                items[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Assert.Equal(120, grid.Columns[2].Width.Value);
             });
         }

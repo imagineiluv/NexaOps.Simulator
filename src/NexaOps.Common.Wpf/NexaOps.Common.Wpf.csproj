@@ -57,6 +57,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="NoticeCenter.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Themes\Controls.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -86,9 +90,16 @@
     <Compile Include="NoticeBar.xaml.cs">
       <DependentUpon>NoticeBar.xaml</DependentUpon>
     </Compile>
+    <Compile Include="NoticeCenter.xaml.cs">
+      <DependentUpon>NoticeCenter.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="NoticeRow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RoundedClip.cs" />
     <Compile Include="ScreenFit.cs" />
+    <Compile Include="WindowPlace.cs" />
+    <Compile Include="SideFold.cs" />
+    <Compile Include="TallView.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="ToolRowPanel.cs" />
     <Compile Include="TrimmedToolTip.cs" />

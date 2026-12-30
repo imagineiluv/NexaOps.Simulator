@@ -5,7 +5,7 @@
         xmlns:common="clr-namespace:NexaOps.Common.Wpf;assembly=NexaOps.Common.Wpf"
         xmlns:controls="clr-namespace:NexaSimulator.Desktop.Controls"
         xmlns:local="clr-namespace:NexaSimulator.Desktop"
-        Title="SECS 시뮬레이터" Height="900" Width="1500" MinWidth="1100" MinHeight="640"
+        Title="SECS 시뮬레이터" Height="900" Width="1500" MinWidth="800" MinHeight="460"
         Icon="/Assets/NexaSimulator.ico" WindowStartupLocation="CenterScreen"
         nexa:WindowTheme.IsEnabled="True">
   <Window.Resources>
@@ -64,6 +64,9 @@
           <DataTrigger Binding="{Binding IsSent}" Value="True">
             <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
           </DataTrigger>
+          <DataTrigger Binding="{Binding IsEvent}" Value="True">
+            <Setter Property="Foreground" Value="{DynamicResource Nx.Warning}" />
+          </DataTrigger>
         </Style.Triggers>
       </Style>
       <!-- 방향 그림: 보냄은 위로, 받음은 아래로. -->
@@ -75,6 +78,9 @@
         <Style.Triggers>
           <DataTrigger Binding="{Binding IsSent}" Value="True">
             <Setter Property="Foreground" Value="{DynamicResource Nx.Accent}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsEvent}" Value="True">
+            <Setter Property="Foreground" Value="{DynamicResource Nx.Warning}" />
           </DataTrigger>
         </Style.Triggers>
       </Style>
@@ -125,12 +131,12 @@
     </ResourceDictionary>
   </Window.Resources>
 
-  <DockPanel>
+  <DockPanel SizeChanged="OnRootSizeChanged">
     <!-- ───────── 머리(NexaEmulator와 같은 틀) ───────── -->
     <Border DockPanel.Dock="Top" Style="{StaticResource Nx.HeaderBar}" Height="48" Padding="16,0,12,0">
       <DockPanel>
         <!-- 오른쪽을 먼저 놓는다. 파일 이름이 길면 단추가 밀리지 않고 이름이 줄어든다. -->
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" common:CompactToolbar.IsEnabled="True" common:CompactToolbar.Room="260">
           <nexa:ButtonWidget x:Name="OpenSmdButton" FillMode="Flat" Click="OnOpenSmd" AutomationProperties.Name="SMD 열기" ToolTip="SMD 파일 열기 (Ctrl+O)" Content="SMD 열기" Icon="{x:Static nexa:Icons.FolderOpen}" />
           <nexa:ButtonWidget x:Name="SaveSmdButton" FillMode="Flat" Click="OnSaveSmd" Margin="2,0,0,0" AutomationProperties.Name="SMD 저장" ToolTip="SMD 저장 (Ctrl+S)" Content="저장" Icon="{x:Static nexa:Icons.Save}" />
           <nexa:ButtonWidget x:Name="CheckSmdButton" FillMode="Flat" Click="OnCheckSmd" Margin="2,0,0,0" AutomationProperties.Name="SMD 검사"
@@ -153,6 +159,7 @@
                   ToolTip="도움말 (F1)" />
         </StackPanel>
         <DockPanel VerticalAlignment="Center">
+          <nexa:ButtonWidget x:Name="SideButton" AutomationProperties.Name="옆 칸 접기" ToolTip="옆 칸 접기" FillMode="Flat" Icon="{x:Static controls:SimulatorIcons.Side}" Margin="-8,0,8,0" />
           <!-- 로고. 앱 아이콘(Assets\NexaSimulator.svg)과 같은 그림, 같은 색이다. -->
           <Viewbox Width="26" Height="26" Margin="0,0,12,0">
             <Canvas Width="96" Height="96">
@@ -176,6 +183,9 @@
     </Border>
 
     <!-- ───────── 알림 막대(메시지 상자 대신) ───────── -->
+    <Border x:Name="OfflineWorkspaceBanner" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Nx.WarningSoft}" Padding="12,6" Margin="12,4,12,0">
+      <TextBlock x:Name="OfflineWorkspaceText" Foreground="{DynamicResource Nx.Warning}" TextWrapping="Wrap" />
+    </Border>
     <nexa:NoticeBarWidget x:Name="NoticeBar" DockPanel.Dock="Top" Margin="12,8,12,8" />
 
     <!-- ───────── 상태 줄 ───────── -->
@@ -194,6 +204,7 @@
           <nexa:ButtonWidget x:Name="StopScenariosButton" FillMode="Subtle" Variant="Danger" Padding="10,2" Click="OnStopScenarios" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                              Content="STOP" Icon="{x:Static controls:SimulatorIcons.Stop}" ToolTip="시나리오 모두 중지, 자동 시작도 끔 (Shift+F5)" AutomationProperties.Name="시나리오 모두 STOP" />
         </StackPanel>
+        <common:NoticeCenter x:Name="Notices" DockPanel.Dock="Right" Margin="12,0,0,0" />
         <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="24,0,0,0" Foreground="{DynamicResource Nx.TextMuted}" FontSize="{StaticResource Nx.FontSmall}"
                    TextTrimming="CharacterEllipsis" common:TrimmedToolTip.IsEnabled="True" AutomationProperties.LiveSetting="Polite" />
       </DockPanel>
@@ -207,7 +218,8 @@
 
       <!-- ───────── 옆 칸: 연결, 메시지 목록 ───────── -->
       <Border x:Name="ConnectionSidebar" Style="{StaticResource Nx.SideColumn}">
-        <DockPanel x:Name="SidePanel" Margin="12,14,12,10" SizeChanged="OnSideSizeChanged">
+        <common:TallView x:Name="SideScroll" SizeChanged="OnSideSizeChanged">
+        <DockPanel MinHeight="440" x:Name="SidePanel" Margin="12,14,12,10">
           <TextBlock DockPanel.Dock="Top" Text="연결" Style="{StaticResource Nx.H2}" Margin="0,0,0,10" />
           <Border DockPanel.Dock="Top" Style="{StaticResource Nx.Card}" Padding="12,10,12,10">
             <StackPanel>
@@ -377,6 +389,7 @@
             </Grid>
           </Border>
         </DockPanel>
+        </common:TallView>
       </Border>
       <!-- 시나리오 탭의 옆 칸. ScenarioPanel의 목록을 여기에 놓는다. -->
       <Border x:Name="ScenarioSidebar" Style="{StaticResource Nx.SideColumn}" Visibility="Collapsed" />
@@ -385,7 +398,8 @@
       <TabControl Grid.Column="1" x:Name="Tabs" Padding="0">
         <!-- ═════════ 시뮬레이터 ═════════ -->
         <TabItem x:Name="SimulatorTab" Header="시뮬레이터">
-          <DockPanel Margin="16,12,16,12">
+          <common:TallView>
+          <DockPanel MinHeight="560" x:Name="SimulatorBody" Margin="16,12,16,12">
             <Border x:Name="MorePanel" Visibility="Collapsed" DockPanel.Dock="Top" Margin="0,0,0,10" Padding="14,10,4,4" CornerRadius="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1">
               <WrapPanel>
                 <StackPanel Margin="0,0,24,0">
@@ -467,7 +481,7 @@
                     </StackPanel>
                     <Button Content="로그로 시뮬레이터 만들기 · Ctrl+M" HorizontalAlignment="Center" Margin="0,0,0,12" Click="OnConvert"/>
                     <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap"
-                               Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’ 사용."/>
+                               Text="직접 만들려면 옆 칸에서 메시지를 고르거나 ‘표준 메시지 넣기’ 사용."/>
                   </StackPanel>
                   <DockPanel x:Name="EditorPanel" Visibility="Collapsed">
                     <!-- 머리: 이름, SxFy, 방향, 설명 / 그 아래에 켜고 끄는 것 -->
@@ -676,7 +690,7 @@
               <Border Grid.Row="2" Style="{StaticResource Nx.Card}" Padding="0" common:RoundedClip.IsEnabled="True">
                 <DockPanel>
                   <DockPanel DockPanel.Dock="Top" Margin="14,6,8,6">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" common:CompactToolbar.IsEnabled="True" common:CompactToolbar.Room="130">
                       <nexa:ButtonWidget x:Name="ResendButton" FillMode="Subtle" IsEnabled="False" Click="OnResend" AutomationProperties.Name="다시 보내기"
                               ToolTip="고른 메시지를 그대로 다시 보내기(받은 메시지도 이쪽에서 전송) (Ctrl+R)" Content="다시 보내기" Icon="{x:Static nexa:Icons.Refresh}" />
                       <nexa:ButtonWidget x:Name="LiveToSmdButton" FillMode="Subtle" Margin="8,0,0,0" IsEnabled="False" Click="OnLiveToSmd" AutomationProperties.Name="SMD에 넣기"
@@ -755,6 +769,7 @@
               </Border>
             </Grid>
           </DockPanel>
+          </common:TallView>
         </TabItem>
 
         <!-- ───────── 시나리오 탭 ───────── -->

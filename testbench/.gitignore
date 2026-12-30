@@ -1,0 +1,8 @@
+/packages/*.nupkg
+/artifacts/
+/TestResults/
+**/bin/
+**/obj/
+/src/NexaOps.Logs.Core/
+/src/NexaOps.Logs.Analysis/
+/migration-*.log

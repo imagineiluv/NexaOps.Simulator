@@ -100,7 +100,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex)
             {
-                Notify(NoticeLevel.Error, "저장 실패: " + _editing.Name, _editingPath + Environment.NewLine + ex.Message);
+                Notify(NoticeLevel.Error, "저장 실패: " + _editing.Name, _editingPath + Environment.NewLine + ErrorText.Of(ex));
                 return false;
             }
 
@@ -167,7 +167,7 @@ namespace NexaEmulator.Desktop
             _editingPath is null ? null : _device?.Engine?.Workflows.FirstOrDefault(w => PathEquals(w.FilePath, _editingPath));
 
         /// <summary>
-        /// 머리의 정지·재개 단추. 정지했으면 "재개", 아니면 "정지"다. 정지는 돌고 있거나 자동 트리거(시작·쓰기·간격)가 있을 때만 켠다
+        /// 머리의 STOP·재개 단추. 정지했으면 "재개", 아니면 "STOP"이다. 정지는 돌고 있거나 자동 트리거(시작·쓰기·간격)가 있을 때만 켠다
         /// (수동 실행 워크플로우는 돌고 있을 때만 멈출 것이 있다).
         /// </summary>
         private void UpdateWorkflowPauseButton()
@@ -175,11 +175,11 @@ namespace NexaEmulator.Desktop
             var entry = EditingEntry;
             var paused = entry?.IsPaused == true;
             PauseWorkflowButton.Icon = paused ? Icons.Play : EmulatorIcons.Stop;
-            PauseWorkflowButton.Content = paused ? "재개" : "정지";
-            AutomationProperties.SetName(PauseWorkflowButton, paused ? "워크플로우 재개" : "워크플로우 정지");
+            PauseWorkflowButton.Content = paused ? "재개" : "STOP";
+            AutomationProperties.SetName(PauseWorkflowButton, paused ? "워크플로우 재개" : "워크플로우 STOP");
             PauseWorkflowButton.ToolTip = paused
                 ? "자동 실행(트리거) 다시 켜기"
-                : "진행 중인 실행과 자동 실행(트리거) 모두 정지";
+                : "실행 중지, 자동 실행(트리거)도 끔";
             PauseWorkflowButton.IsEnabled = entry != null && entry.IsRunnable &&
                                             (paused || entry.IsRunning || entry.HasPendingRun || entry.Trigger.Kind != TriggerKind.Manual);
         }
@@ -207,7 +207,7 @@ namespace NexaEmulator.Desktop
             else
             {
                 engine.Pause(path);
-                SetStatus("정지: " + entry.Name + ". 자동 실행 꺼짐, 재개하면 다시 켜짐.");
+                SetStatus("STOP: " + entry.Name + ". 자동 실행 꺼짐, 재개하면 다시 켜짐.");
             }
 
             var row = _workflowRows.FirstOrDefault(r => PathEquals(r.Entry.FilePath, path));

@@ -14,8 +14,13 @@ namespace NexaOps.Common.Wpf
     /// </summary>
     public static class CompactToolbar
     {
-        /// <summary>도구 줄의 양 옆에 남기는 너비.</summary>
-        private const double Room = 24;
+        /// <summary>같은 줄에 도구 줄 말고 남길 너비. 옆에 제목이 있으면 그만큼 늘린다.</summary>
+        public static readonly DependencyProperty RoomProperty = DependencyProperty.RegisterAttached(
+            "Room", typeof(double), typeof(CompactToolbar), new PropertyMetadata(24d));
+
+        public static double GetRoom(DependencyObject element) => (double)element.GetValue(RoomProperty);
+
+        public static void SetRoom(DependencyObject element, double value) => element.SetValue(RoomProperty, value);
 
         public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
             "IsEnabled", typeof(bool), typeof(CompactToolbar), new PropertyMetadata(false, OnIsEnabledChanged));
@@ -66,7 +71,7 @@ namespace NexaOps.Common.Wpf
 
             private void Fit()
             {
-                var compact = _area!.ActualWidth > 0 && _area.ActualWidth < _full + Room;
+                var compact = _area!.ActualWidth > 0 && _area.ActualWidth < _full + GetRoom(_bar);
                 foreach (var label in _labels) label.Key.Content = compact ? null : label.Value;
             }
 

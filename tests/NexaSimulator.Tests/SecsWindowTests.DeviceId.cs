@@ -74,7 +74,7 @@ namespace NexaSimulator.Tests
                     Box(window, "DeviceIdBox").Text = "40000";
                     Assert.False(window.StartSession());
                     Assert.Contains("0~32767", Notice(window).Detail);
-                    Assert.True(string.IsNullOrEmpty(Notice(window).ActionText));
+                    Assert.Equal("알림 목록", Notice(window).ActionText);
                     Box(window, "DeviceIdBox").Text = "70000";
                     Assert.False(window.StartSession());
                     Assert.Contains("0~32767", Notice(window).Detail);

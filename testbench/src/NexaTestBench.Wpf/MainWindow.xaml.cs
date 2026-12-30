@@ -1,0 +1,246 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using NexaTestBench.Core;
+using System.ComponentModel;
+using System.IO;
+using System.Windows.Controls;
+
+namespace NexaTestBench.Wpf;
+
+public partial class MainWindow : Window
+{
+    private readonly DispatcherTimer _play = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    private bool _dark, _closing, _closeApproved, _waveOpen=true;
+    private WindowState _lastVisibleState=WindowState.Normal;
+    private readonly WindowPrefs _memory;
+    private readonly string _memoryPath;
+    private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
+    private double _speed = 1;
+    public BenchViewModel Model { get; }
+
+    public MainWindow(BenchViewModel model)
+    {
+        Model = model;
+        InitializeComponent();
+        SimulatorSettingsHost.Content = new SimulatorSettingsPage(Model.DataFolder);
+        Title=$"NexaTestBench • WPF {TesterVersion.Current}";
+        _memoryPath=Path.Combine(model.DataFolder,"window-wpf.json");
+        _memory=WindowPrefs.Load(_memoryPath);
+        model.RestoreChoices(_memory);
+        DataContext = model;
+        if(_memory.Dark){_dark=true;ApplyTheme();}
+        Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
+        Loaded+=(_,_)=>RestorePlace();
+        StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
+        Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
+        _clock.Tick+=(_,_)=>{if(Model.IsRunning)Model.NotifyRunState();Model.Pulse();};
+        _clock.Start();
+        Closing+=CloseWindow;
+        PreviewKeyDown+=HandleKeys;
+        _play.Tick += (_, _) =>
+        {
+            if (Model.SelectedRow?.Number == Model.Rows.Count) StopPreview();
+            else Model.Move(1);
+        };
+        Model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchViewModel.Plan)) {StopPreview();UpdateWave();} };
+        UpdateWave();
+        Closed += (_, _) => { _play.Stop();_clock.Stop(); };
+        AllowDrop = true;
+        DragEnter+=(_,e)=>{e.Effects=Model.CanChangeSelection&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
+        Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
+    }
+
+    private void OpenProfile(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog { Filter = "프로필 (*.json)|*.json" };
+        if (picker.ShowDialog(this) == true) Model.Open(picker.FileName);
+    }
+
+    private void FoldWave(object sender,RoutedEventArgs e) {_waveOpen=!_waveOpen;UpdateWave();}
+    private void UpdateWave()
+    {
+        bool available=Model.Plan?.Scenario.Wave is {Count:>0};
+        bool visible=available&&_waveOpen;
+        FoldWaveButton.Visibility=available?Visibility.Visible:Visibility.Collapsed;
+        FoldWaveButton.Content=visible?"신호 차트 접기":"신호 차트 펼치기";
+        WaveViewport.Visibility=WaveSplitter.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+        WaveRow.Height=visible?new GridLength(1,GridUnitType.Star):new GridLength(0);
+        WaveSplitterRow.Height=visible?GridLength.Auto:new GridLength(0);
+    }
+
+    private void ExportWorkflow(object sender, RoutedEventArgs e)
+    {
+        if (!Model.CanChangeSelection || Model.Plan is null) return;
+        var picker = new SaveFileDialog { Filter = "Framework workflow (*.workflow.json)|*.workflow.json",
+            FileName = "scenario.workflow.json", AddExtension = true, DefaultExt = ".workflow.json", OverwritePrompt = false };
+        if (picker.ShowDialog(this) == true) Model.ExportWorkflow(picker.FileName);
+    }
+
+    private void ReplayLogs(object sender,RoutedEventArgs e)
+    {
+        if(!Model.CanReplay || Model.Profile is not { } source || Model.Mode is not { } mode)return;
+        StopPreview();
+        var replay=new ReplayWindow(source.Profile,mode){Owner=this};
+        replay.ShowDialog();
+        if(replay.SavedPath is string path && replay.ScenarioId is string id && Model.OpenReplay(path,id,replay.StatePath))SelectScenario();
+    }
+    private void CopyState(object sender,RoutedEventArgs e)
+    {
+        if(Model.ReplayStatePath is not string path)return;
+        try{Clipboard.SetText(path);Model.ShowNotice("상태 파일 경로를 복사했습니다.");}
+        catch(System.Runtime.InteropServices.ExternalException){Model.ShowNotice("클립보드가 사용 중입니다. 다시 시도하세요.");}
+    }
+    private void EditProfile(object sender,RoutedEventArgs e)=>Edit(false);
+    private void NewProfile(object sender,RoutedEventArgs e)=>Edit(true);
+    private void Edit(bool fresh)
+    {
+        if(Model.Editor(fresh) is not { } workspace)return;
+        StopPreview();
+        var editor=new ProfileEditorWindow(workspace){Owner=this};
+        if(editor.ShowDialog()==true && editor.SavedPath is string file)Model.Open(file);
+    }
+
+    private void First(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(int.MinValue+1000000); }
+    private void Previous(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(-1); }
+    private void Next(object sender, RoutedEventArgs e) { StopPreview(); Model.Move(1); }
+    private void StopPreview() { _play.Stop(); PlayButton.Content = "재생"; }
+    private void Play(object sender, RoutedEventArgs e)
+    {
+        if (!Model.CanChangeSelection) return;
+        if (_play.IsEnabled) { StopPreview(); return; }
+        if (Model.Rows.Count == 0) return;
+        if (Model.SelectedRow?.Number == Model.Rows.Count) Model.Move(-Model.Rows.Count);
+        _play.Start(); PlayButton.Content = "정지";
+    }
+    private void Speed(object sender, RoutedEventArgs e)
+    {
+        _speed = _speed == 1 ? 2 : _speed == 2 ? .5 : 1;
+        _play.Interval = TimeSpan.FromMilliseconds(1500 / _speed);
+        SpeedButton.Content = $"속도 {_speed:g}배";
+    }
+
+    internal void SetDark(bool dark) { _dark=dark;ApplyTheme(); }
+    internal void SelectTab(int tab)=>Tabs.SelectedIndex=tab;
+
+    private void ToggleTheme(object sender, RoutedEventArgs e)
+    {
+        SetDark(!_dark);
+    }
+
+    private void ApplyTheme()
+    {
+        foreach (var (key, light, dark) in new[] { ("Surface","#F1F4F8","#142133"), ("Panel","#FFFFFF","#202D40"), ("Text","#16243A","#E5EDF6"), ("Border","#CCD5E0","#48586E"), ("Accent","#1459A8","#76BAFF"), ("Selection","#1459A8","#295F9A") })
+            Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_dark ? dark : light));
+        InvalidateVisual();
+        ScenarioSequence.InvalidateVisual();ScenarioSignals.InvalidateVisual();
+    }
+    private async void StartRun(object sender,RoutedEventArgs e) { StopPreview(); await Model.StartAsync(); }
+    private async void RepeatRun(object sender,RoutedEventArgs e)
+    {
+        var dialog=new Window {Title="반복 시험",Width=330,Height=190,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var input=new TextBox {Text="5",Margin=new Thickness(12)};
+        var stack=new StackPanel();
+        stack.Children.Add(new TextBlock{Text="반복 횟수 (2~100, NG 발생 시 중지)",Margin=new Thickness(12,6,12,0)});
+        stack.Children.Add(input);
+        var run=new Button{Content="시작",IsDefault=true};
+        run.Click+=(_,_)=>{if(int.TryParse(input.Text,out int count)&&count is >=2 and <=100)dialog.DialogResult=true;};
+        stack.Children.Add(run);dialog.Content=stack;
+        if(dialog.ShowDialog()==true && int.TryParse(input.Text,out int count)) {StopPreview();await Model.RepeatAsync(count);}
+    }
+    private async void SeriesRun(object sender,RoutedEventArgs e)
+    {
+        if(Model.Confirm("이어서 시험","현재 시나리오부터 순서대로 진행하며 NG 또는 중지면 종료합니다.")) {StopPreview();await Model.RunRemainingAsync();}
+    }
+    private void StopRun(object sender,RoutedEventArgs e)=>Model.Stop();
+    private async void TurnOff(object sender,RoutedEventArgs e)=>await Model.TurnOffAsync();
+    private void ToggleRecord(object sender,RoutedEventArgs e) {StopPreview();Model.ToggleRecord();}
+    private void AnswerPass(object sender,RoutedEventArgs e)=>Answer(StepResult.Pass);
+    private void AnswerFail(object sender,RoutedEventArgs e)=>Answer(StepResult.Fail);
+    private void AnswerUnknown(object sender,RoutedEventArgs e)=>Answer(StepResult.Unchecked);
+    private void Answer(StepResult result) {Model.Answer(result,AnswerNote.Text);AnswerNote.Clear();}
+    private void FinishStep(object sender,RoutedEventArgs e)=>Model.Finish();
+    private void MissStep(object sender,RoutedEventArgs e)=>Model.Miss();
+    private async void CloseWindow(object? sender,CancelEventArgs e)
+    {
+        if(_closeApproved)return;
+        e.Cancel=true;
+        if(_closing)return;
+        _closing=true;
+        try
+        {
+            if(Model.IsRunning)
+            {
+                if(!Model.Confirm("시험 중지 및 닫기","시험을 중지하고 닫을까요? 설비가 물리적으로 정지하지 않습니다."))return;
+                await Model.StopAndWaitAsync();
+            }
+            bool leave=Model.HasResidual;
+            if(leave && !Model.Confirm("남은 신호 확인",$"신호가 남았습니다: {Model.ResidualText}\n닫은 뒤에는 이 테스터에서 끌 수 없습니다.")) return;
+            SavePlace();
+            await Model.CloseAsync(leave);
+            _closeApproved=true;
+            _ = Dispatcher.BeginInvoke(new Action(Close));
+        }
+        catch(Exception error) {MessageBox.Show(this,error.Message,"닫지 못했습니다");}
+        finally{_closing=false;}
+    }
+    internal void SelectScenario()=>Tabs.SelectedIndex=1;
+
+    private async void HandleKeys(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.F1){Help();e.Handled=true;return;}
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
+        {Tabs.SelectedIndex=e.Key==Key.D1?0:e.Key==Key.D2?1:e.Key==Key.D3?2:3;e.Handled=true;return;}
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
+        {OpenProfile(sender,e);e.Handled=true;return;}
+        if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)
+        {Model.Stop();e.Handled=true;return;}
+        if(e.Key==Key.F5 && Tabs.SelectedIndex==1 && Model.CanStartButton)
+        {StopPreview();e.Handled=true;await Model.StartAsync();return;}
+        if(Keyboard.FocusedElement is TextBox or PasswordBox or ComboBox)return;
+        if(Model.IsAnswering && Keyboard.Modifiers==ModifierKeys.None && e.Key is Key.D1 or Key.D2 or Key.D3)
+        {Answer(e.Key==Key.D1?StepResult.Pass:e.Key==Key.D2?StepResult.Fail:StepResult.Unchecked);e.Handled=true;return;}
+        if(Tabs.SelectedIndex==1 && Model.CanChangeSelection && Keyboard.FocusedElement is not DataGridCell and not ListBoxItem)
+        {
+            if(e.Key==Key.Left){StopPreview();Model.Move(-1);e.Handled=true;}
+            else if(e.Key==Key.Right){StopPreview();Model.Move(1);e.Handled=true;}
+        }
+    }
+    private void RestorePlace()
+    {
+        Rect room=SystemParameters.WorkArea;
+        MinWidth=Math.Min(MinWidth,room.Width);MinHeight=Math.Min(MinHeight,room.Height);
+        Width=Math.Min(Width,room.Width);Height=Math.Min(Height,room.Height);
+        if(_memory.Place is [double x,double y,double width,double height] &&
+            width>=MinWidth && height>=MinHeight &&
+            new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight)
+                .IntersectsWith(new Rect(x,y,Math.Min(width,200),Math.Min(height,32))))
+        {
+            WindowStartupLocation=WindowStartupLocation.Manual;
+            Left=x;Top=y;Width=Math.Min(width,room.Width);Height=Math.Min(height,room.Height);
+        }
+        if(_memory.Maximized)WindowState=WindowState.Maximized;
+    }
+
+    private void SavePlace()
+    {
+        Model.RememberChoices(_memory);
+        _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.Maximized=WindowState==WindowState.Maximized;
+        Rect area=WindowState==WindowState.Normal?new Rect(double.IsFinite(Left)?Left:0,double.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
+        if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(double.IsFinite))_memory.Place=[area.X,area.Y,area.Width,area.Height];
+        if(_memory.Save(_memoryPath) is string error)Model.ShowNotice(error);
+    }
+
+    internal void ComeForward()
+    {
+        if(WindowState==WindowState.Minimized)WindowState=_lastVisibleState;
+        Activate();
+    }
+
+    private void Help()
+    {
+        MessageBox.Show(this,"Ctrl+1/2/3 연결·시나리오·결과\nCtrl+O 프로필 열기\nF5 시험 시작, Shift+F5 중지\n1/2/3 판정 응답\n←/→ 단계 이동\n\n미리보기는 실제 통신하지 않습니다. 시험 중지는 설비의 물리적 정지가 아닙니다.","NexaTestBench 도움말");
+    }
+}

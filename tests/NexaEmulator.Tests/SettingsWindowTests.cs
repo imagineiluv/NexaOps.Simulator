@@ -1,3 +1,4 @@
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,6 +36,98 @@ namespace NexaEmulator.Tests
 
         public void Dispose() => Directory.Delete(_folder, true);
 
+        [Fact]
+        public void Offline_launch_uses_only_settings_window_and_never_exposes_apply() => WithWindow((_, path) =>
+        {
+            var factory = typeof(App).GetMethod("CreateInitialWindow", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            Assert.NotNull(factory);
+            var editor = Assert.IsType<SettingsWindow>(factory!.Invoke(null, new object[] { new[] { "--edit-only", path } }));
+            editor.Left = -5000;
+            editor.Top = -5000;
+            editor.WindowStartupLocation = WindowStartupLocation.Manual;
+            editor.ShowActivated = false;
+            editor.Show();
+            try
+            {
+                WpfThread.Settle();
+                Assert.False(Find<FrameworkElement>(editor, "ApplyButton").IsEnabled);
+                Assert.Equal(Visibility.Collapsed, Find<FrameworkElement>(editor, "ApplyButton").Visibility);
+                Assert.Null(editor.AppliedPath);
+            }
+            finally { editor.Close(); }
+        });
+
+        [Fact]
+        public void Offline_arguments_fail_closed_without_remembered_fallback() => WithWindow((_, path) =>
+        {
+            var parse = typeof(App).GetMethod("OfflineSettingsPath", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            Assert.NotNull(parse);
+            object? Parse(params string[] args) => parse!.Invoke(null, new object[] { args });
+            Assert.NotNull(typeof(SettingsWindow).GetConstructor(new[] { typeof(string), typeof(string) }));
+            Assert.Null(Parse());
+            Assert.Null(Parse(path));
+            Assert.Equal(path, Parse("--edit-only", path));
+            foreach (var invalid in new[] { new[] { "--edit-only" }, new[] { "--edit-only", "relative.yaml" },
+                new[] { "--edit-only", Path.Combine(_folder, "missing.yaml") }, new[] { "--edit-only", path, "extra" },
+                new[] { path, "--edit-only" }, new[] { "--edit-onyl", path }, new[] { "-edit-only", path } })
+                Assert.IsType<ArgumentException>(Assert.Throws<TargetInvocationException>(() => Parse(invalid)).InnerException);
+        });
+        [Fact]
+        public void Offline_mode_does_not_bind_configured_ports_or_create_logs() => _wpf.Run(() =>
+        {
+            int FreePort()
+            {
+                var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                listener.Start();
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                listener.Stop();
+                return port;
+            }
+            int port = FreePort(), remotePort = FreePort();
+            while (remotePort == port) remotePort = FreePort();
+            string path = Path.Combine(_folder, "offline.yaml"), logFolder = Path.Combine(_folder, "must-not-create");
+            new EmulatorSettings
+            {
+                BaseDirectory = _folder,
+                Devices = { new DeviceSettings { Name = "PLC", ListenAddress = "127.0.0.1", Port = port, MapFile = "map.xml", Enabled = true } },
+                Logs = new LogSettings { Enabled = true, Folder = logFolder },
+                Remote = new RemoteSettings { Enabled = true, Port = remotePort },
+            }.Save(path);
+            var factory = typeof(App).GetMethod("CreateInitialWindow", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var editor = Assert.IsType<SettingsWindow>(factory.Invoke(null, new object[] { new[] { "--edit-only", path } }));
+            editor.Left = -5000; editor.Top = -5000; editor.WindowStartupLocation = WindowStartupLocation.Manual;
+            editor.Show();
+            try
+            {
+                WpfThread.Settle();
+                Assert.True(editor.IsOffline);
+                Assert.False(Directory.Exists(logFolder));
+                Assert.Equal(Visibility.Visible, Find<FrameworkElement>(editor, "OfflineTools").Visibility);
+                Click(editor, "ApplyButton"); // Even direct event dispatch is blocked in offline mode.
+                Assert.Null(editor.AppliedPath);
+                Assert.True(editor.IsVisible);
+                foreach (int current in new[] { port, remotePort })
+                {
+                    var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, current);
+                    try { probe.Start(); }
+                    finally { probe.Stop(); }
+                }
+            }
+            finally { editor.Close(); }
+            Assert.False(Directory.Exists(logFolder));
+        });
+
+        [Fact]
+        public void Offline_source_editor_checks_existing_formats_without_running()
+        {
+            var path = TestSupport.Sample("workflows/EQ01_PLC/lot-start-reply.workflow");
+            OfflineTextEditorWindow.ValidateText(path, File.ReadAllText(path));
+            OfflineTextEditorWindow.ValidateText("map.xml", File.ReadAllText(Path.Combine(_folder, "map.xml")));
+            OfflineTextEditorWindow.ValidateText("io.json", "{\"drivers\":[]}");
+            Assert.ThrowsAny<Exception>(() => OfflineTextEditorWindow.ValidateText("bad.workflow", "{}"));
+            Assert.ThrowsAny<Exception>(() => OfflineTextEditorWindow.ValidateText("bad.xml", "<!DOCTYPE a SYSTEM 'http://127.0.0.1/a'><a/>"));
+            Assert.ThrowsAny<Exception>(() => OfflineTextEditorWindow.ValidateText("bad.json", "{broken"));
+        }
         [Fact]
         public void A_wrong_port_is_shown_under_the_field_and_stops_saving() => WithWindow((window, path) =>
         {
