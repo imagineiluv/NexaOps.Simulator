@@ -124,6 +124,15 @@
                 </DockPanel>
               </StackPanel>
               <ListBox x:Name="WorkflowList" IsEnabled="{Binding CanChangeSelection}" Style="{DynamicResource Nx.CardList}" AutomationProperties.Name="시나리오 목록" SelectionChanged="CardScenarioSelected">
+                <!-- WPF의 기본 틀은 쓸 수 없는 목록을 흰색으로 칠한다. 어두운 화면에서 시험하는 동안 목록만 하얗게 되지 않도록 바탕을 그대로 둔다. -->
+                <ListBox.Template><ControlTemplate TargetType="ListBox">
+                  <Border x:Name="ListSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                    <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}"><ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/></ScrollViewer>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsGrouping" Value="True"/><Condition Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="False"/></MultiTrigger.Conditions><Setter Property="ScrollViewer.CanContentScroll" Value="False"/></MultiTrigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate></ListBox.Template>
                 <ListBox.GroupStyle>
                   <GroupStyle>
                     <GroupStyle.ContainerStyle>

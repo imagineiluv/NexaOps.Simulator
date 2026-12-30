@@ -96,6 +96,22 @@ public sealed class MainScreenTests
     });
 
     [Fact]
+    public void Scenario_list_keeps_its_surface_while_a_test_runs()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);BenchTheme.Apply(window,true);Layout(panel);
+        var list=Assert.IsType<ListBox>(window.FindName("WorkflowList"));
+        Color? Surface()=>(Visuals(list).OfType<Border>().First().Background as SolidColorBrush)?.Color;
+        Assert.True(list.IsEnabled);var before=Surface();
+        model.Confirm=(_,_)=>true;model.Scenario=model.Scenarios.Single(scenario=>scenario.Id=="A1");
+        Task run=model.StartAsync();Wait(()=>model.IsAnswering);Layout(panel);
+        var (enabled,during)=(list.IsEnabled,Surface());Capture(panel,"main-running-dark");
+        model.Answer(StepResult.Pass);Wait(()=>run.IsCompleted);
+        Assert.False(enabled);Assert.Equal(before,during);Assert.NotEqual(Colors.White,during);
+        window.Close();
+    });
+
+    [Fact]
     public void Search_filters_while_typing_without_changing_the_batch_or_the_selection()=>PreviewTests.OnSta(()=>
     {
         using var fixture=new Fixture();var model=fixture.Model;
