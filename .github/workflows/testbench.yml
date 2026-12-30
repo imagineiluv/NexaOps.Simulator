@@ -105,7 +105,7 @@ jobs:
             if ($storage.Count -ne 1 -or !$assemblies.Add($storage[0])) { throw 'Test evidence is duplicated or mixed across projects.' }
             [int]$counter.passed
           }
-          foreach ($suite in 'Cli','Core','Links','Runs','Traces','WinForms','Wpf') {
+          foreach ($suite in 'Cli','Core','Links','Runs','Traces','Wpf') {
             if (!$assemblies.Contains("NexaTestBench.$suite.Tests.dll")) { throw "No evidence for $suite tests." }
           }
           ./tests/Test-TestBenchSoakHarness.ps1 | Out-Host

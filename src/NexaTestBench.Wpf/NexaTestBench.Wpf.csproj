@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF><OutputType>WinExe</OutputType><ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
+    <UseWPF>true</UseWPF><OutputType>WinExe</OutputType><ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>NexaTestBench.Wpf</AssemblyName><DefineConstants>$(DefineConstants);TESTBENCH_CANVAS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
@@ -17,7 +17,7 @@
     <Compile Include="../NexaOps.Common.Wpf/FieldError.cs" Link="Shared/FieldError.cs" />
     <Compile Include="../NexaOps.Common.Wpf/CompactToolbar.cs" Link="Shared/CompactToolbar.cs" />
     <Compile Include="../NexaOps.Common.Wpf/ToolRowPanel.cs" Link="Shared/ToolRowPanel.cs" />
-    <Resource Include="../NexaTestBench.WinForms/app.ico" Link="Assets/TestBench.ico" />
+    <Resource Include="app.ico" Link="Assets/TestBench.ico" />
     <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
