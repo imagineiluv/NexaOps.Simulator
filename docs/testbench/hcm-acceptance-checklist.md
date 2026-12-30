@@ -25,6 +25,12 @@ This is a test contract checklist, not confirmation that a customer HCM has pass
 
 These checks are application-specific. A synthetic peer or profile passing does not prove actual GEM compliance, customer acceptance, PLC interlock integrity or a physical E-stop. Where the actual system is missing, report NOT RUN, not PASS. A failing assertion may indicate a stimulus or expectation defect; diagnose with the original wire logs before changing the scenario.
 
+## Terminal handshake and peer completion
+
+A CLI/MCP single-scenario execution reports the local workflow verdict and closes its links when the run finishes. A final local PLC bit write/readback does not prove that the opposite participant polled and observed the change before disconnect. For scenarios requiring both peers to complete, define the expected terminal acknowledgement in the application contract (for example, a correlated TC message after HCM observes the final PLC transition). Require actual observation and acknowledgement on both sides before claiming end-to-end completion; do not invent an ACK for a real customer protocol or treat a local pass as a remote pass.
+
+The synthetic MCP regression retains the original shared 13-step mirror sequence and appends a test-only on-wire acknowledgement after the peer observes `Ready=false`. It verifies both peer verdicts and the actual MC3E/HSMS/JSON evidence at 20 ms and 500 ms poll intervals. The original 13-step sequence by itself has no terminal peer acknowledgement, so its local pass does not guarantee remote completion.
+
 ## Evidence package
 
 Record case ID, expected result and actual outcome; exact profile/config/HCM fingerprint; start/end and duration; sent/received wire evidence with correlation (System Bytes for SECS) and PLC before/after/transition; HCM application logs; failure type and source step. Record timeout, stopped, manual pending and missing evidence separately. Do not include secrets or customer data in public artifacts. Preserve failed results; a repeat is a new run after a verified reset and operator approval.
