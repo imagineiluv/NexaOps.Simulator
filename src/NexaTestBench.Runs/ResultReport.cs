@@ -192,7 +192,7 @@ public static class ResultReport
             if (run.Of(index) is not StepRecord record) continue;
             Step step = run.Plan.Scenario.Steps[index];
             bool stopped = record.Result is StepResult.Fail or StepResult.Stopped && !record.Checks.Any(check => check.State == ValueState.Different);
-            string why = stopped ? $"<div class=\"{(record.Result == StepResult.Fail ? "fail" : "warn")}\">{E(record.Note ?? record.Mark ?? string.Empty)}</div>" : string.Empty;
+            string why = stopped || record.Mark == "SKIP" ? $"<div class=\"{(record.Result == StepResult.Fail ? "fail" : "warn")}\">{E(record.Note ?? record.Mark ?? string.Empty)}</div>" : string.Empty;
             html.Append($"<tr><td>{position + 1}</td><td>{ResultTable.Seconds(record.Time)}</td><td>{E(ResultTable.DirectionOf(step, profile))}</td>")
                 .Append($"<td>{E(StepText.NameOf(step, profile))}{why}</td><td>{(record.Result == StepResult.Done ? "<span class=\"quiet\">판정 안 함</span>" : Mark(record.Result))}</td></tr>\n");
         }

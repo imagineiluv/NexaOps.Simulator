@@ -18,7 +18,7 @@ internal static class ProfileShape
         LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T"),
         MessageFields = Fields("kind:T! title:T! fields:S replyFields:S topic:T vary:S body:? renew:S key:S answer:L"),
         ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
-        StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B"),
+        StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
         FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
         SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
 
@@ -248,7 +248,7 @@ internal static class ProfileShape
             Direction = Text(frame, "dir")!, Result = Get(frame, "result")!.Value.GetDouble(), Body = Text(frame, "body")!,
             Type = Text(frame, "type"), Reason = Text(frame, "reason"),
         },
-        Early = Flag(item, "early"),
+        Early = Flag(item, "early"), Skip = Flag(item, "skip"),
         See = Get(item, "see") is not JsonElement see ? null : new Sight
         {
             Open = Text(see, "open"), Closed = Text(see, "closed"), On = Names(see, "on") ?? [], Off = Names(see, "off") ?? [], Read = Names(see, "read") ?? [],

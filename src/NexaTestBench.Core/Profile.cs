@@ -218,6 +218,9 @@ public sealed class Step
     /// <summary>앞 단계보다 먼저 와도 정상인 메시지나 신호면 true.</summary>
     public bool Early { get; init; }
 
+    /// <summary>Explicitly mark an eligible informational row as unchecked, never a passed criterion.</summary>
+    public bool Skip { get; init; }
+
     /// <summary>메시지가 싣는 값의 이름과 예시. 받을 때는 예시 가운데 하나와 같아야 하고, 보낼 때는 첫 예시를 보낸다.</summary>
     public IEnumerable<Example> Examples(MessageDefinition definition) =>
         Frame is FrameContent frame ? frame.Body.Split('|').Select((value, column) => new Example(definition.FieldOf(frame.IsRequest, column), [value]))

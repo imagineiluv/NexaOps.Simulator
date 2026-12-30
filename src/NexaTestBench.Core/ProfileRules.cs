@@ -404,6 +404,8 @@ internal static partial class ProfileRules
                     if (kind is StepKind.Auto or StepKind.Send or StepKind.Self) looked.Add(step);
                     if (kind == StepKind.Auto && (step.Message ?? step.Signal) is not null) heard.Add(step);
                     CheckStep(plan, index, carried, problems);
+                    if (step.Skip && plan.SkipProblem(index) is string skipProblem)
+                        problems.Say(ProfileShape.StepName(scenario.Id, index), skipProblem);
                 }
             }
 
