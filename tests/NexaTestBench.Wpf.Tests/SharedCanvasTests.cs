@@ -81,6 +81,40 @@ public sealed class SharedCanvasTests
         Assert.Equal(NodeVisualState.None,canvas.ObservedState("step:2"));
     });
     [Fact]
+    public void Cards_name_their_type_in_korean_with_an_icon_of_its_own()=>PreviewTests.OnSta(()=>
+    {
+        var types=new HashSet<string>();
+        foreach(string path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,"profiles"),"*.json"))
+        {
+            if(ProfileFile.Open(path).Profile is not { } profile)continue;
+            foreach(var mode in profile.Modes)foreach(var scenario in profile.ScenariosOf(mode))
+            {
+                var plan=new ScenarioPlan(profile,mode,scenario);
+                foreach(var node in CanvasGraph.ForRows(BenchViewModel.BuildRows(plan),plan).Nodes)
+                {
+                    types.Add(node.TypeId);
+                    Assert.DoesNotContain(".",node.DisplayName);Assert.Contains(node.DisplayName,letter=>letter is >='가' and <='힣');
+                }
+            }
+        }
+        Assert.Contains("local.confirm",types);Assert.Contains("secs.send",types);Assert.Contains("plc.check",types);
+        var icons=new[]{"plc.write","plc.check","secs.send","secs.receive","delay","local.confirm","local.work","local.note","message"}.Select(CanvasIcons.OfType).ToArray();
+        Assert.Equal(icons.Length,icons.Distinct().Count());
+        // 합격과 실패 그림은 결과가 난 카드에만 쓴다.
+        Assert.DoesNotContain(CanvasIcons.Success,types.Select(CanvasIcons.OfType));Assert.DoesNotContain(CanvasIcons.Danger,types.Select(CanvasIcons.OfType));
+    });
+    [Fact]
+    public void Draft_cards_say_how_a_step_is_judged_in_korean()
+    {
+        var nodes=CanvasGraph.ForDraft([
+            new WorkflowCard(0,"A","LOCAL","equipment","0.5","Manual · SKIP 요청 (미확인)","",true,false),
+            new WorkflowCard(1,"B","PLC","equipment","1","Send","",true,false),
+            new WorkflowCard(2,"C","SECS","equipment","2","Hidden","",false,false),
+            new WorkflowCard(3,"D","LOCAL","equipment","3","Draft","",null,false)]).Nodes;
+        Assert.Equal(["사람 확인","PLC 쓰기","SECS 수신","표시"],nodes.Select(node=>node.DisplayName));
+        Assert.Equal(["equipment | 사람 판정 · SKIP 요청 (미확인) | 0.5s","equipment | 송신 | 1s","equipment | 이 모드에서 제외 | 2s","equipment | 초안 | 3s"],nodes.Select(node=>node.Summary()));
+    }
+    [Fact]
     public void Draft_canvas_retains_hidden_steps_but_edges_follow_only_mode_visible_order()=>PreviewTests.OnSta(()=>
     {
         var cards=new[]{
