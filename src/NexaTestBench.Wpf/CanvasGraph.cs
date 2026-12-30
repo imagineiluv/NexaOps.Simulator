@@ -62,6 +62,13 @@ public sealed class CanvasGraph
         "local.check"=>"자동 확인","local.confirm"=>"사람 확인","local.work"=>"처리","local.note"=>"표시",
         _=>type
     };
+    /// <summary>편집 카드의 종류. 왼쪽 목록과 캔버스가 같은 이름과 색을 쓰도록 한곳에서 정한다.</summary>
+    internal static string TypeOfDraft(WorkflowCard c)=>
+        c.Protocol=="PLC"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"plc.write":"plc.check"):
+        c.Protocol=="SECS"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"secs.send":"secs.receive"):
+        c.Protocol=="LOCAL"?LocalType(DraftKind(c.Kind).Kind??StepKind.None):"message";
+    /// <summary>편집 카드의 판정 방법. SKIP 요청은 배지로 따로 보이므로 뺀다.</summary>
+    internal static string JudgeOfDraft(WorkflowCard c)=>DraftKind(c.Kind.Split(" · ")[0]).Text;
     /// <summary>편집 카드의 종류. 판정 방법 뒤에 SKIP 요청 같은 말이 붙어 있을 수 있다.</summary>
     private static (StepKind? Kind,string Text) DraftKind(string kind)
     {
@@ -84,11 +91,8 @@ public sealed class CanvasGraph
     internal static CanvasGraph ForDraft(IEnumerable<WorkflowCard> cards)
     {
         var all=cards.ToArray();
-        return new CanvasGraph(all.Select(c=>new CanvasNode(c.Index,c.Caption,
-            c.Protocol=="PLC"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"plc.write":"plc.check"):
-            c.Protocol=="SECS"?(c.Kind.StartsWith("Send",StringComparison.Ordinal)?"secs.send":"secs.receive"):
-            c.Protocol=="LOCAL"?LocalType(DraftKind(c.Kind).Kind??StepKind.None):"message",
-            $"{c.Direction} | {DraftKind(c.Kind).Text} | {c.Time}s")),
+        return new CanvasGraph(all.Select(c=>new CanvasNode(c.Index,c.Caption,TypeOfDraft(c),
+            $"{c.Direction} | {DraftKind(c.Kind).Text} | {c.Time}초")),
             2,all.Where(c=>c.Included==false).Select(c=>c.Index).ToHashSet());
     }
 }
