@@ -46,8 +46,7 @@ public partial class SimulatorSettingsPage : UserControl
     private bool ConfirmDiscard(SimulatorWorkspace model)
     {
         if(!model.IsDirty)return true;
-        bool discard=MessageBox.Show(Owner,"저장하지 않은 YAML 변경이 있습니다. 버리고 계속할까요?","변경 확인",
-            MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)==MessageBoxResult.OK;
+        bool discard=BenchDialogs.Ask(Owner,"변경 버리기","저장하지 않은 YAML 변경이 있습니다. 버리고 계속할까요?","버리고 계속",destructive:true);
         if(discard)model.DiscardEdits();
         return discard;
     }
@@ -220,6 +219,6 @@ public partial class SimulatorSettingsPage : UserControl
     private void CopyCoder(object sender,RoutedEventArgs e)
     {
         try {Clipboard.SetText(CoderText.Text);}
-        catch(System.Runtime.InteropServices.ExternalException){MessageBox.Show(Owner,"클립보드가 사용 중입니다.","복사 실패");}
+        catch(System.Runtime.InteropServices.ExternalException){BenchDialogs.ClipboardBusy(Owner);}
     }
 }
