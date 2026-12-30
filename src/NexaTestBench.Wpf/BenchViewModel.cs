@@ -53,9 +53,11 @@ public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDispo
             if (_profile == value || !CanChangeSelection) return;
             _profile = value;
             _mode = value?.Profile.Modes.FirstOrDefault();
+            ResetGroupContext();
             _scenario = Scenarios.FirstOrDefault();
             ChangePlan();
             NotifyMany(nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario));
+            NotifyGroupContext();
         }
     }
 
@@ -67,9 +69,11 @@ public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDispo
         {
             if (_mode == value || !CanChangeSelection) return;
             _mode = value;
+            ResetGroupContext();
             _scenario = Scenarios.FirstOrDefault();
             ChangePlan();
             NotifyMany(nameof(Mode), nameof(Scenarios), nameof(Scenario));
+            NotifyGroupContext();
         }
     }
 
@@ -80,9 +84,13 @@ public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDispo
         set
         {
             if (_scenario == value || !CanChangeSelection) return;
-            _scenario = value;
+            if(value is null&&VisibleScenarios.Count>0)return;
+            if(value is not null&&!Scenarios.Contains(value))return;
+            if(value is not null&&!_groupFilter.Includes(value))
+            {_groupFilter=ScenarioGroupChoice.All;NotifyMany(nameof(GroupFilter),nameof(VisibleScenarios),nameof(SkipSummary));}
+            _scenario = value;_batchContextVersion++;
             ChangePlan();
-            Notify();
+            Notify();NotifyMany(nameof(CanStartRemaining),nameof(CanRepeatButton));
         }
     }
 

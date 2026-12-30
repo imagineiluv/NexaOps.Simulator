@@ -6,6 +6,7 @@
         WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="14"
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Text}">
     <Window.Resources>
+        <local:ScenarioSkippedConverter x:Key="ScenarioSkipped"/>
         <SolidColorBrush x:Key="Surface" Color="#F1F4F8" />
         <SolidColorBrush x:Key="Panel" Color="#FFFFFF" />
         <SolidColorBrush x:Key="Text" Color="#16243A" />
@@ -113,12 +114,14 @@
               </WrapPanel>
               <WrapPanel>
                 <Button Content="시험 시작" Click="StartRun" IsEnabled="{Binding CanStartButton}" Tag="Primary"/>
-                <Button Content="반복 시험" Click="RepeatRun" IsEnabled="{Binding CanStartButton}"/>
-                <Button Content="이어서 시험" Click="SeriesRun" IsEnabled="{Binding CanStartButton}"/>
+                <Button Content="반복 시험" Click="RepeatRun" IsEnabled="{Binding CanRepeatButton}"/>
+                <Button Content="이어서 시험" Click="SeriesRun" IsEnabled="{Binding CanStartRemaining}"/>
+                <Button Content="그룹 전체 시험" Click="GroupBatchRun" IsEnabled="{Binding CanStartGroupBatch}"/>
                 <Button Content="시험 중지" Click="StopRun" IsEnabled="{Binding IsRunning}" Foreground="#C53030"/>
                 <Button Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}"/>
                 <TextBlock Text="{Binding RunStatus}" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="400" VerticalAlignment="Center"/>
               </WrapPanel>
+                <WrapPanel><Button Content="배치 결과" Click="ShowBatchSummary" IsEnabled="{Binding HasBatchSummary}"/><TextBlock Text="{Binding BatchSummaryText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="7,0,0,0" MaxWidth="850"/></WrapPanel>
               <TextBlock Text="주의: 시험 중지는 설비의 물리적 정지가 아닙니다." Foreground="#C16A13" Margin="4,0"/>
             </StackPanel>
         </Border>
@@ -138,11 +141,28 @@
             </Grid.ColumnDefinitions>
             <Border Background="{DynamicResource Panel}" Padding="10">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" FontWeight="Bold" Text="시나리오" Margin="4,0,0,10"/>
-                    <ListBox IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Scenario}" Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}"
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                        <TextBlock FontWeight="Bold" Text="워크플로우 그룹" Margin="4,0,0,3"/>
+                        <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding GroupFilter}" DisplayMemberPath="Display" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그룹 필터"/>
+                        <TextBlock Text="{Binding SkipSummary}" TextWrapping="Wrap" Margin="4,3" ToolTip="{Binding SkippedIdsText}"/>
+                        <Button Content="배치 제외 모두 해제" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" ToolTip="프로파일 또는 실행 모드 변경 시 제외 설정도 해제됩니다."/>
+                    </StackPanel>
+                    <ListBox IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding VisibleScenarios}" SelectedItem="{Binding Scenario}" Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}"
                              BorderThickness="0" AutomationProperties.Name="시나리오 목록">
                         <ListBox.ItemTemplate><DataTemplate>
-                            <StackPanel Margin="4,7"><TextBlock Text="{Binding Id}" FontWeight="Bold"/><TextBlock Text="{Binding Name}" TextWrapping="Wrap"/></StackPanel>
+                                                        <StackPanel Margin="4,5">
+                                <TextBlock Text="{Binding Id}" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Group,TargetNullValue=그룹 없음}" FontSize="11" TextWrapping="Wrap"/>
+                                <CheckBox Content="배치 제외" Tag="{Binding Id}" Click="ToggleBatchSkip" Margin="0,3,0,0" ToolTip="그룹/이어서/반복 배치에서만 이 시나리오를 제외합니다. 개별 시험은 별도입니다.">
+                                    <CheckBox.IsChecked>
+                                        <MultiBinding Converter="{StaticResource ScenarioSkipped}" Mode="OneWay">
+                                            <Binding Path="Id"/>
+                                            <Binding Path="DataContext.SkippedScenarioIds" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                                        </MultiBinding>
+                                    </CheckBox.IsChecked>
+                                </CheckBox>
+                            </StackPanel>
                         </DataTemplate></ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>

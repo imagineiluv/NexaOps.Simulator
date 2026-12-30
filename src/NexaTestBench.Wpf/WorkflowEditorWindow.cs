@@ -59,7 +59,7 @@ internal sealed class WorkflowEditorWindow : Window
         var selectors=new WrapPanel{Margin=new Thickness(0,4,0,6)};
         selectors.Children.Add(Label("시나리오"));selectors.Children.Add(_scenarios);
         selectors.Children.Add(Label("실행 모드 미리보기"));selectors.Children.Add(_modes);
-        selectors.Children.Add(_import);top.Children.Add(selectors);
+        selectors.Children.Add(Button("시나리오 그룹 편집",EditGroup));selectors.Children.Add(_import);top.Children.Add(selectors);
         var toolbar=new WrapPanel();
         toolbar.Children.Add(_template);toolbar.Children.Add(Button("단계 추가",Add));toolbar.Children.Add(Button("삭제",Remove));
         toolbar.Children.Add(Button("↑ 이동 (Ctrl+↑)",()=>Move(-1)));toolbar.Children.Add(Button("↓ 이동 (Ctrl+↓)",()=>Move(1)));
@@ -115,7 +115,8 @@ internal sealed class WorkflowEditorWindow : Window
     }
     private string? ModeId=>_modes.SelectedItem is Choice selected?selected.Id:null;
     private sealed record Choice(string Id,string Name){public override string ToString()=>$"{Id} · {Name}";}
-    private Choice[] Choices(DraftList list)=>_workspace.Draft.ItemsOf(list).Select(item=>new Choice(item.Id,ProfileDraft.TextOf(item.Node,"name")??"")).ToArray();
+    private Choice[] Choices(DraftList list)=>_workspace.Draft.ItemsOf(list).Select(item=>new Choice(item.Id,(ProfileDraft.TextOf(item.Node,"name")??"")+
+        (list==DraftList.Scenarios?$" [{ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(item.Node,"group"))??"그룹 없음"}]":""))).ToArray();
     private void FillChoices(string? scenarioId,string? modeId)
     {
         _refreshing=true;
@@ -262,7 +263,8 @@ internal sealed class WorkflowEditorWindow : Window
     private void Undo(bool redo)
     {
         if(!ConfirmPending())return;
-        if(redo?_workspace.Draft.Redo():_workspace.Draft.Undo())Refresh();
+        var scenarioId=(_scenarios.SelectedItem as Choice)?.Id;var mode=ModeId;int index=_index;
+        if(redo?_workspace.Draft.Redo():_workspace.Draft.Undo()){FillChoices(scenarioId,mode);Refresh(index);}
     }
     private void RefreshValidation()
     {
@@ -291,6 +293,41 @@ internal sealed class WorkflowEditorWindow : Window
         _notice.Text=_workspace.Save(path,replace)??"저장 완료. TestBench에서 열거나 편집을 계속하세요.";
         if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged)_imported=false;
         RefreshValidation();
+    }
+    private void EditGroup()
+    {
+        if(_scenario<0||_scenario>=_workspace.Draft.ItemsOf(DraftList.Scenarios).Count||!ApplyInspector())return;
+        var current=_workspace.Draft.ItemsOf(DraftList.Scenarios)[_scenario];
+        string? previous=ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(current.Node,"group"));
+        var groups=_workspace.Draft.ItemsOf(DraftList.Scenarios).Select(item=>ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(item.Node,"group")))
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var dialog=new Window{Title="시나리오 그룹 편집",Owner=this,Width=460,Height=255,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+        var panel=new StackPanel{Margin=new Thickness(12)};
+        panel.Children.Add(Label($"{current.Id} · 기존 그룹을 선택하거나 새 이름을 입력하세요. 빈 값은 그룹 없음입니다."));
+        var input=new ComboBox{IsEditable=true,ItemsSource=new[]{""}.Concat(groups),Text=previous??"",Margin=new Thickness(4),MinHeight=30};
+        AutomationProperties.SetName(input,"워크플로우 그룹 이름");panel.Children.Add(input);
+        var rename=new CheckBox{Content="현재 그룹의 모든 시나리오 이름 변경",IsEnabled=previous is not null,Margin=new Thickness(5,8,5,6)};
+        panel.Children.Add(rename);
+        var status=Label("");panel.Children.Add(status);
+        var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+        actions.Children.Add(Button("적용",()=>
+        {
+            if(input.Text.Length>128||input.Text.Any(char.IsControl)){status.Text="그룹 이름은 128자 이하이고 제어 문자를 포함할 수 없습니다.";return;}
+            dialog.DialogResult=true;
+        }));
+        actions.Children.Add(Button("취소",()=>dialog.DialogResult=false));panel.Children.Add(actions);dialog.Content=panel;
+        if(dialog.ShowDialog()!=true)return;
+        string? next=ScenarioGroupChoice.Normalize(input.Text);
+        if(rename.IsChecked==true&&previous is not null)
+        {
+            int count=_workspace.Draft.ItemsOf(DraftList.Scenarios).Count(item=>StringComparer.Ordinal.Equals(
+                ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(item.Node,"group")),previous));
+            if(MessageBox.Show(this,$"'{previous}' 그룹의 {count}개 시나리오를 '{next??"그룹 없음"}'으로 변경할까요?\n기존 같은 그룹 이름이 있으면 하나로 묶입니다.",
+                "그룹 이름 변경",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            _workspace.RenameGroup(previous,next);
+        }
+        else _workspace.AssignGroup(_scenario,next);
+        string? mode=ModeId;int index=_index;FillChoices(current.Id,mode);Refresh(index);_notice.Text="그룹 메타데이터 초안 변경. 저장 전 실행이나 원본 변경 없음.";
     }
     private void RehearseDraft()
     {

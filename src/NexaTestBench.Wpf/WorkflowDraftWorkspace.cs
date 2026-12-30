@@ -73,6 +73,22 @@ internal sealed class WorkflowDraftWorkspace
         });
     }
 
+    public void AssignGroup(int scenario,string? group)
+    {
+        var owner=(JsonObject)Draft.ItemsOf(DraftList.Scenarios)[scenario].Node!;
+        string? normalized=ScenarioGroupChoice.Normalize(group);
+        Draft.Change(()=>ProfileDraft.Set(owner,"group",normalized??""));
+    }
+    public int RenameGroup(string from,string? to)
+    {
+        string? original=ScenarioGroupChoice.Normalize(from);
+        if(original is null)return 0; // the ungrouped collection has no group name to rename
+        string? destination=ScenarioGroupChoice.Normalize(to);
+        var members=Draft.ItemsOf(DraftList.Scenarios).Select(item=>(JsonObject)item.Node!)
+            .Where(scenario=>StringComparer.Ordinal.Equals(ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(scenario,"group")),original)).ToArray();
+        Draft.Change(()=>{foreach(var scenario in members)ProfileDraft.Set(scenario,"group",destination??"");});
+        return members.Length;
+    }
     public int Add(int scenario,int after,string template)
     {
         var step=Draft.NewStep(scenario,after);

@@ -152,7 +152,7 @@ public partial class MainWindow : Window
     }
     private async void SeriesRun(object sender,RoutedEventArgs e)
     {
-        if(Model.Confirm("이어서 시험","현재 시나리오부터 순서대로 진행하며 NG 또는 중지면 종료합니다.")) {StopPreview();await Model.RunRemainingAsync();}
+        StopPreview();await Model.RunRemainingAsync();
     }
     private void StopRun(object sender,RoutedEventArgs e)=>Model.Stop();
     private async void TurnOff(object sender,RoutedEventArgs e)=>await Model.TurnOffAsync();
