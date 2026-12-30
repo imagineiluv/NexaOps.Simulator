@@ -65,6 +65,9 @@ namespace NexaSimulator.Tests
                 Assert.Empty(questions);
                 Assert.Equal(1, got);
 
+                // 보낸 줄은 세션 스레드에서 와서 보내기가 끝난 뒤에 목록에 들어올 수 있다.
+                await TestSupport.EventuallyAsync(() => On(() => Grid(window, "LiveGrid").Items.Cast<SecsLogRow>().Any(r => r.Name == "S6F11_LotStarted")), "보낸 줄 표시");
+
                 // 이 PC 밖의 상대: 취소하면 어느 키로도 나가지 않는다.
                 _wpf.Run(() => window.FindPeer = Elsewhere);
                 await SendAsync(window);
