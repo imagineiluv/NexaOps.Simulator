@@ -183,6 +183,7 @@ internal static class McpHost
                 Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
+                Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows without saving, connecting or executing.", true, ["json"], ("json", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case.", true, ["profile", "mode"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
                 Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
@@ -213,7 +214,7 @@ internal static class McpHost
                         version = 1,
                         skills = new[] { new {
                             skillId = "testbench-scenario", version = "1.0", artifactKind = "scenario",
-                            format = ProfileFile.Schema, guideTool = "tb_authoring_guide", checkTool = "tb_validate_draft",
+                            format = ProfileFile.Schema, guideTool = "tb_authoring_guide", checkTool = "tb_validate_draft", checkAllTool = "tb_validate_all",
                             expectTool = execution ? "tb_run_start" : null,
                             executionPolicy = execution ? "approved-loopback-only" : "offline"
                         } }
@@ -250,6 +251,7 @@ internal static class McpHost
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
+                case "tb_validate_all": return CheckAll(Need(args, "json"), stop);
                 case "tb_validate_draft": return ValidateDraft(args, stop);
                 case "tb_plan":
                     if (HasGroupArguments(args)) return GroupPlan(args, stop);
@@ -302,6 +304,7 @@ internal static class McpHost
                 "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
+                "tb_validate_all" => ["json"],
                 "tb_validate_draft" => ["json", "mode", "scenario"],
                 "tb_plan" => ["profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds"],
                 "tb_workflow_export" => ["profile", "mode", "scenario"],
@@ -553,10 +556,35 @@ internal static class McpHost
             stop.ThrowIfCancellationRequested();
         }
 
+        private static object CheckAll(string written, CancellationToken stop)
+        {
+            if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
+            var read = ProfileFile.Read(written);
+            if (read.Profile is not Profile profile)
+                return new { valid = false, workflowValid = false, saved = false, executed = false,
+                    problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(), errorCount = read.Problems.Count };
+            try
+            {
+                var (plans, steps) = CompileAll(profile, stop);
+                return new { valid = true, workflowValid = true, saved = false, executed = false, plans, visibleSteps = steps,
+                    profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(written))).ToLowerInvariant() };
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return new { valid = true, workflowValid = false, saved = false, executed = false,
+                    problems = new[] { ex is ArgumentException ? SafeDiagnostic(ex.Message) : "Canonical workflow validation failed." } };
+            }
+        }
+
         private static void ValidateEntireDraft(string written, CancellationToken stop)
         {
             if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
             Profile profile = ProfileFile.Read(written).Profile ?? throw new ArgumentException("Invalid profile. Run tb_validate_draft first.");
+            CompileAll(profile, stop);
+        }
+
+        private static (int Plans, int Steps) CompileAll(Profile profile, CancellationToken stop)
+        {
             int plans = 0, steps = 0;
             foreach (var mode in profile.Modes)
             foreach (var scenario in profile.ScenariosOf(mode))
@@ -567,6 +595,7 @@ internal static class McpHost
                 ValidateWorkflow(plan, stop);
             }
             if (plans == 0) throw new ArgumentException("Draft contains no workflow plan.");
+            return (plans, steps);
         }
 
         private static string[] LocalBlockers(ScenarioPlan plan) => ScenarioGroupPreview.LocalBlockers(plan);
