@@ -166,6 +166,9 @@ internal static class McpHost
             public string? PlanFingerprint { get; set; }
             public string? ScenarioId { get; set; }
             public string State { get; set; } = "running";
+            public required string Revision { get; init; }
+            public int? Current { get; set; }
+            public Dictionary<int,string> Results { get; } = [];
         }
 
         private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
@@ -195,7 +198,7 @@ internal static class McpHost
                 Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
             ];
             return execution ? [.. items,
-                Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
+                Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
                 Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
                 Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
@@ -314,7 +317,7 @@ internal static class McpHost
                 "tb_retest_plan" => ["priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
                 "tb_trace_compare" => ["profile", "mode", "baseline", "actual"],
                 "tb_replay_preview" => ["profile", "mode", "log"],
-                "tb_run_start" => ["profile", "mode", "scenario", "confirm", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
+                "tb_run_start" => ["profile", "mode", "scenario", "confirm", "profileRevision", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
                 "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
                 "tb_run_status" or "tb_run_cancel" => ["runId"],
                 _ => throw new ArgumentException("Unknown or disabled tool.")
@@ -743,8 +746,18 @@ internal static class McpHost
         private object StartRun(JsonObject args, CancellationToken request)
         {
             Confirm(args);
-            return StartPlan(args, Plan(args), request);
+            var plan = Plan(args);
+            if (args.ContainsKey("profileRevision"))
+            {
+                if (!string.Equals(Need(args,"profileRevision"), Revision(plan), StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Profile changed after validation. Reopen and revalidate before running.");
+                ValidateWorkflow(plan, request);
+            }
+            return StartPlan(args, plan, request);
         }
+
+        private static string Revision(ScenarioPlan plan) => Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
 
         private object StartPlan(JsonObject args, ScenarioPlan plan, CancellationToken request, McpDiagnosis? prior = null)
         {
@@ -783,7 +796,7 @@ internal static class McpHost
                     JsonSerializer.Serialize(stream, new { planFingerprint = boundGroup.Fingerprint, boundGroup.ProfileRevision,
                         group = boundGroup.Selector, scenario = plan.Scenario.Id, boundGroup.SelectedIds, boundGroup.SkippedIds, resetConfirmed = true }, Json);
                 }
-                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime)) { PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
+                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime)) { Revision = Revision(plan), PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
                 run.Stop.CancelAfter(TimeSpan.FromSeconds(seconds));
                 latest = run;
                 run.Task = Task.Run(() =>
@@ -791,7 +804,15 @@ internal static class McpHost
                     try
                     {
                         string resultFolder = Path.Combine(folder, "result");
-                        int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true)
+                        int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true,
+                            progress: (position, step) =>
+                            {
+                                lock (gate)
+                                {
+                                    run.Current = position;
+                                    if (step != null) run.Results[step.Index] = step.Mark == "SKIP" ? "SKIP" : step.Result.ToString();
+                                }
+                            })
                             .Start([snapshot, "--mode", plan.Mode.Id, "--scenario", plan.Scenario.Id, "--out", resultFolder, "--wait", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
                         string? fingerprint = null;
                         if (code == 1 && !run.Stop.IsCancellationRequested)
@@ -812,7 +833,7 @@ internal static class McpHost
                     }
                     catch (Exception) { lock (gate) run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : "failed"; }
                 });
-                return new { runId = id, priorRunId, planFingerprint = boundGroup?.Fingerprint, scenario = plan.Scenario.Id, state = "running", output = Path.GetRelativePath(workspace.Root, Path.Combine(folder, "result", "result.json")) };
+                return new { runId = id, profileRevision = run.Revision, priorRunId, planFingerprint = boundGroup?.Fingerprint, scenario = plan.Scenario.Id, state = "running", output = Path.GetRelativePath(workspace.Root, Path.Combine(folder, "result", "result.json")) };
             }
         }
 
@@ -822,7 +843,9 @@ internal static class McpHost
             {
                 if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
-                return new { runId = run.Id, priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
+                return new { runId = run.Id, profileRevision = run.Revision,
+                    currentStepIndex = run.State == "running" ? run.Current : null,
+                    steps = run.Results.Select(pair => new { index = pair.Key, result = pair.Value }).ToArray(), priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
                     output = Path.GetRelativePath(workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
             }
         }

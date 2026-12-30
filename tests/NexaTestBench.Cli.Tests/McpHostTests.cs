@@ -210,10 +210,24 @@ public sealed class McpHostTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "safe.json"), Sample("127.0.0.1:" + port));
         await using var session = new Session(_root, true);
         await session.Initialize();
-        var run = await session.Call("tb_run_start", new() { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1", ["confirm"] = true, ["timeoutSeconds"] = 10 });
+        var args = new JsonObject { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1", ["confirm"] = true, ["timeoutSeconds"] = 10, ["profileRevision"] = "stale" };
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        Assert.False(listener.Pending());
+        var report = await session.Call("tb_validate_all", new() { ["json"] = File.ReadAllText(Path.Combine(_root,"safe.json")) });
+        args["profileRevision"] = report["profileRevision"]!.DeepClone();
+        var run = await session.Call("tb_run_start", args);
+        Assert.Equal((string?)args["profileRevision"], (string?)run["profileRevision"]);
         string id = (string)run["runId"]!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+        JsonNode live;
+        do
+        {
+            await Task.Delay(20,timeout.Token);
+            live = await session.Call("tb_run_status", new() { ["runId"] = id });
+        } while (live["currentStepIndex"] == null);
+        Assert.InRange((int)live["currentStepIndex"]!,0,1);
+        Assert.Equal((string?)args["profileRevision"], (string?)live["profileRevision"]);
         await session.Call("tb_run_cancel", new() { ["runId"] = id });
         JsonNode status;
         do
@@ -222,6 +236,8 @@ public sealed class McpHostTests : IDisposable
             status = await session.Call("tb_run_status", new() { ["runId"] = id });
         } while ((string?)status["state"] == "running");
         Assert.Equal("cancelled", (string?)status["state"]);
+        Assert.Null(status["currentStepIndex"]);
+        Assert.NotEmpty(status["steps"]!.AsArray());
     }
 
     [Fact]

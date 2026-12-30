@@ -13,7 +13,7 @@ namespace NexaTestBench.Cli;
 /// <summary>시나리오를 차례로 시험하고, 화면에 진행을 적고, 결과를 폴더 하나에 남긴다.</summary>
 /// <remarks>물을 사람이 없으므로 실제 설비에 보내는 시험 방식은 시작하지 않고, 사람이 볼 단계는 확인 못 함으로 적는다.</remarks>
 /// <param name="linkFile">창에서 바꾼 연결 주소를 저장한 파일. 읽기만 한다.</param>
-internal sealed class CliRun(TextWriter output, TextWriter error, string linkFile, CancellationToken stop, bool mcpLocalOnly = false)
+internal sealed class CliRun(TextWriter output, TextWriter error, string linkFile, CancellationToken stop, bool mcpLocalOnly = false, Action<int?, StepRecord?>? progress = null)
 {
     public const int AllPassed = 0, SomeFailed = 1, SomeOpen = 2, Failed = 3, PersonLeft = 4;
 
@@ -174,6 +174,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
             foreach (StepRecord step in run.Record.Steps.Skip(told).ToArray())
             {
                 told++;
+                progress?.Invoke(run.Position, step);
                 StepKind kind = plan.KindOf(step.Index);
                 output.WriteLine($"  {told}/{plan.Visible.Count} {(step.Mark == "SKIP" ? "SKIP" : ResultTable.ResultTextOf(step.Result, kind))} · {StepText.NameOf(plan.Scenario.Steps[step.Index], plan.Profile)} · {ResultTable.Seconds(step.Time)}");
                 if (step.Result is not (StepResult.Fail or StepResult.Stopped)) continue;
@@ -181,6 +182,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
                 foreach (ValueCheck check in step.Checks.Where(check => check.State == ValueState.Different)) output.WriteLine($"      {check.Name}: 기대 {check.Expected}, 실제 {check.Actual}");
             }
 
+            progress?.Invoke(run.Position, null);
             if (run.Todo != todo && run.Todo is not null) output.WriteLine($"  할 일: {run.Todo.ReplaceLineEndings(" / ")}");
             todo = run.Todo;
         }
