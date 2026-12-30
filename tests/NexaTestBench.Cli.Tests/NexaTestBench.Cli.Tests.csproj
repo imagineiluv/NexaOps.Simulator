@@ -10,5 +10,7 @@
     <ProjectReference Include="../../src/NexaTestBench.Cli/NexaTestBench.Cli.csproj" />
     <Content Include="../../samples/testbench/*.json" LinkBase="profiles" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../NexaTestBench.Runs.Tests/mirror.json" Link="mirror.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/workflows/EQ01_PLC/lot-start-reply.workflow" Link="NativeSamples/lot-start-reply.workflow" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/EQ01_PLC_MAP.xml" Link="NativeSamples/EQ01_PLC_MAP.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

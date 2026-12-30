@@ -26,7 +26,7 @@ public sealed class McpHostTests : IDisposable
         var tools = responses[1]["result"]!["tools"]!.AsArray();
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_validate");
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_workflow_export" && (bool)t["annotations"]!["readOnlyHint"]!);
-        foreach (string name in new[] { "tb_validate_draft", "tb_diagnose", "tb_retest_plan" })
+        foreach (string name in new[] { "tb_validate_draft", "tb_diagnose", "tb_retest_plan", "tb_import_native" })
             Assert.Contains(tools, t => (string?)t!["name"] == name && (bool)t["annotations"]!["readOnlyHint"]!);
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_start");
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_retest");
@@ -344,6 +344,124 @@ public sealed class McpHostTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(full));
         using var secondPeer = await listener.AcceptTcpClientAsync(timeout.Token);
         await session.Call("tb_run_cancel", new() { ["runId"]=secondId });
+    }
+
+    private const string NativePlc = """
+        {"version":"2.0","metadata":{"id":"reply","name":"Synthetic reply","extensions":{"nexa.plcemu":{"trigger":{"on":"write","source":"client","tag":"REQ","item":"START","op":"eq","value":"1"}}}},
+         "graph":{"nodes":[{"id":"ready","typeId":"plc.write","joinPolicy":"all","properties":{"writes":"STATUS.READY = 1"},"ports":[{"id":"in","direction":"input"},{"id":"out","direction":"output"}]}],"edges":[]}}
+        """;
+    private const string NativeMap = """
+        <PLCDriver><ItemGroupCollection><ItemGroup Name="FLAGS"><Item Name="READY" Offset="1" Points="1" Representation="BIT"/></ItemGroup></ItemGroupCollection><BlockMap>
+        <Block Name="REQ" DeviceCode="M" HeadDevice="100" Points="2"><Item Name="START" Offset="0" Points="1" Representation="BIT"/></Block>
+        <Block Name="STATUS" DeviceCode="B" HeadDevice="1A0" Points="16"><ItemGroup Name="FLAGS"/></Block></BlockMap></PLCDriver>
+        """;
+    private const string NativeSecs = """
+        name: Synthetic TC
+        start: manual
+        steps:
+          - send: S2F41_Start
+            reply: S2F42_Ack
+            values: true
+            set: { RCMD: START }
+        """;
+    private const string NativeSmd = """
+        <SECSMessage>
+        <S2F41_Start><Header><MessageName>S2F41_Start</MessageName><Stream>2</Stream><Function>41</Function><Direction>H-&gt;E</Direction><Wait>True</Wait></Header><DataItem><L ItemName="" Count="2" Fixed="True"><A ItemName="RCMD" Count="10" Fixed="False">DEMO_START</A><L ItemName="" Count="0" Fixed="True"/></L></DataItem></S2F41_Start>
+        <S2F42_Ack><Header><MessageName>S2F42_Ack</MessageName><Stream>2</Stream><Function>42</Function><Direction>H&lt;-E</Direction><Wait>False</Wait></Header><DataItem><L ItemName="" Count="2" Fixed="True"><B ItemName="HCACK" Count="1" Fixed="True">0x00</B><L ItemName="" Count="0" Fixed="True"/></L></DataItem></S2F42_Ack>
+        </SECSMessage>
+        """;
+
+    [Fact]
+    public async Task Native_import_preview_validates_both_protocols_and_never_writes_or_runs()
+    {
+        File.WriteAllText(Path.Combine(_root, "reply.workflow"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "map.xml"), NativeMap);
+        File.WriteAllText(Path.Combine(_root, "scenario.yml"), NativeSecs);
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd);
+        using var plcListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        using var secsListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        plcListener.Start(); secsListener.Start();
+        string plcAddress = $"127.0.0.1:{((System.Net.IPEndPoint)plcListener.LocalEndpoint).Port}";
+        string secsAddress = $"127.0.0.1:{((System.Net.IPEndPoint)secsListener.LocalEndpoint).Port}";
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject
+        {
+            ["plcWorkflow"]="reply.workflow", ["plcMap"]="map.xml", ["secsScenario"]="scenario.yml", ["secsSmd"]="messages.smd",
+            ["order"]="plcThenSecs", ["secsOwner"]="tcHost", ["secsT3Seconds"]=3,
+            ["plcAddress"]=plcAddress, ["secsAddress"]=secsAddress
+        };
+        JsonNode converted = await session.Call("tb_import_native", args);
+        Assert.True((bool)converted["valid"]!, converted.ToJsonString());
+        Assert.True((bool)converted["workflowValid"]!);
+        Assert.True((bool)converted["requiresReview"]!);
+        Assert.False((bool)converted["saved"]!);
+        Assert.False((bool)converted["executed"]!);
+        Assert.Equal(4, converted["sources"]!.AsArray().Count);
+        Assert.Equal(4, converted["steps"]!.AsArray().Count);
+        var read = ProfileFile.Read((string)converted["draftJson"]!);
+        Assert.NotNull(read.Profile);
+        Assert.Equal("M100", read.Profile!.Signals["REQ.START"]);
+        Assert.Equal("B1A1", read.Profile.Signals["STATUS.READY"]);
+        Assert.Equal(4, read.Profile.Scenarios.Single().Steps.Count);
+        Assert.DoesNotContain(_root.Replace("\\", "\\\\"), converted.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.False(plcListener.Pending());
+        Assert.False(secsListener.Pending());
+        Assert.Equal(4, Directory.EnumerateFileSystemEntries(_root).Count());
+        args.Remove("order");
+        var unordered = await session.Call("tb_import_native", args);
+        Assert.False((bool)unordered["valid"]!);
+        Assert.Null(unordered["draftJson"]);
+        args["order"]="plcThenSecs";
+        args["secsAddress"]="192.0.2.20:5000";
+        var remote = await session.Call("tb_import_native", args);
+        Assert.False((bool)remote["valid"]!);
+        Assert.Null(remote["draftJson"]);
+    }
+
+    [Fact]
+    public async Task Native_import_rejects_traversal_wrong_extension_large_file_and_missing_explicit_t3()
+    {
+        File.WriteAllText(Path.Combine(_root, "reply.workflow"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "map.xml"), NativeMap);
+        File.WriteAllText(Path.Combine(_root, "wrong.txt"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "scenario.yaml"), NativeSecs);
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd);
+        using (var big = File.Create(Path.Combine(_root, "large.workflow"))) big.SetLength(McpWorkspace.MaximumFileBytes + 1L);
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        foreach (string path in new[] { "../reply.workflow", "C:/Windows/reply.workflow", "wrong.txt", "large.workflow", "reply.workflow:stream" })
+            Assert.True((bool)(await session.RawCall("tb_import_native", new() { ["plcWorkflow"]=path, ["plcMap"]="map.xml" }))["isError"]!);
+        Assert.True((bool)(await session.RawCall("tb_import_native", new() { ["secsScenario"]="scenario.yaml", ["secsSmd"]="messages.smd", ["secsOwner"]="tcHost" }))["isError"]!);
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+    }
+
+    [Fact]
+    public async Task Native_import_current_public_sample_reports_unsupported_behavior_without_partial_draft()
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "NativeSamples", "lot-start-reply.workflow"), Path.Combine(_root, "lot-start-reply.workflow"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "NativeSamples", "EQ01_PLC_MAP.xml"), Path.Combine(_root, "EQ01_PLC_MAP.xml"));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var result = await session.Call("tb_import_native", new() { ["plcWorkflow"]="lot-start-reply.workflow", ["plcMap"]="EQ01_PLC_MAP.xml" });
+        Assert.False((bool)result["valid"]!);
+        Assert.Contains(result["diagnostics"]!.AsArray(), d => (string?)d!["code"] == "PLC.NODE_UNSUPPORTED");
+        Assert.Null(result["draftJson"]);
+        Assert.Equal(2, Directory.EnumerateFileSystemEntries(_root).Count());
+    }
+
+    [Fact]
+    public async Task Native_import_withholds_draft_with_credential_like_payload()
+    {
+        File.WriteAllText(Path.Combine(_root, "scenario.yaml"), NativeSecs.Replace("RCMD: START", "Password: PWD1234", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd.Replace("RCMD", "Password", StringComparison.Ordinal));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var result = await session.Call("tb_import_native", new() { ["secsScenario"]="scenario.yaml", ["secsSmd"]="messages.smd", ["secsOwner"]="tcHost", ["secsT3Seconds"]=3 });
+        Assert.True((bool)result["valid"]!, result.ToJsonString());
+        Assert.Null(result["draftJson"]);
+        Assert.Equal("possible-credential-content", (string?)result["draftWithheldReason"]);
+        Assert.DoesNotContain("PWD1234", result.ToJsonString(), StringComparison.Ordinal);
     }
 
     private static string Sample(string address) => """

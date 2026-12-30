@@ -173,6 +173,9 @@ internal static class McpHost
             [
                 Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, []),
                 Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, [], ("profile", "string"), ("json", "string")),
+                Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|hcmEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
+                    ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
+                    ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_plan", "Inspect SECS/PLC scenario steps, protocol endpoints and manual checks without connecting.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
@@ -203,6 +206,7 @@ internal static class McpHost
                         ? ProfileFile.Read(json) : workspace.ReadProfile(Need(args, "profile"));
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
+                case "tb_import_native": return ImportNative(args, stop);
                 case "tb_validate_draft": return ValidateDraft(args, stop);
                 case "tb_plan":
                     var plan = Plan(args);
@@ -253,6 +257,7 @@ internal static class McpHost
             {
                 "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
+                "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
                 "tb_validate_draft" => ["json", "mode", "scenario"],
                 "tb_plan" or "tb_workflow_export" => ["profile", "mode", "scenario"],
                 "tb_create_draft" => ["path", "json", "confirm"],
@@ -357,6 +362,107 @@ internal static class McpHost
             if (args["confirm"] is not JsonValue v || !v.TryGetValue<bool>(out bool confirmed) || !confirmed)
                 throw new ArgumentException("Explicit user approval is required.");
         }
+
+        private object ImportNative(JsonObject args, CancellationToken stop)
+        {
+            string? Optional(string key) => args.ContainsKey(key) ? Need(args, key) : null;
+            string? plcWorkflow = Optional("plcWorkflow"), plcMap = Optional("plcMap"),
+                secsScenario = Optional("secsScenario"), secsSmd = Optional("secsSmd");
+            bool secsSelected = secsScenario is not null || secsSmd is not null;
+            double? t3 = null;
+            if (args.ContainsKey("secsT3Seconds"))
+            {
+                if (args["secsT3Seconds"] is not JsonValue value || !value.TryGetValue<double>(out double seconds)
+                    || !double.IsFinite(seconds) || seconds <= 0 || seconds > 86400)
+                    throw new ArgumentException("secsT3Seconds must be a finite positive number up to 86400.");
+                t3 = seconds;
+            }
+            if (secsSelected && t3 is null) throw new ArgumentException("Explicit secsT3Seconds is required for SECS import.");
+            NativeImportOrder order = Optional("order") switch
+            {
+                null => NativeImportOrder.Unspecified,
+                "plcThenSecs" => NativeImportOrder.PlcThenSecs,
+                "secsThenPlc" => NativeImportOrder.SecsThenPlc,
+                _ => throw new ArgumentException("order must be plcThenSecs or secsThenPlc.")
+            };
+            NativeSecsOwner? owner = Optional("secsOwner") switch
+            {
+                null => null,
+                "tcHost" => NativeSecsOwner.TcHost,
+                "hcmEquipment" => NativeSecsOwner.HcmEquipment,
+                _ => throw new ArgumentException("secsOwner must be tcHost or hcmEquipment.")
+            };
+            NativeImportArtifact? Artifact(string? path, params string[] extensions)
+            {
+                stop.ThrowIfCancellationRequested();
+                return path is null ? null : workspace.ReadNativeArtifact(path, extensions);
+            }
+            // No implicit reference lookup: the pure importer gets only these four explicit file texts and basenames.
+            var request = new NativeWorkflowImportRequest
+            {
+                PlcWorkflow = Artifact(plcWorkflow, ".workflow"),
+                PlcMap = Artifact(plcMap, ".xml"),
+                SecsScenario = Artifact(secsScenario, ".yaml", ".yml"),
+                SecsSmd = Artifact(secsSmd, ".smd", ".xml"),
+                Order = order, SecsOwner = owner, SecsT3Seconds = t3,
+                PlcProtocol = "mc3e", SecsProtocol = "hsms",
+                PlcAddress = Optional("plcAddress") ?? "127.0.0.1:57930",
+                SecsAddress = Optional("secsAddress") ?? "127.0.0.1:57931",
+                ProfileId = Optional("profileId") ?? "native-import",
+                ProfileName = Optional("profileName") ?? "Native workflow import draft"
+            };
+            stop.ThrowIfCancellationRequested();
+            NativeWorkflowImportResult result = NativeWorkflowImporter.Import(request);
+            stop.ThrowIfCancellationRequested();
+            string? draft = result.IsSuccess ? result.DraftJson : null;
+            bool workflowValid = false;
+            string? withheld = result.IsSuccess ? null : "invalid-import";
+            if (draft is not null)
+            {
+                try { ValidateEntireDraft(draft, stop); workflowValid = true; }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                { draft = null; withheld = "canonical-validation-failed"; }
+                if (draft is not null && PossibleCredential(draft))
+                { draft = null; withheld = "possible-credential-content"; }
+                if (draft is not null && Encoding.UTF8.GetByteCount(draft) > 32 * 1024)
+                { draft = null; withheld = "output-limit"; }
+            }
+            var diagnostics = result.Diagnostics.Take(32).Select(d => new
+            {
+                severity = d.Severity.ToString(), code = SafeNativeLabel(d.Code), source = SafeNativeLabel(d.Source),
+                location = SafeNativeLabel(d.Location), message = SafeDiagnostic(d.Message)
+            }).ToArray();
+            var sources = result.Sources.Select(s => new { kind = s.Kind, name = SafeNativeLabel(s.Name), sha256 = s.Sha256 }).ToArray();
+            var steps = result.Steps.Take(128).Select(s => new
+            {
+                s.StepIndex, source = SafeNativeLabel(s.Source), location = SafeNativeLabel(s.Location),
+                owner = SafeNativeLabel(s.Owner), s.SourceSha256
+            }).ToArray();
+            object View(string? candidate, string? reason) => new
+            {
+                valid = result.IsSuccess && workflowValid, workflowValid, requiresReview = result.RequiresReview,
+                diagnostics, diagnosticCount = result.Diagnostics.Count, diagnosticsTruncated = result.Diagnostics.Count > diagnostics.Length,
+                sources, steps, draftJson = candidate, draftWithheldReason = reason,
+                saved = false, executed = false, automaticRetry = false,
+                note = "Review explicit protocol roles, order, source values and deadlines before any separately approved draft save or loopback execution."
+            };
+            object view = View(draft, withheld);
+            // Account for JSON escaping of the draft string and metadata, not only its raw character length.
+            if (draft is not null && JsonSerializer.Serialize(view, Json).Length > MaxResult)
+                view = View(null, "output-limit");
+            return view;
+        }
+
+        private static bool PossibleCredential(string value) =>
+            new[] { "password", "passwd", "credential", "secret", "api_key", "apikey", "api-key", "access_token", "access-token",
+                "authorization", "bearer ", "private_key", "private-key", "begin private key", "client_secret", "refresh_token" }
+                .Any(word => value.Contains(word, StringComparison.OrdinalIgnoreCase))
+            || System.Text.RegularExpressions.Regex.IsMatch(value, @"eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+        private static string SafeNativeLabel(string text) =>
+            text.Length > 160 || text.Any(char.IsControl) || text.Contains('/') || text.Contains('\\') || PossibleCredential(text)
+                ? "(omitted)" : text;
 
         private static object ValidateDraft(JsonObject args, CancellationToken stop)
         {
