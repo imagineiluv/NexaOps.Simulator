@@ -1736,4 +1736,4 @@ claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simu
 실제 클라이언트 설정 파일, 실제 SMD와 통신 로그, 클라이언트 PLC 드라이버·로그 DLL은 이 레포에 넣지 않는다.
 
 ## NexaTestBench
-SECS/PLC 통합 테스트벤치는 [testbench/](testbench/README.md)로 이전합니다. .NET 10 WPF/CLI 및 Framework 워크플로우·MCP를 독립적으로 빌드/배포하며, 이 저장소의 기존 .NET Framework 4.8·VS2019 Simulator/Emulator 솔루션과 배포 경로는 그대로 유지합니다.
+SECS/PLC 통합 테스트벤치는 [NexaTestBench](docs/testbench/README.md)로 이전합니다. .NET 10 WPF/CLI 및 Framework 워크플로우·MCP를 독립적으로 빌드/배포하며, 이 저장소의 기존 .NET Framework 4.8·VS2019 Simulator/Emulator 솔루션과 배포 경로는 그대로 유지합니다.

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF><OutputType>WinExe</OutputType><ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
+    <AssemblyName>NexaTestBench.Wpf</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" /><ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" /><ProjectReference Include="../NexaTestBench.Runs/NexaTestBench.Runs.csproj" /><ProjectReference Include="../NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
+    <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
+    <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

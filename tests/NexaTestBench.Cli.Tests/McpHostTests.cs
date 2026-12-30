@@ -1,0 +1,272 @@
+using System.Text;
+using NexaTestBench.Runs;
+using System.Text.Json.Nodes;
+using NexaTestBench.Core;
+using Xunit;
+namespace NexaTestBench.Cli.Tests;
+
+public sealed class McpHostTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("work-mcp-test-").FullName;
+    public void Dispose() => Directory.Delete(_root, true);
+
+    [Fact]
+    public async Task Stdio_initialize_and_tools_list_do_not_run_or_expose_run_by_default()
+    {
+        using var input = new StringReader("""
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+            """);
+        using var output = new StringWriter();
+        await McpHost.RunAsync(_root, false, input, output, CancellationToken.None);
+        var responses = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => JsonNode.Parse(s)!).ToArray();
+        Assert.Equal(2, responses.Length);
+        Assert.Equal("2025-06-18", (string?)responses[0]["result"]!["protocolVersion"]);
+        var tools = responses[1]["result"]!["tools"]!.AsArray();
+        Assert.Contains(tools, t => (string?)t!["name"] == "tb_validate");
+        Assert.Contains(tools, t => (string?)t!["name"] == "tb_workflow_export" && (bool)t["annotations"]!["readOnlyHint"]!);
+        Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_start");
+    }
+
+    [Fact]
+    public async Task Discovery_supports_repository_native_samples_and_portable_profiles()
+    {
+        string samples = Path.Combine(_root, "samples", "testbench");
+        string profiles = Path.Combine(_root, "profiles");
+        Directory.CreateDirectory(samples);
+        Directory.CreateDirectory(profiles);
+        File.WriteAllText(Path.Combine(samples, "sample.json"), Sample("127.0.0.1:7000"));
+        File.WriteAllText(Path.Combine(profiles, "portable.json"), Sample("127.0.0.1:7000"));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var result = await session.Call("tb_profiles", new());
+        string[] paths = result["profiles"]!.AsArray()
+            .Select(p => ((string)p!["path"]!).Replace('\\', '/')).ToArray();
+        Assert.Contains("samples/testbench/sample.json", paths);
+        Assert.Contains("profiles/portable.json", paths);
+    }
+    [Theory]
+    [InlineData("../outside.json")]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("file.json:stream")]
+    public void Path_policy_denies_outside_or_special_paths(string path)
+    {
+        Assert.ThrowsAny<Exception>(() => new McpWorkspace(_root).File(path, mustExist: false));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.0.0.2", false)]
+    [InlineData("::1", false)]
+    [InlineData("localhost", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("192.0.2.1", false)]
+    public void Execution_accepts_only_exact_literal_ipv4_loopback(string host, bool allowed)
+        => Assert.Equal(allowed, McpWorkspace.IsLocalHost(host));
+    [Fact]
+    public async Task Tool_call_validates_and_plans_without_writing_or_connecting()
+    {
+        File.WriteAllText(Path.Combine(_root, "safe.json"), Sample("192.0.2.20:7000"));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var validated = await session.Call("tb_validate", new() { ["profile"] = "safe.json" });
+        Assert.True((bool)validated["valid"]!);
+        var plan = await session.Call("tb_plan", new() { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1" });
+        Assert.Equal(2, plan["steps"]!.AsArray().Count);
+        Assert.False((bool)plan["links"]![0]!["localOnly"]!);
+        Assert.Single(Directory.EnumerateFiles(_root));
+    }
+
+    [Fact]
+    public async Task Workflow_export_roundtrips_exact_framework_graph_without_writing_connecting_or_exposing_raw_body()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        const string secret = "SENSITIVE_FRAME_VALUE_01";
+        string text = Sample("127.0.0.1:" + port).Replace("\"CMD\"", "\"" + secret + "\"", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(_root, "safe.json"), text);
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1" };
+        JsonNode result = await session.Call("tb_workflow_export", args);
+        string raw = result.ToJsonString();
+        Assert.DoesNotContain(secret, raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("127.0.0.1", raw, StringComparison.Ordinal);
+        Assert.True((bool)result["adapterContract"]!["requiresPreparedWorkSession"]!);
+        Assert.False((bool)result["adapterContract"]!["standaloneExecutable"]!);
+        Profile profile = ProfileFile.Read(text).Profile!;
+        var plan = new ScenarioPlan(profile, profile.Modes.Single(), profile.Scenarios.Single());
+        var imported = ScenarioWorkflowCompiler.Import(plan, Encoding.UTF8.GetBytes(result["workflow"]!.ToJsonString()));
+        Assert.Equal(ScenarioWorkflowCompiler.Compile(plan).ExportUtf8().ToArray(), imported.ExportUtf8().ToArray());
+        Assert.False(listener.Pending());
+        Assert.Single(Directory.EnumerateFileSystemEntries(_root));
+        args["mode"] = "missing";
+        Assert.True((bool)(await session.RawCall("tb_workflow_export", args))["isError"]!);
+        args["mode"] = "test";
+        args["scenario"] = "missing";
+        Assert.True((bool)(await session.RawCall("tb_workflow_export", args))["isError"]!);
+    }
+    [Fact]
+    public async Task Workflow_export_rejects_a_large_valid_scenario_instead_of_returning_truncated_json()
+    {
+        var document = JsonNode.Parse(Sample("127.0.0.1:7000"))!;
+        var original = document["scenarios"]![0]!["steps"]!.AsArray();
+        var expanded = new JsonArray();
+        for (int i = 0; i < 130; i++)
+        {
+            var request = original[0]!.DeepClone(); request["t"] = i * 2;
+            var reply = original[1]!.DeepClone(); reply["t"] = i * 2 + 0.4;
+            expanded.Add(request); expanded.Add(reply);
+        }
+        document["scenarios"]![0]!["steps"] = expanded;
+        string text = document.ToJsonString();
+        var parsed = ProfileFile.Read(text);
+        Assert.True(parsed.Profile is not null, string.Join("; ", parsed.Problems));
+        File.WriteAllText(Path.Combine(_root, "large.json"), text);
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject { ["profile"] = "large.json", ["mode"] = "test", ["scenario"] = "T1" };
+        var result = await session.RawCall("tb_workflow_export", args);
+        Assert.True((bool)result["isError"]!);
+        Assert.Contains("256-node export limit", result["content"]![0]!["text"]!.ToString());
+        Assert.Single(Directory.EnumerateFileSystemEntries(_root));
+    }
+    [Fact]
+    public async Task Explicit_run_opt_in_still_refuses_remote_normal_scenario_without_opening_socket()
+    {
+        File.WriteAllText(Path.Combine(_root, "safe.json"), Sample("192.0.2.20:7000"));
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        JsonNode result = await session.RawCall("tb_run_start", new() { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1", ["confirm"] = true });
+        Assert.True((bool)result["isError"]!);
+        Assert.Contains("127.0.0.1", result["content"]![0]!["text"]!.ToString());
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+    }
+
+    [Fact]
+    public async Task Unknown_tool_argument_and_disabled_execution_are_refused()
+    {
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        Assert.True((bool)(await session.RawCall("tb_profiles", new() { ["allow"] = "192.0.2.20" }))["isError"]!);
+        Assert.True((bool)(await session.RawCall("tb_run_start", new()))["isError"]!);
+    }
+
+    [Fact]
+    public async Task Draft_requires_confirmation_and_never_overwrites()
+    {
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        string json = Sample("127.0.0.1:7000");
+        var args = new JsonObject { ["path"] = "draft.json", ["json"] = json, ["confirm"] = false };
+        Assert.True((bool)(await session.RawCall("tb_create_draft", args))["isError"]!);
+        Assert.False(File.Exists(Path.Combine(_root, "draft.json")));
+        args["confirm"] = true;
+        Assert.True((bool)(await session.Call("tb_create_draft", args))["created"]!);
+        Assert.True((bool)(await session.RawCall("tb_create_draft", args))["isError"]!);
+        Assert.Equal(json, File.ReadAllText(Path.Combine(_root, "draft.json")));
+    }
+
+    [Fact]
+    public void Effective_machine_override_is_guarded_before_connection()
+    {
+        string path = Path.Combine(_root, "safe.json"), linkFile = Path.Combine(_root, "links.json");
+        File.WriteAllText(path, Sample("127.0.0.1:7000"));
+        File.WriteAllText(linkFile, """{"fixture/test/cmd":{"host":"0.0.0.0"}}""");
+        using var stop = new CancellationTokenSource();
+        var run = new CliRun(TextWriter.Null, TextWriter.Null, linkFile, stop.Token, mcpLocalOnly: true);
+        Assert.Throws<McpPolicyException>(() => run.Start([path, "--mode", "test", "--scenario", "T1", "--out", Path.Combine(_root, "result")]));
+    }
+
+    [Fact]
+    public async Task Local_run_cancels_and_does_not_report_pass()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(_root, "safe.json"), Sample("127.0.0.1:" + port));
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        var run = await session.Call("tb_run_start", new() { ["profile"] = "safe.json", ["mode"] = "test", ["scenario"] = "T1", ["confirm"] = true, ["timeoutSeconds"] = 10 });
+        string id = (string)run["runId"]!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+        await session.Call("tb_run_cancel", new() { ["runId"] = id });
+        JsonNode status;
+        do
+        {
+            await Task.Delay(50, timeout.Token);
+            status = await session.Call("tb_run_status", new() { ["runId"] = id });
+        } while ((string?)status["state"] == "running");
+        Assert.Equal("cancelled", (string?)status["state"]);
+    }
+
+    private static string Sample(string address) => """
+        {
+          "schema": "nexa-scenario/0.1", "id": "fixture", "name": "Fixture",
+          "participants": [{"id":"cim","name":"CIM"},{"id":"eqp","name":"EQP"}],
+          "modes": [{"id":"test","name":"Test","target":["eqp"],"hide":[],"caution":false}],
+          "links": [{"id":"cmd","name":"Command","client":"cim","server":"eqp","kind":"tcp","address":"ADDRESS"}],
+          "signals": {},
+          "messages": {"STAT":{"kind":"frame","title":"Status","fields":["Command"]}},
+          "scenarios": [{"id":"T1","name":"Status","goal":"Status test","steps":[
+              {"t":0,"from":"cim","to":"eqp","msg":"STAT","frame":{"dir":"REQ","result":0,"body":"CMD"},"text":"Request"},
+              {"t":0.4,"from":"eqp","to":"cim","reply":true,"msg":"STAT","frame":{"dir":"REP","result":0,"body":"ACK"},"text":"Reply","expect":"Reply", "limit":"3초"}
+          ]}]
+        }
+        """.Replace("ADDRESS", address, StringComparison.Ordinal);
+
+    private sealed class Session : IAsyncDisposable
+    {
+        private readonly Input _input = new();
+        private readonly Output _output = new();
+        private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(30));
+        private readonly Task _task;
+        private int _id;
+        public Session(string root, bool execution) => _task = McpHost.RunAsync(root, execution, _input, _output, _stop.Token);
+        public async Task Initialize() => await Request("initialize", new() { ["protocolVersion"] = "2025-06-18" });
+        public async Task<JsonNode> RawCall(string name, JsonObject args) => await Request("tools/call", new() { ["name"] = name, ["arguments"] = args.DeepClone() });
+        public async Task<JsonNode> Call(string name, JsonObject args)
+        {
+            JsonNode result = await RawCall(name, args);
+            Assert.False((bool)result["isError"]!, result["content"]![0]!["text"]!.ToString());
+            return JsonNode.Parse(result["content"]![0]!["text"]!.ToString())!;
+        }
+        private async Task<JsonNode> Request(string method, JsonObject args)
+        {
+            int id = ++_id;
+            _input.Send(new JsonObject { ["jsonrpc"]="2.0", ["id"]=id, ["method"]=method, ["params"]=args }.ToJsonString() + "\n");
+            var reply = JsonNode.Parse(await _output.Lines.Reader.ReadAsync(_stop.Token))!;
+            Assert.Equal(id, (int)reply["id"]!);
+            return reply["result"]!;
+        }
+        public async ValueTask DisposeAsync()
+        {
+            _input.End();
+            await _task.WaitAsync(TimeSpan.FromSeconds(10));
+            _stop.Dispose();
+        }
+
+        private sealed class Input : TextReader
+        {
+            private readonly System.Threading.Channels.Channel<char> _channel = System.Threading.Channels.Channel.CreateUnbounded<char>();
+            public void Send(string value) { foreach (char c in value) _channel.Writer.TryWrite(c); }
+            public void End() => _channel.Writer.TryComplete();
+            public override async ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+            {
+                if (!await _channel.Reader.WaitToReadAsync(cancellationToken)) return 0;
+                if (_channel.Reader.TryRead(out char c)) { buffer.Span[0] = c; return 1; }
+                return 0;
+            }
+        }
+
+        private sealed class Output : TextWriter
+        {
+            public readonly System.Threading.Channels.Channel<string> Lines = System.Threading.Channels.Channel.CreateUnbounded<string>();
+            public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+            public override Task WriteLineAsync(string? value) { Lines.Writer.TryWrite(value!); return Task.CompletedTask; }
+        }
+    }
+}

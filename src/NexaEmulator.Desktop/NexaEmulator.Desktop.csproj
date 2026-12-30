@@ -195,7 +195,7 @@
   <ItemGroup>
     <None Include="App.config" />
     <!-- 바로 돌려 볼 수 있게 가짜 샘플(MAP·IOConfig·워크플로우)을 실행 폴더의 samples\로 복사한다. samples\secs는 SECS 시뮬레이터(NexaSimulator.Desktop)가 가져간다. -->
-    <Content Include="..\..\samples\**\*.*" Exclude="..\..\samples\secs\**\*.*">
+    <Content Include="..\..\samples\**\*.*" Exclude="..\..\samples\secs\**\*.*;..\..\samples\testbench\**\*.*">
       <Link>samples\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
