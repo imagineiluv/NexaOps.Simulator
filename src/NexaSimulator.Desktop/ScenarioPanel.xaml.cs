@@ -96,6 +96,7 @@ namespace NexaSimulator.Desktop
             };
             _engine.Skipped += (scenario, reason) => _host.Notify(NoticeLevel.Info, "시나리오 건너뜀: " + scenario.DisplayName + ". 앞의 실행이 아직 끝나지 않음(" + reason + ").");
 
+            InitGroups(layout);
             var last = layout["secs.scenarios"];
             OpenFolder(!string.IsNullOrEmpty(last) && Directory.Exists(last) ? last! : folder);
         }
@@ -103,6 +104,7 @@ namespace NexaSimulator.Desktop
         internal void SaveLayout(LayoutStore layout)
         {
             layout["secs.scenarios"] = _folder;
+            layout["filter.group"] = ScenarioGroupFilter.Saved;
         }
 
         // ───── 목록과 파일 ─────
@@ -130,18 +132,20 @@ namespace NexaSimulator.Desktop
             _loading = true;
             _rows.Clear();
             foreach (var file in files) _rows.Add(new ScenarioRow(file.Scenario, file.Path, file.Error));
+            ShowGroups();
             _loading = false;
-            Select(_rows.FirstOrDefault(r => string.Equals(r.Path, select, StringComparison.OrdinalIgnoreCase)) ?? _rows.FirstOrDefault());
+            Select(_rows.FirstOrDefault(r => string.Equals(r.Path, select, StringComparison.OrdinalIgnoreCase)) ?? _rows.FirstOrDefault(r => ScenarioGroupFilter.Accepts(r.Group)));
         }
 
         /// <summary>새 시나리오를 목록에 넣고 고른다. 파일은 저장할 때 생긴다.</summary>
-        public void AddNew(IEnumerable<SecsStep> steps, string name = "새 시나리오") => Add(new Scenario { Name = UniqueName(name), Steps = steps.ToList() });
+        public void AddNew(IEnumerable<SecsStep> steps, string name = "새 시나리오") => Add(new Scenario { Name = UniqueName(name), Group = ScenarioGroupFilter.NewGroup, Steps = steps.ToList() });
 
         private void Add(Scenario scenario)
         {
             var row = new ScenarioRow(scenario, null);
             row.MarkChanged(steps: false);
             _rows.Add(row);
+            ShowGroups();
             Select(row);
         }
 
@@ -149,6 +153,7 @@ namespace NexaSimulator.Desktop
         {
             _loading = true;
             FlowSearch.Clear();
+            if (row != null && !ScenarioGroupFilter.Accepts(row.Group)) ScenarioGroupFilter.Choose(GroupChoice.All);
             ScenarioList.SelectedItem = row;
             if (row != null) ScenarioList.ScrollIntoView(row);
             _loading = false;
@@ -223,8 +228,10 @@ namespace NexaSimulator.Desktop
             var index = _rows.IndexOf(row);
             _loading = true;
             _rows.Remove(row);
+            ShowGroups();
             _loading = false;
-            Select(_rows.Count == 0 ? null : _rows[Math.Min(index, _rows.Count - 1)]);
+            // 보고 있는 그룹 안에서 다음 줄, 없으면 앞 줄을 고른다.
+            Select(_rows.Skip(index).Concat(_rows.Take(index).Reverse()).FirstOrDefault(r => ScenarioGroupFilter.Accepts(r.Group)));
             _host.Notify(NoticeLevel.Info, "시나리오 삭제: " + row.Name);
             return true;
         }
@@ -234,6 +241,7 @@ namespace NexaSimulator.Desktop
         /// <summary>고친 시나리오를 모두 저장한다. 하나라도 저장하지 못하면 알리고 거짓.</summary>
         public bool Save()
         {
+            ScenarioGroupPicker.Commit();
             if (HasFieldProblem)
             {
                 _host!.Notify(NoticeLevel.Error, "시나리오를 저장하지 못함: " + Row?.Name, "빨간 글이 보이는 칸 수정 필요.");
@@ -307,6 +315,7 @@ namespace NexaSimulator.Desktop
         /// <summary>저장 안 한 변경이 있으면 저장할지 묻는다. 그만두면 거짓.</summary>
         internal bool ConfirmDiscard()
         {
+            ScenarioGroupPicker.Commit();
             var dirty = _rows.Where(r => r.IsDirty).Select(r => r.Name).ToList();
             if (dirty.Count == 0) return true;
             var answer = _host!.Ask(Questions.SaveScenarios(dirty));
@@ -324,12 +333,16 @@ namespace NexaSimulator.Desktop
 
         private void OnScenarioSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (!_loading) ShowScenario();
+            // Ctrl·Shift로 더 골라도 편집하는 것은 그대로다.
+            if (!_loading && !ReferenceEquals(Row, _shown)) ShowScenario();
         }
+
+        /// <summary>편집 칸에 보이는 줄.</summary>
+        private ScenarioRow? _shown;
 
         private void ShowScenario()
         {
-            var row = Row;
+            var row = _shown = Row;
             var scenario = row?.Scenario;
             EditorPanel.Visibility = scenario is null ? Visibility.Collapsed : Visibility.Visible;
             EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -341,6 +354,7 @@ namespace NexaSimulator.Desktop
             try
             {
                 NameBox.Text = scenario?.DisplayName ?? string.Empty;
+                ScenarioGroupPicker.Group = row?.Group;
                 StartBox.SelectedIndex = scenario is null ? 0 : (int)scenario.StartKind;
                 EveryBox.Text = scenario?.StartKind == ScenarioStart.Every ? DurationText.Format(scenario.EveryValue) : "10s";
                 ShowFieldProblem(StartProblem, null);
@@ -452,6 +466,7 @@ namespace NexaSimulator.Desktop
                 row.ShowStatus();
             }
 
+            ShowGroups();
             _engine.Use(_rows.Where(r => r.Scenario != null && r.Problems.Count == 0).Select(r => r.Scenario!));
             if (!(Row?.Scenario is { } scenario)) return;
             ShowStart(scenario);
@@ -676,6 +691,12 @@ namespace NexaSimulator.Desktop
             EnableMenuItem.IsEnabled = scenario != null && scenario.StartKind != ScenarioStart.Manual;
             CopyMenuItem.IsEnabled = scenario != null;
             DeleteMenuItem.IsEnabled = Row != null;
+            var count = SelectedScenarios().Count;
+            SetGroupMenuItem.IsEnabled = count > 0;
+            SetGroupMenuItem.Header = count > 1 ? "그룹 정하기(" + count.ToString(CultureInfo.InvariantCulture) + "개)…" : "그룹 정하기…";
+            // 여러 개를 골랐으면 한꺼번에 되는 것만 켠다.
+            if (ScenarioList.SelectedItems.Count > 1)
+                foreach (var item in new[] { RunMenuItem, StopMenuItem, EnableMenuItem, CopyMenuItem, DeleteMenuItem }) item.IsEnabled = false;
         }
 
         private void OnStepMenuOpened(object sender, RoutedEventArgs e)
@@ -1167,6 +1188,7 @@ namespace NexaSimulator.Desktop
         {
             if (!(RowOf(run) is { } row) || !ReferenceEquals(row.Run, run)) return;
             row.ShowStatus();
+            ShowGroups();
             if (run.State == ScenarioRunState.Failed && (!run.IsAutomatic || run.Problem != row.LastProblem))
                 _host!.Notify(NoticeLevel.Warning, "시나리오 " + row.StateText + ". " + row.Name, run.Problem);
             else if (run.State == ScenarioRunState.Done && !run.IsAutomatic)

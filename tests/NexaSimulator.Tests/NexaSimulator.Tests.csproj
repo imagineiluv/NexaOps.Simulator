@@ -96,6 +96,7 @@
     <Compile Include="SecsSessionTests.DeviceId.cs" />
     <Compile Include="SecsSmdTests.cs" />
     <Compile Include="SecsWindowTests.cs" />
+    <Compile Include="SecsWindowTests.Groups.cs" />
     <Compile Include="SecsWindowTests.AskSend.cs" />
     <Compile Include="SecsWindowTests.Scenario.cs" />
     <Compile Include="SecsWindowTests.SendLog.cs" />

@@ -97,6 +97,7 @@
     <Compile Include="EmulatorShortcutTests.cs" />
     <Compile Include="HelpTests.cs" />
     <Compile Include="ExpectationTests.cs" />
+    <Compile Include="GroupTests.cs" />
     <Compile Include="HeadlessTests.cs" />
     <Compile Include="InitValueTests.cs" />
     <Compile Include="AgentKitTests.cs" />

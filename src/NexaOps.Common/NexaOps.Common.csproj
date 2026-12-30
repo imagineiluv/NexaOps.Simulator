@@ -46,6 +46,7 @@
     <Compile Include="ExpectationPaths.cs" />
     <Compile Include="ExpectationReport.cs" />
     <Compile Include="ExpectationReportWriter.cs" />
+    <Compile Include="GroupChoice.cs" />
     <Compile Include="KoreanText.cs" />
     <Compile Include="LocalJsonServer.cs" />
     <Compile Include="Mcp\LineLog.cs" />

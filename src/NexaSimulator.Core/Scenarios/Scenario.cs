@@ -67,6 +67,9 @@ namespace NexaSimulator.Scenarios
         /// <summary>이름. 비우면 파일 이름.</summary>
         public string? Name { get; set; }
 
+        /// <summary>목록에서 묶어 볼 그룹 이름. 비우면 그룹 없음. 실행에는 쓰지 않는다.</summary>
+        public string? Group { get; set; }
+
         /// <summary>시작하는 때: <c>manual</c>, <c>connected</c>, <c>received</c>, <c>every 10s</c>. 비우면 manual.</summary>
         public string? Start { get; set; }
 

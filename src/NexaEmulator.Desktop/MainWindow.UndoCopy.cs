@@ -34,6 +34,7 @@ namespace NexaEmulator.Desktop
             try
             {
                 WorkflowNameBox.Text = _editing.Name;
+                WorkflowGroupPicker.Group = _editing.Group;
                 ShowTrigger();
             }
             finally

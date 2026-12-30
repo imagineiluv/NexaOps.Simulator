@@ -194,8 +194,8 @@ namespace NexaEmulator.Workflows
             return spec;
         }
 
-        /// <summary><paramref name="existing"/>의 다른 확장은 두고 nexa.plcemu.trigger만 이 값으로 바꾼다.</summary>
-        public IReadOnlyDictionary<string, JsonElement> ToExtensions(IReadOnlyDictionary<string, JsonElement>? existing)
+        /// <summary><paramref name="existing"/>의 다른 확장은 두고 nexa.plcemu의 trigger와 group(없으면 적지 않는다)만 이 값으로 바꾼다.</summary>
+        public IReadOnlyDictionary<string, JsonElement> ToExtensions(IReadOnlyDictionary<string, JsonElement>? existing, string? group = null)
         {
             var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             if (existing != null)
@@ -207,9 +207,10 @@ namespace NexaEmulator.Workflows
                 if (existing != null && existing.TryGetValue(ExtensionKey, out var old) && old.ValueKind == JsonValueKind.Object)
                 {
                     foreach (var property in old.EnumerateObject())
-                        if (property.Name != "trigger") property.WriteTo(writer);
+                        if (property.Name != "trigger" && property.Name != WorkflowModel.GroupKey) property.WriteTo(writer);
                 }
 
+                if (group != null) writer.WriteString(WorkflowModel.GroupKey, group);
                 writer.WritePropertyName("trigger");
                 writer.WriteStartObject();
                 writer.WriteString("on", Kind.ToString().ToLowerInvariant());

@@ -234,12 +234,7 @@ namespace NexaSimulator.Desktop
             finally { _syncSelection = false; }
         }
 
-        private void OnFlowSearch(object sender, TextChangedEventArgs e)
-        {
-            if (ScenarioList == null) return;
-            var text = FlowSearch.Text.Trim();
-            ScenarioList.Items.Filter = item => ((ScenarioRow)item).Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
+        private void OnFlowSearch(object sender, TextChangedEventArgs e) => FilterList();
 
         private void OnCheckGraph(object sender, RoutedEventArgs e)
         {

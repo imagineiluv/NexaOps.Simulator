@@ -18,7 +18,7 @@ namespace NexaEmulator.Workflows
     /// 노드에 바로 적은 그 형식의 속성(<c>{ "type": "plc.write", "tag": …, "value": … }</c>)은 <c>properties</c>로 옮긴다.</item>
     /// <item>납작한 모양의 <c>trigger</c>는 아는 키와 <c>on</c> 값만 받는다(모르는 것을 수동 트리거로 흘려보내지 않게).</item>
     /// <item>연결은 글로도 적는다: <c>"check.true -> ok"</c>, <c>"a -> b -> c"</c>. <c>from</c>·<c>to</c>도 <c>"check.true"</c>처럼 글로 적는다.</item>
-    /// <item>맨 위에 <c>id</c>, <c>name</c>, <c>description</c>, <c>trigger</c>, <c>nodes</c>, <c>edges</c>를 바로 적는 납작한 모양도 받는다.</item>
+    /// <item>맨 위에 <c>id</c>, <c>name</c>, <c>description</c>, <c>group</c>, <c>trigger</c>, <c>nodes</c>, <c>edges</c>를 바로 적는 납작한 모양도 받는다.</item>
     /// </list>
     /// 채울 것이 없으면 받은 바이트를 그대로 돌려준다. 위치가 없으면 읽은 뒤 자동 배치한다(<see cref="WorkflowModel.FromDefinition"/>).
     /// 화면에서 저장하면 보통 모양으로 다시 적힌다.
@@ -27,7 +27,7 @@ namespace NexaEmulator.Workflows
     {
         internal const string Arrow = "->";
 
-        private static readonly string[] FlatKeys = { "version", "id", "name", "description", "trigger", "nodes", "edges" };
+        private static readonly string[] FlatKeys = { "version", "id", "name", "description", WorkflowModel.GroupKey, "trigger", "nodes", "edges" };
 
         /// <summary>트리거에 적는 키(<see cref="TriggerSpec.FromExtensions"/>가 읽는 것).</summary>
         private static readonly string[] TriggerKeys = { "on", "tag", "item", "op", "value", "equals", "source", "also", "match", "intervalMs", "whileRunning" };
@@ -125,18 +125,27 @@ namespace NexaEmulator.Workflows
             var metadata = new JsonObject { ["id"] = Clone(flat["id"]) ?? Path.GetFileNameWithoutExtension(source) };
             if (flat.ContainsKey("name")) metadata["name"] = Clone(flat["name"]);
             if (flat.ContainsKey("description")) metadata["description"] = Clone(flat["description"]);
+            var own = new JsonObject();
+            if (flat[WorkflowModel.GroupKey] is JsonNode group)
+            {
+                if (group is JsonValue value && value.TryGetValue<string>(out _)) own[WorkflowModel.GroupKey] = group.DeepClone();
+                else errors.Add("group은 \"LOT 진행\" 같은 글로 입력 필요.");
+            }
+
             if (flat.ContainsKey("trigger"))
             {
                 if (flat["trigger"] is JsonObject trigger)
                 {
                     CheckTrigger(trigger, errors);
-                    metadata["extensions"] = new JsonObject { [TriggerSpec.ExtensionKey] = new JsonObject { ["trigger"] = trigger.DeepClone() } };
+                    own["trigger"] = trigger.DeepClone();
                 }
                 else
                 {
                     errors.Add("trigger는 " + TriggerExample + " 같은 객체로 입력 필요.");
                 }
             }
+
+            if (own.Count > 0) metadata["extensions"] = new JsonObject { [TriggerSpec.ExtensionKey] = own };
 
             var graph = new JsonObject { ["nodes"] = Clone(flat["nodes"]), ["edges"] = Clone(flat["edges"]) ?? new JsonArray() };
             return new JsonObject { ["version"] = Clone(flat["version"]) ?? "2.0", ["metadata"] = metadata, ["graph"] = graph };

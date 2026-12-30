@@ -49,6 +49,18 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <Page Include="GroupFilter.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="GroupPicker.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="GroupWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="HelpWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -82,6 +94,16 @@
     <Compile Include="DesignTheme.cs" />
     <Compile Include="FieldError.cs" />
     <Compile Include="GridLayout.cs" />
+    <Compile Include="GroupDrag.cs" />
+    <Compile Include="GroupFilter.xaml.cs">
+      <DependentUpon>GroupFilter.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="GroupPicker.xaml.cs">
+      <DependentUpon>GroupPicker.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="GroupWindow.xaml.cs">
+      <DependentUpon>GroupWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="HelpText.cs" />
     <Compile Include="HelpWindow.xaml.cs">
       <DependentUpon>HelpWindow.xaml</DependentUpon>

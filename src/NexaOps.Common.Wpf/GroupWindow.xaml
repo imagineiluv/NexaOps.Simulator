@@ -1,0 +1,28 @@
+<Window x:Class="NexaOps.Common.Wpf.GroupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:nexa="urn:nexaframework:design"
+        xmlns:common="clr-namespace:NexaOps.Common.Wpf"
+        Title="그룹 정하기" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        nexa:WindowTheme.IsEnabled="True">
+  <!-- 목록에서 고른 것들의 그룹을 한꺼번에 정한다. 두 제품이 같이 쓴다. -->
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <nexa:NexaTheme Density="Compact" Profile="nexa-default" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <nexa:DialogWidget Header="그룹 정하기">
+    <StackPanel>
+      <TextBlock x:Name="TargetText" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <common:GroupPicker x:Name="Picker" />
+    </StackPanel>
+    <nexa:DialogWidget.Buttons>
+      <Button Content="취소" IsCancel="True" />
+      <Button x:Name="ApplyButton" Content="적용" IsDefault="True" nexa:Appearance.Variant="Primary" Click="OnApply" />
+    </nexa:DialogWidget.Buttons>
+  </nexa:DialogWidget>
+</Window>

@@ -48,6 +48,7 @@ namespace NexaEmulator.Desktop
                     return;
                 case RunEventKind.RunFinished:
                     row.Finished(e);
+                    ShowGroups(); // 숨은 카드의 실패를 센다.
                     break;
                 case RunEventKind.Notice when e.Status == "예약":
                     row.Queued(e);

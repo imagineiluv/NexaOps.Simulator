@@ -60,6 +60,7 @@ namespace NexaEmulator.Desktop
             ShowHostWritesBox.IsChecked = IsOn("filter.comm.internal", ShowHostWritesBox.IsChecked == true);
             ShowReadsBox.IsChecked = IsOn("filter.comm.reads", ShowReadsBox.IsChecked == true);
             HideIntervalRunsBox.IsChecked = IsOn("filter.runs.hideinterval", HideIntervalRunsBox.IsChecked == true);
+            WorkflowGroupFilter.Saved = _layout["filter.group"];
         }
 
         private void SaveFilters()
@@ -68,6 +69,7 @@ namespace NexaEmulator.Desktop
             _layout["filter.comm.internal"] = ShowHostWritesBox.IsChecked == true ? "1" : "0";
             _layout["filter.comm.reads"] = ShowReadsBox.IsChecked == true ? "1" : "0";
             _layout["filter.runs.hideinterval"] = HideIntervalRunsBox.IsChecked == true ? "1" : "0";
+            _layout["filter.group"] = WorkflowGroupFilter.Saved;
         }
 
         private bool IsOn(string name, bool unset) => _layout[name] is string value ? value == "1" : unset;

@@ -98,6 +98,19 @@
     <Setter Property="CornerRadius" Value="{DynamicResource {x:Static nexa:ThemeKeys.CardCornerRadius}}" />
     <Setter Property="common:CompactToolbar.IsEnabled" Value="True" />
   </Style>
+  <!-- 카드 오른쪽 위의 그룹 이름. 그룹이 없으면 보이지 않는다. -->
+  <DataTemplate x:Key="GroupPill">
+    <Border x:Name="Pill" Style="{StaticResource Nx.Pill}" Padding="7,0,7,1" MaxWidth="96" Margin="6,0,0,0">
+      <TextBlock Text="{Binding}" FontSize="{StaticResource Nx.FontCaption}" Foreground="{DynamicResource Nx.TextMuted}" TextTrimming="CharacterEllipsis"
+                 common:TrimmedToolTip.IsEnabled="True" />
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding}" Value="{x:Null}">
+        <Setter TargetName="Pill" Property="Visibility" Value="Collapsed" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
   <!-- 배율. 단추로 써도 글로 써도 같은 자리와 크기다. -->
   <Style x:Key="ZoomText" TargetType="TextBlock">
     <Setter Property="Width" Value="44" />

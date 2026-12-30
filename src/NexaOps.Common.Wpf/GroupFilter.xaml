@@ -1,0 +1,55 @@
+<UserControl x:Class="NexaOps.Common.Wpf.GroupFilter"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nexa="urn:nexaframework:design"
+             Focusable="False" Visibility="Collapsed">
+  <!-- 목록 위의 그룹 거르기. 그룹이 하나도 없으면 보이지 않는다. 두 제품이 같이 쓴다. -->
+  <StackPanel>
+    <ComboBox x:Name="GroupBox" AutomationProperties.Name="그룹 필터" ToolTip="고른 그룹만 목록에 표시. 숨은 것도 그대로 실행"
+              DisplayMemberPath="Text" SelectionChanged="OnSelected" />
+    <Button x:Name="HiddenErrorButton" nexa:Appearance.FillMode="Flat" HorizontalAlignment="Left" Padding="4,2" MinHeight="24" Margin="0,4,0,0" Visibility="Collapsed"
+            Foreground="{DynamicResource Nx.Danger}" Click="OnShowHidden" ToolTip="다른 그룹에 오류가 있음. 누르면 전체 표시" />
+    <!-- 카드를 끄는 동안만 나오는, 놓을 그룹들. -->
+    <Border x:Name="MovePanel" Visibility="Collapsed" Margin="0,8,0,0" Padding="10,8,4,4" CornerRadius="6" BorderThickness="1"
+            BorderBrush="{DynamicResource Nx.Accent}" Background="{DynamicResource Nx.AccentSoft}">
+      <StackPanel>
+        <TextBlock x:Name="MoveText" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="{DynamicResource Nx.Text}" />
+        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <ItemsControl x:Name="MoveTargets" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border AllowDrop="{Binding CanDrop, Mode=OneTime}" Margin="0,0,6,6" Padding="12,7" CornerRadius="6" BorderThickness="1"
+                        DragEnter="OnTargetOver" DragOver="OnTargetOver" DragLeave="OnTargetLeave" Drop="OnTargetDrop">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="{DynamicResource Nx.Surface}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Nx.Border}" />
+                      <Setter Property="TextElement.Foreground" Value="{DynamicResource Nx.Text}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsHere, Mode=OneTime}" Value="True">
+                          <Setter Property="Opacity" Value="0.45" />
+                        </DataTrigger>
+                        <Trigger Property="Tag" Value="over">
+                          <Setter Property="Background" Value="{DynamicResource Nx.Accent}" />
+                          <Setter Property="BorderBrush" Value="{DynamicResource Nx.Accent}" />
+                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Nx.AccentText}" />
+                        </Trigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <TextBlock Text="{Binding Text, Mode=OneTime}" MaxWidth="220" TextTrimming="CharacterEllipsis"
+                             Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}" />
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
