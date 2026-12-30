@@ -24,6 +24,10 @@ internal static class BenchTheme
             var combo=new Style(typeof(System.Windows.Controls.ComboBox),(Style)controls[typeof(System.Windows.Controls.ComboBox)]);
             combo.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(6,0,6,0)));
             w.Resources[typeof(System.Windows.Controls.ComboBox)]=combo;
+            var evidenceGrid=new Style(typeof(System.Windows.Controls.DataGrid),(Style)controls[typeof(System.Windows.Controls.DataGrid)]);
+            evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.IsReadOnlyProperty,true));
+            evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.AutoGenerateColumnsProperty,false));
+            w.Resources[typeof(System.Windows.Controls.DataGrid)]=evidenceGrid;
         }
         foreach(var (alias,nx) in new[]{("Surface","Nx.Window"),("Panel","Nx.Surface"),("Text","Nx.Text"),("Border","Nx.Border"),("Accent","Nx.Accent"),("Selection","Nx.Accent")})
             w.Resources[alias]=next[nx];

@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         DataContext = model;
         _dark=_memory.Dark;ApplyTheme();
         InitializeSharedCanvas();
+        InitializeShell();
         Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
@@ -228,6 +229,7 @@ public partial class MainWindow : Window
     {
         Model.RememberChoices(_memory);
         SaveCanvasLayout();
+        SaveShellLayout();
         _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.Maximized=WindowState==WindowState.Maximized;
         Rect area=WindowState==WindowState.Normal?new Rect(double.IsFinite(Left)?Left:0,double.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
         if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(double.IsFinite))_memory.Place=[area.X,area.Y,area.Width,area.Height];

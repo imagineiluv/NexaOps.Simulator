@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 using System.Windows.Shapes;
 using NexaTestBench.Core;
 
@@ -17,7 +18,7 @@ public sealed class CanvasNode(int index,string label,string type,string summary
     public CanvasNode Type=>this;
     public string DisplayName=>TypeId;
     public string SummaryText{get;internal set;}=summary;
-    public string Description=>SummaryText;
+    public string Description=>Label+Environment.NewLine+SummaryText;
     public double X{get;set;}
     public double Y{get;set;}
     public IReadOnlyList<string> OutputPorts=>["out"];
@@ -77,6 +78,21 @@ internal static class CanvasIcons
 public sealed partial class WorkflowCanvas
 {
     private static Geometry NodeIcon(string typeId)=>typeId is "secs.send" or "plc.write"?CanvasIcons.Play:typeId is "secs.receive" or "plc.check"?CanvasIcons.Observe:CanvasIcons.Edit;
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if(!e.Handled&&Keyboard.Modifiers==ModifierKeys.None&&MoveSelection(e.Key))e.Handled=true;
+    }
+    internal bool MoveSelection(Key key)
+    {
+        if(!IsHitTestVisible||Model?.Nodes is not { Count:>0 } nodes)return false;
+        if(key is not (Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End))return false;
+        int current=nodes.ToList().FindIndex(n=>n.Id==SelectedNodeId);
+        int next=key switch{Key.Home=>0,Key.End=>nodes.Count-1,Key.Left or Key.Up=>Math.Max(0,current-1),_=>Math.Min(nodes.Count-1,current+1)};
+        Select(nodes[next].Id);
+        if(IsLoaded)ScrollToNode(nodes[next].Id);
+        return true;
+    }
     internal NodeVisualState ObservedState(string id)=>_states.TryGetValue(id,out var state)?state:NodeVisualState.None;
     internal void ApplyObservedRows(IEnumerable<PlanRow> rows,int? currentIndex)
     {

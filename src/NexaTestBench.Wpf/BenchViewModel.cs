@@ -11,6 +11,7 @@ namespace NexaTestBench.Wpf;
 public sealed record ProfileSource(string Path, Profile Profile)
 {
     public string Name => Profile.Name;
+    public string DisplayPath => System.IO.Path.GetFileName(Path);
 }
 
 public sealed record PlanRow(int Index, int Number, Step Step, StepKind Kind, string Description,
