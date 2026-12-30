@@ -19,7 +19,7 @@ internal sealed class NativeWorkflowImportWindow : Window
     internal TextBox PlcAddressBox { get; } = new() { Text = "127.0.0.1:57930" };
     internal ButtonWidget PreviewButton { get; } = BenchDialogs.Button("변환 검사", BenchIcons.Checklist);
     internal ButtonWidget AcceptButton { get; } = BenchDialogs.Button("초안 열기", null, null, ButtonVariant.Primary);
-    internal TextBox DiagnosticBox { get; } = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 120, Text = "원본 선택 후 변환 검사" };
+    internal TextBox DiagnosticBox { get; } = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(10,8,10,8), MinHeight = 120, Text = "원본 선택 후 변환 검사" };
     internal string? DraftJson { get; private set; }
 
     internal NativeWorkflowImportWindow(Func<NativeImportSelection, NativeImportPreview> convert)
@@ -96,6 +96,7 @@ internal sealed class NativeWorkflowImportWindow : Window
         DockPanel.SetDock(browse, Dock.Right); row.Children.Add(browse);
         field.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(field);
+        foreach (var button in new[] { clear, browse }) button.Margin = new Thickness(2,0,0,0);
         FieldRow(panel, label, row);
     }
 

@@ -33,7 +33,7 @@ internal sealed class BoundedFlowDraftWindow : Window
     internal TextBox DiagnosticBox { get; } = new()
     {
         IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        VerticalContentAlignment = VerticalAlignment.Top, MinHeight = 65, MaxHeight = 92
+        VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(10,8,10,8), MinHeight = 65, MaxHeight = 92
     };
     internal string? DraftJson { get; private set; }
     internal ScenarioFlowDraftResult? AcceptedPreview { get; private set; }
