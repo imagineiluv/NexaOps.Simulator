@@ -60,6 +60,7 @@ namespace NexaEmulator.Tags
             var warnings = new List<string>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var groups = ReadGroups(document, warnings);
+            var unknown = new UnknownRepresentations();
 
             foreach (var element in document.Descendants().Where(e => Is(e, "Block")))
             {
@@ -91,7 +92,7 @@ namespace NexaEmulator.Tags
                 var items = new List<PlcItem>();
                 foreach (var itemElement in ItemsOf(element, name!, groups, warnings))
                 {
-                    var item = ReadItem(itemElement, name!, isBitDevice, warnings);
+                    var item = ReadItem(itemElement, name!, isBitDevice, unknown, warnings);
                     if (item is null) continue;
                     if (items.Any(i => string.Equals(i.Name, item.Name, StringComparison.OrdinalIgnoreCase)))
                     {
@@ -128,6 +129,7 @@ namespace NexaEmulator.Tags
                 blocks.Add(new PlcBlock(name!, device, head, points, items, NoteOf(element)));
             }
 
+            unknown.AddTo(warnings);
             return new MapReadResult(blocks, warnings);
         }
 
@@ -232,7 +234,7 @@ namespace NexaEmulator.Tags
             }
         }
 
-        private static PlcItem? ReadItem(XElement element, string blockName, bool isBitDevice, List<string> warnings)
+        private static PlcItem? ReadItem(XElement element, string blockName, bool isBitDevice, UnknownRepresentations unknown, List<string> warnings)
         {
             var where = Where(element) + "블록 " + blockName + ": ";
             var name = Value(element, "Name") ?? Value(element, "Key");
@@ -243,19 +245,21 @@ namespace NexaEmulator.Tags
             }
 
             var label = where + "항목 " + name!.Trim() + ": ";
-            var representationText = Value(element, "Representation");
-            var representation = isBitDevice ? ItemRepresentation.BIT : ItemRepresentation.I;
-            if (representationText != null && !Enum.TryParse(representationText.Trim(), true, out representation))
-            {
-                warnings.Add(label + "알 수 없는 Representation '" + representationText + "'.");
-                return null;
-            }
-
             var offsetText = (Value(element, "Offset") ?? "0").Trim();
             if (!TryParsePair(offsetText, out var offset, out var bitOffset))
             {
                 warnings.Add(label + "Offset '" + offsetText + "' 사용 불가. 10진 정수나 '워드:비트'(예: 0:10) 필요.");
                 return null;
+            }
+
+            var representationText = Value(element, "Representation")?.Trim();
+            var representation = isBitDevice ? ItemRepresentation.BIT : ItemRepresentation.I;
+            if (representationText != null && !TryParseRepresentation(representationText, out representation))
+            {
+                representation = isBitDevice || bitOffset >= 0 ? ItemRepresentation.BIT
+                    : TextNames.Contains(representationText) ? ItemRepresentation.A
+                    : ItemRepresentation.H;
+                unknown.Add(element, label, representationText, representation);
             }
 
             var pointsText = (Value(element, "Points") ?? Value(element, "Size"))?.Trim();
@@ -325,6 +329,60 @@ namespace NexaEmulator.Tags
             }
 
             return new PlcItem(name!, offset, bitOffset, points, representation, multiplier, offsetText, pointsText);
+        }
+
+        /// <summary>다른 도구가 글자(A)를 부르는 이름. 클라이언트 PLC 드라이버는 받지 않는다.</summary>
+        private static readonly HashSet<string> TextNames =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "S", "STR", "STRING", "ASCII" };
+
+        /// <summary>정해진 이름만 받는다(숫자는 이름이 아니다). 빈 글은 클라이언트 PLC 드라이버처럼 BIT.</summary>
+        private static bool TryParseRepresentation(string text, out ItemRepresentation representation)
+        {
+            representation = ItemRepresentation.BIT;
+            if (text.Length == 0) return true;
+            return text.All(char.IsLetter) && Enum.TryParse(text, true, out representation);
+        }
+
+        /// <summary>모르는 Representation을 값마다 모은다. 큰 MAP에서 같은 경고가 항목 수만큼 쌓이지 않게 한다.</summary>
+        private sealed class UnknownRepresentations
+        {
+            private readonly List<Entry> _entries = new List<Entry>();
+
+            public void Add(XElement item, string label, string text, ItemRepresentation readAs)
+            {
+                var entry = _entries.Find(e => e.ReadAs == readAs && string.Equals(e.Text, text, StringComparison.Ordinal));
+                if (entry is null) _entries.Add(entry = new Entry(label, text, readAs));
+                entry.Items.Add(item); // 여러 블록이 함께 쓰는 ItemGroup의 항목은 한 번만 센다.
+            }
+
+            public void AddTo(List<string> warnings)
+            {
+                foreach (var entry in _entries)
+                {
+                    warnings.Add(entry.Label + "알 수 없는 Representation '" + entry.Text + "'" +
+                                 (entry.Items.Count > 1 ? "(같은 값 모두 " + entry.Items.Count + "개)" : string.Empty) +
+                                 ". " + entry.ReadAs + "로 표시. 클라이언트 PLC 드라이버는 이 MAP을 읽지 못함. 사용 가능: " +
+                                 string.Join(", ", Enum.GetNames(typeof(ItemRepresentation))) + ".");
+                }
+            }
+
+            private sealed class Entry
+            {
+                public Entry(string label, string text, ItemRepresentation readAs)
+                {
+                    Label = label;
+                    Text = text;
+                    ReadAs = readAs;
+                }
+
+                public string Label { get; }
+
+                public string Text { get; }
+
+                public ItemRepresentation ReadAs { get; }
+
+                public HashSet<XElement> Items { get; } = new HashSet<XElement>();
+            }
         }
 
         private static void WarnWordPoints(string label, ItemRepresentation representation, int points, List<string> warnings)
