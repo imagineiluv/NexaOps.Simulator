@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -117,6 +118,7 @@ namespace NexaEmulator.Runtime
 
         /// <summary>
         /// 장치마다 워크플로우 실행을 멈추고(<see cref="StopTimeout"/>까지 기다린다) 장치를 닫는다.
+        /// 시간 안에 멈추지 못한 장치는 <see cref="AppLog"/>에 경고로 남기고 닫는다(화면 알림, 콘솔, 기록 파일에 나온다).
         /// 한 장치에서 예외가 나도 나머지는 닫고, 예외는 모아서 끝에 던진다. 두 번 불러도 된다.
         /// </summary>
         public async ValueTask DisposeAsync()
@@ -127,11 +129,11 @@ namespace NexaEmulator.Runtime
             Remote?.Dispose();
 
             // 엔진을 먼저 모두 멈춘다. 장치끼리 기다리는 시간이 쌓이지 않게 함께 기다린다.
-            var engines = Devices.Where(d => d.Engine != null).Select(d => d.Engine!).ToList();
+            var running = Devices.Where(d => d.Engine != null).ToList();
             var errors = new List<Exception>();
             try
             {
-                await Task.WhenAll(engines.Select(e => e.StopAsync(StopTimeout))).ConfigureAwait(false);
+                await Task.WhenAll(running.Select(StopEngineAsync)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -161,6 +163,16 @@ namespace NexaEmulator.Runtime
 
             if (errors.Count == 1) throw errors[0];
             if (errors.Count > 1) throw new AggregateException("장치를 닫다가 예외가 " + errors.Count + "개 발생.", errors);
+        }
+
+        private static async Task StopEngineAsync(DeviceRuntime runtime)
+        {
+            var engine = runtime.Engine!;
+            if (await engine.StopAsync(StopTimeout).ConfigureAwait(false)) return;
+            var left = engine.RunningCount;
+            if (left == 0) return;
+            AppLog.Warning("장치 " + runtime.Name + " 닫기", "워크플로우 실행 " + left + "개가 " +
+                StopTimeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "초 안에 멈추지 않음. 실행이 남은 채 장치를 닫음.");
         }
 
         private static async Task<DeviceRuntime> StartDeviceAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart)
