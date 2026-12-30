@@ -33,3 +33,13 @@ dotnet run --project src/NexaTestBench.Wpf
 같은 폴더의 `NexaTestBench.Mcp.v1`은 MCP 버전 호환성 마커입니다. NexaCoder의 TestBench MCP 설치 경로로 CLI를 선택하면 stdio 연결이 가능하며 서버 PC, 추가 포트, Node.js가 필요하지 않습니다. 기본 조회 도구는 프로필 목록/검증, 시나리오 계획, Framework export, 결과·로그 비교·리플레이 미리보기입니다. 로컬 초안 작성과 실행은 각각 명시적 사용자 허용이 필요하며, 실행은 `--allow-local-run`을 켜고 독립적인 `127.0.0.1` TCP/HSMS/MC3E 시뮬레이터에 한정합니다. 원격 및 와일드카드 주소, replay/caution 모드 실행은 차단됩니다. 실제 설비에 연결된 로컬 프록시를 사용하지 마세요.
 
 원본 출처: NexaOps.Work main ca60881fdaaf114ea8c64ea74e8e1013b9740674. nexalog 제품과 Core/Analysis 라이브러리는 Work에 유지합니다. TestBench 로그 비교에 필요한 두 라이브러리는 승인된 비공개 빌드 입력으로 가져오며 Git에 넣지 않습니다. 기존 Simulator legacy 솔루션, vendor 바이너리 및 배포 경로는 변경하지 않습니다.
+
+## PLC / SECS 통합 설정
+
+WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레이터의 작업 폴더, YAML 설정 파일, 콘솔 및 편집기 실행 파일을 지정합니다. 원본 YAML 전체를 편집·저장할 수 있으며 원본 변경 감지와 백업이 적용됩니다. 검사 명령은 `--check --strict`만 실행하고, 설정을 불러오거나 저장하는 과정에서 장치를 시작하지 않습니다.
+
+- PLC: `NexaEmulator.Console.exe <yaml> --check --strict`; `NexaEmulator.exe --edit-only <absolute-emulator.yaml>`. 기존 SettingsWindow의 설정 필드와 연동된 MAP/XML, IOConfig, snapshot, workflow 및 expectation 소스 편집을 지원합니다. 워크플로우 그래프는 오프라인 미리보기이며 노드/구조 변경은 소스 편집을 사용합니다.
+- SECS: `NexaSimulator.Console.exe <yaml> --check --strict`; `NexaSimulator.exe --edit-only <absolute-simulator.yaml> --link <name>`. 선택한 링크의 HSMS 설정을 확인하고 SMD와 시나리오를 기존 전용 화면에서 편집합니다. YAML은 통합 탭에서 수정하며 SECS 편집기에서는 읽기 전용으로 불러옵니다. 여러 링크인 경우 이름을 명시해야 합니다.
+- NexaCoder 설정 복사 버튼은 `simulators.plcSettings` 및 `simulators.secsSettings` YAML 스니펫만 복사합니다. NexaCoder 설정 또는 원격 서버를 자동 수정하지 않습니다.
+
+전용 편집기는 오프라인 모드를 사용합니다. 실제 통신 시험 실행은 별도 시나리오에서 명시적으로 시작해야 하며, 설정 탭은 실설비 연결·전송을 자동 실행하지 않습니다. 기존 Simulator/Emulator 자체 실행 경로는 유지됩니다.

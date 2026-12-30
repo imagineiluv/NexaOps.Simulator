@@ -191,6 +191,7 @@
         </Grid>
         </TabItem>
         <TabItem Header="결과"><local:ResultPage/></TabItem>
+        <TabItem Header="PLC / SECS 설정"><ContentControl x:Name="SimulatorSettingsHost"/></TabItem>
         </TabControl>
     </DockPanel>
 </Window>

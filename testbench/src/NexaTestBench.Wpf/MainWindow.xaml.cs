@@ -25,13 +25,14 @@ public partial class MainWindow : Window
     {
         Model = model;
         InitializeComponent();
+        SimulatorSettingsHost.Content = new SimulatorSettingsPage(Model.DataFolder);
         Title=$"NexaTestBench • WPF {TesterVersion.Current}";
         _memoryPath=Path.Combine(model.DataFolder,"window-wpf.json");
         _memory=WindowPrefs.Load(_memoryPath);
         model.RestoreChoices(_memory);
         DataContext = model;
         if(_memory.Dark){_dark=true;ApplyTheme();}
-        Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,2);
+        Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
         Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
@@ -190,8 +191,8 @@ public partial class MainWindow : Window
     private async void HandleKeys(object sender,KeyEventArgs e)
     {
         if(e.Key==Key.F1){Help();e.Handled=true;return;}
-        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3)
-        {Tabs.SelectedIndex=e.Key==Key.D1?0:e.Key==Key.D2?1:2;e.Handled=true;return;}
+        if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
+        {Tabs.SelectedIndex=e.Key==Key.D1?0:e.Key==Key.D2?1:e.Key==Key.D3?2:3;e.Handled=true;return;}
         if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
         {OpenProfile(sender,e);e.Handled=true;return;}
         if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)

@@ -40,7 +40,7 @@ public sealed class ChartTests
             foreach(var (width,height,dark) in new[]{(1280,800,false),(1920,1080,true)})
             {
                 window.SetDark(dark);
-                foreach(int tab in new[]{0,1,2})
+                foreach(int tab in new[]{0,1,2,3})
                 {
                     window.SelectTab(tab);
                     root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
