@@ -81,7 +81,7 @@ public partial class MainWindow
     {
         if(!Model.CanChangeSelection||Model.Profile is not { } profile||Model.Plan is null)return;
         var result=ProfileFile.Read(profile.Profile.Written);
-        Model.ShowNotice(result.Profile is not null?"로드된 프로필 검사 통과 · 실제 시험/연결은 하지 않았습니다.":string.Join(" | ",result.Problems));
+        Model.ShowNotice(result.Profile is not null?"프로필 검사 통과. 시험과 설비 연결은 하지 않았습니다.":string.Join(" | ",result.Problems));
     }
     private void OpenNotice(object sender,RoutedEventArgs e)
     {
@@ -104,7 +104,7 @@ public partial class MainWindow
         WaveRow.Height=expanded?new GridLength(_lastEvidenceRatio,GridUnitType.Star):GridLength.Auto;
         WorkflowCanvasRow.Height=new GridLength(expanded?1-_lastEvidenceRatio:1,GridUnitType.Star);
         EvidenceToggle.Icon=expanded?Icons.ChevronDown:Icons.ChevronRight;
-        System.Windows.Automation.AutomationProperties.SetName(EvidenceToggle,expanded?"통신 근거 접기":"통신 근거 펼치기");
+        System.Windows.Automation.AutomationProperties.SetName(EvidenceToggle,expanded?"통신 로그, 결과, 신호 접기":"통신 로그, 결과, 신호 펼치기");
     }
     private void SaveShellLayout()
     {

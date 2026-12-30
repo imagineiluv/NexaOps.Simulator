@@ -30,7 +30,7 @@
           <TextBlock x:Name="AppVersion" Foreground="{DynamicResource Nx.TextMuted}" FontSize="10" VerticalAlignment="Center"/>
         </StackPanel>
         <ComboBox Grid.Column="1" Width="190" Margin="14,0,6,0" VerticalAlignment="Center"
-                  IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" DisplayMemberPath="Name" AutomationProperties.Name="프로그램"/>
+                  IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" DisplayMemberPath="Name" AutomationProperties.Name="프로필"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <nexa:ButtonWidget x:Name="OpenProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Margin="0" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="프로필 열기" ToolTip="프로필 열기 (Ctrl+O)"/>
           <nexa:ButtonWidget x:Name="EditProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Margin="0" Click="EditProfile" IsEnabled="{Binding CanEditProfile}" AutomationProperties.Name="프로필 편집" ToolTip="프로필 편집"/>
@@ -69,7 +69,7 @@
           </nexa:ButtonWidget>
           <nexa:ButtonWidget x:Name="NoticeButton" MinHeight="24" Margin="0" FillMode="Flat" Click="OpenNotice" ToolTip="{Binding Notice}" AutomationProperties.Name="알림 자세히" HorizontalContentAlignment="Left"><TextBlock Text="{Binding Notice}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nx.Warning}"/></nexa:ButtonWidget>
         </DockPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="미리보기 · 통신 없음" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" Margin="0,0,12,0"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding SelectedIndex,ElementName=ScenarioPresentation}" Value="1"/><Condition Binding="{Binding SelectedIndex,ElementName=Tabs}" Value="1"/></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible"/></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><TextBlock Text="시험 중지는 설비의 물리적 정지가 아닙니다" Foreground="{DynamicResource Nx.Warning}" FontSize="11"/></StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="시험 중지는 설비의 물리적 정지가 아닙니다" Foreground="{DynamicResource Nx.Warning}" FontSize="11"/></StackPanel>
       </Grid>
     </Border>
     <TabControl Style="{DynamicResource Nx.Tabs}" x:Name="Tabs" SelectedIndex="1">
@@ -115,7 +115,7 @@
                 <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding GroupFilter}" DisplayMemberPath="Display" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그룹 필터" Margin="0,0,0,5"/>
                 <DockPanel Margin="0,0,0,4">
                   <nexa:ButtonWidget x:Name="ScenarioSearchButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Search}" Margin="2,0,0,0" Click="FindScenario" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="그룹 안에서 찾기" ToolTip="그룹 안에서 찾기"/>
-                  <TextBox x:Name="ScenarioSearch" nexa:Appearance.Placeholder="이름 또는 ID" AutomationProperties.Name="Scenario search" KeyDown="ScenarioSearchKey" ToolTip="이름 또는 ID 찾기 · 배치 범위는 변경하지 않음"/>
+                  <TextBox x:Name="ScenarioSearch" nexa:Appearance.Placeholder="이름 또는 ID" AutomationProperties.Name="시나리오 찾기" KeyDown="ScenarioSearchKey" ToolTip="이름이나 ID로 찾기. 배치 범위는 그대로"/>
                 </DockPanel>
                 <DockPanel x:Name="SkipRow" Margin="2,0,0,4" Visibility="{Binding HasScenarioSkips,Converter={StaticResource ShowIfTrue}}">
                   <nexa:ButtonWidget DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Close}" MinHeight="24" MinWidth="24" Margin="0" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" AutomationProperties.Name="배치 제외 모두 해제" ToolTip="배치 제외 모두 해제"/>
@@ -142,7 +142,7 @@
                   <StackPanel ToolTip="{Binding Name}">
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
                     <DockPanel Margin="0,2,0,0">
-                      <CheckBox DockPanel.Dock="Right" MinHeight="20" Content="배치 제외" Tag="{Binding Id}" Click="ToggleBatchSkip" FontSize="10" ToolTip="그룹/이어서/반복 배치에서만 제외. 개별 시험은 별도.">
+                      <CheckBox DockPanel.Dock="Right" MinHeight="20" Content="배치 제외" Tag="{Binding Id}" Click="ToggleBatchSkip" FontSize="10" ToolTip="그룹 전체, 이어서, 반복 시험에서 제외. 개별 시험은 가능">
                         <CheckBox.IsChecked><MultiBinding Converter="{StaticResource ScenarioSkipped}" Mode="OneWay"><Binding Path="Id"/><Binding Path="DataContext.SkippedScenarioIds" RelativeSource="{RelativeSource AncestorType=ListBox}"/></MultiBinding></CheckBox.IsChecked>
                       </CheckBox>
                       <TextBlock Text="{Binding Id}" Foreground="{DynamicResource Nx.TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -165,12 +165,12 @@
                 <common:ToolRowPanel Margin="-6,0,0,0">
                   <!-- 좁으면 이쪽만 아이콘으로 줄인다. 시험을 시작하고 멈추는 단추는 언제나 글자를 남긴다. -->
                   <StackPanel x:Name="AuthorTools" Orientation="Horizontal" HorizontalAlignment="Left" common:CompactToolbar.IsEnabled="True" common:CompactToolbar.Room="310">
-                  <nexa:ButtonWidget x:Name="ValidateButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Checklist}" Content="검사" Click="ValidateCurrentPlan" IsEnabled="{Binding CanChangeSelection}" ToolTip="현재 저장 프로필 검증 · 설비 연결 없음"/>
+                  <nexa:ButtonWidget x:Name="ValidateButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Checklist}" Content="검사" Click="ValidateCurrentPlan" IsEnabled="{Binding CanChangeSelection}" ToolTip="지금 연 프로필 검사. 설비 연결 없음"/>
                   <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Content="편집" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}" ToolTip="워크플로우 편집기"/>
-                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Branch}" Content="분기 / 반복" Click="OpenBoundedFlow" IsEnabled="{Binding CanEditProfile}" ToolTip="제한된 반복과 모드 분기 별도 초안 생성"/>
+                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Branch}" Content="분기 / 반복" Click="OpenBoundedFlow" IsEnabled="{Binding CanEditProfile}" ToolTip="시험 방식별 분기와 제한된 반복을 넣은 별도 초안 작성"/>
                   </StackPanel>
                   <WrapPanel x:Name="RunTools" HorizontalAlignment="Right">
-                  <nexa:ButtonWidget x:Name="RunMenuButton" Variant="Secondary" Click="OpenCommandMenu" AutomationProperties.Name="시험 옵션" ToolTip="반복, 이어서, 그룹 전체, 잔류 신호, 배치 결과">
+                  <nexa:ButtonWidget x:Name="RunMenuButton" Variant="Secondary" Click="OpenCommandMenu" AutomationProperties.Name="시험 옵션" ToolTip="반복, 이어서, 그룹 전체 시험, 남은 신호 끄기, 배치 결과">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="시험 옵션"/><nexa:IconWidget Data="{x:Static nexa:Icons.ChevronDown}" Size="14" Margin="6,0,0,0" VerticalAlignment="Center"/></StackPanel>
                     <nexa:ButtonWidget.ContextMenu><ContextMenu Style="{DynamicResource Nx.ContextMenu}" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
                       <MenuItem Header="반복 시험" Click="RepeatRun" IsEnabled="{Binding CanRepeatButton}"/>
@@ -185,7 +185,7 @@
                     </ContextMenu></nexa:ButtonWidget.ContextMenu>
                   </nexa:ButtonWidget>
                   <nexa:ButtonWidget x:Name="TurnOffButton" Variant="Danger" Icon="{x:Static local:BenchIcons.Power}" Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}" Visibility="{Binding HasResidual,Converter={StaticResource ShowIfTrue}}"/>
-                  <nexa:ButtonWidget x:Name="StopRunButton" Variant="Danger" FillMode="Outline" Icon="{x:Static local:BenchIcons.Stop}" Content="중지" Click="StopRun" IsEnabled="{Binding IsRunning}" ToolTip="시험 중지 (Shift+F5), 설비 물리 정지 아님"/>
+                  <nexa:ButtonWidget x:Name="StopRunButton" Variant="Danger" FillMode="Outline" Icon="{x:Static local:BenchIcons.Stop}" Content="중지" Click="StopRun" IsEnabled="{Binding IsRunning}" ToolTip="시험 중지 (Shift+F5). 설비의 물리적 정지가 아닙니다"/>
                   <nexa:ButtonWidget x:Name="StartRunButton" Variant="Primary" Icon="{x:Static nexa:Icons.Play}" Content="실행" Click="StartRun" IsEnabled="{Binding CanStartButton}" ToolTip="현재 시나리오 시험 시작 (F5)"/>
                   </WrapPanel>
                 </common:ToolRowPanel>
@@ -195,7 +195,7 @@
               <TabItem Header="워크플로우">
                 <Grid>
                   <ScrollViewer x:Name="CanvasViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <local:WorkflowCanvas x:Name="ScenarioCanvas" IsHitTestVisible="{Binding CanChangeSelection}" AutomationProperties.Name="Workflow canvas"/>
+                    <local:WorkflowCanvas x:Name="ScenarioCanvas" IsHitTestVisible="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그림"/>
                   </ScrollViewer>
                   <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" Style="{DynamicResource Nx.Card}" Padding="3">
                     <StackPanel Orientation="Horizontal">
@@ -230,7 +230,7 @@
             <DockPanel Grid.Row="3" Background="{DynamicResource Nx.Surface}" LastChildFill="True">
               <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0,1,0,0" Padding="6,0">
                 <DockPanel>
-                  <nexa:ButtonWidget x:Name="EvidenceToggle" DockPanel.Dock="Left" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronRight}" Content="통신 로그 / 결과 / 신호" Click="ToggleEvidence" AutomationProperties.Name="통신 근거 펼치기"/>
+                  <nexa:ButtonWidget x:Name="EvidenceToggle" DockPanel.Dock="Left" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronRight}" Content="통신 로그 / 결과 / 신호" Click="ToggleEvidence" AutomationProperties.Name="통신 로그, 결과, 신호 펼치기"/>
                   <nexa:ButtonWidget x:Name="FoldWaveButton" DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.ChevronDown}" Content="신호 차트" Click="FoldWave"/>
                   <TextBlock Text="{Binding Log.Count,StringFormat=기록 {0}건}" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" VerticalAlignment="Center" Margin="8,0"/>
                 </DockPanel>
@@ -244,17 +244,19 @@
                   </TabItem>
                   <TabItem Header="통신 로그">
                     <DockPanel>
-                      <TextBlock DockPanel.Dock="Top" Text="실제 연결 기록 · 검색은 연결 탭과 동일" Foreground="{DynamicResource Nx.TextMuted}" Margin="8,3"/>
-                      <DataGrid ItemsSource="{Binding Log}" EnableRowVirtualization="True" AutomationProperties.Name="Workflow communication log">
+                      <TextBlock x:Name="LogFilterNote" DockPanel.Dock="Top" Text="{Binding LogFilter,StringFormat=연결 탭의 검색어로 거른 기록: {0}}" FontSize="11" Margin="8,3">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding LogFilter}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding LogFilter}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                      </TextBlock>
+                      <DataGrid ItemsSource="{Binding Log}" EnableRowVirtualization="True" AutomationProperties.Name="통신 로그">
                         <DataGrid.Columns><DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="100"/><DataGridTextColumn Header="연결" Binding="{Binding Who}" Width="110"/><DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="*"/></DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>
                   </TabItem>
                   <TabItem Header="실행 결과">
                     <DockPanel>
-                      <TextBlock DockPanel.Dock="Top" Text="실제 실행 기록 · 미기록 단계 결과는 공란" Foreground="{DynamicResource Nx.TextMuted}" Margin="8,3"/>
-                      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow,Mode=OneWay}" EnableRowVirtualization="True" AutomationProperties.Name="Workflow actual results">
-                        <DataGrid.Columns><DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="50"/><DataGridTextColumn Header="단계명" Binding="{Binding Description}" Width="180"/><DataGridTextColumn Header="판정" Binding="{Binding VerdictText}" Width="105"/><DataGridTextColumn Header="근거" Binding="{Binding Actual}" Width="*"/></DataGrid.Columns>
+                      <TextBlock DockPanel.Dock="Top" Text="빈칸: 실행 기록 없음" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" Margin="8,3"/>
+                      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow,Mode=OneWay}" EnableRowVirtualization="True" AutomationProperties.Name="실행 결과">
+                        <DataGrid.Columns><DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="50"/><DataGridTextColumn Header="단계명" Binding="{Binding Description}" Width="180"/><DataGridTextColumn Header="판정" Binding="{Binding VerdictText}" Width="105"/><DataGridTextColumn Header="실제" Binding="{Binding Actual}" Width="*"/></DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>
                   </TabItem>
@@ -299,7 +301,7 @@
                 <TabItem Header="조건" ToolTip="조건 / 트리거">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
-                      <TextBlock Text="선택 모드의 동작" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.ActionText}" TextWrapping="Wrap" Margin="0,2,0,12"/>
+                      <TextBlock Text="선택한 시험 방식의 동작" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.ActionText}" TextWrapping="Wrap" Margin="0,2,0,12"/>
                       <TextBlock Text="기대 조건" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Expect}" TextWrapping="Wrap" Margin="0,2,0,12"/>
                       <TextBlock Text="수동 판정 질문" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Step.Ask}" TextWrapping="Wrap" Margin="0,2,0,12"/><TextBlock Text="제한 시간" Style="{DynamicResource Nx.FieldLabel}"/><TextBlock Text="{Binding SelectedRow.Limit}" Margin="0,2,0,12"/>
                       <TextBlock Text="연결 / 메시지 / 신호" Style="{DynamicResource Nx.FieldLabel}"/>
@@ -310,10 +312,10 @@
                 <TabItem Header="검증">
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
-                      <TextBlock Text="실제 실행 기록" Style="{DynamicResource Nx.FieldLabel}"/>
+                      <TextBlock Text="실행 기록" Style="{DynamicResource Nx.FieldLabel}"/>
                       <TextBlock Text="{Binding SelectedRow.VerdictText}" FontWeight="SemiBold" Margin="0,3,0,8"/>
                       <TextBlock Text="{Binding SelectedRow.Actual}" TextWrapping="Wrap"/>
-                      <TextBlock Text="미기록은 공란이며 계획과 실제 결과를 구분합니다." Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,8"/>
+                      <TextBlock Text="빈칸: 실행 기록 없음" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,8"/>
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>

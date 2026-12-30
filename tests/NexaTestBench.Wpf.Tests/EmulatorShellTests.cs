@@ -92,7 +92,7 @@ public sealed class EmulatorShellTests
             var window=new MainWindow(vm);window.SelectScenario();
             var root=(FrameworkElement)window.Content;Arrange(root,1280,800);
             ComboBox Named(string name)=>Descendants(root).OfType<ComboBox>().Single(box=>System.Windows.Automation.AutomationProperties.GetName(box)==name);
-            ComboBox profiles=Named("프로그램"),modes=Named("시험 방식");
+            ComboBox profiles=Named("프로필"),modes=Named("시험 방식");
             Assert.True(vm.Profiles.Count>2);
             foreach(var profile in vm.Profiles.Concat(vm.Profiles.Reverse()))
             {

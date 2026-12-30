@@ -96,6 +96,45 @@ public sealed class WindowWidgetTests
         dialog.Close();
     });
 
+    [Fact]
+    public void Cards_use_short_text_and_keep_the_full_text_for_the_tooltip()=>WithWindow((_,vm,_)=>
+    {
+        foreach(var scenario in vm.Scenarios.ToArray())
+        {
+            vm.Scenario=scenario;
+            var graph=CanvasGraph.ForRows(vm.Rows,vm.Plan);
+            Assert.All(graph.Nodes.Zip(vm.Rows),pair=>
+            {
+                var (node,row)=pair;
+                Assert.StartsWith(row.Direction+" | ",node.Summary());
+                Assert.Contains(row.KindText,node.Description);
+                Assert.Equal(row.KindText.Contains("판정하지 않음"),node.Summary().Contains("판정 없음"));
+                Assert.True(node.Summary().Length<=node.SummaryText.Length);
+            });
+        }
+    });
+
+    [Fact]
+    public void Log_says_it_is_filtered_only_while_a_search_word_is_set()=>WithWindow((window,vm,root)=>
+    {
+        Assert.IsType<ButtonWidget>(window.FindName("EvidenceToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        EmulatorShellTests.Arrange(root,1280,800);
+        var note=Assert.IsType<TextBlock>(window.FindName("LogFilterNote"));
+        Assert.Equal(Visibility.Collapsed,note.Visibility);
+        vm.LogFilter="S1F17";EmulatorShellTests.Arrange(root,1280,800);
+        Assert.Equal(Visibility.Visible,note.Visibility);Assert.EndsWith("S1F17",note.Text);
+        vm.LogFilter="";EmulatorShellTests.Arrange(root,1280,800);
+        Assert.Equal(Visibility.Collapsed,note.Visibility);
+    });
+
+    [Fact]
+    public void Screen_names_are_korean()=>WithWindow((_,_,root)=>
+    {
+        var names=OnScreen(root).OfType<FrameworkElement>().Select(AutomationProperties.GetName).Where(n=>n.Length>0).Distinct().ToArray();
+        Assert.Contains("시나리오 찾기",names);
+        Assert.DoesNotContain(names,n=>n.StartsWith("Workflow ",StringComparison.Ordinal)||n.StartsWith("Scenario ",StringComparison.Ordinal));
+    });
+
     private static IEnumerable<DependencyObject> OnScreen(DependencyObject root)
     {
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
