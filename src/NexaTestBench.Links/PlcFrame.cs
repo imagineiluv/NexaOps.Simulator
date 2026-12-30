@@ -1,6 +1,7 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using Nexa.Components.Tcp;
+using NexaLogic.Plc.Simulator;
+using NexaOps.Common;
 
 namespace NexaTestBench.Links;
 
@@ -8,7 +9,8 @@ namespace NexaTestBench.Links;
 internal readonly record struct PlcAddress(byte Device, int Number)
 {
     private static readonly (string Name, byte Code, bool Hex)[] Devices =
-        [("SM", 0x91, false), ("M", 0x90, false), ("L", 0x92, false), ("X", 0x9C, true), ("Y", 0x9D, true), ("B", 0xA0, true)];
+        [("SM", 0x91, false), Native(McDevice.M), Native(McDevice.L), Native(McDevice.X), Native(McDevice.Y), Native(McDevice.B)];
+    private static (string Name, byte Code, bool Hex) Native(McDevice device) => (device.ToString(), (byte)device, McDeviceInfo.UsesHexNumberInAscii(device));
 
     /// <summary>M100이나 X1F를 읽는다. 비트가 아닌 장치면 예외를 던진다.</summary>
     public static PlcAddress Parse(string text)
@@ -40,81 +42,40 @@ internal readonly record struct PlcAddress(byte Device, int Number)
 /// </remarks>
 internal static class PlcFrame
 {
-    public const ushort Read = 0x0401, Write = 0x1401, Words = 0x0000, Bits = 0x0001;
-    public const int MaximumBits = 7168, MaximumWords = 960;
+    public const ushort Read = Mc3EBinary.Read, Write = Mc3EBinary.Write, Words = Mc3EBinary.Words, Bits = Mc3EBinary.Bits;
+    public const int MaximumBits = Mc3EBinary.MaximumBits, MaximumWords = Mc3EBinary.MaximumWords;
 
-    private const byte RequestHead = 0x50, AnswerHead = 0xD0;
-    private const int LengthEnd = 9;
+    public static bool IsSwapped(ReadOnlySpan<byte> frame) => Mc3EBinary.IsSwapped(frame);
 
-    public static bool IsSwapped(ReadOnlySpan<byte> frame) => frame[0] == 0x00;
+    public static byte[] Request(ushort command, ushort subcommand, PlcAddress start, int count, ReadOnlySpan<byte> data, TimeSpan limit) =>
+        Mc3EBinary.Request(command, subcommand, start.Device, start.Number, count, data,
+            (ushort)Math.Clamp(limit.TotalMilliseconds / 250, 1, ushort.MaxValue));
 
-    public static byte[] Request(ushort command, ushort subcommand, PlcAddress start, int count, ReadOnlySpan<byte> data, TimeSpan limit)
-    {
-        var frame = new byte[21 + data.Length];
-        Span<byte> bytes = frame;
-        // 네트워크 00, PC FF, 요구 상대 03FF, 국번 00은 접속한 PLC 자신을 뜻한다.
-        ((ReadOnlySpan<byte>)[RequestHead, 0x00, 0x00, 0xFF, 0xFF, 0x03, 0x00]).CopyTo(bytes);
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[7..], (ushort)(frame.Length - LengthEnd));
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[9..], (ushort)Math.Clamp(limit.TotalMilliseconds / 250, 1, ushort.MaxValue));
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[11..], command);
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[13..], subcommand);
-        bytes[15] = (byte)start.Number;
-        bytes[16] = (byte)(start.Number >> 8);
-        bytes[17] = (byte)(start.Number >> 16);
-        bytes[18] = start.Device;
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[19..], (ushort)count);
-        data.CopyTo(bytes[21..]);
-        return frame;
-    }
+    public static byte[] Answer(ReadOnlySpan<byte> request, ushort code, ReadOnlySpan<byte> data) =>
+        Mc3EBinary.Answer(request, code, data);
 
-    /// <summary>요청과 같은 바이트 순서로 답을 만든다.</summary>
-    public static byte[] Answer(ReadOnlySpan<byte> request, ushort code, ReadOnlySpan<byte> data)
-    {
-        var frame = new byte[11 + data.Length];
-        Span<byte> bytes = frame;
-        (bytes[0], bytes[1]) = IsSwapped(request) ? ((byte)0x00, AnswerHead) : (AnswerHead, (byte)0x00);
-        request[2..7].CopyTo(bytes[2..]);
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[7..], (ushort)(2 + data.Length));
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes[9..], code);
-        data.CopyTo(bytes[11..]);
-        return frame;
-    }
+    public static byte[] Pack(IReadOnlyList<bool> bits, bool swapped) => Mc3EBinary.PackBits(bits, swapped);
 
-    /// <summary>비트를 두 개씩 한 바이트에 담는다.</summary>
-    public static byte[] Pack(IReadOnlyList<bool> bits, bool swapped)
-    {
-        var bytes = new byte[(bits.Count + 1) / 2];
-        for (int index = 0; index < bits.Count; index++)
-            if (bits[index]) bytes[index / 2] |= (byte)((index % 2 == 0) != swapped ? 0x10 : 0x01);
-        return bytes;
-    }
+    public static bool[] Unpack(ReadOnlySpan<byte> bytes, int count, bool swapped) =>
+        Mc3EBinary.UnpackBits(bytes, count, swapped);
 
-    public static bool[] Unpack(ReadOnlySpan<byte> bytes, int count, bool swapped)
-    {
-        var bits = new bool[count];
-        for (int index = 0; index < count; index++)
-            bits[index] = (bytes[index / 2] & ((index % 2 == 0) != swapped ? 0x10 : 0x01)) != 0;
-        return bits;
-    }
-
-    /// <summary>머리 9바이트의 길이를 보고 프레임을 자른다.</summary>
+    /// <summary>Adapter from the shared binary frame to TcpComponent framing.</summary>
     public sealed class Codec(bool answers) : ITcpFrameCodec
     {
-        private readonly byte _head = answers ? AnswerHead : RequestHead;
 
-        public int MaxFrameBytes => LengthEnd + ushort.MaxValue;
+        public int MaxFrameBytes => Mc3EBinary.MaxFrameBytes;
 
         public TcpFrameParseStatus TryDecode(ReadOnlySpan<byte> buffer, out int consumedBytes, out int payloadOffset, out int payloadLength)
         {
             (consumedBytes, payloadOffset, payloadLength) = (0, 0, 0);
             if (buffer.Length < 2) return TcpFrameParseStatus.NeedMoreData;
-            if ((buffer[0], buffer[1]) != (_head, 0x00) && (buffer[0], buffer[1]) != (0x00, _head)) return TcpFrameParseStatus.Invalid;
-            if (buffer.Length < LengthEnd) return TcpFrameParseStatus.NeedMoreData;
+            if (!Mc3EBinary.HasHeader(buffer, answers, allowSwapped: true)) return TcpFrameParseStatus.Invalid;
+            if (buffer.Length < Mc3EBinary.HeaderLength) return TcpFrameParseStatus.NeedMoreData;
 
-            int length = BinaryPrimitives.ReadUInt16LittleEndian(buffer[7..]);
+            int length = Mc3EBinary.BodyLength(buffer);
             if (length < (answers ? 2 : 6)) return TcpFrameParseStatus.Invalid;
-            if (buffer.Length < LengthEnd + length) return TcpFrameParseStatus.NeedMoreData;
-            consumedBytes = payloadLength = LengthEnd + length;
+            if (buffer.Length < Mc3EBinary.HeaderLength + length) return TcpFrameParseStatus.NeedMoreData;
+            consumedBytes = payloadLength = Mc3EBinary.HeaderLength + length;
             return TcpFrameParseStatus.Complete;
         }
 

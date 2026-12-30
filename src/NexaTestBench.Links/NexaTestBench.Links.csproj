@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <Compile Include="../NexaOps.Common/Mc3EBinary.cs" Link="Shared/Mc3EBinary.cs" />
+    <Reference Include="NexaLogic.Plc.Simulator"><HintPath>../../lib/NexaLogic/NexaLogic.Plc.Simulator.dll</HintPath><Private>true</Private></Reference>
     <ProjectReference Include="../../build/testbench/private/NexaFramework/components/src/TcpComponent/TcpComponent.csproj" />
     <ProjectReference Include="../../build/testbench/private/NexaFramework/components/src/MqttMessagingComponent/MqttMessagingComponent.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The already-vendored netstandard2.0 PLC driver refers to the Bcl IAsyncDisposable facade. Align with legacy Emulator. -->
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageReference Include="NexaGEM.Aggregate" Version="0.1.0-local.20261215" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.21" />
   </ItemGroup>

@@ -150,6 +150,9 @@ public sealed partial class ScenarioRun
     {
         // Validate the canonical graph before preparation can open a connection.
         ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(Plan);
+        if (Plan.Profile.FlowLocalOnly && (_items.Count != Plan.Links.Count || _items.Any(item =>
+            item.Setup.Host != LinkSetup.ThisComputer || (item.Status.IsOpen && item.OpenedAddress != item.Setup.Address))))
+            throw new InvalidOperationException("FLOW draft execution requires literal loopback links and unchanged actual opened endpoints.");
         if (Plan.Visible.Any(index => Plan.Scenario.Steps[index].Skip) && !SkipLinksAreSafe())
             throw new InvalidOperationException("SKIP requires all effective scenario links to be connected on literal IPv4 loopback before the run.");
         string name = $"{Plan.Scenario.Id} {Plan.Scenario.Name}";

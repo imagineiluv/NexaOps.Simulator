@@ -1,5 +1,6 @@
 using System.Globalization;
 using NexaGEM.Abstractions;
+using NexaSimulator.Secs;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Links;
@@ -11,23 +12,10 @@ internal static class SecsBody
     {
         if (shape.Items is not null) return Item.L(shape.Items.Select(item => Build(item, valueOf)));
         string value = shape.ValueOf(valueOf(shape)) ?? throw new InvalidOperationException($"{shape.Name}의 값이 {shape.Type} 형식에 맞지 않습니다({valueOf(shape)}).");
-        CultureInfo plain = CultureInfo.InvariantCulture;
-        return shape.Type switch
-        {
-            "B" => Item.B(byte.Parse(value, plain)),
-            "BOOLEAN" => Item.Boolean(value == "true"),
-            "U1" => Item.U1(byte.Parse(value, plain)),
-            "U2" => Item.U2(ushort.Parse(value, plain)),
-            "U4" => Item.U4(uint.Parse(value, plain)),
-            "U8" => Item.U8(ulong.Parse(value, plain)),
-            "I1" => Item.I1(sbyte.Parse(value, plain)),
-            "I2" => Item.I2(short.Parse(value, plain)),
-            "I4" => Item.I4(int.Parse(value, plain)),
-            "I8" => Item.I8(long.Parse(value, plain)),
-            "F4" => Item.F4(float.Parse(value, plain)),
-            "F8" => Item.F8(double.Parse(value, plain)),
-            _ => Item.A(value.PadRight(shape.Length ?? 0)),
-        };
+        // Keep TestBench's strict scalar validation and fixed ASCII padding. Native SML supports
+        // wider arrays/hex/placeholder semantics, which are deliberately not admitted here.
+        string tag = shape.Type![0] == 'A' ? "A" : shape.Type;
+        return SmlText.Build(SmlText.FormatOf(tag), tag == "A" ? value.PadRight(shape.Length ?? 0) : value);
     }
 
     /// <summary>구조대로 값을 꺼낸다. 목록의 모양이 다르면 null.</summary>
@@ -68,14 +56,7 @@ internal static class SecsBody
         }));
     }
 
-    public static string TypeOf(Item item) => item.Format switch
-    {
-        SecsFormat.ASCII => "A",
-        SecsFormat.Binary => "B",
-        SecsFormat.Boolean => "BOOLEAN",
-        SecsFormat.JIS8 => "J",
-        _ => item.Format.ToString(),
-    };
+    public static string TypeOf(Item item) => item.Format == SecsFormat.List ? item.Format.ToString() : SmlText.TagOf(item.Format);
 
     /// <summary>프로필에 적은 값과 같은지 본다. 숫자는 적은 모양이 달라도 값이 같으면 같다.</summary>
     public static bool IsSame(SecsShape shape, Item item, string written)

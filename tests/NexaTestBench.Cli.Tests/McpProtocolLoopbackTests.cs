@@ -13,8 +13,10 @@ namespace NexaTestBench.Cli.Tests;
 /// <summary>Real protocol traffic between two in-process Work test peers, never hardware.</summary>
 public sealed class McpProtocolLoopbackTests
 {
-    [Fact]
-    public async Task Mcp_runs_combined_secs_hsms_and_mc3e_scenario_and_retains_wire_evidence()
+    [Theory]
+    [InlineData("0.02")]
+    [InlineData("0.5")]
+    public async Task Mcp_runs_combined_secs_hsms_and_mc3e_scenario_and_retains_wire_evidence(string pollSeconds)
     {
         string root = Directory.CreateTempSubdirectory("work-mcp-protocol-").FullName;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -41,6 +43,15 @@ public sealed class McpProtocolLoopbackTests
             {
                 foreach (var reservation in reservations) reservation.Stop();
             }
+            // The original 13-step mirror ends with B publishing Ready=false. CLI owns B
+            // and closes its links after its own terminal result, potentially before A's next
+            // PLC poll. Add a real A->B completion acknowledgement after A observes Ready=false.
+            // Keep the shared mirror fixture unchanged for its other tests.
+            fixture["links"]!.AsArray().Single(l => (string?)l!["id"] == "plc")!["options"]![0]![1] = pollSeconds;
+            fixture["messages"]!["CLOSE_ACK"] = JsonNode.Parse("""{"kind":"json","title":"Peer completion acknowledgement"}""");
+            fixture["scenarios"]![0]!["steps"]!.AsArray().Add(JsonNode.Parse("""
+                {"t":1.0,"from":"a","to":"b","link":"json","msg":"CLOSE_ACK","json":{"ready":false,"complete":true},"text":"Peer completion acknowledgement","expect":"Complete","limit":"5초"}
+                """));
             string json = fixture.ToJsonString();
             ProfileReadResult read = ProfileFile.Read(json);
             Assert.Empty(read.Problems);
@@ -69,16 +80,11 @@ public sealed class McpProtocolLoopbackTests
                     foreach (var item in desk.ItemsOf(profile, mode)) McpWorkspace.Guard(item.Setup);
                     var run = new ScenarioRun(desk, new ScenarioPlan(profile, mode, profile.Scenarios.Single(s => s.Id == "P01")));
                     using var registration = timeout.Token.Register(() => thread.Post(_ => run.Stop(), null));
-                    Task<RunRecord> running = run.RunAsync();
-                    try
-                    {
-                        await Task.WhenAny(running, peerMayClose.Task);
-                        if (!running.IsCompleted) run.Stop();
-                        RunRecord record = await running;
-                        await peerMayClose.Task.WaitAsync(timeout.Token);
-                        return record;
-                    }
-                    finally { run.Stop(); }
+                    // A terminal result on B is not permission to stop A. Let A finish
+                    // naturally; the existing timeout registration handles actual cancellation.
+                    RunRecord record = await run.RunAsync();
+                    await peerMayClose.Task.WaitAsync(timeout.Token);
+                    return record;
                 });
             });
 
@@ -98,7 +104,7 @@ public sealed class McpProtocolLoopbackTests
 
             peerMayClose.TrySetResult();
             RunRecord peerRecord = await peer.WaitAsync(timeout.Token);
-            Assert.Equal(RunVerdict.Pass, peerRecord.Verdict);
+            Assert.True(peerRecord.Verdict == RunVerdict.Pass, $"peer verdict={peerRecord.Verdict} steps={string.Join(";", peerRecord.Steps.Select(s => $"{s.Index}:{s.Result}:{s.Why}"))}\nMCP={resultText}");
 
             // Validate actual recorded protocol evidence, not just a green framework state.
             string wirePath = Path.Combine(Path.GetDirectoryName(resultPath)!, "wire-P01.jsonl");
@@ -112,15 +118,28 @@ public sealed class McpProtocolLoopbackTests
             Assert.Equal((uint)request["number"]!, (uint)reply["number"]!);
 
             // Ready is driven by the MCP side (B) while Start is driven by its peer (A).
-            // Both transitions have to be physically transmitted for the 13-step run to pass.
+            // Both transitions remain mandatory; the peer must observe the final one before acknowledging.
             JsonNode[] ready = wire.Where(w => Is(w, "kind", "signal") && Is(w, "link", "plc") && Is(w, "signal", "Ready")).ToArray();
             Assert.Contains(ready, w => (bool)w["on"]!);
             Assert.Contains(ready, w => !(bool)w["on"]!);
-            Assert.Equal(13, peerRecord.Steps.Count());
+            JsonNode[] start = wire.Where(w => Is(w, "kind", "signal") && Is(w, "link", "plc") && Is(w, "signal", "Start")).ToArray();
+            Assert.Contains(start, w => (bool)w["on"]!);
+            Assert.Contains(start, w => !(bool)w["on"]!);
+            Assert.Equal(14, peerRecord.Steps.Count());
+            Assert.Equal(StepResult.Pass, peerRecord.Of(12)!.Result); // A observed Ready=false.
+            Assert.Equal(StepResult.Done, peerRecord.Of(13)!.Result); // A actually sent the ACK.
+            JsonNode ack = Assert.Single(wire, w => Is(w, "kind", "json") && Is(w, "link", "json") &&
+                ((string?)w["text"])?.Contains("\"complete\"", StringComparison.Ordinal) == true);
+            Assert.False((bool)ack["sent"]!);
+            JsonNode ackBody = JsonNode.Parse((string)ack["text"]!)!;
+            Assert.False((bool)ackBody["ready"]!);
+            Assert.True((bool)ackBody["complete"]!);
+            Assert.True(Array.IndexOf(wire, ready.Last(w => !(bool)w["on"]!)) < Array.IndexOf(wire, ack));
             Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(resultPath)!, "report.html")));
         }
         finally
         {
+            if (peer is { IsCompleted: false }) timeout.Cancel();
             peerMayClose.TrySetResult();
             if (peer is not null)
             {

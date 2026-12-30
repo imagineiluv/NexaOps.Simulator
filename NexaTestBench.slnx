@@ -4,6 +4,7 @@
     <Project Path="build/testbench/private/src/NexaOps.Logs.Core/NexaOps.Logs.Core.csproj" />
     <Project Path="src/NexaTestBench.Cli/NexaTestBench.Cli.csproj" />
     <Project Path="src/NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <Project Path="src/NexaTestBench.SecsNative/NexaTestBench.SecsNative.csproj" />
     <Project Path="src/NexaTestBench.Links/NexaTestBench.Links.csproj" />
     <Project Path="src/NexaTestBench.Runs/NexaTestBench.Runs.csproj" />
     <Project Path="src/NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
