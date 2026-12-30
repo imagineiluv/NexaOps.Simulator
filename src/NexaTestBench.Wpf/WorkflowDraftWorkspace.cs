@@ -8,6 +8,7 @@ namespace NexaTestBench.Wpf;
 internal sealed record WorkflowCard(int Index,string Title,string Protocol,string Direction,string Time,string Kind,string Description,bool? Included,bool Invalid)
 {
     public string Caption=>$"{Index+1}. {Title}";
+    public bool SkipRequested=>Kind.Contains("SKIP",StringComparison.Ordinal);
 }
 
 /// <summary>A purely offline edit of the existing profile document. No link desk, runner or new graph syntax.</summary>

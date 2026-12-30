@@ -26,7 +26,7 @@ internal sealed class WorkflowEditorWindow : Window
     private readonly ListBox _problems=new(){MaxHeight=115};
     private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_path=new(){TextWrapping=TextWrapping.Wrap},_details=new(){TextWrapping=TextWrapping.Wrap};
     private readonly CheckBox _keepSlots=new(){Content="이동 시 시간 위치 유지",IsChecked=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,6,0)};
-    private readonly ComboBox _template=new(){ItemsSource=new[]{"Manual","Message","PLC","Wait"},SelectedIndex=0,MinWidth=100};
+    private readonly ComboBox _template=new(){ItemsSource=new StepTemplate[]{new("Manual","사람 확인"),new("Message","메시지"),new("PLC","PLC 신호"),new("Wait","대기")},SelectedIndex=0,MinWidth=110,ToolTip="추가할 단계 종류"};
     private readonly ButtonWidget _undo,_redo,_useSaved,_import;
     private readonly Dictionary<string,(string Before,Func<string> Read,bool Json,bool Required)> _inputs=new(StringComparer.Ordinal);
     private bool _refreshing,_allowClose,_imported;
@@ -173,7 +173,7 @@ internal sealed class WorkflowEditorWindow : Window
         _scenario=Math.Max(0,Array.FindIndex(scenarios,choice=>choice.Id==scenarioId));
         _scenarios.SelectedIndex=scenarios.Length==0?-1:_scenario;
         _modes.SelectedIndex=modes.Length==0?-1:Math.Max(0,Array.FindIndex(modes,choice=>choice.Id==modeId));
-        AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"실행 모드");
+        AutomationProperties.SetName(_template,"추가할 단계 종류");AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"실행 모드");
         _refreshing=false;_index=-1;
     }
     private int StepCount=>_scenario>=0&&_scenario<_workspace.Draft.ItemsOf(DraftList.Scenarios).Count?_workspace.Draft.StepsOf(_scenario).Count:0;
@@ -212,7 +212,7 @@ internal sealed class WorkflowEditorWindow : Window
             var cards=_workspace.Cards(_scenario,ModeId);
             foreach(var card in cards)_cards.Items.Add(Card(card,card.Index<cards.Count-1));
             _canvas.Model=CanvasGraph.ForDraft(cards);
-            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"Profile validation error")));
+            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"검증 오류")));
             _index=Math.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
             _cards.ScrollIntoView(_cards.SelectedItem);
         }
@@ -227,7 +227,7 @@ internal sealed class WorkflowEditorWindow : Window
         {
             var cards=StepCount>0?_workspace.Cards(_scenario,ModeId):[];
             _canvas.Model=CanvasGraph.ForDraft(cards);
-            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"Profile validation error")));
+            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"검증 오류")));
         }
         finally{_refreshing=before;}
         SyncDraftCanvasSelection();
@@ -245,10 +245,16 @@ internal sealed class WorkflowEditorWindow : Window
         var title=new TextBlock{Text=card.Caption,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis};
         body.Children.Add(title);
         var row=new DockPanel{Margin=new Thickness(0,4,0,0)};
-        var badge=new TextBlock{Text=card.Protocol,FontSize=10,FontWeight=FontWeights.SemiBold};
+        string type=CanvasGraph.NameOfType(CanvasGraph.TypeOfDraft(card));
+        var badge=new TextBlock{Text=type,FontSize=10,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
         string tone=card.Invalid?"Nx.Danger":card.Protocol=="PLC"?"Nx.Success":card.Protocol=="SECS"?"Nx.Purple":"Nx.TextMuted";
         badge.SetResourceReference(ForegroundProperty,tone);DockPanel.SetDock(badge,Dock.Right);row.Children.Add(badge);
-        var timing=new TextBlock{Text=$"{card.Time}s · {card.Kind}",FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis};
+        if(card.SkipRequested)
+        {
+            title.TextDecorations=TextDecorations.Strikethrough;title.SetResourceReference(ForegroundProperty,"Nx.TextMuted");
+            var skip=SkipBadge();DockPanel.SetDock(skip,Dock.Right);row.Children.Add(skip);
+        }
+        var timing=new TextBlock{Text=$"{card.Time}초 · {CanvasGraph.JudgeOfDraft(card)}",FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
         timing.SetResourceReference(ForegroundProperty,"Nx.TextMuted");row.Children.Add(timing);body.Children.Add(row);
         if(card.Invalid||card.Included==false)
         {
@@ -257,9 +263,19 @@ internal sealed class WorkflowEditorWindow : Window
         }
         var item=new ListBoxItem{Content=body,HorizontalContentAlignment=HorizontalAlignment.Stretch};
         item.SetResourceReference(StyleProperty,"Nx.CardItem");
-        AutomationProperties.SetName(item,$"단계 {card.Index+1}, {card.Protocol}, {card.Title}, {card.Time}초");
+        AutomationProperties.SetName(item,$"단계 {card.Index+1}, {type}, {card.Title}, {card.Time}초{(card.SkipRequested?", SKIP 요청, 미확인":"")}");
         return item;
     }
+    /// <summary>시나리오 카드의 켜진 SKIP과 같은 색. 목록에서는 눌러 바꾸지 않으므로 단추가 아니라 표시만 한다.</summary>
+    private static Border SkipBadge()
+    {
+        var text=new TextBlock{Text="SKIP",FontSize=10,FontWeight=FontWeights.SemiBold};text.SetResourceReference(TextBlock.ForegroundProperty,ThemeKeys.WarningText);
+        var badge=new Border{Child=text,CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(1),Padding=new Thickness(5,1,5,1),Margin=new Thickness(0,0,8,0),ToolTip="SKIP 요청. 실행하면 '확인 못 함'으로 남음"};
+        badge.SetResourceReference(Border.BackgroundProperty,ThemeKeys.WarningSoft);badge.SetResourceReference(Border.BorderBrushProperty,"Nx.Warning");
+        return badge;
+    }
+    /// <summary>추가할 단계 종류. Id는 초안에 넘기는 값이라 바꾸지 않고, 화면에는 Name만 보인다.</summary>
+    private sealed record StepTemplate(string Id,string Name){public override string ToString()=>Name;}
     private void RenderInspector()
     {
         _fields.Children.Clear();_inputs.Clear();
@@ -292,11 +308,15 @@ internal sealed class WorkflowEditorWindow : Window
         // Explicit user edit only. Never rewrite check, action, timing or judgment to make a row eligible.
         string before=step["skip"]?.ToJsonString()??"";
         bool touched=false;
-        var toggle=new CheckBox{Content="정보 단계 SKIP 요청",IsChecked=ProfileDraft.FlagOf(step,"skip"),Margin=new Thickness(5,6,5,2)};
+        var toggle=new SkipToggle{IsChecked=ProfileDraft.FlagOf(step,"skip"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(5,2,5,2),ToolTip="정보만 표시하는 단계 건너뛰기"};
         AutomationProperties.SetName(toggle,"정보 단계 SKIP");
+        var row=new Grid{Margin=new Thickness(0,2,0,0)};
+        row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(152)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        var caption=Label("정보 단계 건너뛰기");caption.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(caption);Grid.SetColumn(toggle,1);row.Children.Add(toggle);
         toggle.Checked+=(_,_)=>touched=true;toggle.Unchecked+=(_,_)=>touched=true;
-        panel.Children.Add(toggle);
-        panel.Children.Add(Label("실행 시 SKIP / 확인 못 함(Unchecked), Pass 아님. check:none 정보 표시 단계만 허용됩니다. 실제 통신, PLC, 조작, 판정, 대기, 제한 시간/의존성 및 fresh/replay/caution은 제외 불가입니다. 적용 후 전체 프로파일 검증을 확인하세요."));
+        panel.Children.Add(row);
+        var rule=Label("SKIP은 통과가 아닙니다. 실행하면 '확인 못 함'으로 남습니다. 정보만 표시하는 단계(check:none)에만 쓸 수 있고, 통신, PLC, 조작, 판정, 대기, 제한 시간, 의존성이 있는 단계와 fresh, replay, caution 시나리오에는 쓸 수 없습니다. 적용한 뒤 검증 결과를 확인하세요.");
+        rule.FontSize=11;rule.SetResourceReference(ForegroundProperty,"Nx.TextMuted");panel.Children.Add(rule);
         _inputs["skip"]=(before,()=>touched?(toggle.IsChecked==true?"true":""):before,true,false);
     }
     private void Field(StackPanel panel,JsonObject step,string key,string label,bool json,bool required,IEnumerable<string>? choices=null)
@@ -337,7 +357,7 @@ internal sealed class WorkflowEditorWindow : Window
         catch(JsonException){_notice.Text="JSON 또는 숫자 입력 형식을 확인하세요.";return false;}
     }
 
-    private void Add(){if(_scenario<0||!ConfirmPending())return;Refresh(_workspace.Add(_scenario,_index,_template.SelectedItem?.ToString()??"Manual"));}
+    private void Add(){if(_scenario<0||!ConfirmPending())return;Refresh(_workspace.Add(_scenario,_index,(_template.SelectedItem as StepTemplate)?.Id??"Manual"));}
     private void Remove()
     {
         if(_index<0||!ConfirmPending())return;

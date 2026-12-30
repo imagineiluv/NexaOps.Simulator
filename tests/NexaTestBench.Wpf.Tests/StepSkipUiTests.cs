@@ -32,7 +32,14 @@ public sealed class StepSkipUiTests
         Assert.True(profile.Scenarios[0].Steps[0].Skip);
         Assert.Null(new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0]).SkipProblem(0));
         Assert.Contains("SKIP",workspace.Cards(0,"local")[0].Kind);
-                Assert.False(profile.Scenarios[0].Steps[1].Skip);
+        Assert.False(profile.Scenarios[0].Steps[1].Skip);
+        // 목록 카드는 시나리오 카드처럼 SKIP 배지와 취소선으로 보이고, 화면 읽기는 아직 확인 전임을 알린다.
+        var cards=Descendants((DependencyObject)editor.Content).OfType<ListBox>().Single(box=>AutomationProperties.GetName(box)=="워크플로우 단계").Items.Cast<ListBoxItem>().ToArray();
+        TextBlock[] Texts(ListBoxItem item)=>Descendants((DependencyObject)item.Content).OfType<TextBlock>().ToArray();
+        Assert.Contains(Texts(cards[0]),text=>text.Text=="SKIP");Assert.Equal(TextDecorations.Strikethrough,Texts(cards[0])[0].TextDecorations);
+        Assert.EndsWith("SKIP 요청, 미확인",AutomationProperties.GetName(cards[0]));
+        Assert.DoesNotContain(Texts(cards[1]),text=>text.Text=="SKIP");
+        Assert.DoesNotContain(cards.SelectMany(Texts),text=>text.Text.Contains("LOCAL")||text.Text.Contains("Manual")||text.Text.Contains("Send"));
         var capture=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_GROUP_CAPTURE_DIR");
         if(!string.IsNullOrWhiteSpace(capture))
         {
@@ -40,7 +47,10 @@ public sealed class StepSkipUiTests
             view.Measure(new Size(1120,740));view.Arrange(new Rect(0,0,1120,740));view.UpdateLayout();
             var bitmap=new RenderTargetBitmap(1120,740,96,96,PixelFormats.Pbgra32);bitmap.Render(view);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream=File.Create(Path.Combine(capture,"safe-step-skip-96dpi.png"));encoder.Save(stream);Assert.True(stream.Length>1000);
+            using(var stream=File.Create(Path.Combine(capture,"safe-step-skip-96dpi.png"))){encoder.Save(stream);Assert.True(stream.Length>1000);}
+            var owner=new Window();BenchTheme.Apply(owner,true);editor.MatchTheme(owner);view.UpdateLayout();var dark=new RenderTargetBitmap(1120,740,96,96,PixelFormats.Pbgra32);dark.Render(view);
+            var darkEncoder=new PngBitmapEncoder();darkEncoder.Frames.Add(BitmapFrame.Create(dark));
+            using var darkStream=File.Create(Path.Combine(capture,"safe-step-skip-dark-96dpi.png"));darkEncoder.Save(darkStream);Assert.True(darkStream.Length>1000);
         }
         Click(editor,"실행 취소");Assert.False(workspace.Draft.IsChanged);
         editor.Close();
@@ -77,7 +87,7 @@ public sealed class StepSkipUiTests
     }
     private static void Toggle(WorkflowEditorWindow editor)
     {
-        var toggle=Descendants((DependencyObject)editor.Content).OfType<CheckBox>().Single(box=>AutomationProperties.GetName(box)=="정보 단계 SKIP");
+        var toggle=Descendants((DependencyObject)editor.Content).OfType<SkipToggle>().Single(box=>AutomationProperties.GetName(box)=="정보 단계 SKIP");
         toggle.IsChecked=true;Click(editor,"편집 내용 적용");
     }
     private static void Click(WorkflowEditorWindow editor,string title)
