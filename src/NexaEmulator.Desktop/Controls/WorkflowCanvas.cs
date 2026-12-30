@@ -247,7 +247,13 @@ namespace NexaEmulator.Desktop.Controls
             if (_model is null || _model.Nodes.Count == 0 || _viewport.Width < 50 || _viewport.Height < 50) return;
             var width = _model.Nodes.Max(n => n.X) + NodeWidth + 80;
             var height = _model.Nodes.Max(n => n.Y) + NodeHeight + 80;
-            Zoom = Math.Max(minZoom, Math.Min(maxZoom, Math.Min(_viewport.Width / width, _viewport.Height / height)));
+            #if TESTBENCH_CANVAS
+            // The TestBench shell has a floating zoom strip; leave physical room for it.
+            var usableHeight = Math.Max(50, _viewport.Height - 50);
+#else
+            var usableHeight = _viewport.Height;
+#endif
+            Zoom = Math.Max(minZoom, Math.Min(maxZoom, Math.Min(_viewport.Width / width, usableHeight / height)));
             // 옮겨 둔 화면도 처음 자리로 돌린다(맞춘 배율은 왼쪽 위부터 노드가 다 보이게 잡았다).
             var scroller = Scroller;
             if (scroller is null) return;
@@ -279,12 +285,22 @@ namespace NexaEmulator.Desktop.Controls
         {
             var zoom = _scale.ScaleX;
             var contentWidth = _model?.Nodes.Select(n => n.X + NodeWidth + 60).DefaultIfEmpty(0).Max() ?? 0;
+            #if TESTBENCH_CANVAS
+            var contentHeight = _model?.Nodes.Select(n => n.Y + NodeHeight + 60).DefaultIfEmpty(0).Max() ?? 0;
+#else
             var contentHeight = _model?.Nodes.Select(n => n.Y + NodeHeight + 90).DefaultIfEmpty(0).Max() ?? 0;
+#endif
             // 오른쪽·아래로 보이는 영역의 반만큼 빈 곳을 더 둔다. 끌어서 옮기거나 마우스 자리에서 확대할 때 끝에 막히지 않게.
             var viewWidth = Math.Max(0, _viewport.Width - 2) / zoom;
             var viewHeight = Math.Max(0, _viewport.Height - 2) / zoom;
+            #if TESTBENCH_CANVAS
+            // Avoid permanently presenting scroll bars when the graph fits the visible workspace.
+            Width = Math.Max(contentWidth, viewWidth);
+            Height = Math.Max(contentHeight, viewHeight);
+#else
             Width = Math.Max(contentWidth > 0 ? contentWidth + viewWidth / 2 : 0, viewWidth);
             Height = Math.Max(contentHeight > 0 ? contentHeight + viewHeight / 2 : 0, viewHeight);
+#endif
         }
 
         // ───────── 노드 ─────────

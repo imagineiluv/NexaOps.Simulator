@@ -99,7 +99,7 @@ public sealed class SharedCanvasTests
         var folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
         try
         {
-            var prefs=new WindowPrefs{LeftPane=250,RightPane=330,CanvasZoom=.7,Presentation=1,LowerTab=2,LowerRatio=.4};
+            var prefs=new WindowPrefs{LeftPane=250,RightPane=330,CanvasZoom=.7,Presentation=1,LowerTab=2,LowerRatio=.4,EvidenceExpanded=true};
             Assert.Null(prefs.Save(Path.Combine(folder,"window-wpf.json")));
             var vm=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new Exception("No link"),a=>a());
             var main=new MainWindow(vm);

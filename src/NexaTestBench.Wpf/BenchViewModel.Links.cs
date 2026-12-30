@@ -52,6 +52,7 @@ public sealed partial class BenchViewModel
 
     public Func<string,string,bool> Confirm { get; set; } = (_,_) => false;
     public IReadOnlyList<LinkRow> Links => _links;
+    public string ConnectionSummary=>$"연결 {Links.Count(row=>row.State=="연결됨")}/{Links.Count(row=>row.State!="필요 없음")}";
     public LinkRow? SelectedLink { get => _selectedLink; set { _selectedLink=value; Notify(); } }
     public IReadOnlyList<SignalValue> Signals => Profile is null ? [] : Profile.Profile.Signals.Select(pair =>
     {
@@ -112,7 +113,7 @@ public sealed partial class BenchViewModel
     private void RefreshStates()
     {
         foreach (LinkRow row in Links) row.Refresh();
-        NotifyMany(nameof(Signals),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
+        NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
         NotifyRunState();
     }
 
