@@ -201,8 +201,11 @@ public sealed class McpHostTests : IDisposable
         Assert.Throws<McpPolicyException>(() => run.Start([path, "--mode", "test", "--scenario", "T1", "--out", Path.Combine(_root, "result")]));
     }
 
-    [Fact]
-    public async Task Debug_barrier_precedes_send_and_step_stops_before_reply()
+    [Theory]
+    [InlineData("step")]
+    [InlineData("runTo")]
+    [InlineData("continue")]
+    public async Task Debug_barrier_precedes_send_and_step_stops_before_reply(string action)
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
         listener.Start();
@@ -233,7 +236,25 @@ public sealed class McpHostTests : IDisposable
         }
         var first = await Pause(0);
         Assert.False(peer.GetStream().DataAvailable);
-        var step = new JsonObject { ["runId"]=id, ["action"]="step", ["pauseId"]=first["pauseId"]!.DeepClone() };
+        var edit = new JsonObject { ["runId"]=id, ["action"]="breakpoints", ["breakpoints"]=new JsonArray("1") };
+        var changed = await session.Call("tb_debug_control",edit);
+        Assert.True((bool)changed["paused"]!);
+        Assert.Equal(1,(int)Assert.Single(changed["breakpoints"]!.AsArray())!);
+        edit["breakpoints"] = new JsonArray("99");
+        Assert.True((bool)(await session.RawCall("tb_debug_control",edit))["isError"]!);
+        if (action != "continue")
+        {
+            edit["breakpoints"] = new JsonArray();
+            Assert.Empty((await session.Call("tb_debug_control",edit))["breakpoints"]!.AsArray());
+        }
+        var step = new JsonObject { ["runId"]=id, ["action"]=action, ["pauseId"]=first["pauseId"]!.DeepClone() };
+        if (action == "runTo")
+        {
+            step["targetIndex"] = 0;
+            Assert.True((bool)(await session.RawCall("tb_debug_control",step))["isError"]!);
+            Assert.False(peer.GetStream().DataAvailable);
+            step["targetIndex"] = 1;
+        }
         await session.Call("tb_debug_control",step);
         var next = await Pause(1);
         Assert.True(peer.GetStream().DataAvailable);
