@@ -104,6 +104,95 @@ namespace NexaEmulator.Tests
         }
 
         [Fact]
+        public async Task Toggle_pulse_ramp_and_switch_do_their_work()
+        {
+            var main = Manual("main");
+            var toggle = Add(main, "plc.toggle", ("tag", "EQ01_STATUS"), ("item", "ALIVE"));
+            var pulse = Add(main, "plc.pulse", ("tag", "EQ01_STATUS"), ("item", "RUN"), ("ms", "50"));
+            var ramp = Add(main, "plc.ramp", ("tag", "EQ01_LOT_START_REQ"), ("item", "QTY"), ("from", "10"), ("to", "{=5 * 4}"), ("ms", "200"), ("stepMs", "20"));
+            var pick = Add(main, "flow.switch", ("value", "{EQ01_LOT_START_REQ.QTY}"), ("case1", "1,2"), ("case2", "15~25"), ("case3", "20"));
+            var hit = Add(main, "log", ("message", "hit"));
+            var other = Add(main, "log", ("message", "other"));
+            Link(main, toggle, "out", pulse);
+            Link(main, pulse, "out", ramp);
+            Link(main, ramp, "out", pick);
+            Link(main, pick, "case2", hit);
+            Link(main, pick, "else", other);
+            Assert.Empty(main.CheckTags(Catalog()));
+            Assert.Equal("EQ01_STATUS.RUN ← 1, 50ms 뒤 0", pulse.Summary());
+            Assert.Equal("{EQ01_LOT_START_REQ.QTY} → 1,2 | 15~25 | 20", pick.Summary());
+
+            var seen = new List<string>();
+            var (summary, events, device) = await RunAsync("main", d => d.BlockWritten += (s, e) =>
+            {
+                lock (seen) seen.Add(d.ReadItem("EQ01_STATUS", "RUN") + ":" + d.ReadItem("EQ01_LOT_START_REQ", "QTY"));
+            }, main);
+            await using (device)
+            {
+                Assert.True(summary!.Status == WorkflowRunStatus.Succeeded, summary.Fault);
+                Assert.Equal("1", device.ReadItem("EQ01_STATUS", "ALIVE"));
+                Assert.Equal("0", device.ReadItem("EQ01_STATUS", "RUN"));
+                Assert.Equal("20", device.ReadItem("EQ01_LOT_START_REQ", "QTY"));
+                Assert.Contains(seen, v => v.StartsWith("1:", StringComparison.Ordinal));
+                var values = seen.Select(v => int.Parse(v.Split(':')[1])).SkipWhile(v => v == 0).ToList();
+                Assert.Equal(values.OrderBy(v => v), values);
+                Assert.Contains(values, v => v > 10 && v < 20);
+                Assert.Contains(events, e => e.Kind == RunEventKind.NodeFinished && e.NodeId == hit.Id);
+                Assert.DoesNotContain(events, e => e.Kind == RunEventKind.NodeFinished && e.NodeId == other.Id);
+            }
+        }
+
+        [Fact]
+        public async Task Pulse_goes_off_when_the_run_is_stopped()
+        {
+            var main = Manual("main");
+            Add(main, "plc.pulse", ("tag", "EQ01_STATUS"), ("item", "RUN"), ("ms", "60000"));
+            await using var device = new PlcDevice("EQ01_PLC", IPAddress.Loopback, 0, Catalog());
+            await device.StartAsync();
+            var folder = Path.Combine(Path.GetTempPath(), "nexa-flow-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                main.Save(Path.Combine(folder, "main.workflow"));
+                using (var engine = new WorkflowEngine(device, folder))
+                {
+                    engine.Reload();
+                    engine.Start();
+                    var on = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    device.BlockWritten += (s, e) => { if (device.ReadItem("EQ01_STATUS", "RUN") == "1") on.TrySetResult(true); };
+                    var run = engine.RunAsync(engine.Workflows.Single(), "시험");
+                    Assert.Same(on.Task, await Task.WhenAny(on.Task, Task.Delay(10000)));
+                    engine.Stop();
+                    Assert.Same(run, await Task.WhenAny(run, Task.Delay(10000)));
+                }
+
+                Assert.Equal("0", device.ReadItem("EQ01_STATUS", "RUN"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void New_nodes_say_what_is_wrong()
+        {
+            var main = Manual("main");
+            Add(main, "plc.toggle", ("tag", "EQ01_LOT_START_REQ"), ("item", "LOT_ID"));
+            Add(main, "plc.ramp", ("tag", "EQ01_STATUS"), ("item", "RUN"), ("to", "1"));
+            Add(main, "plc.pulse", ("tag", "EQ01_STATUS"), ("item", "MODE"), ("on", "70000"));
+            Add(main, "flow.switch", ("value", "{=1 +}"), ("case1", "1"));
+            Add(main, "delay", ("ms", "500"), ("maxMs", "100"));
+            var problems = main.CheckTags(Catalog());
+            Assert.Equal(5, problems.Count);
+            Assert.Contains(problems, p => p.Contains("반전 불가"));
+            Assert.Contains(problems, p => p.Contains("서서히 변경 불가"));
+            Assert.Contains(problems, p => p.Contains("'70000'은 16비트를 넘음."));
+            Assert.Contains(problems, p => p.Contains("값이 빠짐"));
+            Assert.Contains(problems, p => p.Contains("짧음"));
+        }
+
+        [Fact]
         public async Task Add_nodes_say_what_is_wrong()
         {
             var main = Manual("main");

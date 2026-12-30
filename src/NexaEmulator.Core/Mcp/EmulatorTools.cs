@@ -110,6 +110,7 @@ namespace NexaEmulator.Mcp
             "- joinPolicy를 적지 않으면 all(들어오는 연결을 모두 기다린다)이고, 갈라진 두 갈래가 다시 만나는 노드만 any(하나만 와도 돈다)다.\n" +
             "- 생략하면 채운다: version, metadata, ports, joinPolicy all, 기본값 있는 속성(op eq, timeoutMs 5000 등), 연결 id. type은 typeId, label은 화면 이름.\n" +
             "- tag는 MAP의 블록 이름(IOConfig가 있으면 IOName도), item은 그 블록의 항목. 값 자리표시 {태그.항목}은 지금 값, {태그.항목+1}은 더한 값, {$변수}는 실행 변수.\n" +
+            "- 계산식: {=태그.항목 * 2}, {=if($n > 3, 'NG', 'OK')}, {=random(1, 9)}. 시각 {now}.\n" +
             "- 조건(also, while, 기대 파일): \"태그.항목 = 값; 태그.항목 >= 값\". 비교 = != > >= < <=. match: all(기본)|any.\n" +
             "- 쓸 값 목록(writes): \"태그.항목 = 값\"을 ;나 줄바꿈으로 나눈다. 블록마다 한 번에, 처음 나온 블록 순서대로 쓴다. 데이터를 먼저, 요청·완료 비트는 마지막에 적는다.\n";
 

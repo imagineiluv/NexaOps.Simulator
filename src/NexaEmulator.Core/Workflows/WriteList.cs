@@ -227,7 +227,7 @@ namespace NexaEmulator.Workflows
                 }
 
                 IEnumerable<PlcItem> items = found != null ? new[] { found }
-                    : block != null && entry.Item is null ? block.Items.Take(entry.Value.Split(',').Length)
+                    : block != null && entry.Item is null ? block.Items.Take(ValueTemplate.SplitValues(entry.Value).Count)
                     : Enumerable.Empty<PlcItem>();
                 foreach (var target in items)
                     if (!seen.Add(target)) Add(block!.Name + "." + target.Name + " 중복.");
@@ -242,9 +242,9 @@ namespace NexaEmulator.Workflows
 
         private static IReadOnlyList<KeyValuePair<PlcItem, string>> SplitBlock(PlcBlock block, string value)
         {
-            var values = value.Split(',');
-            if (values.Length > block.Items.Count)
-                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + values.Length + "개. 개수 일치 필요.");
+            var values = ValueTemplate.SplitValues(value);
+            if (values.Count > block.Items.Count)
+                throw new FormatException("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + values.Count + "개. 개수 일치 필요.");
             return values.Select((v, i) => new KeyValuePair<PlcItem, string>(block.Items[i], v)).ToList();
         }
 

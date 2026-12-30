@@ -10,6 +10,7 @@ using NexaFramework.Workflow.Definitions;
 using NexaFramework.Workflow.Nodes;
 using NexaFramework.Workflow.Runtime;
 using NexaEmulator.Runtime;
+using NexaEmulator.Tags;
 using NexaOps.Common;
 
 namespace NexaEmulator.Workflows
@@ -62,6 +63,14 @@ namespace NexaEmulator.Workflows
         public bool Required { get; }
 
         public string? DefaultValue { get; }
+
+        /// <summary>쓰거나 비교할 값을 적는 칸인지. 자리표시와 계산식을 쓸 수 있고, 파일에는 글자·숫자·참거짓이 모두 올 수 있다.</summary>
+        public bool IsValue => Kind == NodePropertyKind.Text && ValueNames.Contains(Name);
+
+        private static readonly HashSet<string> ValueNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "value", ValueStep.By, ValueStep.Min, ValueStep.Max, "on", "off", "from", "to", "case1", "case2", "case3", "case4"
+        };
 
         /// <summary>항목 속성이면 그 항목이 든 블록을 적는 속성 이름(item → tag, fromItem → fromTag).</summary>
         public string? TagProperty { get; }
@@ -148,13 +157,25 @@ namespace NexaEmulator.Workflows
                 "0007 같은 글자 순번은 자리를 맞춰 0008. 정수(I·SI)와 글자(A) 항목만 가능. 다음 실행에도 이어서 셀 값에 사용.",
                 typeof(PlcAddNode), new[] { "out" },
                 new[] { Tag, Item, By, StepMin, new NodePropertyInfo(ValueStep.Max, "최대(비우면 항목 폭까지)", NodePropertyKind.Text, false) }),
+            new NodeTypeInfo("plc.toggle", "비트 반전", "항목이 0이면 1, 0이 아니면 0 쓰기. 살아 있음 신호처럼 켰다 껐다 할 때 간격 트리거와 함께 사용. 비트 하나나 정수(I·SI) 항목만 가능.",
+                typeof(PlcToggleNode), new[] { "out" },
+                new[] { Tag, Item }),
+            new NodeTypeInfo("plc.pulse", "펄스", "켤 값을 쓰고, 정한 시간이 지나면 끌 값을 쓴 뒤 다음으로 나감. 실행을 멈춰도 끌 값을 쓰므로 켜진 채 남지 않음.",
+                typeof(PlcPulseNode), new[] { "out" },
+                new[] { Tag, Item, new NodePropertyInfo("on", "켤 값(비우면 1)", NodePropertyKind.Text, false, "1"), new NodePropertyInfo("ms", "켜 둘 시간(ms)", NodePropertyKind.Integer, true, "500"),
+                    new NodePropertyInfo("off", "끌 값(비우면 0)", NodePropertyKind.Text, false, "0") }),
+            new NodeTypeInfo("plc.ramp", "서서히 변경", "정수(I·SI) 항목의 값을 목표 값까지 정한 시간 동안 조금씩 바꾸기. 온도·압력·수량이 오르내리는 모습 흉내. 목표 값을 쓰면 다음으로 나감.",
+                typeof(PlcRampNode), new[] { "out" },
+                new[] { Tag, Item, new NodePropertyInfo("from", "시작 값(비우면 지금 값)", NodePropertyKind.Text, false), new NodePropertyInfo("to", "목표 값({태그.항목}은 그 값)", NodePropertyKind.Text, true),
+                    new NodePropertyInfo("ms", "걸리는 시간(ms)", NodePropertyKind.Integer, true, "5000"), new NodePropertyInfo("stepMs", "쓰는 간격(ms)", NodePropertyKind.Integer, true, "500") }),
             new NodeTypeInfo("plc.read", "값 읽기", "항목 여러 개의 지금 값을 실행 변수에 넣기. 한 줄에 하나씩 변수 = 태그.항목, 블록 전체는 앞글_ = 태그.*로 입력" +
                 "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽은 같은 순간의 값. 뒤에서 {$변수}나 조건 $변수 = 값으로 사용.",
                 typeof(PlcReadNode), new[] { "out" },
                 new[] { new NodePropertyInfo("reads", "읽을 값 목록(한 줄에 하나. 예: lot = LOT_START_REQ.LOT_ID)", NodePropertyKind.Reads, true) }),
-            new NodeTypeInfo("delay", "기다리기", "정한 시간만큼 대기.",
+            new NodeTypeInfo("delay", "기다리기", "정한 시간만큼 대기. 최대 시간을 적으면 그 사이의 무작위 시간만큼 대기(장비마다 다른 응답 시간 흉내).",
                 typeof(DelayNode), new[] { "out" },
-                new[] { new NodePropertyInfo("ms", "시간(ms)", NodePropertyKind.Integer, true, "500") }),
+                new[] { new NodePropertyInfo("ms", "시간(ms)", NodePropertyKind.Integer, true, "500"),
+                    new NodePropertyInfo("maxMs", "최대 시간(ms, 적으면 무작위)", NodePropertyKind.Integer, false) }),
             new NodeTypeInfo("log", "기록", "진행 기록에 글 남기기.",
                 typeof(LogNode), new[] { "out" },
                 new[] { new NodePropertyInfo("message", "내용({태그.항목}은 그 값, {$변수}는 변수 값)", NodePropertyKind.Text, true) }),
@@ -175,6 +196,11 @@ namespace NexaEmulator.Workflows
             new NodeTypeInfo("flow.chance", "확률 갈림", "정한 확률(%)로 yes, 아니면 no 포트로 나감. 가끔 나는 알람·불량 흉내.",
                 typeof(FlowChanceNode), new[] { "yes", "no" },
                 new[] { new NodePropertyInfo("percent", "yes로 갈 확률(0~100%)", NodePropertyKind.Integer, true, "50") }),
+            new NodeTypeInfo("flow.switch", "여러 갈래", "값을 보고 맞는 첫 경우의 포트(case1~case4)로 나감. 맞는 것이 없으면 else. " +
+                "경우에는 값 하나, 쉼표로 나눈 여러 값(1,3,5), 수의 범위(10~20) 입력. 비운 경우는 건너뜀.",
+                typeof(FlowSwitchNode), FlowSwitchNode.Cases.Concat(new[] { "else" }).ToArray(),
+                new[] { new NodePropertyInfo("value", "볼 값(예: {EQ_STATUS.MODE}, {$count})", NodePropertyKind.Text, true) }
+                    .Concat(FlowSwitchNode.Cases.Select((name, i) => new NodePropertyInfo(name, "경우 " + (i + 1) + "(예: 1 또는 1,3 또는 10~20)", NodePropertyKind.Text, i == 0))).ToArray()),
             new NodeTypeInfo("flow.call", "워크플로우 호출", "같은 장치의 다른 워크플로우(id나 이름)를 실행하고 끝날 때까지 대기. 성공하면 out, 아니면 failed. " +
                 "부른 워크플로우는 이 실행의 변수를 같이 사용(트리거·정지와 관계없이 실행). 호출은 " + WorkflowEngine.MaxCallDepth + "단계까지.",
                 typeof(FlowCallNode), new[] { "out", "failed" },
@@ -249,8 +275,8 @@ namespace NexaEmulator.Workflows
                         w.WriteEndArray();
                         break;
                     default:
-                        // value와 값 증가의 칸은 글자·숫자·참거짓을 모두 받는다.
-                        if (!(property.Name is "value" or ValueStep.By or ValueStep.Min or ValueStep.Max)) w.WriteString("type", "string");
+                        // 값 칸은 글자·숫자·참거짓을 모두 받는다.
+                        if (!property.IsValue) w.WriteString("type", "string");
                         break;
                 }
 
@@ -379,6 +405,10 @@ namespace NexaEmulator.Workflows
                 if (type == typeof(VarSetNode)) return new VarSetNode(_run);
                 if (type == typeof(VarAddNode)) return new VarAddNode(_run);
                 if (type == typeof(PlcAddNode)) return new PlcAddNode(_run);
+                if (type == typeof(PlcToggleNode)) return new PlcToggleNode(_run);
+                if (type == typeof(PlcPulseNode)) return new PlcPulseNode(_run);
+                if (type == typeof(PlcRampNode)) return new PlcRampNode(_run);
+                if (type == typeof(FlowSwitchNode)) return new FlowSwitchNode(_run);
                 if (type == typeof(VarRandomNode)) return new VarRandomNode(_run);
                 if (type == typeof(VarCheckNode)) return new VarCheckNode(_run);
                 if (type == typeof(FlowChanceNode)) return new FlowChanceNode(_run);
@@ -684,8 +714,17 @@ namespace NexaEmulator.Workflows
         protected override async Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
         {
             var ms = Integer(context, "ms");
-            await Task.Delay(ms, cancellationToken).ConfigureAwait(false);
-            return (null, ms + "ms");
+            if (OptionalText(context, "maxMs") is null)
+            {
+                await Task.Delay(ms, cancellationToken).ConfigureAwait(false);
+                return (null, ms + "ms");
+            }
+
+            var max = Integer(context, "maxMs");
+            if (max < ms) throw new InvalidOperationException("노드 " + context.NodeId + "의 최대 시간 " + max + "ms가 시간 " + ms + "ms보다 짧음.");
+            var chosen = WorkflowRandom.Next(ms, max);
+            await Task.Delay(chosen, cancellationToken).ConfigureAwait(false);
+            return (null, chosen + "ms (" + ms + "~" + max + "ms 중)");
         }
     }
 
@@ -770,6 +809,143 @@ namespace NexaEmulator.Workflows
             });
             return Task.FromResult<(string?, string)>((null, tag + "." + item.Name + " ← " + value + " (" + shown + ")"));
         }
+    }
+
+    internal sealed class PlcToggleNode : EmulatorNode
+    {
+        public PlcToggleNode(RunContext run) : base(run)
+        {
+        }
+
+        /// <summary>0과 1만 쓰면 되는 항목인지: 한 점 비트나 정수.</summary>
+        public static bool Supports(PlcItem item) =>
+            item.Representation == ItemRepresentation.BIT ? item.Points == 1 : item.Representation == ItemRepresentation.I || item.Representation == ItemRepresentation.SI;
+
+        protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var (tag, itemName) = Names(Text(context, "tag"), OptionalText(context, "item"));
+            var block = Run.Device.RequireBlock(tag);
+            var item = PlcDevice.RequireItem(block, itemName);
+            if (!Supports(item)) throw new InvalidOperationException(tag + "." + item.Name + ": 비트 하나나 정수(I·SI) 항목이 아니라 반전 불가.");
+            var before = string.Empty;
+            var value = Run.Device.UpdateItem(block, item, current =>
+            {
+                before = current;
+                return Condition.Evaluate(current, "eq", "0") ? "1" : "0";
+            });
+            return Task.FromResult<(string?, string)>((null, tag + "." + item.Name + " ← " + value + " (" + before + " 반전)"));
+        }
+    }
+
+    internal sealed class PlcPulseNode : EmulatorNode
+    {
+        public PlcPulseNode(RunContext run) : base(run)
+        {
+        }
+
+        protected override async Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var (tag, itemName) = Names(Text(context, "tag"), OptionalText(context, "item"));
+            var block = Run.Device.RequireBlock(tag);
+            var item = PlcDevice.RequireItem(block, itemName);
+            var on = Expand(OptionalText(context, "on") ?? "1");
+            var off = Expand(OptionalText(context, "off") ?? "0");
+            var ms = Integer(context, "ms");
+
+            // 끌 값이 틀렸으면 켜기 전에 알린다.
+            PlcDevice.CheckValue(block, item, off);
+            Run.Device.WriteItem(block, item, on);
+            try
+            {
+                await Task.Delay(ms, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Run.Device.WriteItem(block, item, off);
+            }
+
+            return (null, tag + "." + item.Name + " ← " + on + ", " + ms + "ms 뒤 " + off);
+        }
+    }
+
+    internal sealed class PlcRampNode : EmulatorNode
+    {
+        public PlcRampNode(RunContext run) : base(run)
+        {
+        }
+
+        public static bool Supports(PlcItem item) => item.Representation == ItemRepresentation.I || item.Representation == ItemRepresentation.SI;
+
+        protected override async Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var (tag, itemName) = Names(Text(context, "tag"), OptionalText(context, "item"));
+            var device = Run.Device;
+            var block = device.RequireBlock(tag);
+            var item = PlcDevice.RequireItem(block, itemName);
+            if (!Supports(item)) throw new InvalidOperationException(tag + "." + item.Name + ": 정수(I·SI) 항목이 아니라 서서히 변경 불가.");
+            var from = OptionalText(context, "from") is string start ? Number(Expand(start), "시작 값") : Number(device.ReadItem(block, item), "지금 값");
+            var to = Number(Expand(Text(context, "to")), "목표 값");
+            var ms = Integer(context, "ms");
+            var step = Math.Max(10, Integer(context, "stepMs"));
+            string Shown(decimal value) => PlcDevice.NormalizeValue(block, item, value.ToString(CultureInfo.InvariantCulture));
+
+            // 두 끝이 항목에 들어가면 사이의 값도 들어간다. 쓰기 전에 본다.
+            var last = Shown(from);
+            var target = Shown(to);
+            device.WriteItem(block, item, last);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var at = (long)step; at < ms; at += step)
+            {
+                await Wait(at - watch.ElapsedMilliseconds, cancellationToken).ConfigureAwait(false);
+                var value = Shown(from + (to - from) * at / ms);
+                if (value == last) continue;
+                device.WriteItem(block, item, value);
+                last = value;
+            }
+
+            await Wait(ms - watch.ElapsedMilliseconds, cancellationToken).ConfigureAwait(false);
+            device.WriteItem(block, item, target);
+            return (null, tag + "." + item.Name + " ← " + target + " (" + Shown(from) + "부터 " + ms + "ms 동안)");
+        }
+
+        private static Task Wait(long ms, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ms <= 0 ? Task.CompletedTask : Task.Delay((int)ms, cancellationToken);
+        }
+
+        private static decimal Number(string text, string label) =>
+            decimal.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : throw new FormatException(label + " '" + text + "'이 수가 아님.");
+    }
+
+    internal sealed class FlowSwitchNode : EmulatorNode
+    {
+        public static readonly string[] Cases = { "case1", "case2", "case3", "case4" };
+
+        public FlowSwitchNode(RunContext run) : base(run)
+        {
+        }
+
+        protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var template = Text(context, "value");
+            var value = Expand(template);
+            foreach (var port in Cases)
+                if (OptionalText(context, port) is string text && Matches(value, Expand(text)))
+                    return Task.FromResult<(string?, string)>((port, Shown(value, template) + " → " + text.Trim()));
+            return Task.FromResult<(string?, string)>(("else", Shown(value, template) + " → 맞는 경우 없음"));
+        }
+
+        /// <summary>쉼표로 나눈 값 중 하나와 같거나, <c>10~20</c> 범위에 드는지.</summary>
+        internal static bool Matches(string value, string cases) => cases.Split(',').Any(part =>
+        {
+            var range = part.Split('~');
+            if (range.Length == 2 && TryNumber(range[0], out var min) && TryNumber(range[1], out var max))
+                return TryNumber(value, out var number) && number >= min && number <= max;
+            return Condition.Evaluate(value, "eq", part);
+        });
+
+        private static bool TryNumber(string text, out decimal number) => decimal.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out number);
     }
 
     internal sealed class VarAddNode : EmulatorNode

@@ -420,6 +420,9 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public bool IsText => !IsChoice && !IsTag && !IsLines && !IsList;
 
+        /// <summary>계산식과 자리표시를 넣을 수 있는 칸인지(칸 오른쪽에 함수 넣기 단추를 보인다).</summary>
+        public bool TakesFunctions => IsText && (Info.IsValue && !Info.Name.StartsWith("case", StringComparison.Ordinal) || Info.Name == "message" || Info.Name == "items");
+
         /// <summary>노드의 태그. 쓸 값 목록에서 항목만 적은 줄이 이 블록에 쓴다.</summary>
         public string NodeTag
         {
@@ -518,6 +521,11 @@ namespace NexaEmulator.Desktop.ViewModels
             "timeout" => "시간 초과 (timeout)",
             "yes" => "예 (yes)",
             "no" => "아니오 (no)",
+            "case1" => "경우 1 (case1)",
+            "case2" => "경우 2 (case2)",
+            "case3" => "경우 3 (case3)",
+            "case4" => "경우 4 (case4)",
+            "else" => "그 밖 (else)",
             "done" => "다 돌았음 (done)",
             "failed" => "실패 (failed)",
             _ => port,
@@ -697,6 +705,11 @@ namespace NexaEmulator.Desktop.ViewModels
             "false" => "거짓",
             "yes" => "예",
             "no" => "아니오",
+            "case1" => "경우 1",
+            "case2" => "경우 2",
+            "case3" => "경우 3",
+            "case4" => "경우 4",
+            "else" => "그 밖",
             "matched" => "조건 맞음",
             "timeout" => "시간 초과",
             _ => status,
@@ -935,6 +948,9 @@ namespace NexaEmulator.Desktop.ViewModels
         public const string Shuffle = "\uE8B1";
         public const string Repeat = "\uE8EE";
         public const string Call = "\uE8A7";
+        public const string Toggle = "\uE8AB";
+        public const string Pulse = "\uE9D9";
+        public const string Ramp = "\uE9D2";
 
         public static string OfNodeType(string? typeId) => typeId switch
         {
@@ -943,6 +959,9 @@ namespace NexaEmulator.Desktop.ViewModels
             "plc.wait" => Clock,
             "plc.copy" => Copy,
             "plc.add" or "var.add" => Add,
+            "plc.toggle" => Toggle,
+            "plc.pulse" => Pulse,
+            "plc.ramp" => Ramp,
             "plc.read" => Variable,
             "delay" => Stopwatch,
             "log" => Message,
@@ -950,6 +969,7 @@ namespace NexaEmulator.Desktop.ViewModels
             "var.random" => Shuffle,
             "var.check" => Branch,
             "flow.chance" => Shuffle,
+            "flow.switch" => Branch,
             "flow.call" => Call,
             "flow.repeat" => Repeat,
             _ => Node,
