@@ -820,9 +820,11 @@ public sealed class ScenarioRunTests
         Stage stage = new Stage(Indexer, "vendor", "S05-1").Connected([.. Ready, ("SendAble", true), ("SendStart", true)]);
         stage.Plc.Stuck.Add("SendStart");
         LinkItem plc = stage.Items.Single(item => item.Setup.Link.Id == "plc");
-        Task<IReadOnlyList<string>> off = SignalWriter.TurnOffAsync(stage.Desk, plc, ["SendAble", "SendStart"]);
+        stage.Desk.KeepLeftOn(plc, ["SendAble", "SendStart"]);
+        Task<IReadOnlyList<string>> off = SignalWriter.TurnOffAsync(stage.Desk, plc);
         stage.Pass(2);
         Assert.Equal(["SendStart"], await off);
+        Assert.Equal(["SendStart"], plc.LeftOn);
         Assert.Equal("OFF를 확인하지 못했습니다. SendStart", stage.Desk.LogOf(stage.Profile).First().Text);
     }
 }

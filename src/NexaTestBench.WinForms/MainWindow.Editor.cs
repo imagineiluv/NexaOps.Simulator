@@ -16,9 +16,9 @@ internal sealed partial class MainWindow
         if (_plan is null) return;
         Profile profile = _plan.Profile;
         // 저장하면 연결 설정이 바뀔 수 있다. 시험이나 연결이 쓰는 동안에는 고치지 않는다.
-        if (_run is not null || _left is not null || profile.Modes.SelectMany(mode => _desk.ItemsOf(profile, mode)).Any(item => item.Status.IsOpen))
+        if (_run is not null || LeftOn is not null || profile.Modes.SelectMany(mode => _desk.ItemsOf(profile, mode)).Any(item => item.Status.IsOpen))
         {
-            ShowNotice(_run is not null ? "시험이 끝난 뒤에 고칠 수 있습니다." : _left is not null ? "설비에 켜 둔 신호를 끈 뒤에 고칠 수 있습니다." : "연결을 모두 끊은 뒤에 고칠 수 있습니다.", VisualTone.Warning);
+            ShowNotice(_run is not null ? "시험이 끝난 뒤에 고칠 수 있습니다." : LeftOn is not null ? "설비에 켜 둔 신호를 끈 뒤에 고칠 수 있습니다." : "연결을 모두 끊은 뒤에 고칠 수 있습니다.", VisualTone.Warning);
             return;
         }
 

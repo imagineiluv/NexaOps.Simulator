@@ -41,7 +41,8 @@ public sealed partial class BenchViewModel
     private RunBook _book = null!;
     private bool _disposing;
     private ScenarioRun? _run = null;
-    private IReadOnlyList<string> _left = [];
+    /// <summary>설비에 켜 둔 채 남은 신호. 시험이 연결에 적어 둔 것을 그대로 본다.</summary>
+    private IReadOnlyList<string> _left => _desk.LeftOn?.LeftOn ?? [];
     private string _dataFolder = "";
     private LinkRow? _selectedLink;
     private IReadOnlyList<LinkRow> _links = [];

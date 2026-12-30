@@ -369,11 +369,11 @@ internal sealed partial class MainWindow
         _compare.Visible = !running && _resultView.Others.Count > 0;
         _compareLogs.Visible = !running;
         _seeNew.Visible = _fresh is not null;
-        _backRun.Visible = running || _left is not null;
+        _backRun.Visible = running || LeftOn is not null;
         _backRun.Text = running ? "시험 화면 열기" : "시나리오 열기";
         RunSession? current = _book.Current(_plan.Profile, _plan.Mode);
         _savedNote.Text = IsAsking ? $"{_plan.Scenario.Id} 시험이 답을 기다립니다."
-            : _left is not null && !running ? $"켜 둔 신호 {_left.Names.Count}개가 {(_left.StillOn ? "아직 ON입니다." : "남았습니다.")}"
+            : LeftOn is not null && !running ? $"켜 둔 신호 {LeftOn.Names.Count}개가 {(LeftOn.StillOn ? "아직 ON입니다." : "남았습니다.")}"
             : _savedText ?? _fresh?.Text
             ?? (!all && session is not null ? $"보고서와 CSV에 {ResultTable.ScopeOf(session, filter)}만 담습니다."
             : current is not null ? $"시험 결과는 {current.Name} 기록에 자동으로 저장됩니다."
