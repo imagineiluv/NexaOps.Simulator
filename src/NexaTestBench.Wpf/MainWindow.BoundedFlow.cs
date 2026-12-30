@@ -53,7 +53,7 @@ public partial class MainWindow
             if (BoundedFlowSave.Save(accepted, source.Path, save.FileName, Model.ProfileFolder) is string error)
             { Model.ShowNotice(error); return; }
             if (Model.Open(save.FileName))
-                Model.ShowNotice("검증된 FLOW 초안을 별도 저장했습니다. 실행 단계와 연결을 검토한 뒤 새 시험을 명시적으로 시작하세요.");
+                Model.ShowNotice("검증된 FLOW 초안을 따로 저장했습니다. 단계와 연결을 확인한 뒤 새 시험을 시작하세요.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         { Model.ShowNotice(error.Message); }

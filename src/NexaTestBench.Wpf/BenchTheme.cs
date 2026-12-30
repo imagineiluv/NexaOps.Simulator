@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
 
 namespace NexaTestBench.Wpf;
 
@@ -18,17 +20,27 @@ internal static class BenchTheme
         {
             var controls=new ResourceDictionary{Source=new Uri("/NexaTestBench.Wpf;component/Themes/Controls.xaml",UriKind.Relative)};
             dictionaries.Add(controls);
-            var buttons=new Style(typeof(System.Windows.Controls.Button),(Style)controls[typeof(System.Windows.Controls.Button)]);
+            // 위젯 라이브러리의 테마. 뒤의 사전이 이기므로 기본 컨트롤(입력 칸, 콤보상자, 탭, 표)도 에뮬레이터와 같은 모양을 쓴다.
+            // Nx.* 이름의 모양과 색은 그대로 남는다.
+            var theme=new NexaTheme{Density=WidgetDensity.Compact,Profile="nexa-default",Mode=dark?NexaThemeMode.Dark:NexaThemeMode.Light};
+            dictionaries.Add(theme);
+            Style Themed(Type control)=>new(control,(Style)w.FindResource(control));
+            var buttons=Themed(typeof(System.Windows.Controls.Button));
             buttons.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(3)));
             w.Resources[typeof(System.Windows.Controls.Button)]=buttons;
-            var combo=new Style(typeof(System.Windows.Controls.ComboBox),(Style)controls[typeof(System.Windows.Controls.ComboBox)]);
+            var combo=Themed(typeof(System.Windows.Controls.ComboBox));
             combo.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(6,0,6,0)));
+            combo.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center));
             w.Resources[typeof(System.Windows.Controls.ComboBox)]=combo;
-            var evidenceGrid=new Style(typeof(System.Windows.Controls.DataGrid),(Style)controls[typeof(System.Windows.Controls.DataGrid)]);
+            var evidenceGrid=Themed(typeof(System.Windows.Controls.DataGrid));
             evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.IsReadOnlyProperty,true));
             evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.AutoGenerateColumnsProperty,false));
             w.Resources[typeof(System.Windows.Controls.DataGrid)]=evidenceGrid;
+            var widget=new Style(typeof(ButtonWidget));
+            widget.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(3)));
+            w.Resources[typeof(ButtonWidget)]=widget;
         }
+        dictionaries.OfType<NexaTheme>().Single().Mode=dark?NexaThemeMode.Dark:NexaThemeMode.Light;
         foreach(var (alias,nx) in new[]{("Surface","Nx.Window"),("Panel","Nx.Surface"),("Text","Nx.Text"),("Border","Nx.Border"),("Accent","Nx.Accent"),("Selection","Nx.Accent")})
             w.Resources[alias]=next[nx];
         if(SystemParameters.HighContrast)
