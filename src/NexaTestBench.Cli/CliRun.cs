@@ -113,7 +113,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
                 if (why is null && plan.Visible.Any(index => scenario.Steps[index].Skip) &&
                     desk.ItemsOf(profile, mode).Any(item => plan.Links.Contains(item.Setup.Link) &&
                     (item.Setup.Host != LinkSetup.ThisComputer || item.Status.IsOpen && item.OpenedAddress != item.Setup.Address)))
-                    why = "SKIP requires unchanged literal 127.0.0.1 effective links; connection was not started.";
+                    why = "SKIP이 있는 시나리오는 모든 연결의 주소가 127.0.0.1이고 바뀌지 않았을 때만 실행합니다. 연결을 시작하지 않았습니다.";
                 if (why is null && await ReachAsync(desk, plan, options.Wait) is string unreached) why = halted = unreached;
                 if (why is not null)
                 {
