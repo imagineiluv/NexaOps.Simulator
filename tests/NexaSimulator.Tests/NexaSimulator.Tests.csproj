@@ -84,6 +84,7 @@
     <Compile Include="ProgramTests.cs" />
     <Compile Include="OfflineWorkspaceTests.cs" />
     <Compile Include="QuestionTests.cs" />
+    <Compile Include="ReplayRuleTests.cs" />
     <Compile Include="ScenarioEditTests.cs" />
     <Compile Include="SameDesignTests.cs" />
     <Compile Include="ScreenLookTests.cs" />

@@ -20,7 +20,8 @@ namespace NexaSimulator.Desktop.ViewModels
         public string Started { get; }
         public string Status { get; private set; }
         public string InitialStatus { get; }
-        public string Comparison { get; }
+        public string Comparison => TextOf(Compared);
+        public ReplyComparison Compared { get; }
         public string Duration { get; }
         public string Changes { get; }
         public string Detail { get; private set; }
@@ -40,8 +41,7 @@ namespace NexaSimulator.Desktop.ViewModels
             Status = InitialStatus = result?.Text ?? "미전송";
             var old = row.Recorded;
             var reply = result?.Reply;
-            Comparison = reply == null ? "—" : old == null ? "기준 없음" : old.Problem != null ? "기준 읽기 실패" :
-                old.Stream == reply.Stream && old.Function == reply.Function && Equals(old.Body?.Item, reply.Root) ? "일치" : "다름";
+            Compared = ReplayRule.Compare(old, reply);
             var differences = new List<string>();
             if (!ReferenceEquals(row.Original, sent) && row.Original.Body != null && sent.Body != null)
                 Compare(row, row.Original.Body, sent.Body, "1", differences);
@@ -63,7 +63,7 @@ namespace NexaSimulator.Desktop.ViewModels
             Message = "S" + receipt.Stream + "F" + receipt.Function + (receipt.Wait ? " W" : "");
             Started = receipt.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
             InitialStatus = Status = receipt.InitialUncertainDetail ?? receipt.State;
-            Comparison = "—"; Duration = ""; Changes = "";
+            Compared = ReplyComparison.NoReply; Duration = ""; Changes = "";
             _initialDetail = Detail = "영속 전송 영수증 (원문/기준 비교는 보존하지 않음)";
             UpdateReceipt(receipt);
         }
@@ -86,6 +86,15 @@ namespace NexaSimulator.Desktop.ViewModels
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Detail)));
         }
+
+        private static string TextOf(ReplyComparison comparison) => comparison switch
+        {
+            ReplyComparison.Same => "일치",
+            ReplyComparison.Different => "다름",
+            ReplyComparison.NoBaseline => "기준 없음",
+            ReplyComparison.BaselineUnreadable => "기준 읽기 실패",
+            _ => "—",
+        };
 
         private static void Compare(SendLogRow row, NamedItem before, NamedItem after, string path, List<string> changes)
         {
