@@ -136,6 +136,7 @@
     <Compile Include="Workflows\WorkflowEngine.cs" />
     <Compile Include="Workflows\WorkflowFolderWatch.cs" />
     <Compile Include="Workflows\WorkflowHistory.cs" />
+    <Compile Include="Workflows\ValueExpression.cs" />
     <Compile Include="Workflows\ValueStep.cs" />
     <Compile Include="Workflows\WorkflowModel.cs" />
     <Compile Include="Workflows\WriteList.cs" />

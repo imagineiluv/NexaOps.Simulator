@@ -648,14 +648,18 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 | `plc.wait` | 값이 조건에 맞을 때까지 기다린다. 시간이 지나면 `timeout` 포트로 나간다. | `tag`, `item`, `op`, `value`, `timeoutMs`, `also`, `match`, `accept` |
 | `plc.copy` | 읽을 항목의 지금 값을 쓸 항목에 그대로 쓴다. 클라이언트가 쓴 ID를 다른 항목으로 되돌려 줄 때 쓴다. | `fromTag`, `fromItem`, `tag`, `item` |
 | `plc.add` | 항목의 지금 값에 `by`(기본 1)를 더해 그 항목에 쓴다(++). 빼기는 `-1`(아래). | `tag`, `item`, `by`, `min`, `max` |
+| `plc.toggle` | 0이면 1, 0이 아니면 0을 쓴다. 비트 하나나 정수(I·SI) 항목에 쓴다. | `tag`, `item` |
+| `plc.pulse` | `on`(기본 1)을 쓰고 `ms` 뒤에 `off`(기본 0)를 쓴다. 도중에 실행을 멈춰도 `off`를 쓴다. | `tag`, `item`, `on`, `ms`, `off` |
+| `plc.ramp` | 정수(I·SI) 항목의 값을 `from`(비우면 지금 값)에서 `to`까지 `ms` 동안 `stepMs`마다 조금씩 바꾼다. 온도·압력·수량 흉내. | `tag`, `item`, `from`, `to`, `ms`, `stepMs` |
 | `plc.read` | 항목 여러 개의 지금 값을 실행 변수에 넣는다. 한 줄에 하나씩 적는다(아래). | `reads` |
-| `delay` | 정한 시간만큼 기다린다. | `ms` |
+| `delay` | 정한 시간만큼 기다린다. `maxMs`를 적으면 `ms`~`maxMs` 사이의 무작위 시간만큼 기다린다. | `ms`, `maxMs` |
 | `log` | 진행 기록에 글을 남긴다. | `message` |
 | `var.set` | 실행 변수에 값을 넣는다. 값의 자리표시를 바꿔 넣는다(`{$count+1}`로 하나 더하기). | `name`, `value` |
 | `var.add` | 실행 변수의 지금 값에 `by`(기본 1)를 더한다(++). 아직 없는 변수는 0부터 센다(아래). | `name`, `by`, `min`, `max` |
 | `var.random` | `min`~`max`(둘 다 포함) 사이의 정수 하나를 골라 변수에 넣는다. | `name`, `min`, `max` |
 | `var.check` | 변수 값을 한 번 보고 `true`/`false` 포트로 나간다. | `name`, `op`, `value` |
 | `flow.chance` | `percent`%로 `yes`, 아니면 `no` 포트로 나간다. 가끔 나는 알람·불량을 흉내 낸다. | `percent` |
+| `flow.switch` | 값을 보고 맞는 첫 경우의 포트(`case1`~`case4`)로, 없으면 `else`로 나간다. 경우는 값 하나, 여러 값(`1,3,5`), 범위(`10~20`)로 적는다. | `value`, `case1`~`case4` |
 | `flow.call` | 같은 장치의 다른 워크플로우(id나 이름)를 돌리고 끝날 때까지 기다린다. 성공하면 `out`, 아니면 `failed`. | `workflow`, `args` |
 | `flow.repeat` | 다른 워크플로우를 `count`번(0이면 `while`이 참인 동안) 차례로 부른다. 차례(1부터)는 `index` 변수(기본 `index`)에 넣는다. `items`를 적으면 `count` 대신 그 값들을 차례로 넣는다. 다 돌면 `done`, 한 번이라도 실패하면 `failed`. | `workflow`, `count`, `items`, `while`, `match`, `index`, `args` |
 
@@ -663,6 +667,15 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 - `item`은 블록 안의 항목 이름이다. 블록에 항목이 하나뿐이면 비워도 된다(`plc.check`, `plc.wait`, `plc.copy`, `write` 트리거). 값 하나짜리 블록(`PORT_MOVE_REQUEST_01_BLOCK` 같은)은 항목 이름을 몰라도 블록 이름만으로 가리킬 수 있다. 항목이 여럿인 블록에서 비우면 워크플로우 경고가 나오고 실행하면 실패한다. `plc.write`에서 비우면 블록 전체에 쓴다.
 - `op`는 `eq` `ne` `gt` `ge` `lt` `le` 중 하나다. 두 값이 모두 숫자로 읽히면 숫자로 비교하고(`12345E-2` = 123.45), 아니면 글자로 비교한다(`eq`, `ne`만 된다).
 - `plc.write`·`plc.check`·`plc.wait`의 `value`와 `log`의 `message`에는 자리표시를 넣을 수 있다. `{태그.항목}`은 실행할 때 그 항목의 지금 값으로 바뀐다(`{태그}`는 항목이 하나뿐인 블록). 뒤에 `+1`·`-2`를 붙이면 수를 더하거나 뺀다(값이 수여야 한다). 그 뒤에 `%`를 붙이면(`{태그.항목+1%}`) 더한 값이 읽은 항목의 폭을 넘을 때 돌아간다: 1워드 I는 65535+1이 0, SI는 32767+1이 -32768, 2워드는 32비트, 워드 비트·비트 장치 항목은 비트 수만큼이고 Multiplier도 따른다. 정수(I·SI) 항목에만 쓴다. `%`가 없으면 65535+1은 65536이 되어 1워드 항목에 쓰지 못한다. 끝의 `-숫자`는 이름일 수도 있어, 그 이름 전체로 된 항목·태그가 있으면 먼저 그것을 읽는다(`{블록.STEP-1}`은 항목 STEP-1). 늘 빼기로 읽게 하려면 `{블록.STEP - 1}`처럼 띄운다. 중괄호 글자는 `{{` `}}`로 쓴다. 예: 응답 블록 전체에 `1,{LOT_START_REQ.QTY+1}`, 응답 ID에 `{LOT_START_REQ.LOT_ID}`. 없는 태그·항목은 워크플로우 경고로 알려 준다. `plc.wait`은 기다리기 시작할 때 한 번 바꾼다.
+- 계산식 `{=식}`: 자리표시를 쓰는 칸 어디에나 넣는다. 화면에서는 값 칸 오른쪽의 `fx` 단추로 고른다. 예제는 `reference-functions`다.
+  - 이름은 중괄호 없이 `LOT_START_REQ.QTY`, `$count`처럼 적는다. 이름에 `-`나 빈칸이 있으면 `[EQ-01.STEP-1]`로 감싼다. 글자는 `'OK'`나 `"OK"`다.
+  - 셈 `+` `-` `*` `/` `%`(나머지), 글자 잇기 `&`, 비교 `=` `!=` `>` `>=` `<` `<=`(참 1, 거짓 0). 예: `{=LOT_START_REQ.QTY * 2 + $n}`. 소수는 10자리까지 나온다.
+  - 조건: `if(조건, 참일 때, 거짓일 때)`, `and`, `or`, `not`. 예: `{=if(LOT_START_REQ.QTY > 0, 'OK', 'NG')}`. `if`는 고른 쪽만 계산한다.
+  - 수: `min`, `max`, `abs`, `round(수, 자릿수)`, `floor`, `ceil`, `random(최소, 최대)`, `pick('A', 'B', …)`(하나 고르기).
+  - 글자: `len`, `left(글, 수)`, `right(글, 수)`, `mid(글, 시작, 수)`(첫 글자가 1), `upper`, `lower`, `trim`, `replace(글, 찾을 글, 바꿀 글)`, `pad(수, 자릿수)`(앞을 0으로).
+  - 비트·16진수: `bit(수, 자리)`, `setbit(수, 자리, 0이나 1)`(첫 자리가 0), `hex(수, 자릿수)`, `dec(16진수 글)`.
+  - 시각: `{now}`(`yyyyMMddHHmmss`), `{now:HH:mm:ss}`, 식 안에서는 `now('HHmmss')`.
+  - 수가 아닌 값으로 셈을 하거나 0으로 나누면 쓰지 않고 노드가 실패한다. 틀린 식과 없는 이름은 편집할 때 경고한다.
 - 값 증가(`plc.add`·`var.add`): 순번, 수량, 카운터를 노드 하나로 올리거나 내린다.
   - `by`를 비우면 1을 더한다. 빼려면 `-1`, 소수와 자리표시(`{$step}`)도 된다.
   - `max`를 적으면 그 값을 넘을 때 `min`(비우면 0)부터 다시 센다. 1~999 순번은 `min` 1, `max` 999다. 뺄 때는 `min`보다 작아지면 `max`부터 다시 센다.
@@ -716,6 +729,7 @@ claude mcp add plc -- C:\NexaEmulator\NexaEmulator.Console.exe C:\설비\emulato
 | `lot-start-reply` | REQ = 1 | LOT 시작 요청에 응답한다(수량이 0이면 NG). |
 | `reference-flow` | 수동 | **참고: 변수·무작위·반복·호출.** 변수 정하기, 무작위 수, 변수로 글 만들기, `reference-flow-step`을 3번 반복·한 번 호출·조건(`$i <= 2`)이 참인 동안 반복, 변수 확인, 20% 확률 갈림을 한 번씩 쓴다. |
 | `reference-flow-step` | 수동 | `reference-flow`가 부르는 쪽. 합계 변수에 1을 더하고 차례를 COUNT에 쓴다. 혼자 돌리면 `$total`이 없어 실패한다. |
+| `reference-functions` | 수동 | **참고: 함수와 동작 노드.** 계산식, 비트 반전, 펄스, 서서히 변경, 무작위 기다리기, 여러 갈래를 한 번씩 쓴다. |
 | `reference-features` | 수동 | **참고: 워크플로우 기능 모음.** 노드 여섯 가지, 값 모양(비트 장치, 워드 비트, 정수 2워드, EXP, Multiplier, 글자), 블록 전체 쓰기, 두 갈래 동시 실행과 합치기(`all`/`any`), 참·거짓, `matched`·`timeout`, 여러 조건(이어 붙인 또는, 함께 볼 조건 모두·하나라도, 함께 기다리기)을 한 번씩 쓴다. 노드 이름에 기능을 적었다. 실행하고 진행 탭에서 순서를 본다. |
 
 **`samples\ports\emulator.yaml`**: 장치 PORT_PLC 하나(127.0.0.1:5020). 번호만 다른 블록이 포트마다 있는 예제다.

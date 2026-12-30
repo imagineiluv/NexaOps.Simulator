@@ -18,6 +18,8 @@ namespace NexaEmulator.Workflows
     /// <item><c>{$이름}</c>, <c>{$이름+1}</c>: 실행 변수(var.set·var.random·반복의 차례)의 값. 없는 변수면 실패한다.</item>
     /// <item><c>{$이름:00}</c>, <c>{$이름+1:00}</c>: 수의 앞을 0으로 채워 자리를 맞춘다(1 → 01).</item>
     /// <item><c>{PORT_{$port:00}.ID}</c>: 태그·항목 이름 안에 변수를 넣는다(<see cref="NameTemplate"/>). 이름이 변수로 시작하면 <c>{ {$port}.ID}</c>처럼 띄운다.</item>
+    /// <item><c>{=식}</c>: 계산식(<see cref="ValueExpression"/>). <c>{=EQ_STATUS.QTY * 2}</c>, <c>{=if($n > 3, 'NG', 'OK')}</c>.</item>
+    /// <item><c>{now}</c>, <c>{now:HHmmss}</c>: 지금 시각.</item>
     /// <item><c>{{</c>, <c>}}</c>: 중괄호 글자 자체.</item>
     /// </list>
     /// 끝의 "-숫자"는 이름일 수도 있다. 그 이름 전체로 된 항목·태그가 있으면 그것을 읽고(<c>{BLK.STEP-1}</c>은 항목 STEP-1),
@@ -58,7 +60,7 @@ namespace NexaEmulator.Workflows
                         throw new FormatException("'{' 뒤에 닫는 '}' 없음: '" + text + "'. 중괄호 글자는 {{로 입력 필요.");
                     if (literal.Length > 0) segments.Add(Segment.Text(literal.ToString()));
                     literal.Clear();
-                    segments.Add(Segment.Of(Placeholder.Parse(inner)));
+                    segments.Add(ValueExpression.TryParse(inner) is ValueExpression expression ? Segment.Of(expression) : Segment.Of(Placeholder.Parse(inner)));
                     i = end;
                     continue;
                 }
@@ -85,8 +87,19 @@ namespace NexaEmulator.Workflows
         /// <summary>{를 닫는 }의 자리. 안에는 이름에 넣는 {$변수}만 올 수 있다. 없으면 -1.</summary>
         private static int CloseOf(string text, int open)
         {
+            var first = open + 1;
+            while (first < text.Length && text[first] == ' ') first++;
+            var expression = first < text.Length && text[first] == '=';
             for (var i = open + 1; i < text.Length; i++)
             {
+                // 식의 따옴표 안에서는 중괄호도 글자다.
+                if (expression && (text[i] == '\'' || text[i] == '"'))
+                {
+                    i = text.IndexOf(text[i], i + 1);
+                    if (i < 0) return -1;
+                    continue;
+                }
+
                 if (text[i] == '}') return i;
                 if (text[i] != '{') continue;
                 if (i + 1 >= text.Length || text[i + 1] != '$') return -1;
@@ -95,6 +108,43 @@ namespace NexaEmulator.Workflows
             }
 
             return -1;
+        }
+
+        /// <summary>블록 전체에 쓰는 쉼표 값을 나눈다. 중괄호 안의 쉼표(<c>{=max(1, 2)}</c>)에서는 나누지 않는다.</summary>
+        internal static IReadOnlyList<string> SplitValues(string text)
+        {
+            var parts = new List<string>();
+            var start = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '{')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '{') i++;
+                    else if (CloseOf(text, i) is var end && end > 0) i = end;
+                }
+                else if (text[i] == ',')
+                {
+                    parts.Add(text.Substring(start, i - start));
+                    start = i + 1;
+                }
+            }
+
+            parts.Add(text.Substring(start));
+            return parts;
+        }
+
+        /// <summary>계산식이 읽는 변수 이름($ 없이). 읽지 못하는 글이면 빈 목록.</summary>
+        internal static IReadOnlyList<string> ExpressionVariables(string? text)
+        {
+            if (!HasBraces(text)) return Array.Empty<string>();
+            try
+            {
+                return Parse(text!).Where(s => s.Expression != null).SelectMany(s => s.Expression!.References).Where(r => IsVariable(r.Tag)).Select(r => r.Tag.Substring(1)).ToList();
+            }
+            catch (FormatException)
+            {
+                return Array.Empty<string>();
+            }
         }
 
         /// <summary>자리표시를 장치의 지금 값으로 바꾼다. 중괄호가 없으면 글을 그대로 돌려준다.</summary>
@@ -153,7 +203,13 @@ namespace NexaEmulator.Workflows
             {
                 if (segment.Placeholder is null)
                 {
-                    result.Append(segment.Literal);
+                    if (segment.Expression is ValueExpression expression)
+                        result.Append(expression.Evaluate(name =>
+                        {
+                            var found = names is null ? name : names(name);
+                            return read(found.Tag, found.Item);
+                        }));
+                    else result.Append(segment.Literal);
                     continue;
                 }
 
@@ -185,6 +241,14 @@ namespace NexaEmulator.Workflows
             var result = new StringBuilder();
             foreach (var segment in segments)
             {
+                if (segment.Expression is ValueExpression expression)
+                {
+                    var written = expression.Rewrite(rename);
+                    changed |= written != expression.Written;
+                    result.Append('{').Append(written).Append('}');
+                    continue;
+                }
+
                 if (segment.Placeholder is null)
                 {
                     result.Append(segment.Literal!.Replace("{", "{{").Replace("}", "}}"));
@@ -260,8 +324,9 @@ namespace NexaEmulator.Workflows
         /// <summary>글 조각 또는 자리표시 하나.</summary>
         public sealed class Segment
         {
-            private Segment(string? literal, Placeholder? placeholder)
+            private Segment(string? literal, Placeholder? placeholder, ValueExpression? expression = null)
             {
+                Expression = expression;
                 Literal = literal;
                 Placeholder = placeholder;
             }
@@ -269,6 +334,14 @@ namespace NexaEmulator.Workflows
             public string? Literal { get; }
 
             public Placeholder? Placeholder { get; }
+
+            /// <summary>계산식이나 시각. 글 조각과 자리표시면 null.</summary>
+            internal ValueExpression? Expression { get; }
+
+            /// <summary>실행할 때 값이 정해지는 조각인지.</summary>
+            public bool IsDynamic => Placeholder != null || Expression != null;
+
+            internal static Segment Of(ValueExpression expression) => new Segment(null, null, expression);
 
             internal static Segment Text(string literal) => new Segment(literal, null);
 
@@ -364,6 +437,9 @@ namespace NexaEmulator.Workflows
                 var offset = match.Groups["sign"].Value == "-" ? -number : number;
                 return Reference(source, match.Groups["ref"].Value.Trim(), offset, match.Groups["wrap"].Success, format, whole);
             }
+
+            /// <summary>식 안의 이름 하나. 끝의 "-숫자"도 이름이다.</summary>
+            internal static Placeholder Name(string name) => Reference(name.Trim(), name.Trim(), null, false, string.Empty, null);
 
             private static Placeholder Reference(string source, string reference, decimal? offset, bool wrap, string format, Placeholder? whole)
             {
@@ -490,7 +566,8 @@ namespace NexaEmulator.Workflows
                 yield break;
             }
 
-            foreach (var placeholder in segments.Where(s => s.Placeholder != null).Select(s => s.Placeholder!.Resolve((t, i) => !IsVariable(t) && Has(catalog, t, i))))
+            foreach (var placeholder in segments.SelectMany(s => s.Placeholder != null ? new[] { s.Placeholder } : s.Expression?.References ?? Array.Empty<Placeholder>())
+                .Select(p => p.Resolve((t, i) => !IsVariable(t) && Has(catalog, t, i))))
             {
                 if (IsVariable(placeholder.Tag))
                 {

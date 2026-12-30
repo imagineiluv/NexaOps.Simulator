@@ -793,9 +793,13 @@
                                     </Style>
                                   </ContentControl.Style>
                                 </ContentControl>
-                                <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=LostFocus}" ToolTip="{Binding DisplayName}"
-                                         common:FieldError.Text="{Binding Error}" AutomationProperties.Name="{Binding Info.DisplayName}"
-                                         Visibility="{Binding IsText, Converter={StaticResource Nx.BoolToVisibility}}" />
+                                <DockPanel Grid.Column="1" Visibility="{Binding IsText, Converter={StaticResource Nx.BoolToVisibility}}">
+                                  <Button DockPanel.Dock="Right" Content="fx" Style="{StaticResource Nx.GhostButton}" MinWidth="0" Padding="8,0" Margin="4,0,0,0" Click="OnInsertFunction"
+                                          ToolTip="계산·조건·글자·무작위·시각 함수 넣기" AutomationProperties.Name="함수 넣기"
+                                          Visibility="{Binding TakesFunctions, Converter={StaticResource Nx.BoolToVisibility}}" />
+                                  <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" ToolTip="{Binding DisplayName}"
+                                           common:FieldError.Text="{Binding Error}" AutomationProperties.Name="{Binding Info.DisplayName}" />
+                                </DockPanel>
                                 <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=LostFocus}" ToolTip="{Binding DisplayName}" Style="{StaticResource Nx.MultilineBox}"
                                          MinHeight="76" MaxHeight="220" AutomationProperties.Name="{Binding Info.DisplayName}"
                                          Visibility="{Binding IsLines, Converter={StaticResource Nx.BoolToVisibility}}" />

@@ -122,7 +122,7 @@ namespace NexaEmulator.Workflows
         {
             var known = new HashSet<string>(NameTemplate.VariablesOf(Tag), StringComparer.OrdinalIgnoreCase) { TriggerTarget.BlockVariable };
             IEnumerable<string> Used(string? text) => UsedVariable.Matches(text ?? string.Empty).Cast<Match>().Select(m => m.Groups["name"].Value);
-            var also = Used(Also);
+            var also = Used(Also).Concat(ValueTemplate.ExpressionVariables(Also));
             try
             {
                 also = also.Concat(AlsoConditions.Where(c => ValueTemplate.IsVariable(c.Tag)).Select(c => c.Tag.Substring(1)));
@@ -132,7 +132,7 @@ namespace NexaEmulator.Workflows
                 // 읽지 못하는 조건은 따로 알린다.
             }
 
-            foreach (var (where, property, names) in new[] { ("트리거 항목", "item", Used(Item)), ("트리거 값", "value", Used(Value)), ("트리거 함께 볼 조건", "also", also) })
+            foreach (var (where, property, names) in new[] { ("트리거 항목", "item", Used(Item)), ("트리거 값", "value", Used(Value).Concat(ValueTemplate.ExpressionVariables(Value))), ("트리거 함께 볼 조건", "also", also) })
                 foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !known.Contains(n)))
                     yield return new TagProblem(where, "변수 $" + name + "의 값을 알 수 없어 트리거가 동작하지 않음. 트리거에는 태그에 넣은 변수와 $" + TriggerTarget.BlockVariable + "만 가능.", null, null, property);
         }

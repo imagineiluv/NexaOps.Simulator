@@ -31,24 +31,24 @@ namespace NexaEmulator.Workflows
             if (value.Trim().Length == 0) yield break;
             var block = NameTemplate.FindBlocks(tag, catalog).FirstOrDefault(b => b.Items.Count > 1);
             if (block is null) yield break;
-            var parts = value.Split(',');
+            var parts = ValueTemplate.SplitValues(value);
             var lines = ToLines(block, parts);
-            if (parts.Length > block.Items.Count)
+            if (parts.Count > block.Items.Count)
             {
-                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Length + "개. 실행하면 실패." +
+                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Count + "개. 실행하면 실패." +
                               (block.Items.Any(i => i.Representation == ItemRepresentation.A) ? " 글자 값 안의 쉼표에서도 나뉨." : string.Empty), lines);
                 yield break;
             }
 
             // 변수 하나에 쉼표로 이은 값이 통째로 들 수 있다.
-            if (parts.Length < block.Items.Count && !HasVariable(value))
+            if (parts.Count < block.Items.Count && !HasVariable(value))
             {
-                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Length + "개. " + block.Items[parts.Length - 1].Name + "까지만 쓰고 나머지는 그대로 둠.", lines);
+                yield return ("블록 " + block.Name + "의 항목은 " + block.Items.Count + "개, 값은 " + parts.Count + "개. " + block.Items[parts.Count - 1].Name + "까지만 쓰고 나머지는 그대로 둠.", lines);
                 lines = null;
             }
 
             // 고치기는 한 번만 준다(경고마다 같은 단추가 생기지 않게).
-            for (var i = 0; i < parts.Length; i++)
+            for (var i = 0; i < parts.Count; i++)
             {
                 if (!(Fixed(parts[i]) is string text) || !(Error(block, block.Items[i], text) is string error)) continue;
                 yield return (block.Name + "." + block.Items[i].Name + ": " + error, lines);
@@ -93,7 +93,7 @@ namespace NexaEmulator.Workflows
             try
             {
                 var segments = ValueTemplate.Parse(value);
-                return segments.Any(s => s.Placeholder != null) ? null : string.Concat(segments.Select(s => s.Literal));
+                return segments.Any(s => s.IsDynamic) ? null : string.Concat(segments.Select(s => s.Literal));
             }
             catch (FormatException)
             {
@@ -106,7 +106,7 @@ namespace NexaEmulator.Workflows
             if (!ValueTemplate.HasBraces(value)) return false;
             try
             {
-                return ValueTemplate.Parse(value).Any(s => s.Placeholder != null && ValueTemplate.IsVariable(s.Placeholder.Tag));
+                return ValueTemplate.Parse(value).Any(s => s.Expression != null || s.Placeholder != null && ValueTemplate.IsVariable(s.Placeholder.Tag));
             }
             catch (FormatException)
             {

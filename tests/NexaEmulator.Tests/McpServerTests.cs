@@ -154,7 +154,7 @@ namespace NexaEmulator.Tests
             Assert.Contains("(블록 5개)", devices);
             Assert.Contains("설정 " + folder.Settings + " (아래 경로는 이 폴더 기준)", devices);
             Assert.Contains("  MAP EQ01_PLC_MAP.xml (블록 5개)", devices);
-            Assert.Contains("워크플로우 폴더 " + Path.Combine("workflows", "EQ01_PLC") + " (워크플로우 6개)", devices);
+            Assert.Contains("워크플로우 폴더 " + Path.Combine("workflows", "EQ01_PLC") + " (워크플로우 7개)", devices);
             // 파일 이름이 id.workflow면 id만 적는다.
             Assert.Contains("    lot-start-reply · LOT 시작 요청 응답 · 트리거 LOT_START_REQ.REQ = 1 (클라이언트 쓰기)", devices);
             Assert.DoesNotContain("\r", devices);
@@ -174,7 +174,7 @@ namespace NexaEmulator.Tests
             var (guide, _) = await mcp.CallAsync("emu_nodes");
             Assert.StartsWith("워크플로우(축약형 JSON", guide);
             Assert.DoesNotContain("일하는 순서", guide);
-            Assert.True(guide.Length < 2800, "emu_nodes가 길어졌다: " + guide.Length + "자");
+            Assert.True(guide.Length < 3100, "emu_nodes가 길어졌다: " + guide.Length + "자");
             Assert.Equal(guide, (await mcp.CallAsync("emu_nodes", new JsonObject { ["part"] = "workflow" })).Text);
             // 먼저 나오는 예는 그대로 읽히는 가장 단순한 모양이다. 작은 모델은 예에 있는 확인·기다리기 노드까지 따라 쓴다.
             var example = NexaEmulator.Workflows.WorkflowModel.Parse(System.Text.Encoding.UTF8.GetBytes(guide.Substring(guide.IndexOf('{'), guide.IndexOf("\n}\n", StringComparison.Ordinal) + 2 - guide.IndexOf('{'))), "x.workflow");

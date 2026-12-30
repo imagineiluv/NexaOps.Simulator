@@ -131,6 +131,8 @@ namespace NexaEmulator.Workflows
 
         private static List<string> Lines(string text) => text.Split(new[] { '\n', ';' }).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
 
+        private static string Or(string text, string empty) => text.Trim().Length == 0 ? empty : text;
+
         /// <summary>쓸 값 목록을 앞의 두 줄과 남은 수로.</summary>
         private string WritesSummary()
         {
@@ -169,8 +171,17 @@ namespace NexaEmulator.Workflows
                 case "plc.read":
                     var lines = Lines(GetText("reads"));
                     return string.Join(", ", lines.Take(2)) + (lines.Count > 2 ? " 외 " + (lines.Count - 2) + "개" : string.Empty);
+                case "plc.toggle":
+                    return Target() + " 0↔1";
+                case "plc.pulse":
+                    return Target() + " ← " + Or(GetText("on"), "1") + ", " + GetText("ms") + "ms 뒤 " + Or(GetText("off"), "0");
+                case "plc.ramp":
+                    return Target() + " " + Or(GetText("from"), "지금 값") + " → " + GetText("to") + " (" + GetText("ms") + "ms)";
+                case "flow.switch":
+                    return GetText("value") + " → " + string.Join(" | ", FlowSwitchNode.Cases.Select(c => GetText(c).Trim()).Where(c => c.Length > 0));
                 case "delay":
-                    return GetText("ms") + "ms";
+                    var longest = GetText("maxMs").Trim();
+                    return GetText("ms") + (longest.Length == 0 ? string.Empty : "~" + longest) + "ms";
                 case "log":
                     return GetText("message");
                 case "var.set":
@@ -520,6 +531,20 @@ namespace NexaEmulator.Workflows
                 }
 
                 if (node.TypeId == "plc.write") AddAll(node, "value", FindWrongValues(node, catalog));
+                if (node.TypeId == "plc.toggle" || node.TypeId == "plc.pulse" || node.TypeId == "plc.ramp")
+                {
+                    var (tag, item) = (node.GetText("tag"), node.GetText("item"));
+                    var block = catalog.FindBlock(tag);
+                    var target = block is null ? null : item.Length > 0 ? block.FindItem(item) : block.Items.Count == 1 ? block.Items[0] : null;
+                    if (target != null && node.TypeId == "plc.toggle" && !PlcToggleNode.Supports(target)) Add(node, "item", "항목 " + target.Name + "은 비트 하나나 정수(I·SI)가 아니라 반전 불가.");
+                    else if (target != null && node.TypeId == "plc.ramp" && !PlcRampNode.Supports(target)) Add(node, "item", "항목 " + target.Name + "은 정수(I·SI)가 아니라 서서히 변경 불가.");
+                    else
+                        foreach (var property in new[] { "on", "off", "from", "to" })
+                            if (WriteValueCheck.OfItem(tag, item, node.GetText(property), catalog) is string wrong) Add(node, property, wrong);
+                    foreach (var property in new[] { "on", "off", "from", "to" })
+                        AddAll(node, property, ValueTemplate.Find("노드 " + node.Id + " " + property, node.GetText(property), catalog));
+                }
+
                 if (node.TypeId == "plc.add")
                 {
                     var (tag, item) = (node.GetText("tag"), node.GetText("item"));
@@ -545,6 +570,12 @@ namespace NexaEmulator.Workflows
                     Add(node, "max", "최소 " + min + "가 최대 " + max + "보다 큼.");
             }
 
+            foreach (var node in Nodes.Where(n => n.TypeId == "flow.switch"))
+                foreach (var property in new[] { "value" }.Concat(FlowSwitchNode.Cases))
+                    AddAll(node, property, ValueTemplate.Find("노드 " + node.Id + " " + property, node.GetText(property), catalog));
+            foreach (var node in Nodes.Where(n => n.TypeId == "delay"))
+                if (int.TryParse(node.GetText("ms"), out var shortest) && int.TryParse(node.GetText("maxMs"), out var longest) && longest < shortest)
+                    Add(node, "maxMs", "최대 시간 " + longest + "ms가 시간 " + shortest + "ms보다 짧음.");
             foreach (var node in Nodes.Where(n => n.TypeId == "flow.chance"))
                 if (int.TryParse(node.GetText("percent"), out var percent) && percent > 100) Add(node, "percent", "확률 " + percent + " 사용 불가. 0~100% 필요.");
             foreach (var node in Nodes.Where(n => n.TypeId == "flow.call" || n.TypeId == "flow.repeat"))
