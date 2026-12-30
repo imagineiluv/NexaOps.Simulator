@@ -62,6 +62,30 @@ namespace NexaEmulator.Tests
             Assert.Contains(@"..\..\samples\secs\**\*.*", excludes);
             Assert.Contains(@"..\..\samples\testbench\**\*.*", excludes);
         }
+        [Fact]
+        public void Each_desktop_builds_Mcp_companions_without_referencing_their_executables()
+        {
+            var root = TestSupport.RepoRoot();
+            foreach (var desktop in new[] { "NexaEmulator.Desktop", "NexaSimulator.Desktop", "NexaTestBench.Wpf", "NexaTestBench.WinForms" })
+            {
+                var project = XDocument.Load(Path.Combine(root, "src", desktop, desktop + ".csproj"));
+                var ns = project.Root!.Name.Namespace;
+                var refs = project.Descendants(ns + "ProjectReference")
+                    .Where(r => (string?)r.Element(ns + "NexaMcpCompanion") == "true" ||
+                                (string?)r.Attribute("NexaMcpCompanion") == "true").ToArray();
+                bool legacy = !desktop.StartsWith("NexaTestBench.", StringComparison.Ordinal);
+                Assert.Equal(legacy ? "Legacy" : "TestBench", (string?)project.Descendants(ns + "NexaMcpKind").Single());
+                var names = refs.Select(r => ((string)r.Attribute("Include")!).Replace('\\', '/').Split('/').Last()).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+                Assert.Equal(legacy ? new[] { "NexaEmulator.Console.csproj", "NexaSimulator.Console.csproj" } :
+                    new[] { "NexaTestBench.Cli.csproj" }, names);
+                Assert.All(refs, r =>
+                {
+                    Assert.Equal("false", (string?)r.Element(ns + "ReferenceOutputAssembly") ?? (string?)r.Attribute("ReferenceOutputAssembly"));
+                    Assert.Equal("false", (string?)r.Element(ns + "TreatAsPackageReference") ?? (string?)r.Attribute("TreatAsPackageReference"));
+                });
+            }
+        }
+
         [Theory]
         [MemberData(nameof(Projects))]
         public void Project_is_classic_and_targets_net48_with_csharp9(string project)

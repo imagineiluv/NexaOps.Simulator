@@ -1,0 +1,25 @@
+<Project>
+  <UsingTask TaskName="NexaStageMcpCompanions" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)NexaMcpCompanionsTask.cs" />
+    </Task>
+  </UsingTask>
+  <Target Name="StageNexaMcpCompanions" AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(NexaMcpKind)' != ''">
+    <ItemGroup>
+      <_NexaMcpReference Include="@(ProjectReference)" Condition="'%(ProjectReference.NexaMcpCompanion)' == 'true'" />
+    </ItemGroup>
+    <Error Condition="'@(_NexaMcpReference)' == ''" Text="Nexa MCP companion projects are missing." />
+    <!-- Build-only ProjectReferences participate in the normal IDE and MSBuild dependency graph.
+         GetTargetPath resolves the actual configuration (including custom output directories). -->
+    <MSBuild Projects="@(_NexaMcpReference)" Targets="GetTargetPath" BuildInParallel="false"
+             Properties="Configuration=$(Configuration);Platform=$(Platform)">
+      <Output TaskParameter="TargetOutputs" ItemName="_NexaMcpOutputs" />
+    </MSBuild>
+    <NexaStageMcpCompanions Outputs="@(_NexaMcpOutputs)" Destination="$(TargetDir)" Kind="$(NexaMcpKind)"
+                           Manifest="$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)NexaMcpCompanionFiles.txt'))"
+                           DesktopReferences="@(ReferenceCopyLocalPaths)">
+      <Output TaskParameter="GeneratedFiles" ItemName="FileWrites" />
+    </NexaStageMcpCompanions>
+  </Target>
+</Project>

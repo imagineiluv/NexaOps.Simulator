@@ -12,6 +12,8 @@
     <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <WarningLevel>4</WarningLevel>
     <Prefer32Bit>false</Prefer32Bit>
+    <NexaMcpKind>Legacy</NexaMcpKind>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
     <ApplicationIcon>Assets\NexaEmulator.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -53,6 +55,24 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\NexaEmulator.Console\NexaEmulator.Console.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F03}</Project>
+      <Name>NexaEmulator.Console</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <PrivateAssets>all</PrivateAssets>
+      <TreatAsPackageReference>false</TreatAsPackageReference>
+      <NexaMcpCompanion>true</NexaMcpCompanion>
+    </ProjectReference>
+    <ProjectReference Include="..\NexaSimulator.Console\NexaSimulator.Console.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F09}</Project>
+      <Name>NexaSimulator.Console</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <PrivateAssets>all</PrivateAssets>
+      <TreatAsPackageReference>false</TreatAsPackageReference>
+      <NexaMcpCompanion>true</NexaMcpCompanion>
+    </ProjectReference>
     <ProjectReference Include="..\NexaEmulator.Core\NexaEmulator.Core.csproj">
       <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F01}</Project>
       <Name>NexaEmulator.Core</Name>

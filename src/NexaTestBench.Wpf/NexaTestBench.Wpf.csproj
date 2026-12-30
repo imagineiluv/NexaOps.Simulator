@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <NexaMcpKind>TestBench</NexaMcpKind>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><OutputType>WinExe</OutputType><ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
     <AssemblyName>NexaTestBench.Wpf</AssemblyName><DefineConstants>$(DefineConstants);TESTBENCH_CANVAS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../NexaTestBench.Cli/NexaTestBench.Cli.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" TreatAsPackageReference="false" NexaMcpCompanion="true" />
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" /><ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" /><ProjectReference Include="../NexaTestBench.Runs/NexaTestBench.Runs.csproj" /><ProjectReference Include="../NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
     <Reference Include="NexaFramework.Design.Core"><HintPath>../../lib/NexaFramework/NexaFramework.Design.Core.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="NexaFramework.Design.Wpf"><HintPath>../../lib/NexaFramework/net10.0-windows/NexaFramework.Design.Wpf.dll</HintPath><Private>true</Private></Reference>

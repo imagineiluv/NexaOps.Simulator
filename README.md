@@ -1737,3 +1737,19 @@ claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simu
 
 ## NexaTestBench
 SECS/PLC 통합 테스트벤치는 [NexaTestBench](docs/testbench/README.md)로 이전합니다. .NET 10 WPF/CLI 및 Framework 워크플로우·MCP를 독립적으로 빌드/배포하며, 이 저장소의 기존 .NET Framework 4.8·VS2019 Simulator/Emulator 솔루션과 배포 경로는 그대로 유지합니다.
+
+### Visual Studio 일반 빌드 / F5: MCP 실행 파일 자동 배치
+
+PLC 에뮬레이터나 SECS 시뮬레이터의 Desktop 프로젝트를 Debug 또는 Release로
+빌드하면 Desktop의 실행 폴더에 `NexaEmulator.Console.exe`와
+`NexaSimulator.Console.exe` 및 필요한 실행 파일을 함께 준비합니다.
+NexaCoder의 공통 시뮬레이터 프로그램 폴더에 해당 출력 폴더를 지정하면 됩니다.
+TestBench WPF(및 기존 WinForms)는 별도 .NET 10 출력 폴더에
+`NexaTestBench.Cli.exe`, 런타임 설정, `NexaTestBench.Mcp.v1`을 배치합니다.
+.NET Framework 4.8과 .NET 10 파일은 한 폴더에 섞지 않습니다.
+
+정확한 빌드 구성의 콘솔 프로젝트를 먼저 빌드하며, 공통 DLL 내용이 다르면
+덮어쓰지 않고 오류를 표시합니다. 일반 빌드는 프로그램 파일을 복사할 뿐
+실제 MCP 서버나 설비 통신을 시작하지 않습니다. 기존 `build.ps1` 및
+TestBench 패키지 스크립트가 정식 배포 경로입니다.
+오프라인 배치 검증: `tests/Test-McpCompanionStaging.ps1 -MSBuild <MSBuild.exe 경로>`.

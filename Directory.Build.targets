@@ -62,4 +62,5 @@
                                Condition="'%(ReferenceCopyLocalPaths.DestinationSubDirectory)' != '' and $([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename)').EndsWith('.resources'))" />
     </ItemGroup>
   </Target>
+  <Import Project="tools/NexaMcpCompanions.targets" Condition="'$(NexaMcpKind)' != ''" />
 </Project>
