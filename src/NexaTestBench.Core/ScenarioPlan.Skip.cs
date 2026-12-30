@@ -8,6 +8,7 @@ public sealed partial class ScenarioPlan
     {
         if (index < 0 || index >= Scenario.Steps.Count || !Visible.Contains(index))
             return "SKIP requires a visible step.";
+        if (JudgedCount == 0) return "SKIP requires at least one independent judged step.";
         Step step = Scenario.Steps[index];
         if (Scenario.Replay || Scenario.Fresh || Mode.RawCaution?.ValueKind != System.Text.Json.JsonValueKind.False || Profile.SafetyOn.Count != 0)
             return "SKIP is forbidden in replay, fresh, caution or interlocked scenarios.";

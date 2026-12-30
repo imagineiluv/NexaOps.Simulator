@@ -61,4 +61,46 @@ public sealed class SafeStepSkipTests
         Assert.Empty(read.Problems);
         Assert.False(read.Profile!.Scenarios[0].Steps[0].Skip);
     }
+
+    [Theory]
+    [InlineData("H01", "S6F12")]
+    [InlineData("H03", "S6F11")]
+    [InlineData("H03", "S2F42")]
+    public void Actual_hcm_pack_rejects_skipping_ack_or_unanswered_primary(string scenarioId, string message)
+    {
+        var input = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine("profiles", "hcm-plc-tc-demo.json")))!;
+        Assert.Empty(ProfileFile.Read(input.ToJsonString()).Problems);
+        var scenario = input["scenarios"]!.AsArray().Single(node => node!["id"]!.GetValue<string>() == scenarioId)!;
+        var step = scenario["steps"]!.AsArray().First(node => node!["msg"]?.GetValue<string>() == message)!;
+        step["skip"] = true;
+        var result = ProfileFile.Read(input.ToJsonString());
+        Assert.Null(result.Profile);
+        Assert.Contains(result.Problems, problem => problem.Contains("SKIP", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_all_skipped_scenario_has_no_valid_judgement()
+    {
+        var input = System.Text.Json.Nodes.JsonNode.Parse(Document())!;
+        input["scenarios"]![0]!["steps"]!.AsArray().RemoveAt(1);
+        Assert.Null(ProfileFile.Read(input.ToJsonString()).Profile);
+    }
+
+    [Fact]
+    public void Timer_anchor_refusal_is_an_explicit_skip_diagnostic()
+    {
+        string source = Document(scenario: ",\"timers\":[[\"T\",0,1]]");
+        var result = ProfileFile.Read(source);
+        Assert.Null(result.Profile);
+        Assert.Contains(result.Problems, problem => problem.Contains("SKIP cannot be a timer", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Skip_cannot_hide_an_unvalidated_row_in_every_mode()
+    {
+        var source = Document(Info.Replace("\"at\":\"hcm\"", "\"at\":\"tc\"")).Replace("\"hide\":[]", "\"hide\":[\"tc\"]");
+        var result = ProfileFile.Read(source);
+        Assert.Null(result.Profile);
+        Assert.Contains(result.Problems, problem => problem.Contains("SKIP requires a step visible", StringComparison.Ordinal));
+    }
 }

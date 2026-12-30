@@ -81,4 +81,26 @@ public sealed class SafeStepSkipRunTests
         stage.Drain();
         Assert.Equal(RunVerdict.Fail, stage.End().Verdict);
     }
+
+    [Fact]
+    public void Skip_changes_profile_fingerprint_but_never_node_indexes_or_connections()
+    {
+        string source = Document(true);
+        ScenarioPlan Of(string text)
+        {
+            var profile = ProfileFile.Read(text).Profile!;
+            return new(profile, profile.Modes[0], profile.Scenarios[0]);
+        }
+
+        var skipped = Of(source);
+        var ordinary = Of(source.Replace("\"skip\":true", "\"skip\":false"));
+        var first = ScenarioWorkflowCompiler.Compile(skipped);
+        var second = ScenarioWorkflowCompiler.Compile(ordinary);
+        Assert.Equal(ordinary.Visible, skipped.Visible);
+        Assert.Equal(ordinary.Links.Select(link => link.Id), skipped.Links.Select(link => link.Id));
+        Assert.Equal(ordinary.Scenario.Steps.Select(step => step.Time), skipped.Scenario.Steps.Select(step => step.Time));
+        Assert.Equal(second.Definition.Graph.Nodes.Select(node => node.Id), first.Definition.Graph.Nodes.Select(node => node.Id));
+        Assert.NotEqual(second.ExportUtf8().ToArray(), first.ExportUtf8().ToArray());
+        Assert.Throws<InvalidOperationException>(() => ScenarioWorkflowCompiler.Import(skipped, second.ExportUtf8().Span));
+    }
 }

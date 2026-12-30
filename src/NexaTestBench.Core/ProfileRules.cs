@@ -415,6 +415,8 @@ internal static partial class ProfileRules
             {
                 Step step = scenario.Steps[index];
                 string where = ProfileShape.StepName(scenario.Id, index);
+                if (step.Skip && !profile.Modes.Any(mode => profile.ScenariosOf(mode).Contains(scenario) && ScenarioPlan.IsVisible(step, mode)))
+                    problems.Say(where, "SKIP requires a step visible in at least one scenario mode.");
                 if (step.Ask is not null && !asked.Contains(step)) problems.Say(where, "ask는 사람이 판정하는 단계에만 씁니다. 사람이 판정하려면 check에 manual을 적으세요.");
                 if (step.See is not null && !looked.Contains(step)) problems.Say(where, "see는 테스터가 판정하거나 처리하는 단계에만 씁니다.");
                 if (step.Early && !heard.Contains(step)) problems.Say(where, "early는 시험 대상이 보내는 메시지나 신호에만 적습니다.");
