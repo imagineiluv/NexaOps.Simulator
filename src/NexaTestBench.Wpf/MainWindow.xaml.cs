@@ -57,7 +57,29 @@ public partial class MainWindow : Window
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
     }
 
-    internal ProjectDialog? NextProject { get; private set; }
+    private ProjectDialog? pending;
+    internal MainWindow? Replacement { get; private set; }
+    internal BenchProject? Project { get; private set; }
+
+    internal static MainWindow PrepareProject(BenchProject? project, string home, string samples)
+    {
+        if (project != null) project = new ProjectLibrary(home).Resolve(project);
+        var model = new BenchViewModel(project?.Profiles ?? samples, project?.Data ?? home);
+        try
+        {
+            if (project != null && model.Profile == null)
+                throw new InvalidDataException("프로젝트에서 유효한 프로필을 열 수 없습니다.");
+            var window = new MainWindow(model) { Project = project };
+            if (project != null) window.Title += "  ·  " + project.Name;
+            return window;
+        }
+        catch
+        {
+            // No connection has been opened during preparation.
+            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
+    }
 
     private void ManageProjects(object sender, RoutedEventArgs e)
     {
@@ -65,7 +87,7 @@ public partial class MainWindow : Window
         var dialog = new ProjectDialog(TesterFolder.Current, Path.Combine(AppContext.BaseDirectory, "profiles"), Model)
             { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         if (dialog.ShowDialog() != true || !Model.CanChangeSelection) return;
-        NextProject = dialog;
+        pending = dialog;
         Close();
     }
 
@@ -195,12 +217,25 @@ public partial class MainWindow : Window
             if(leave && !Model.Confirm("남은 신호 확인",$"신호가 남았습니다: {Model.ResidualText}\n닫은 뒤에는 이 테스터에서 끌 수 없습니다.")) return;
             if(!Model.MayLoseUnsaved()) return;
             SavePlace();
+            if (pending != null)
+                Replacement = PrepareProject(pending.Choice, TesterFolder.Current, Path.Combine(AppContext.BaseDirectory, "profiles"));
             await Model.CloseAsync(leave);
             _closeApproved=true;
             _ = Dispatcher.BeginInvoke(new Action(Close));
         }
         catch(Exception error) {MessageBox.Show(this,error.Message,"닫지 못했습니다");}
-        finally{_closing=false; if (!_closeApproved) NextProject = null;}
+        finally
+        {
+            _closing = false;
+            pending = null;
+            if (!_closeApproved && Replacement != null)
+            {
+                await Replacement.Model.DisposeAsync();
+                Replacement._closeApproved = true;
+                Replacement.Close();
+                Replacement = null;
+            }
+        }
     }
     internal void SelectScenario()=>Tabs.SelectedIndex=1;
 

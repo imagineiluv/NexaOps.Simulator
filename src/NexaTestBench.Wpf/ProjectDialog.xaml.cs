@@ -183,30 +183,28 @@ internal partial class ProjectDialog : Window
         Status.Text = "하위 폴더 검색 중…";
         try
         {
-            var results = await Task.Run(() =>
+            var results = await Task.Run(() => library.Discover(folder, stopping.Token));
+            if (stopping.IsCancellationRequested) return;
+            if (results.Count == 0) { Status.Text = "프로젝트 파일을 찾지 못했습니다."; return; }
+            var review = new DiscoveryDialog(results) { Owner = this };
+            if (review.ShowDialog() != true) return;
+            var chosen = review.Selection;
+            if (chosen.Any(row => row.State == DiscoveryState.Relocated) &&
+                MessageBox.Show(this, "선택한 이동 후보의 기존 경로를 새 위치로 바꿀까요?",
+                    "위치 다시 지정", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            Try(() =>
             {
-                var found = new List<string>();
-                var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true,
-                    AttributesToSkip = FileAttributes.ReparsePoint };
-                foreach (var file in Directory.EnumerateFiles(folder, BenchProject.Manifest, options))
-                {
-                    if (stopping.IsCancellationRequested) break;
-                    found.Add(Path.GetDirectoryName(file)!);
-                }
-                return found;
+                library.AddSelected(chosen);
+                Query.Clear();
+                Refresh();
+                Status.Text = $"{chosen.Count}개 프로젝트를 등록했습니다.";
             });
-            if (stopping.IsCancellationRequested) { Status.Text = "검색 취소됨"; return; }
-            foreach (var path in results)
-            {
-                if (stopping.IsCancellationRequested) return;
-                if (entries.Any(x => string.Equals(x.Project.Folder, path, StringComparison.OrdinalIgnoreCase))) continue;
-                var answer = MessageBox.Show(this, path + "\n목록에 추가할까요?", "프로젝트 발견", MessageBoxButton.YesNoCancel);
-                if (answer == MessageBoxResult.Cancel) break;
-                if (answer == MessageBoxResult.Yes) Try(() => { library.Register(BenchProject.Open(path)); Refresh(); });
-            }
-            if (results.Count == 0) Status.Text = "프로젝트 파일을 찾지 못했습니다.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = ex.Message; }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { Status.Text = "검색 취소됨"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            Status.Text = ex.Message;
+        }
         finally { scan = null; FindButton.Content = "폴더에서 찾기"; }
     }
 

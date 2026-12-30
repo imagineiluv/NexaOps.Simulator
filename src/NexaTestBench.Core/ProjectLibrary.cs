@@ -90,7 +90,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
 
 public sealed record ProjectEntry(BenchProject Project, DateTimeOffset? Opened, bool Pinned);
 
-public sealed class ProjectLibrary(string dataFolder)
+public sealed partial class ProjectLibrary(string dataFolder)
 {
     private readonly string file = Path.Combine(dataFolder, "recent-projects.json");
 

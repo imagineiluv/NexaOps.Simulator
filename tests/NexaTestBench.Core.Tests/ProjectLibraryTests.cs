@@ -69,5 +69,43 @@ public sealed class ProjectLibraryTests : IDisposable
         Assert.Throws<InvalidDataException>(() => library.Resolve(b));
     }
 
+    [Fact]
+    public void DiscoverySeparatesMovedDamagedAndNewAndOnlyRegistersSelected()
+    {
+        var library = new ProjectLibrary(root);
+        var original = BenchProject.Create(root, "old", [Example]);
+        library.Register(original, opened: true, pinned: true);
+        var before = library.List().Single();
+        Directory.Move(original.Folder, Path.Combine(root, "moved"));
+        var fresh = BenchProject.Create(root, "new", [Example]);
+        var broken = BenchProject.Create(root, "broken", [Example]);
+        File.WriteAllText(Path.Combine(broken.Folder, BenchProject.Manifest), "{");
+        var rows = library.Discover(root, default);
+        Assert.Equal(3, rows.Count);
+        Assert.Single(rows, r => r.State == DiscoveryState.Review);
+        Assert.Equal(before, library.List().Single());
+        var move = Assert.Single(rows, r => r.State == DiscoveryState.Relocated);
+        library.AddSelected([move]);
+        Assert.Equal(before with { Project = move.Project! }, library.List().Single());
+        var second = library.Discover(root, default);
+        Assert.Single(second, r => r.State == DiscoveryState.Registered);
+        library.AddSelected(second.Where(r => r.State == DiscoveryState.New));
+        Assert.Equal(fresh, library.List().Last().Project);
+        Assert.Null(library.List().Last().Opened);
+    }
+
+    [Fact]
+    public void CancelAndAmbiguousCopiesLeaveLibraryUntouched()
+    {
+        var library = new ProjectLibrary(root);
+        var a = BenchProject.Create(root, "a", [Example]);
+        var b = BenchProject.Create(root, "b", [Example]);
+        var rows = library.Discover(root, default);
+        File.Copy(Path.Combine(a.Folder, BenchProject.Manifest), Path.Combine(b.Folder, BenchProject.Manifest), true);
+        Assert.Throws<InvalidDataException>(() => library.AddSelected(rows));
+        Assert.All(library.Discover(root, default), r => Assert.False(r.Selectable));
+        Assert.Throws<OperationCanceledException>(() => library.Discover(root, new CancellationToken(true)));
+        Assert.Empty(library.List());
+    }
     public void Dispose() => Directory.Delete(root, true);
 }

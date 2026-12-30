@@ -34,17 +34,16 @@ internal static class Program
         MainWindow? active = null;
         var errors = new ErrorLog(Path.Combine(home, "errors"));
 
-        void ShowBench(BenchProject? project, string? input = null)
+        void ShowBench(MainWindow window, string? input = null)
         {
-            var model = new BenchViewModel(project?.Profiles ?? samples, project?.Data ?? home);
-            var window = new MainWindow(model);
-            if (project != null) window.Title += "  ·  " + project.Name;
+            var project = window.Project;
+            var model = window.Model;
             active = window;
             application.MainWindow = window;
             window.Closed += (_, _) =>
             {
-                if (window.NextProject is { } selection)
-                    application.Dispatcher.InvokeAsync(() => ShowBench(selection.Choice));
+                if (window.Replacement is { } replacement)
+                    application.Dispatcher.InvokeAsync(() => ShowBench(replacement));
                 else application.Shutdown();
             };
             if (input != null) model.OpenDropped(input);
@@ -85,14 +84,14 @@ internal static class Program
             {
                 if (!Path.GetFileName(args[0]).Equals(BenchProject.Manifest, StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowBench(null, args[0]);
+                    ShowBench(MainWindow.PrepareProject(null, home, samples), args[0]);
                     return;
                 }
                 try
                 {
                     var project = BenchProject.Open(Path.GetDirectoryName(Path.GetFullPath(args[0]))!);
                     library.Register(project);
-                    ShowBench(project);
+                    ShowBench(MainWindow.PrepareProject(project, home, samples));
                     return;
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -102,20 +101,31 @@ internal static class Program
             }
             if (args.Length == 0 && !previousInterrupted)
             {
-                BenchProject? latest = null;
+
                 try
                 {
-                    if (library.AutoOpen && library.LastOpened() is { } last) latest = library.Resolve(last);
+                    if (library.AutoOpen && library.LastOpened() is { } last) { ShowBench(MainWindow.PrepareProject(last, home, samples)); return; }
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
                     MessageBox.Show(e.Message, "이전 프로젝트를 열지 못했습니다");
                 }
-                if (latest != null) { ShowBench(latest); return; }
+
             }
-            var dialog = new ProjectDialog(home, samples);
-            if (dialog.ShowDialog() == true) ShowBench(dialog.Choice);
-            else application.Shutdown();
+            while (true)
+            {
+                var dialog = new ProjectDialog(home, samples);
+                if (dialog.ShowDialog() != true) { application.Shutdown(); return; }
+                try
+                {
+                    ShowBench(MainWindow.PrepareProject(dialog.Choice, home, samples));
+                    return;
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    MessageBox.Show(e.Message, "프로젝트를 열지 못했습니다");
+                }
+            }
         };
         application.Run();
         if (marked)
