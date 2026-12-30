@@ -11,6 +11,19 @@ internal sealed record BoundedFlowSourceRow(int Index, string Label, string Kind
     public string Visibility => Visible ? "표시" : "숨김";
 }
 
+internal sealed record BoundedFlowOutputRow(int SourceIndex, int Occurrence, int? OutputIndex, string State, string OccurrenceId)
+{
+    public static BoundedFlowOutputRow Of(ScenarioFlowOccurrence row) =>
+        new(row.SourceIndex, row.Occurrence, row.OutputIndex, TextOf(row.Disposition), row.OccurrenceId);
+
+    public static string TextOf(ScenarioFlowDisposition disposition) => disposition switch
+    {
+        ScenarioFlowDisposition.Selected => "선택",
+        ScenarioFlowDisposition.NotSelected => "미선택",
+        _ => "숨김",
+    };
+}
+
 internal sealed record BoundedFlowMode(string Id, string Name)
 {
     public string Choice => $"{Name} ({Id})";
@@ -69,7 +82,7 @@ internal sealed class BoundedFlowDraftReview
         SourceTitle = $"{profile.Name} · {mode.Name} ({mode.Id}) · {scenario.Name} ({scenario.Id})";
         var plan = new ScenarioPlan(profile, mode, scenario);
         SourceRows = [.. Enumerable.Range(0, scenario.Steps.Count).Select(index =>
-            new BoundedFlowSourceRow(index, StepText.NameOf(scenario.Steps[index], profile), plan.KindOf(index).ToString(), plan.Visible.Contains(index)))];
+            new BoundedFlowSourceRow(index, StepText.NameOf(scenario.Steps[index], profile), StepText.ShortKindOf(plan.KindOf(index)), plan.Visible.Contains(index)))];
         Modes = [.. profile.Modes.Select(item => new BoundedFlowMode(item.Id, item.Name))];
     }
 

@@ -9,6 +9,6 @@ public partial class MainWindow
         if(!Model.CanChangeSelection||Model.Plan is not { } plan)return;
         StopPreview();
         var rehearsal=new PlanRehearsalWindow(plan){Owner=this};
-        rehearsal.MatchTheme(this);rehearsal.ShowDialog();
+        rehearsal.ShowDialog();
     }
 }

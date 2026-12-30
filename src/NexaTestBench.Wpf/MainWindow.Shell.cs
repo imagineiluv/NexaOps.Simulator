@@ -85,7 +85,7 @@ public partial class MainWindow
     }
     private void OpenNotice(object sender,RoutedEventArgs e)
     {
-        if(!string.IsNullOrWhiteSpace(Model.Notice))MessageBox.Show(this,Model.Notice,"NexaTestBench 알림",MessageBoxButton.OK,MessageBoxImage.Information);
+        if(!string.IsNullOrWhiteSpace(Model.Notice))BenchDialogs.Tell(this,"알림",Model.Notice);
     }
     private void UpdateZoomText()=>CanvasZoomText.Text=$"{ScenarioCanvas.Zoom:P0}";
     private void CanvasResetLayout(object sender,RoutedEventArgs e){_canvasPlan=null;RefreshCanvas();}

@@ -26,7 +26,7 @@ draft or occurrence list.
 
 Inspect result.IsSuccess, result.Diagnostics and result.RequiresReview. The
 DraftJson is an unsent local draft; the UI must show its selected mode/scenario,
-original indexes, repeated occurrences and explicit NotSelected alternatives,
+original indexes, repeated occurrences and explicit 미선택 (not selected) alternatives,
 and ask for normal run initiation. No auto-execution. It can be opened by the
 same ProfileFile and ProfileDraft APIs and converted to a canonical Framework
 definition by ScenarioWorkflowCompiler.Compile. The generated profile has a

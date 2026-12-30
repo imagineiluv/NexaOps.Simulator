@@ -38,30 +38,30 @@ public static class ScenarioFlowDraftCompiler
         string revision = request.ProfileJson is { Length: <= MaximumProfileBytes } sourceText && Encoding.UTF8.GetByteCount(sourceText) <= MaximumProfileBytes ? Hash(sourceText) : string.Empty;
         ScenarioFlowDraftResult Refuse(string reason) => new(null, revision, request.ScenarioId, [], [reason]);
         if (revision.Length == 0)
-            return Refuse("FLOW profile exceeds the bounded input size.");
+            return Refuse("프로필 크기 제한 초과");
         if (request.Repeats is null || request.Branches is null ||
             request.Repeats.Count + request.Branches.Count is 0 or > MaximumSteps)
-            return Refuse("FLOW requires a bounded nonempty list of repeat/branch declarations.");
+            return Refuse($"반복이나 분기 블록 필요 (1~{MaximumSteps}개)");
         ProfileReadResult read = ProfileFile.Read(request.ProfileJson);
         if (read.Profile is not Profile profile)
             return new(null, revision, request.ScenarioId, [], read.Problems);
-        if (profile.FlowLocalOnly) return Refuse("FLOW requires the original source profile, not an already expanded draft.");
+        if (profile.FlowLocalOnly) return Refuse("이미 펼친 초안은 사용 불가. 원본 프로필 필요");
         TestMode? mode = profile.Modes.SingleOrDefault(item => item.Id == request.ModeId);
         Scenario? scenario = mode is null ? null : profile.ScenariosOf(mode).SingleOrDefault(item => item.Id == request.ScenarioId);
-        if (mode is null || scenario is null) return Refuse("FLOW mode/scenario must match the exact source profile.");
+        if (mode is null || scenario is null) return Refuse("시험 방식이나 시나리오가 원본 프로필과 다름");
         if (mode.RawCaution?.ValueKind != JsonValueKind.False || scenario.Fresh || scenario.Replay || profile.SafetyOn.Count != 0)
-            return Refuse("FLOW forbids caution, fresh, replay and safety-interlocked scenarios.");
+            return Refuse("주의 확인(caution), 연결 초기화(fresh), 로그 재생, 안전 연동이 있는 시나리오는 분기와 반복 불가");
         var plan = new ScenarioPlan(profile, mode, scenario);
-        if (scenario.Steps.Count > MaximumSteps) return Refuse("FLOW source scenario exceeds the step bound.");
+        if (scenario.Steps.Count > MaximumSteps) return Refuse($"원본 단계 수 제한({MaximumSteps}개) 초과");
         if (LinkSetup.For(profile, mode).Any(link => link.Role != LinkRole.None && link.Host != LinkSetup.ThisComputer))
-            return Refuse("FLOW accepts only literal 127.0.0.1 endpoints in the selected source mode.");
-        if (plan.Visible.Any(i => scenario.Steps[i].Skip)) return Refuse("FLOW cannot transform an already skipped scenario.");
+            return Refuse("이 PC(127.0.0.1)에만 연결하는 시험 방식 필요");
+        if (plan.Visible.Any(i => scenario.Steps[i].Skip)) return Refuse("SKIP 단계가 있는 시나리오는 분기와 반복 불가");
 
         var operations = new List<Operation>();
         foreach (ScenarioRepeatBlock block in request.Repeats)
         {
             if (block is null || block.RepeatCount is < 2 or > MaximumRepeat)
-                return Refuse("FLOW repeatCount must be between 2 and 8 (not automatic retries).");
+                return Refuse($"반복 횟수는 2~{MaximumRepeat}회 (자동 재시도 아님)");
             operations.Add(new(block.StartIndex, block.Count, block.RepeatCount, null));
         }
         foreach (ScenarioModeBranchBlock branch in request.Branches)
@@ -69,7 +69,7 @@ public static class ScenarioFlowDraftCompiler
             if (branch is null || branch.ThenCount < 1 || branch.ElseCount < 1 ||
                 (long)branch.ThenCount + branch.ElseCount > MaximumSteps ||
                 !profile.Modes.Any(item => item.Id == branch.ModeEquals))
-                return Refuse("FLOW requires two explicit nonempty alternatives and an exact existing mode ID.");
+                return Refuse("then과 else 단계 각각 1개 이상, 프로필에 있는 시험 방식 ID 필요");
             operations.Add(new(branch.StartIndex, branch.ThenCount + branch.ElseCount, 1, branch));
         }
         operations.Sort((a, b) => a.Start.CompareTo(b.Start));
@@ -77,10 +77,10 @@ public static class ScenarioFlowDraftCompiler
         foreach (Operation op in operations)
         {
             if (op.Start < priorEnd || op.Count < 1 || (long)op.Start + op.Count > scenario.Steps.Count)
-                return Refuse("FLOW block indexes are invalid or overlap.");
+                return Refuse("블록 범위가 잘못되었거나 서로 겹침");
             priorEnd = op.Start + op.Count;
             if (Enumerable.Range(op.Start, op.Count).Any(i => !plan.Visible.Contains(i)))
-                return Refuse("FLOW blocks cannot contain mode-hidden source rows.");
+                return Refuse("이 시험 방식에서 숨긴 단계는 블록에 포함 불가");
             string? problem = ValidateBlock(plan, op);
             if (problem is not null) return Refuse(problem);
         }
@@ -114,10 +114,10 @@ public static class ScenarioFlowDraftCompiler
             else
                 for (int repeat = 1; repeat <= op.Repeat; repeat++)
                     for (int j = 0; j < op.Count; j++) emitted.Add((i + j, repeat));
-            if (emitted.Count > MaximumSteps) return Refuse("FLOW expansion exceeds 256 steps.");
+            if (emitted.Count > MaximumSteps) return Refuse($"펼친 단계 수 제한({MaximumSteps}개) 초과");
             i += op.Count;
         }
-        if (emitted.Count > MaximumSteps) return Refuse("FLOW expansion exceeds 256 steps.");
+        if (emitted.Count > MaximumSteps) return Refuse($"펼친 단계 수 제한({MaximumSteps}개) 초과");
         var unique = emitted.Select((item, index) => (item.Source, index))
             .GroupBy(item => item.Source).ToDictionary(group => group.Key, group => group.Select(item => item.index).ToArray());
 
@@ -139,7 +139,7 @@ public static class ScenarioFlowDraftCompiler
             if (scenario.Steps[source].Since is double since)
             {
                 if (!unique.TryGetValue((int)since, out int[]? anchors) || anchors.Length != 1)
-                    return Refuse("FLOW cannot rebind a missing or repeated since anchor.");
+                    return Refuse("since 기준 단계가 없거나 반복됨");
                 step["since"] = anchors[0];
             }
             string origin = $"flow:{revision}:{Id(source, occurrence)}";
@@ -156,7 +156,7 @@ public static class ScenarioFlowDraftCompiler
                 int from = timer[1]!.GetValue<int>(), to = timer[2]!.GetValue<int>();
                 if (!unique.TryGetValue(from, out int[]? starts) || starts.Length != 1 ||
                     !unique.TryGetValue(to, out int[]? ends) || ends.Length != 1)
-                    return Refuse("FLOW cannot rebind hidden, omitted or repeated timer anchors.");
+                    return Refuse("타이머의 시작이나 끝 단계가 숨겨졌거나 빠졌거나 반복됨");
                 timer[1] = starts[0]; timer[2] = ends[0];
             }
 
@@ -184,13 +184,13 @@ public static class ScenarioFlowDraftCompiler
             foreach (JsonNode? node in links) Normalize(node!.AsObject(), mode.Id);
 
         string draft = root.ToJsonString();
-        if (Encoding.UTF8.GetByteCount(draft) > MaximumProfileBytes) return Refuse("FLOW expanded profile exceeds the output size bound.");
+        if (Encoding.UTF8.GetByteCount(draft) > MaximumProfileBytes) return Refuse("펼친 프로필의 크기 제한 초과");
         ProfileReadResult validated = ProfileFile.Read(draft);
         if (validated.Profile is not Profile generated)
-            return new(null, revision, scenario.Id, [], validated.Problems.Select(problem => "FLOW generated profile: " + problem).ToArray());
+            return new(null, revision, scenario.Id, [], validated.Problems.Select(problem => "펼친 프로필: " + problem).ToArray());
         var generatedPlan = new ScenarioPlan(generated, generated.Modes[0], generated.Scenarios[0]);
         if (!plan.Links.Select(link => link.Id).SequenceEqual(generatedPlan.Links.Select(link => link.Id)))
-            return Refuse("FLOW cannot change the required link set.");
+            return Refuse("필요한 연결이 원본과 달라짐");
         return new(draft, revision, scenario.Id, manifest, []);
 
         string Id(int source, int occurrence) => $"step-{source}-occ-{occurrence}";
@@ -203,11 +203,11 @@ public static class ScenarioFlowDraftCompiler
         double time = scenario.Steps[op.Start].Time;
         int previous = plan.Visible.Where(i => i < op.Start).DefaultIfEmpty(-1).Last();
         if (previous < 0 ? time != 0 : scenario.Steps[previous].Time != time || scenario.Steps[previous].Wait || scenario.Steps[previous].Do is not null)
-            return "FLOW blocks cannot change pacing or inherit a pending manual action.";
+            return "블록은 단계 시각을 바꾸거나 앞 단계의 대기와 작업을 이어받을 수 없음";
         if (scenario.Timers.Any(timer => timer.From <= end && timer.To >= op.Start) ||
             scenario.Steps.Any(step => step.Since is double since && since >= op.Start && since <= end) ||
             plan.Visible.Where(i => i > end).Take(1).Any(i => scenario.Steps[i].Limit is not null))
-            return "FLOW blocks cannot lie within a timer or alter since/implicit limit anchors.";
+            return "타이머 구간의 단계와 since나 제한 시간의 기준이 되는 단계는 블록에 포함 불가";
         bool connected = plan.Links.Count != 0;
         for (int i = op.Start; i <= end; i++)
         {
@@ -217,15 +217,15 @@ public static class ScenarioFlowDraftCompiler
             bool observation = !connected && op.Branch is null && plan.KindOf(i) == StepKind.Manual &&
                 (step.Ask is not null || step.Expect is not null);
             if ((!info && !observation) || !NoEffects(step) || step.Time != time)
-                return "FLOW only supports zero-gap informational blocks, or repeated manual observation blocks in linkless scenarios; no protocol/action/PLC cached-read repetition or conditional criteria.";
+                return "시간 간격이 없는 정보 단계만 가능. 연결이 없는 시나리오는 수동 확인 단계의 반복도 가능. 통신, 작업, PLC 읽기, 조건 판정은 분기와 반복 불가";
         }
         if (connected)
         {
             // No insertion before remaining protocol actions or criteria. A connected flow can only transform a terminal informational suffix.
             if (plan.Visible.Where(i => i > end).Any(i => plan.KindOf(i) != StepKind.None || !NoEffects(scenario.Steps[i])))
-                return "FLOW connected transformations must be a terminal informational suffix.";
+                return "연결이 있는 시나리오는 끝에 이어진 정보 단계만 가능";
             if (!ClosedProtocolPairs(plan, op.Start))
-                return "FLOW cannot transform a connected scenario containing an unmatched protocol primary/reply.";
+                return "짝이 맞지 않는 통신 요청이나 응답이 있는 시나리오는 분기와 반복 불가";
         }
         return null;
     }

@@ -41,9 +41,6 @@ public partial class MainWindow
         try
         {
             var dialog = new BoundedFlowDraftWindow(source.Profile.Written, mode.Id, scenario.Id, Current) { Owner = this };
-            BenchTheme.Apply(dialog, _dark);
-            dialog.SetResourceReference(BackgroundProperty, "Surface");
-            dialog.SetResourceReference(ForegroundProperty, "Text");
             if (dialog.ShowDialog() != true || dialog.AcceptedPreview is not { } accepted) return;
             if (!StringComparer.Ordinal.Equals(Current(), source.Profile.Written))
             { Model.ShowNotice("원본이 변경되었습니다. 다시 미리보기 하세요."); return; }

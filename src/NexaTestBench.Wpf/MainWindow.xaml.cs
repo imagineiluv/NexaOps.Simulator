@@ -187,7 +187,7 @@ public partial class MainWindow : Window
             _closeApproved=true;
             _ = Dispatcher.BeginInvoke(new Action(Close));
         }
-        catch(Exception error) {MessageBox.Show(this,error.Message,"닫지 못했습니다");}
+        catch(Exception error) {BenchDialogs.Tell(this,"창을 닫지 못함",error.Message,VisualTone.Danger);}
         finally{_closing=false;}
     }
     internal void SelectScenario()=>Tabs.SelectedIndex=1;

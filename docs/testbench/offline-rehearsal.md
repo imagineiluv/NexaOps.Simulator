@@ -11,7 +11,8 @@ workflow draft can be rehearsed without saving or loading it into TestBench.
   Continuing from a breakpoint proceeds to the next row, not the same mark.
 - F10 advances exactly one visible planned row; Shift+F10 goes backwards.
   Shift+F5 pauses the UI preview. Reset returns to before the first planned
-  row without losing in-memory breakpoints. Clear breakpoints removes them.
+  row without losing in-memory breakpoints. Clear breakpoints removes them. Esc closes the
+  window.
 - The detail pane shows the selected row's planned message content, PLC
   signal/value, expected condition, timing limit and original plan JSON.
   These are **not** observed values or step outcomes.

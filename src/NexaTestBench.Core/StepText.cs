@@ -24,6 +24,17 @@ public static class StepText
         _ => step.Do?.For(mode) is not null ? "작업을 기다림 · 판정하지 않음" : "흐름만 표시 · 판정하지 않음",
     };
 
+    /// <summary>표의 좁은 칸에 적는 짧은 말.</summary>
+    public static string ShortKindOf(StepKind kind) => kind switch
+    {
+        StepKind.Auto => "자동 판정",
+        StepKind.Manual => "사람 판정",
+        StepKind.Send => "송신",
+        StepKind.Self => "처리",
+        StepKind.Wait => "대기",
+        _ => "표시만",
+    };
+
     public static string Of(RunVerdict verdict) => verdict switch
     {
         RunVerdict.Pass => "OK",

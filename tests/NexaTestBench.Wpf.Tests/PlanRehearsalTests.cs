@@ -54,7 +54,7 @@ public sealed class PlanRehearsalTests
     {
         var window=new PlanRehearsalWindow(Plan());
         var rehearsal=window.Rehearsal;
-        Assert.Contains("OFFLINE",window.Title,StringComparison.Ordinal);
+        Assert.Contains("오프라인",window.Title,StringComparison.Ordinal);
         var commands=window.InputBindings.OfType<KeyBinding>().ToArray();
         void Key(Key key)=>commands.Single(binding=>binding.Key==key&&binding.Modifiers==ModifierKeys.None).Command.Execute(null);
         Key(System.Windows.Input.Key.F10);Assert.Equal(0,rehearsal.Position);
