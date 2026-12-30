@@ -118,7 +118,7 @@
                   <TextBox x:Name="ScenarioSearch" nexa:Appearance.Placeholder="이름 또는 ID" AutomationProperties.Name="시나리오 찾기" KeyDown="ScenarioSearchKey" ToolTip="이름이나 ID로 찾기. 배치 범위는 그대로"/>
                 </DockPanel>
                 <DockPanel x:Name="SkipRow" Margin="2,0,0,4" Visibility="{Binding HasScenarioSkips,Converter={StaticResource ShowIfTrue}}">
-                  <nexa:ButtonWidget DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Close}" MinHeight="24" MinWidth="24" Margin="0" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" AutomationProperties.Name="배치 제외 모두 해제" ToolTip="배치 제외 모두 해제"/>
+                  <nexa:ButtonWidget DockPanel.Dock="Right" FillMode="Flat" Icon="{x:Static nexa:Icons.Close}" MinHeight="24" MinWidth="24" Margin="0" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" AutomationProperties.Name="SKIP 모두 해제" ToolTip="SKIP 모두 해제"/>
                   <TextBlock Text="{Binding SkipSummary}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" ToolTip="{Binding SkipSummary}" VerticalAlignment="Center"/>
                 </DockPanel>
               </StackPanel>
@@ -140,14 +140,15 @@
                 </ListBox.GroupStyle>
                 <ListBox.ItemTemplate><DataTemplate>
                   <StackPanel ToolTip="{Binding Name}">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="CardName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
                     <DockPanel Margin="0,2,0,0">
-                      <CheckBox DockPanel.Dock="Right" MinHeight="20" Content="배치 제외" Tag="{Binding Id}" Click="ToggleBatchSkip" FontSize="10" ToolTip="그룹 전체, 이어서, 반복 시험에서 제외. 개별 시험은 가능">
-                        <CheckBox.IsChecked><MultiBinding Converter="{StaticResource ScenarioSkipped}" Mode="OneWay"><Binding Path="Id"/><Binding Path="DataContext.SkippedScenarioIds" RelativeSource="{RelativeSource AncestorType=ListBox}"/></MultiBinding></CheckBox.IsChecked>
-                      </CheckBox>
+                      <local:SkipToggle x:Name="Skip" DockPanel.Dock="Right" Tag="{Binding Id}" Click="ToggleBatchSkip" AutomationProperties.Name="{Binding Name,StringFormat={}{0} SKIP}" ToolTip="그룹 전체, 이어서, 반복 시험에서 건너뜀. 개별 시험은 가능">
+                        <local:SkipToggle.IsChecked><MultiBinding Converter="{StaticResource ScenarioSkipped}" Mode="OneWay"><Binding Path="Id"/><Binding Path="DataContext.SkippedScenarioIds" RelativeSource="{RelativeSource AncestorType=ListBox}"/></MultiBinding></local:SkipToggle.IsChecked>
+                      </local:SkipToggle>
                       <TextBlock Text="{Binding Id}" Foreground="{DynamicResource Nx.TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </DockPanel>
                   </StackPanel>
+                  <DataTemplate.Triggers><DataTrigger Binding="{Binding IsChecked,ElementName=Skip}" Value="True"><Setter TargetName="CardName" Property="TextDecorations" Value="Strikethrough"/><Setter TargetName="CardName" Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/></DataTrigger></DataTemplate.Triggers>
                 </DataTemplate></ListBox.ItemTemplate>
               </ListBox>
             </DockPanel>

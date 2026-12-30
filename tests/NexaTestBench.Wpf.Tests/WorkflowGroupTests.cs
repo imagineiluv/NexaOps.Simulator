@@ -168,21 +168,34 @@ public sealed class WorkflowGroupTests
         var list=Visuals(panel).OfType<ListBox>().Single(box=>box.Items.Count==3&&box.Items[0] is Scenario);
         list.ScrollIntoView(list.Items[1]);list.UpdateLayout();
         var container=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1)!;
-        var check=Visuals(container).OfType<CheckBox>().Single(c=>Equals(c.Content,"배치 제외"));
-        Assert.Equal("A2",check.Tag);
-        check.SetCurrentValue(CheckBox.IsCheckedProperty,true);
+        var check=Visuals(container).OfType<SkipToggle>().Single();
+        Assert.Equal("A2",check.Tag);Assert.EndsWith(" SKIP",AutomationProperties.GetName(check));
+        Assert.Contains(Visuals(check).OfType<TextBlock>(),text=>text.Text=="SKIP");
+        var name=Visuals(container).OfType<TextBlock>().First(text=>text.Text==((Scenario)list.Items[1]).Name);Assert.Empty(name.TextDecorations);
+        check.SetCurrentValue(SkipToggle.IsCheckedProperty,true);
         check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Assert.True(model.IsScenarioSkipped("A2"));Assert.Equal(0,fixture.Opened);Assert.Null(model.Record);
-        var capture=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_GROUP_CAPTURE_DIR");
-        if(!string.IsNullOrWhiteSpace(capture))
+        // 건너뛰는 시나리오는 이름에도 줄이 그어져, 단추를 보지 않아도 갈린다.
+        panel.UpdateLayout();Assert.Equal(TextDecorations.Strikethrough,name.TextDecorations);
+        foreach(bool dark in new[]{false,true})
         {
-            Directory.CreateDirectory(capture);panel.UpdateLayout();
-            var bitmap=new RenderTargetBitmap(1350,820,96,96,PixelFormats.Pbgra32);bitmap.Render(panel);
-            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var output=File.Create(Path.Combine(capture,"workflow-groups-96dpi.png"));encoder.Save(output);Assert.True(output.Length>1000);
+            BenchTheme.Apply(window,dark);panel.UpdateLayout();
+            var label=Visuals(check).OfType<TextBlock>().Single();var badge=Visuals(check).OfType<Border>().First();
+            Assert.True(ChartColorTests.Contrast(((SolidColorBrush)label.Foreground).Color,((SolidColorBrush)badge.Background).Color)>=4.5,$"{(dark?"어두운":"밝은")} 화면의 SKIP 배지");
+            Capture(panel,$"workflow-skip-{(dark?"dark":"light")}");
         }
+        Assert.Equal("SKIP 1개 (이 그룹 1개)",model.SkipSummary);
         window.Close();
     });
+    private static void Capture(FrameworkElement panel,string name)
+    {
+        var folder=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_GROUP_CAPTURE_DIR");
+        if(string.IsNullOrWhiteSpace(folder))return;
+        Directory.CreateDirectory(folder);
+        var bitmap=new RenderTargetBitmap((int)panel.ActualWidth*2,(int)panel.ActualHeight*2,192,192,PixelFormats.Pbgra32);bitmap.Render(panel);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output=File.Create(Path.Combine(folder,name+".png"));encoder.Save(output);Assert.True(output.Length>1000);
+    }
     private static IEnumerable<DependencyObject> Visuals(DependencyObject source)
     {
         yield return source;
