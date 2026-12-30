@@ -11,8 +11,9 @@ namespace NexaTestBench.Wpf;
 
 internal sealed class LogInput : StackPanel
 {
+    private const string Empty="파일이나 폴더를 고르거나 여기에 끌어 놓기";
     private string[] _paths=[];
-    private readonly TextBlock _path=BenchDialogs.Muted("선택한 로그 없음");
+    private readonly TextBlock _path=BenchDialogs.Muted(Empty);
     private readonly TextBox _since=TimeBox("시작","처음부터"),_until=TimeBox("종료","끝까지");
     internal TextBox SinceBox=>_since;
     public LogInput(string title)
@@ -25,8 +26,36 @@ internal sealed class LogInput : StackPanel
         folder.Click+=(_,_)=>{var dialog=new OpenFolderDialog();if(dialog.ShowDialog(Window.GetWindow(this))==true)SetPaths([dialog.FolderName]);};
         pick.Children.Add(files);pick.Children.Add(folder);Children.Add(pick);Children.Add(_path);
         var times=new WrapPanel{Margin=new Thickness(3,0,3,8)};
-        times.Children.Add(new TextBlock{Text="시작",Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center});times.Children.Add(_since);
-        times.Children.Add(new TextBlock{Text="종료",Margin=new Thickness(12,0,6,0),VerticalAlignment=VerticalAlignment.Center});times.Children.Add(_until);Children.Add(times);
+        // 이름과 칸을 묶어 두어, 좁은 창에서 줄이 바뀌어도 떨어지지 않는다.
+        foreach(var (text,box) in new[]{("시작",_since),("종료",_until)})
+        {
+            var pair=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,12,4)};
+            pair.Children.Add(new TextBlock{Text=text,Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center});pair.Children.Add(box);times.Children.Add(pair);
+        }
+        Children.Add(times);
+        // 투명한 바탕이 있어야 글자 사이의 빈자리에서도 끌어 놓기를 받는다. 시각 칸이 먼저 거절하지 않게 미리 받는다.
+        AllowDrop=true;Background=System.Windows.Media.Brushes.Transparent;
+        PreviewDragEnter+=Over;PreviewDragOver+=Over;
+        PreviewDragLeave+=(_,_)=>Background=System.Windows.Media.Brushes.Transparent;
+        PreviewDrop+=(_,e)=>
+        {
+            Background=System.Windows.Media.Brushes.Transparent;
+            if(!TakeDrop(e.Data))return;
+            e.Handled=true;
+        };
+    }
+
+    private void Over(object sender,DragEventArgs e)
+    {
+        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        e.Effects=DragDropEffects.Copy;e.Handled=true;SetResourceReference(BackgroundProperty,"Nx.AccentSoft");
+    }
+
+    /// <summary>끌어 놓은 파일과 폴더를 고른 것으로 한다. 파일이 아니면 받지 않는다.</summary>
+    internal bool TakeDrop(IDataObject data)
+    {
+        if(data.GetData(DataFormats.FileDrop) is not string[] { Length:>0 } paths)return false;
+        SetPaths(paths);return true;
     }
     private static TextBox TimeBox(string name,string whenEmpty)
     {
@@ -35,12 +64,29 @@ internal sealed class LogInput : StackPanel
         return box;
     }
     public event Action? Changed;
-    internal void SetPaths(string[] paths){_paths=paths;_path.Text=paths.Length==0?"선택한 로그 없음":string.Join("\n",paths);Changed?.Invoke();}
+    internal void SetPaths(string[] paths){_paths=paths;_path.Text=paths.Length==0?Empty:string.Join("\n",paths);Changed?.Invoke();}
     public TraceSide Value=>new(_paths,_since.Text,_until.Text);
+}
+
+/// <summary>비교 표의 한 줄. 판정은 색 있는 배지로 보인다.</summary>
+internal sealed record CompareRow(TraceVerdict Verdict,string At,string Text,string Place)
+{
+    public string VerdictText=>TraceText.NameOf(Verdict);
+    public VisualTone Tone=>ToneOf(Verdict);
+    public static VisualTone ToneOf(TraceVerdict verdict)=>verdict switch
+    {
+        TraceVerdict.Different=>VisualTone.Danger,TraceVerdict.Unknown or TraceVerdict.Caution=>VisualTone.Warning,TraceVerdict.Same=>VisualTone.Success,_=>VisualTone.Neutral,
+    };
 }
 
 internal sealed class TraceCompareWindow : Window
 {
+    private sealed record Choice(TraceVerdict? Verdict,string Text){public override string ToString()=>Text;}
+
+    private readonly ComboBox _show=new(){MinWidth=160};
+    private readonly DockPanel _filter=new(){Margin=new Thickness(0,0,0,6),Visibility=Visibility.Collapsed,LastChildFill=false};
+    private readonly StatusBadgeWidget _verdict=new(){Visibility=Visibility.Collapsed,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,8,0)};
+    private CompareRow[] _rows=[];
     private readonly LogInput _before=new("기준 로그"),_after=new("시험 로그");
     private readonly TextBlock _note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(3),VerticalAlignment=VerticalAlignment.Center};
     private readonly DataGrid _grid=new(){IsReadOnly=true,AutoGenerateColumns=false,EnableRowVirtualization=true};
@@ -57,8 +103,13 @@ internal sealed class TraceCompareWindow : Window
         DockPanel.SetDock(inputs,Dock.Top);root.Children.Add(inputs);
         var bottom=new DockPanel{Margin=new Thickness(0,10,0,0)};
         foreach(var button in new[]{_compare,_save}){DockPanel.SetDock(button,Dock.Right);bottom.Children.Add(button);}
-        bottom.Children.Add(_note);DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
-        foreach(var (label,binding,width) in new[]{("판정","Verdict",105.0),("시각","At",160.0),("내용","Text",450.0),("위치","Place",220.0)})
+        bottom.Children.Add(_verdict);bottom.Children.Add(_note);DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
+        _filter.Children.Add(new TextBlock{Text="판정",Margin=new Thickness(3,0,0,0),VerticalAlignment=VerticalAlignment.Center});_filter.Children.Add(_show);
+        System.Windows.Automation.AutomationProperties.SetName(_show,"보일 판정");
+        _show.SelectionChanged+=(_,_)=>_grid.ItemsSource=_show.SelectedItem is Choice { Verdict:{ } only }?_rows.Where(row=>row.Verdict==only).ToArray():_rows;
+        DockPanel.SetDock(_filter,Dock.Top);root.Children.Add(_filter);
+        _grid.Columns.Add(new TableStatusColumn{Header="판정",Binding=new System.Windows.Data.Binding(nameof(CompareRow.VerdictText)),ToneBinding=new System.Windows.Data.Binding(nameof(CompareRow.Tone)),Width=115});
+        foreach(var (label,binding,width) in new[]{("시각","At",160.0),("내용","Text",450.0),("위치","Place",220.0)})
             _grid.Columns.Add(new DataGridTextColumn{Header=label,Binding=new System.Windows.Data.Binding(binding),Width=width});
         _grid.Columns[2].Width=new DataGridLength(1,DataGridLengthUnitType.Star);_grid.Columns[2].MinWidth=240;
         root.Children.Add(_grid);Content=root;
@@ -67,13 +118,15 @@ internal sealed class TraceCompareWindow : Window
         _compare.Click+=async (_,_)=>{
             var before=_before.Value;var after=_after.Value;
             if(before.Places.Count==0||after.Places.Count==0){_note.Text="기준 로그와 시험 로그 모두 필요";return;}
-            _compare.IsLoading=true;_compare.IsEnabled=_save.IsEnabled=false;_note.Text="로그 읽는 중";
+            _compare.IsLoading=true;_compare.IsEnabled=_save.IsEnabled=false;_note.Text="로그 읽는 중";_verdict.Visibility=Visibility.Collapsed;
             var compared=await Task.Run(()=>TraceSide.Compare(profile,mode,before,after,DateTimeOffset.Now,TimeZoneInfo.Local));
             if(_closed)return;
             _compare.IsLoading=false;_compare.IsEnabled=true;_result=compared.Result;
-            if(_result is null){_note.Text=compared.Problem;_grid.ItemsSource=null;return;}
-            _grid.ItemsSource=TraceReport.Table(_result,TimeZoneInfo.Local).ToArray();
-            _note.Text=TraceReport.Summary(_result)+" "+TraceReport.NotCompared(_result);_save.IsEnabled=true;
+            Present([.. _result is null?[]:TraceReport.Table(_result,TimeZoneInfo.Local).Select(line=>new CompareRow(line.Verdict,line.At,line.Text,line.Place))]);
+            if(_result is null){_note.Text=compared.Problem;return;}
+            _verdict.Text=TraceText.NameOf(_result.Verdict);_verdict.Tone=CompareRow.ToneOf(_result.Verdict);_verdict.Visibility=Visibility.Visible;
+            // 전체 판정은 배지에 있으므로 요약에서는 앞의 판정 이름을 뺀다.
+            _note.Text=TraceReport.Summary(_result)[(_verdict.Text.Length+2)..]+" "+TraceReport.NotCompared(_result);_save.IsEnabled=true;
         };
         _save.Click+=(_,_)=>{
             if(_result is null)return;
@@ -82,5 +135,21 @@ internal sealed class TraceCompareWindow : Window
                 try{File.WriteAllText(dialog.FileName,TraceReport.Html(_result,profile.Name,TimeZoneInfo.Local,DateTimeOffset.Now));}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){_note.Text=error.Message;}
         };
+    }
+
+    internal LogInput Before=>_before;
+    internal LogInput After=>_after;
+    internal ButtonWidget CompareButton=>_compare;
+    internal ComboBox ShownVerdict=>_show;
+    internal DataGrid Table=>_grid;
+
+    /// <summary>표를 채우고, 나온 판정만 심한 것부터 고를 수 있게 한다.</summary>
+    private void Present(CompareRow[] rows)
+    {
+        _rows=rows;
+        _show.ItemsSource=new[]{new Choice(null,$"모두 {rows.Length:N0}건")}.Concat(rows.GroupBy(row=>row.Verdict).OrderByDescending(group=>group.Key)
+            .Select(group=>new Choice(group.Key,$"{TraceText.NameOf(group.Key)} {group.Count():N0}건"))).ToArray();
+        _show.SelectedIndex=0;_grid.ItemsSource=rows;
+        _filter.Visibility=rows.Length>0?Visibility.Visible:Visibility.Collapsed;
     }
 }
