@@ -31,6 +31,8 @@ internal partial class ProjectDialog : Window
         BenchTheme.Apply(this, false);
         Closed += (_, _) => scan?.Cancel();
         Loaded += (_, _) => Query.Focus();
+        foreach (var template in Enum.GetValues<LabelTemplate>())
+            QuickButton(LabelProject.Title(template), () => Create([], template: template));
         if (Directory.Exists(samples))
             foreach (var path in ProfileFile.BundledPaths(samples))
             {
@@ -215,12 +217,12 @@ internal partial class ProjectDialog : Window
         Refresh();
     });
 
-    private void Create(IEnumerable<string> paths, string? source = null)
+    private void Create(IEnumerable<string> paths, string? source = null, LabelTemplate? template = null)
     {
         string? links = source == null ? null : Path.Combine(source, "links.json");
         var input = AskName("", Path.Combine(home, "Projects"), File.Exists(links));
         if (input == null) return;
-        var project = BenchProject.Create(input.Value.Parent, input.Value.Name, paths, input.Value.Copy ? links : null);
+        var project = BenchProject.Create(input.Value.Parent, input.Value.Name, paths, input.Value.Copy ? links : null, template);
         Choose(project);
     }
 

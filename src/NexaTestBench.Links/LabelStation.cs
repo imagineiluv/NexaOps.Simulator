@@ -23,6 +23,7 @@ public sealed class LabelStation
     public event Action<LabelEvent>? Changed;
     public int Remaining { get { lock (_gate) return _remaining; } }
     public ReadMode Mode { get; set; }
+    public string? Misread { get; set; }
     public string Trigger { get; init; } = "||>TRIGGER ON";
     public string NoRead { get; init; } = "NO READ";
     public string? FixedResponse { get; init; }
@@ -130,6 +131,7 @@ public sealed class LabelStation
                 return;
             }
             string? code = mode == ReadMode.Normal ? FixedResponse ?? label?.Code : null;
+            if (code != null) code = Misread ?? code;
             try { await send(code ?? NoRead).ConfigureAwait(false); }
             catch
             {

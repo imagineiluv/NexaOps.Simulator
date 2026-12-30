@@ -36,6 +36,9 @@ public partial class MainWindow : Window
         _dark=_memory.Dark;ApplyTheme();
         InitializeSharedCanvas();
         InitializeShell();
+        void ShowLabelStart() => LabelStart.Visibility = Model.Scenario?.Id == "label-test" ? Visibility.Visible : Visibility.Collapsed;
+        ShowLabelStart();
+        Model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchViewModel.Scenario)) ShowLabelStart(); };
         Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};

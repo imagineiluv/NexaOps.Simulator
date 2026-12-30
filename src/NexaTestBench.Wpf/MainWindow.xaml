@@ -87,6 +87,7 @@
           <Border Style="{DynamicResource Nx.SideColumn}" Padding="13,10,11,8">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top">
+                <nexa:ButtonWidget x:Name="LabelStart" Content="라벨 시험 시작" Click="StartLabelTrial" IsEnabled="{Binding CanChangeSelection}" Visibility="Collapsed"/>
                 <TextBlock Text="시험 방식" FontWeight="SemiBold" Margin="1,0,0,4"/>
                 <ComboBox IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" DisplayMemberPath="Name" AutomationProperties.Name="시험 방식" Margin="0,0,0,6" ToolTip="{Binding Mode.Note}"/>
                 <DockPanel Margin="0,3,0,3">

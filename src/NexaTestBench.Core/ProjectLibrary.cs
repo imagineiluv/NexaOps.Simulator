@@ -37,7 +37,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         return project;
     }
 
-    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null)
+    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null)
     {
         name = ValidName(name);
         parent = Path.GetFullPath(parent);
@@ -50,6 +50,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         {
             Directory.CreateDirectory(draft.Profiles);
             Directory.CreateDirectory(draft.Data);
+            if (template.HasValue) LabelProject.Write(draft.Profiles, template.Value);
             foreach (string path in profiles)
                 File.Copy(path, Path.Combine(draft.Profiles, Path.GetFileName(path)));
             if (links != null) File.Copy(links, Path.Combine(draft.Data, "links.json"));

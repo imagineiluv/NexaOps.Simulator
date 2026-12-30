@@ -27,4 +27,5 @@
     <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup><PackageReference Include="ZXing.Net" Version="0.16.11" /></ItemGroup>
 </Project>
