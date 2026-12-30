@@ -133,7 +133,7 @@ namespace NexaEmulator.Tests
                 Assert.Equal(Visibility.Collapsed, grid.Columns[1].Visibility);
 
                 grid.Columns[2].Width = 300;
-                items[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                items[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Assert.Equal(120, grid.Columns[2].Width.Value);
             });
         }
