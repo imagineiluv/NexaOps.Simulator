@@ -293,6 +293,36 @@ public sealed class ResultViewTests
     });
 
     [Fact]
+    public void An_import_tells_which_traffic_file_was_not_copied() => RunWindow.On(Equipment, "S02-1", stage =>
+    {
+        MainWindow window = stage.Window;
+        Fail(stage);
+        RunSession here = Assert.Single(window.Book.Sessions);
+        var other = new RunBook(Directory.CreateTempSubdirectory("scenario-other-").FullName);
+        RunSession made = other.Start(here.Profile, here.Mode, here.CreatedAt.AddYears(-1));
+        var run = new RunRecord(here.Runs[0].Plan, made.CreatedAt, []);
+        run.Add(new StepRecord(run.Plan.Visible[0], StepResult.Pass, 0.1));
+        run.Close([], []);
+        other.Add(run);
+        Assert.Null(other.Save(made));
+        string wire = other.WireOf(run)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(wire)!);
+        File.WriteAllText(wire, "오간 것");
+
+        using (new FileStream(wire, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.True(window.ImportRecord(made.File!));
+        RunRecord copied = window.Results.Session!.Runs[0];
+        Assert.False(File.Exists(window.Book.WireOf(copied)));
+        Assert.Contains(Path.GetFileName(wire), window.NoticeText, StringComparison.Ordinal);
+        Assert.Contains("다른 프로그램이 파일 사용 중", window.NoticeText, StringComparison.Ordinal);
+
+        // 사유를 해결한 뒤 다시 가져오면 빠진 것만 채운다.
+        Assert.True(window.ImportRecord(made.File!));
+        Assert.Equal("오간 것", File.ReadAllText(window.Book.WireOf(copied)!));
+        Assert.Empty(window.NoticeText);
+        Assert.Equal(2, window.Book.Sessions.Count);
+    });
+
+    [Fact]
     public void Every_difference_of_a_compared_record_can_be_read() => RunWindow.On(Equipment, "S02-1", stage =>
     {
         MainWindow window = stage.Window;

@@ -47,10 +47,11 @@ public sealed class RunBook(string? folder = null, TimeProvider? time = null)
 
     /// <summary>다른 곳에서 시험한 기록을 읽어 이 폴더에 사본을 저장한다. 원래 파일은 그대로 둔다.</summary>
     /// <param name="known">지금 연 프로필. 이 가운데 하나로 시험한 기록만 받는다. 아니면 가져와도 볼 곳이 없다.</param>
-    /// <returns>가져온 기록. 이미 있는 기록이면 <c>Had</c>가 true이고 있던 것을 준다. 가져오지 못하면 까닭을 준다.</returns>
+    /// <returns>가져온 기록. 이미 있는 기록이면 <c>Had</c>가 true이고 있던 것을 준다. 가져오지 못하면 까닭을 준다. 기록과 까닭을 함께 주면 기록은 가져왔고 통신 기록 가운데 저장하지 못한 것이 있다.</returns>
     public (RunSession? Session, bool Had, string? Problem) Import(string path, IEnumerable<Profile> known)
     {
         Profile[] profiles = [.. known];
+        string from = Path.GetDirectoryName(Path.GetFullPath(path))!;
         (RunSession? session, string? problem) = RecordFile.Read(path, written => profiles.Concat(_sessions.Select(item => item.Profile)).FirstOrDefault(profile => profile.Written == written));
         if (session is null) return (null, false, problem);
         if (session.Runs.Count == 0) return (null, false, "시험한 결과가 없는 기록입니다.");
@@ -58,16 +59,11 @@ public sealed class RunBook(string? folder = null, TimeProvider? time = null)
             return (null, false, $"{session.Profile.Name} 프로필로 시험한 기록입니다. 그 프로필을 먼저 여세요.");
         if (open.Modes.All(mode => mode.Id != session.Mode.Id)) return (null, false, $"지금 연 {open.Name} 프로필에는 시험 방식 {Korean.Josa(session.Mode.Name, "이", "가")} 없습니다. 시험할 때 쓴 프로필을 여세요.");
         if (_sessions.Find(item => item.Profile.Id == session.Profile.Id && item.Mode.Id == session.Mode.Id && item.CreatedAt == session.CreatedAt &&
-            item.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)).SequenceEqual(session.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)))) is RunSession had) return (had, true, null);
+            item.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)).SequenceEqual(session.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)))) is RunSession had) return (had, true, KeepWires(had, from));
 
         (session.File, session.Imported) = (null, true);
         Keep(session);
-        if (Save(session) is not string unsaved)
-        {
-            KeepWires(session, Path.GetDirectoryName(Path.GetFullPath(path))!);
-            return (session, false, null);
-        }
-
+        if (Save(session) is not string unsaved) return (session, false, KeepWires(session, from));
         _sessions.Remove(session);
         return (null, false, unsaved);
     }
@@ -146,22 +142,33 @@ public sealed class RunBook(string? folder = null, TimeProvider? time = null)
     }
 
     /// <summary>가져온 기록 옆에 오간 메시지를 적은 파일이 있으면 그것도 사본을 만든다. 명령줄의 결과 폴더와 다른 PC의 기록 폴더는 두는 곳이 다르다.</summary>
-    private void KeepWires(RunSession session, string from)
+    /// <returns>저장하지 못한 파일과 까닭. 없어도 기록은 볼 수 있다. 모두 저장했거나 원래 없으면 null.</returns>
+    private string? KeepWires(RunSession session, string from)
     {
+        var left = new List<string>();
+        string? why = null;
         foreach (RunRecord run in session.Runs)
         {
             string[] places = [Path.Combine(from, WireFolder, WireName(run)), .. session.RunsOf(run.Plan.Scenario).Count() == 1 ? [Path.Combine(from, WireRecord.NameOf(run.Plan.Scenario))] : Array.Empty<string>()];
             if (WireOf(run) is not string to || File.Exists(to) || Array.Find(places, File.Exists) is not string wire) continue;
+            bool reading = true;
             try
             {
+                // 원래 파일을 읽지 못한 것인지 사본을 쓰지 못한 것인지 갈라야 할 일을 바로 알린다.
+                using (new FileStream(wire, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) reading = false;
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                 File.Copy(wire, to);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                // 없어도 기록은 볼 수 있다. 로그를 비교할 때 원래 파일을 고르면 된다.
+                left.Add(Path.GetFileName(wire));
+                why ??= FileTrouble.Of(error, "다시 가져오기", reading);
             }
         }
+
+        if (left.Count == 0) return null;
+        string names = string.Join(", ", left.Take(3)) + (left.Count > 3 ? $" 외 {left.Count - 3}개" : string.Empty);
+        return $"저장하지 못한 통신 기록 {left.Count}개: {names}\n{why} 같은 기록을 다시 가져오면 빠진 것만 저장.";
     }
 
     private static string WireName(RunRecord record) =>

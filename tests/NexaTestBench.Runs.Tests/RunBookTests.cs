@@ -98,6 +98,32 @@ public sealed class RunBookTests
     }
 
     [Fact]
+    public void An_import_says_which_traffic_was_left_and_fills_it_the_next_time()
+    {
+        var other = new RunBook(Folder());
+        RunRecord[] runs = [Failed("S02-1", Noon), Failed("S02-1", Noon.AddMinutes(5))];
+        RunSession made = other.Add(runs[0]);
+        Assert.Same(made, other.Add(runs[1]));
+        Assert.Null(other.Save(made));
+        foreach (RunRecord run in runs)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(other.WireOf(run)!)!);
+            File.WriteAllText(other.WireOf(run)!, "오간 것");
+        }
+
+        var here = new RunBook(Folder());
+        (RunSession? Session, bool Had, string? Problem) got;
+        string busy = other.WireOf(runs[1])!;
+        using (new FileStream(busy, FileMode.Open, FileAccess.Read, FileShare.None)) got = here.Import(made.File!, [Indexer]);
+        Assert.False(got.Had);
+        Assert.Equal($"저장하지 못한 통신 기록 1개: {Path.GetFileName(busy)}\n다른 프로그램이 파일 사용 중. 그 프로그램에서 닫은 뒤 다시 가져오기. 같은 기록을 다시 가져오면 빠진 것만 저장.", got.Problem);
+        Assert.Equal([true, false], got.Session!.Runs.Select(run => File.Exists(here.WireOf(run))));
+
+        Assert.Equal((got.Session, true, null), here.Import(made.File!, [Indexer]));
+        Assert.Equal([true, true], got.Session.Runs.Select(run => File.Exists(here.WireOf(run))));
+    }
+
+    [Fact]
     public void A_changed_profile_puts_its_results_in_a_new_record()
     {
         string folder = Folder();
