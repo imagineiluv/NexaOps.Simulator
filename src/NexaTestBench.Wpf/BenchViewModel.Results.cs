@@ -75,6 +75,16 @@ public sealed partial class BenchViewModel
         if(_book.Save(session) is string error){Notice=error;return false;}
         RefreshResults();return true;
     }
+    /// <summary>저장하지 못한 결과를 한 번 더 저장해 보고, 그래도 남으면 버리고 닫을지 묻는다. 닫아도 되면 true.</summary>
+    internal bool MayLoseUnsaved()
+    {
+        string? problem=null;
+        foreach(RunSession session in _book.Unsaved)problem=_book.Save(session) ?? problem;
+        IReadOnlyList<RunSession> unsaved=_book.Unsaved;
+        if(problem is null || unsaved.Count==0)return true;
+        Notice=problem;
+        return Confirm("저장하지 않고 닫기",$"저장하지 못한 시험 기록 {unsaved.Count}개: {string.Join(", ",unsaved.Select(session=>session.Name))}\n{problem}\n닫으면 마지막 저장 뒤의 내용은 사라집니다. 사유를 해결한 뒤 다시 닫으면 저장합니다.\n저장하지 않고 닫을까요?");
+    }
     public void ImportResult(string path)
     {
         if(!CanChangeSelection)return;

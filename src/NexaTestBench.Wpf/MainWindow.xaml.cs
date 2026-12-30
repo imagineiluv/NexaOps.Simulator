@@ -179,6 +179,7 @@ public partial class MainWindow : Window
             }
             bool leave=Model.HasResidual;
             if(leave && !Model.Confirm("남은 신호 확인",$"신호가 남았습니다: {Model.ResidualText}\n닫은 뒤에는 이 테스터에서 끌 수 없습니다.")) return;
+            if(!Model.MayLoseUnsaved()) return;
             SavePlace();
             await Model.CloseAsync(leave);
             _closeApproved=true;

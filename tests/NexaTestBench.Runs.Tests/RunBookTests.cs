@@ -98,6 +98,23 @@ public sealed class RunBookTests
     }
 
     [Fact]
+    public void A_record_held_by_another_program_is_unsaved_until_it_is_saved_again()
+    {
+        var book = new RunBook(Folder());
+        RunSession session = book.Add(Passed("S01", Noon));
+        Assert.Null(book.Save(session));
+        Assert.Empty(book.Unsaved);
+
+        book.Add(Failed("S02-1", Noon.AddMinutes(1)));
+        using (new FileStream(session.File!, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal("시험 기록을 저장하지 못했습니다. 다른 프로그램이 파일 사용 중. 그 프로그램에서 닫은 뒤 다시 저장.", book.Save(session));
+        Assert.Same(session, Assert.Single(book.Unsaved));
+
+        Assert.Null(book.Save(session));
+        Assert.Empty(book.Unsaved);
+    }
+
+    [Fact]
     public void An_import_says_which_traffic_was_left_and_fills_it_the_next_time()
     {
         var other = new RunBook(Folder());

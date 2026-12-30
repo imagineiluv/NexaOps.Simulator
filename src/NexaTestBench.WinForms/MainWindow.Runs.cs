@@ -133,11 +133,13 @@ internal sealed partial class MainWindow
             e.Cancel = true;
             using var card = new QuestionCard("시험 중입니다. 시험을 중지하고 닫을까요?", _plan!.Mode.Caution is null ? null : StartQuestion.CannotStop, [], [], "중지하고 닫기") { IsDangerous = true };
             if (_closing || !Ask(card) || _run is null) return;
-            // 시험이 끝나면 그때 다시 닫는다. 켜 둔 신호가 남았으면 다시 묻는다.
+            // 시험이 끝나면 그때 다시 닫는다. 켜 둔 신호가 남았거나 결과를 저장하지 못했으면 다시 묻는다.
             _closing = true;
             _run.Stop();
+            return;
         }
-        else if (LeftOn is not null)
+
+        if (LeftOn is not null)
         {
             using var card = new QuestionCard(
                 $"설비에 켜 둔 신호 {LeftOn.Names.Count}개가 남았습니다. 끄지 않고 닫을까요?", "닫은 뒤에는 테스터로 이 신호를 끌 수 없습니다.",
@@ -145,6 +147,8 @@ internal sealed partial class MainWindow
                 [], "끄지 않고 닫기") { IsDangerous = true };
             e.Cancel = !Ask(card);
         }
+
+        if (!e.Cancel) e.Cancel = !MayLoseUnsaved();
     }
 
     private void EndRun(RunRecord record)

@@ -350,6 +350,53 @@ public sealed class RunTests
     });
 
     [Fact]
+    public void Closing_asks_before_a_result_that_was_not_saved_is_lost() => RunWindow.On(Equipment, "S02-1", stage =>
+    {
+        string folder = BlockRecords(stage);
+        stage.Click("시험 시작");
+        stage.Pass(1);
+        stage.Asked.Clear();
+        stage.OnAsk = card => stage.Says = card.Question.StartsWith("시험 중입니다.", StringComparison.Ordinal);
+        stage.Window.Close();
+        RunWindow.Drain();
+        Assert.Equal(["시험 중입니다. 시험을 중지하고 닫을까요?", "저장하지 못한 시험 기록이 1개 있습니다. 저장하지 않고 닫을까요?"], stage.Asked);
+        Assert.Equal((null, true), (stage.Window.Run, stage.Window.Visible));
+        Assert.StartsWith("시험 기록을 저장하지 못했습니다.", stage.Window.NoticeText, StringComparison.Ordinal);
+
+        // 사유를 해결하고 다시 닫으면 저장한 뒤 묻지 않고 닫는다.
+        File.Delete(folder);
+        stage.Asked.Clear();
+        stage.Window.Close();
+        Assert.Empty(stage.Asked);
+        Assert.False(stage.Window.Visible);
+        Assert.Single(Directory.GetFiles(folder, "*.json"));
+    });
+
+    [Fact]
+    public void A_result_that_cannot_be_saved_does_not_keep_the_window_open() => RunWindow.On(Equipment, "S02-1", stage =>
+    {
+        BlockRecords(stage);
+        stage.Click("시험 시작");
+        stage.Pass(1);
+        stage.Window.Run!.Stop();
+        RunWindow.Drain();
+        stage.Asked.Clear();
+        stage.Window.Close();
+        Assert.Equal("저장하지 못한 시험 기록이 1개 있습니다. 저장하지 않고 닫을까요?", Assert.Single(stage.Asked));
+        Assert.False(stage.Window.Visible);
+    });
+
+    /// <summary>기록 폴더와 같은 이름의 파일을 두어 기록을 저장하지 못하게 한다.</summary>
+    private static string BlockRecords(RunWindow stage)
+    {
+        string folder = stage.Window.Book.Folder!;
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        File.WriteAllText(folder, string.Empty);
+        return folder;
+    }
+
+    [Fact]
     public void A_lost_connection_is_not_blamed_on_the_target() => RunWindow.On(Equipment, "S02-1", stage =>
     {
         stage.Click("시험 시작");
