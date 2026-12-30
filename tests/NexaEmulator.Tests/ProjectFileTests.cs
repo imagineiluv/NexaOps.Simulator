@@ -32,8 +32,24 @@ namespace NexaEmulator.Tests
                 .Where(d => Directory.Exists(Path.Combine(root, d)))
                 .SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*.csproj", SearchOption.AllDirectories))
                 .Select(f => f.Substring(root.Length + 1))
+                .Where(p => !p.Split(Path.DirectorySeparatorChar).Any(part => part == "obj" || part == "bin"))
                 .OrderBy(p => p, StringComparer.Ordinal);
-            Assert.Equal(onDisk, SolutionProjects());
+            // The independent .NET 10 TestBench solution shares the product repo's source tree,
+            // but VS2019 must never load its SDK projects. Require explicit membership in exactly
+            // one solution; legacy projects remain subject to the classic project tests below.
+            var testBench = XDocument.Load(Path.Combine(root, "NexaTestBench.slnx"))
+                .Descendants("Project")
+                .Select(e => ((string)e.Attribute("Path")!).Replace('/', Path.DirectorySeparatorChar))
+                .Where(p => p.StartsWith(@"src\NexaTestBench.", StringComparison.Ordinal) ||
+                            p.StartsWith(@"tests\NexaTestBench.", StringComparison.Ordinal))
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToArray();
+            Assert.NotEmpty(testBench);
+            var legacy = SolutionProjects().ToArray();
+            Assert.Empty(legacy.Intersect(testBench, StringComparer.OrdinalIgnoreCase));
+            Assert.Equal(onDisk, legacy.Concat(testBench).OrderBy(p => p, StringComparer.Ordinal));
+            Assert.All(testBench, p => Assert.Equal("Microsoft.NET.Sdk",
+                (string?)XDocument.Load(Path.Combine(root, p)).Root!.Attribute("Sdk")));
         }
 
         [Theory]

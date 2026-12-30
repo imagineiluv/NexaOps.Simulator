@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../build/testbench/private/src/NexaOps.Logs.Analysis/NexaOps.Logs.Analysis.csproj" />
+    <ProjectReference Include="../../build/testbench/private/src/NexaOps.Logs.Core/NexaOps.Logs.Core.csproj" />
+    <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NexaTestBench.Traces.Tests" />
+  </ItemGroup>
+</Project>

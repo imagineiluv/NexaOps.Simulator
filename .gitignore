@@ -25,3 +25,9 @@ logs/
 
 ## QoderSecs가 옆에 만드는 폴더
 tools/QoderSecs/QoderSecsData/
+
+## TestBench private inputs and local artifacts
+/build/testbench/private/
+/build/testbench/artifacts/
+/.testbench-private-input/
+/mcp-results/

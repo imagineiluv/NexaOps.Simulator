@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" />
+    <ProjectReference Include="../../build/testbench/private/NexaFramework/src/NexaFramework.Workflow/NexaFramework.Workflow.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NexaTestBench.Runs.Tests" />
+  </ItemGroup>
+</Project>
