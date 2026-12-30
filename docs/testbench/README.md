@@ -57,3 +57,12 @@ WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레
 ## Operations and quality
 
 See [offline installation verification, synthetic soak and evidence policy](OPERATIONS.md).
+
+## Commercial hardening guides
+
+- [Visual workflow editor and unified evidence](visual-workflow.md): edit canonical sequential steps and inspect real PLC/SECS run evidence without inventing observations.
+- [Native workflow import](native-workflow-import.md): explicit PLC workflow + MAP and SECS scenario + SMD inputs; representable subset only. The editor's import dialog previews diagnostics, then opens a new unsaved draft. Unsupported native branches, repeats, autonomous triggers and dynamic values require separate design; this importer does not flatten them.
+- [MCP native import preview](mcp-native-import.md), [diagnosis and explicit retest](mcp-diagnosis-retest.md): read-only authoring/diagnosis and separately approved loopback retest.
+- [HCM initial-connection and PLC/TC extension](../../samples/testbench/hcm-plc-tc-extended-demo.md): H07–H15 complement H01–H06, all fictional contracts; no customer acceptance implied.
+- [Development HCM acceptance checklist](hcm-acceptance-checklist.md), [operations and soak](OPERATIONS.md): required evidence, repeat/short soak, offline package verification and 24-hour invocation.
+- [Hardening design and scope gates](commercial-hardening-plan.md).
