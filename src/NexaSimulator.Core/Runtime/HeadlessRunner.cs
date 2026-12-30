@@ -641,6 +641,7 @@ namespace NexaSimulator.Runtime
                     (session.Mode == ConnectionMode.Active ? "접속할 곳 " : "받는 곳 ") + session.Address + ":" + session.Port.ToString(CultureInfo.InvariantCulture) +
                     " · 정의 " + runtime.Link.Smd.Messages.Count + "개" +
                     (runtime.Link.Scenarios.Scenarios.Count == 0 ? string.Empty : " · 시나리오 " + runtime.Link.Scenarios.Scenarios.Count + "개(저절로 시작 " + runtime.Link.Scenarios.Scenarios.Count(s => s.IsAutomatic) + "개)"));
+                foreach (var line in runtime.Link.Scenarios.SelfSending()) console.Write(runtime.Name, null, "저절로 보낼 메시지 · " + line);
                 foreach (var warning in runtime.Warnings) console.Write(runtime.Name, "경고", warning);
             }
 
@@ -666,7 +667,13 @@ namespace NexaSimulator.Runtime
                 };
             }
 
-            link.StateChanged += (l, connected, text) => console.Write(name, null, text);
+            link.StateChanged += (l, connected, text) =>
+            {
+                console.Write(name, null, text);
+                var held = connected ? l.Scenarios.Held : Array.Empty<Scenario>();
+                if (held.Count > 0) console.Write(name, null, "다시 연결됨. 같은 명령이 또 나가지 않게 시나리오 " + held.Count + "개는 저절로 시작하지 않는다(" +
+                    string.Join(", ", held.Select(s => s.DisplayName)) + "). 다시 시작하려면 이 프로그램을 다시 띄운다.");
+            };
             link.DeviceIdDoubted += (l, doubt) => console.Write(name, "경고", doubt.Title + ". " + doubt.Detail);
             link.Message += (l, message) =>
             {
