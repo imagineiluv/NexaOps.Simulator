@@ -125,7 +125,7 @@ cd dist
 
 - 두 테스터는 서로 다른 제품이다. 프로젝트, 실행 파일, 설정 파일, 사용자 폴더가 따로이고 서로를 모른다. 둘이 같이 쓰는 코드(화면 부품과 색, 기대 시험 결과 파일, 원격 제어의 HTTP 서버)는 `NexaOps.Common`과 `NexaOps.Common.Wpf`에 있다.
 - 배포물은 `dist` 폴더 하나다. 두 제품의 실행 파일이 같이 들어 있고, 같이 쓰는 DLL은 한 벌이다. 버전도 같이 올린다.
-- 솔루션은 `NexaOps.Simulator.sln` 하나다. NexaTestBench 프로젝트도 `TestBench` 폴더에 들어 있다. 0.4.x까지는 SECS 시뮬레이터가 `NexaEmulator.exe` 안의 창이었다(`--secs`). 그때의 창 배치와 로그 형식 파일은 `NexaSimulator.exe`를 처음 띄울 때 읽어 온다.
+- 솔루션은 `NexaOps.Simulator.sln` 하나다. Visual Studio 2019에서 열리는 .NET Framework 4.8 프로젝트만 `src`와 `tests` 폴더로 나누어 둔다. NexaTestBench는 아직 .NET 10이라 `NexaTestBench.slnx`에 따로 있다. 0.4.x까지는 SECS 시뮬레이터가 `NexaEmulator.exe` 안의 창이었다(`--secs`). 그때의 창 배치와 로그 형식 파일은 `NexaSimulator.exe`를 처음 띄울 때 읽어 온다.
 - 테스터를 더하면 이 표에 줄을 더하고, 아래에 그 테스터의 절을 둔다.
 
 ## 빌드(Visual Studio 2019, 폐쇄망)
@@ -148,7 +148,6 @@ cd dist
 **빌드하는 방법:**
 
 - Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터)이다.
-- `TestBench` 폴더의 프로젝트는 구성 `Debug`와 `Release`에서 빌드하지 않는다. .NET 10과 저장소에 없는 파일이 필요해서다. 빌드하려면 .NET 10을 지원하는 Visual Studio에서 솔루션 구성 `TestBench`를 고른다. 준비할 것은 [TestBench 설명서](docs/testbench/README.md)에 있다.
 - 또는 PowerShell에서:
 
   ```powershell
