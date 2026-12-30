@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,7 +26,7 @@ namespace NexaSimulator.Desktop
 
         private readonly LayoutStore _layout;
         private readonly SecsLogWriter _logWriter;
-        private readonly GridLayout[] _gridLayouts;
+        private readonly GridLayout[] _gridLayouts = Array.Empty<GridLayout>();
 
         /// <summary>창을 닫았는지. 닫은 뒤에 도착한 통신 사건은 버린다.</summary>
         private bool _closed;
@@ -57,6 +58,7 @@ namespace NexaSimulator.Desktop
                 ThemeManager.ApplyTitleBar(this);
                 ScreenFit.Apply(this);
             };
+            WindowPlace.Restore(this, _layout, "secs.window");
             _logWriter.Failed += text => Dispatcher.BeginInvoke(new Action(() => Notify(NoticeLevel.Warning, text)));
 
             _loading = true;
@@ -77,7 +79,7 @@ namespace NexaSimulator.Desktop
             _gridLayouts = new[]
             {
                 new GridLayout(MessageGrid, "SecsMessages", _layout),
-                new GridLayout(LiveGrid, "SecsLive", _layout),
+                new GridLayout(LiveGrid, "SecsLive", _layout, keepsSort: false),
                 new GridLayout(ViewerGrid, "SecsViewer", _layout),
                 new GridLayout(ScenarioPane.StepGrid, "SecsScenarioSteps", _layout),
             };
@@ -190,6 +192,9 @@ namespace NexaSimulator.Desktop
             return true;
         }
 
+        // 줄 목록을 바꾸면 표가 정렬을 버린다. 창을 만드는 동안에는 GridLayout이 아직 없고, 만들 때 스스로 되살린다.
+        private void ApplySort(DataGrid grid) => _gridLayouts.FirstOrDefault(g => ReferenceEquals(g.Grid, grid))?.ApplySort();
+
         private void OnWindowClosing(object? sender, CancelEventArgs e)
         {
             if (!ConfirmDiscardSmd() || !ScenarioPane.ConfirmDiscard())
@@ -198,6 +203,7 @@ namespace NexaSimulator.Desktop
                 return;
             }
 
+            WindowPlace.Save(this, _layout, "secs.window");
             SaveSessionLayout();
             foreach (var grid in _gridLayouts) grid.Save(_layout);
             SaveSmdLayout();

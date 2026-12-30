@@ -255,6 +255,7 @@ namespace NexaEmulator.Desktop
             var bits = row.Bits;
             var decoded = catalog is null ? new List<DecodedItem>() : WriteDecoder.Decode(catalog, row.DataDevice, row.DataStart, words, bits).ToList();
             ParseGrid.ItemsSource = decoded.Select((d, i) => new ParseRow(d, i % ToneKeys.Length)).ToList();
+            _gridLayouts[ParseGrid].ApplySort();
 
             var count = words?.Count ?? bits?.Count ?? 0;
             var tones = Enumerable.Repeat(-1, count).ToArray();

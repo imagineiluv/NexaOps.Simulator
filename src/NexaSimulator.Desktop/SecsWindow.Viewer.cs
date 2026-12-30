@@ -49,6 +49,9 @@ namespace NexaSimulator.Desktop
             FormatBox.ToolTip = "파일을 열면 가장 잘 읽히는 형식을 자동 선택. 다른 형식으로 다시 읽으려면 여기서 변경.\n형식 파일(*.json)을 두는 곳: " + folders.FirstOrDefault();
             WriterBox.SelectedIndex = _layout["secs.viewer.writer"] == "host" ? 1 : 0;
             ValuesBox.IsChecked = _layout["secs.viewer.values"] == "1";
+            ProblemsOnlyBox.IsChecked = _layout["secs.viewer.problems"] == "1";
+            UnpairedOnlyBox.IsChecked = _layout["secs.viewer.unpaired"] == "1";
+            ErrorsOnlyBox.IsChecked = _layout["secs.viewer.errors"] == "1";
             if (double.TryParse(_layout["secs.viewer.body"], NumberStyles.Float, CultureInfo.InvariantCulture, out var width) && width >= ViewerBodyColumn.MinWidth)
                 ViewerBodyColumn.Width = new GridLength(Math.Min(width, 900));
             ShowViewerSummary();
@@ -59,6 +62,9 @@ namespace NexaSimulator.Desktop
         {
             _layout["secs.viewer.writer"] = WriterBox.SelectedIndex == 1 ? "host" : "equipment";
             _layout["secs.viewer.values"] = ValuesBox.IsChecked == true ? "1" : "0";
+            _layout["secs.viewer.problems"] = ProblemsOnlyBox.IsChecked == true ? "1" : "0";
+            _layout["secs.viewer.unpaired"] = UnpairedOnlyBox.IsChecked == true ? "1" : "0";
+            _layout["secs.viewer.errors"] = ErrorsOnlyBox.IsChecked == true ? "1" : "0";
             _layout["secs.viewer.body"] = Math.Round(ViewerBodyColumn.ActualWidth).ToString(CultureInfo.InvariantCulture);
         }
 
@@ -184,7 +190,8 @@ namespace NexaSimulator.Desktop
                 (!errorsOnly || r.Entry.Stream == 9 || r.Pair.Kind == PairKind.ErrorRequest) && r.Matches(search)).ToList();
             var selected = (ViewerGrid.SelectedItem as SecsLogRow)?.Entry;
             ViewerGrid.ItemsSource = shown;
-            ViewerGrid.SelectedItem = shown.FirstOrDefault(r => ReferenceEquals(r.Entry, selected)) ?? shown.FirstOrDefault();
+            ApplySort(ViewerGrid);
+            ViewerGrid.SelectedItem = shown.FirstOrDefault(r => ReferenceEquals(r.Entry, selected)) ?? ViewerGrid.Items.Cast<SecsLogRow>().FirstOrDefault();
             if (ViewerGrid.SelectedItem is not null) ViewerGrid.ScrollIntoView(ViewerGrid.SelectedItem);
             ViewerBodyBox.Text = ViewerBody(ViewerGrid.SelectedItem as SecsLogRow);
             ViewerEmptyText.Visibility = _viewerTitle is null ? Visibility.Visible : Visibility.Collapsed;

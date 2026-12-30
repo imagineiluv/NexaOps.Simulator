@@ -121,6 +121,7 @@
     <Compile Include="SmallScreenTests.cs" />
     <Compile Include="ErrorTextTests.cs" />
     <Compile Include="ScreenFitTests.cs" />
+    <Compile Include="WindowPlaceTests.cs" />
     <Compile Include="ServiceTests.cs" />
     <Compile Include="WorkflowCanvasTests.cs" />
     <Compile Include="WorkflowFlowTests.cs" />
