@@ -21,7 +21,7 @@ public sealed class DialogWidgetTests
 
     public static TheoryData<string,int,int> Windows=>new()
     {
-        {"confirm",620,300},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
+        {"confirm",620,300},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
         {"compare",1000,680},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},
     };
 
@@ -122,8 +122,8 @@ public sealed class DialogWidgetTests
         var window=Create("profile",folder.Path);
         var root=(FrameworkElement)window.Content;EmulatorShellTests.Arrange(root,1040,760);
         ButtonWidget Named(string name)=>OnScreen(root).OfType<ButtonWidget>().Single(b=>Equals(b.Content,name)||AutomationProperties.GetName(b)==name);
-        var input=OnScreen(root).OfType<TextBox>().First(box=>box.AcceptsReturn&&!box.IsReadOnly);
-        var field=OnScreen(root).OfType<FormFieldWidget>().Single(one=>ReferenceEquals(one.Content,input));
+        var field=OnScreen(root).OfType<FormFieldWidget>().First(one=>one.Hint=="JSON");
+        var input=Assert.IsType<TextBox>(field.Content);
         string before=input.Text;
         Assert.True(Named("저장").IsEnabled);
         input.Text=before+"{";Assert.Equal("JSON 형식 오류",field.ErrorText);Assert.False(Named("저장").IsEnabled);
@@ -152,7 +152,8 @@ public sealed class DialogWidgetTests
             case "profile":
                 string source=Path.Combine(folder,"demo.json");File.WriteAllText(source,demo.Written);
                 var editor=new ProfileEditorWindow(new ProfileEditWorkspace(source,demo.Written,bundled,Path.Combine(folder,"drafts")));
-                OnScreenLater(editor).OfType<ComboBox>().First(box=>box.Items.Contains("시나리오")).SelectedItem="시나리오 단계";
+                OnScreenLater(editor).OfType<ComboBox>().First(box=>box.Items.Contains("시나리오")).SelectedItem=
+                    name.Split('-') is [_,var page] && page!="narrow"?page:"시나리오 단계";
                 return editor;
             case "rehearsal":
                 var rehearsal=new PlanRehearsalWindow(plan);rehearsal.Rehearsal.Step();rehearsal.Rehearsal.Step();

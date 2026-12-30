@@ -140,6 +140,11 @@ public sealed partial class ProfileDraft
     public static IReadOnlyList<string> NamesOf(JsonNode? item, string name) =>
         [.. ((item as JsonObject)?[name] as JsonArray ?? []).Where(value => value?.GetValueKind() == JsonValueKind.String).Select(value => value!.GetValue<string>())];
 
+    /// <summary>목록의 항목 하나에 적을 수 있는 것. 프로필을 열 때의 검사와 같은 표에서 나온다.</summary>
+    /// <param name="list">어느 목록인지. 프로필 전체의 것이면 null.</param>
+    /// <param name="step">시나리오가 아니라 그 안의 단계인지.</param>
+    public static IReadOnlyList<ProfileField> FieldsOf(DraftList? list, bool step = false) => ProfileShape.FieldsOf(list, step);
+
     /// <summary>시험 방식마다 다르게 적은 값인지 알려 준다.</summary>
     public static bool IsByMode(JsonNode? item, string name) => ByModeFields.Contains(name) && (item as JsonObject)?[name] is JsonObject;
 
