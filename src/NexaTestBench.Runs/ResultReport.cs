@@ -78,16 +78,17 @@ public static class ResultReport
         html.Append("</dl>\n");
         if (profile.FlowLocalOnly)
         {
-            html.Append("<h2>FLOW selected-path occurrence evidence</h2>\n")
-                .Append("<p class=\"part\">Only the selected path was eligible to run. NotSelected and NotVisible rows have no pass/fail result.</p>\n")
-                .Append($"<p class=\"part\">Source revision: <code>{E(profile.FlowSourceRevision!)}</code></p>\n")
-                .Append("<table><thead><tr><th>Occurrence ID</th><th>Disposition</th><th>Latest run result</th></tr></thead><tbody>\n");
+            html.Append("<h2>분기 / 반복에서 펼친 단계</h2>\n")
+                .Append("<p class=\"part\">선택한 경로의 단계만 실행 대상입니다. 미선택과 숨김 단계에는 OK나 NG 판정이 없습니다.</p>\n")
+                .Append($"<p class=\"part\">원본 확인값(SHA-256): <code>{E(profile.FlowSourceRevision!)}</code></p>\n")
+                .Append("<table><thead><tr><th>단계 ID</th><th>상태</th><th>마지막 시험의 결과</th></tr></thead><tbody>\n");
             RunRecord? latest = session.Runs.LastOrDefault();
             foreach (ScenarioFlowOccurrence occurrence in profile.FlowOccurrences)
             {
                 string result = occurrence.OutputIndex is int index
-                    ? latest?.Of(index)?.Result.ToString() ?? "Not executed" : "Not applicable";
-                html.Append($"<tr><td>{E(occurrence.OccurrenceId)}</td><td>{E(occurrence.Disposition.ToString())}</td><td>{E(result)}</td></tr>\n");
+                    ? latest?.Of(index) is { } done ? Mark(done.Result) : "실행 안 함" : "해당 없음";
+                string state = occurrence.Disposition switch { ScenarioFlowDisposition.Selected => "선택", ScenarioFlowDisposition.NotSelected => "미선택", _ => "숨김" };
+                html.Append($"<tr><td>{E(occurrence.OccurrenceId)}</td><td>{state}</td><td>{result}</td></tr>\n");
             }
             html.Append("</tbody></table>\n");
         }

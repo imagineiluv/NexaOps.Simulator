@@ -291,7 +291,7 @@ public sealed class DialogWidgetTests
                  new("시험 전 준비",[new("캐리어를 투입구에 올려 두기")])],
                 ["시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.","설비 주변 안전 및 시험 대상을 확인했다면 진행하세요."]));
             case "batchstart":return new ConfirmDialog(new StartQuestion("배치 실행 확인","my-cim / vendor · 그룹 전체: 투입",null,
-                [new("실행할 시나리오 2개",[new("H01","정상 반송"),new("H03","연속 반송")]),new("SKIP 1개",[new("H02","비상 정지")])],
+                [new("실행 2개",[new("H01","정상 반송"),new("H03","연속 반송")]),new("SKIP 1개",[new("H02","비상 정지")])],
                 ["실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.","SKIP한 시나리오는 실행하거나 판정하지 않습니다. SKIP은 통과가 아닙니다."]));
             case "prompt":
                 var prompt=new TextPrompt("필드 추가","필드 이름","id",_=>"이미 있는 필드");prompt.Accept();return prompt;

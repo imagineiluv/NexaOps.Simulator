@@ -112,7 +112,7 @@ public sealed partial class BenchViewModel
             return Task.CompletedTask;
         }
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
-        var groups=new List<StartGroup>{new($"실행할 시나리오 {candidates.Length}개",[..candidates.Select(s=>new StartItem(s.Id,s.Name))])};
+        var groups=new List<StartGroup>{new($"실행 {candidates.Length}개",[..candidates.Select(s=>new StartItem(s.Id,s.Name))])};
         if(skipped.Length>0)groups.Add(new($"SKIP {skipped.Length}개",[..requested.Where(s=>skipped.Contains(s.Id)).Select(s=>new StartItem(s.Id,s.Name))]));
         var warnings=new List<string>
         {

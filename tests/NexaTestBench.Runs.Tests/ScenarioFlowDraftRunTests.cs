@@ -59,9 +59,10 @@ public sealed class ScenarioFlowDraftRunTests
             Assert.Equal(draft.Occurrences, persisted.Plan.Profile.FlowOccurrences);
             Assert.Null(persisted.Of(2));
             string html = ResultReport.Html(reloaded!, ResultFilter.All);
-            Assert.Contains("step-0-occ-2</td><td>Selected</td><td>Fail", html);
-            Assert.Contains("step-0-occ-3</td><td>Selected</td><td>Not executed", html);
-            Assert.Contains("step-2-occ-0</td><td>NotSelected</td><td>Not applicable", html);
+            Assert.Matches("step-0-occ-2</td><td>선택</td><td><span class=\"st fail\">.*?</svg>NG</span>", html);
+            Assert.Contains("step-0-occ-3</td><td>선택</td><td>실행 안 함", html);
+            Assert.Contains("step-2-occ-0</td><td>미선택</td><td>해당 없음", html);
+            Assert.DoesNotContain("Selected", html);
         }
         finally { File.Delete(recordPath); }
         Assert.Empty(stage.Made);

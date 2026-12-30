@@ -74,16 +74,16 @@ internal static class ProfileShape
         CheckList("links", LinkFields, "연결 ", "name");
         CheckList("scenarios", ScenarioFields, string.Empty, "id");
         if (Get(root, "flowSourceStepCount") is JsonElement total && !total.TryGetInt32(out _))
-            problems.Say("FLOW", "Invalid source step count.");
+            problems.Say("분기 / 반복 초안", "원본 단계 수가 잘못되었습니다.");
         foreach (JsonElement row in List(root, "flowOccurrences"))
         {
-            CheckForm(row, FlowOccurrenceFields, "FLOW occurrence");
+            CheckForm(row, FlowOccurrenceFields, "펼친 단계의 기록");
             if (row.ValueKind != JsonValueKind.Object ||
                 Get(row, "sourceIndex") is not { ValueKind: JsonValueKind.Number } source || !source.TryGetInt32(out _) ||
                 Get(row, "occurrence") is not { ValueKind: JsonValueKind.Number } occurrence || !occurrence.TryGetInt32(out _) ||
                 (Get(row, "outputIndex") is JsonElement output && (output.ValueKind != JsonValueKind.Number || !output.TryGetInt32(out _))) ||
                 Text(row, "disposition") is not ("Selected" or "NotSelected" or "NotVisible"))
-                problems.Say("FLOW occurrence", "Invalid occurrence indexes or disposition.");
+                problems.Say("펼친 단계의 기록", "단계 번호나 상태가 잘못되었습니다.");
         }
         foreach (JsonProperty message in Map(root, "messages")) CheckForm(message.Value, MessageFields, $"메시지 {message.Name}");
         foreach (JsonProperty signal in Map(root, "signals"))

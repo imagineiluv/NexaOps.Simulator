@@ -29,9 +29,9 @@ internal static partial class ProfileRules
             profile.Modes.Count != 1 || profile.Scenarios.Count != 1 || profile.SafetyOn.Count != 0 ||
             profile.Modes[0].RawCaution?.ValueKind != JsonValueKind.False || profile.Scenarios[0].Replay || profile.Scenarios[0].Fresh ||
             LinkSetup.For(profile, profile.Modes[0]).Any(link => link.Role != LinkRole.None && link.Host != LinkSetup.ThisComputer)))
-            problems.Say("FLOW", "Generated flow profiles require a single non-caution mode/scenario, source SHA-256, and literal loopback endpoints.");
+            problems.Say("분기 / 반복 초안", "주의 확인이 없는 시험 방식 하나, 시나리오 하나, 원본 확인값이 있고 이 PC(127.0.0.1)에만 연결해야 합니다.");
         if (profile.FlowLocalOnly && !ValidFlowManifest(profile) || !profile.FlowLocalOnly && (profile.FlowOccurrences.Count > 0 || profile.FlowSourceStepCount is not null))
-            problems.Say("FLOW", "Occurrence manifest is missing, invalid or no longer matches the generated steps. Edit the source and regenerate.");
+            problems.Say("분기 / 반복 초안", "펼친 단계의 기록이 없거나 지금 단계와 맞지 않습니다. 원본을 고친 뒤 초안을 다시 만드세요.");
     }
 
     /// <summary>없는 이름을 가리키는 곳, 함께 쓸 수 없는 항목, 적어도 쓰이지 않는 항목을 찾는다.</summary>

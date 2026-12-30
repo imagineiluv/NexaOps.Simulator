@@ -7,14 +7,19 @@ namespace NexaTestBench.Wpf;
 internal sealed record BoundedFlowSourceRow(int Index, string Label, string Kind, bool Visible)
 {
     public int Number => Index + 1;
-    public string Choice => $"{Number}번 (index {Index}) · {Label}";
+    public string Choice => $"{Number}번 · {Label}";
     public string Visibility => Visible ? "표시" : "숨김";
 }
 
-internal sealed record BoundedFlowOutputRow(int SourceIndex, int Occurrence, int? OutputIndex, string State, string OccurrenceId)
+/// <summary>펼친 결과의 한 줄. 안에서는 0부터 세지만 화면에는 원본 단계 표처럼 1부터 센 번호를 보인다.</summary>
+internal sealed record BoundedFlowOutputRow(int SourceIndex, int Occurrence, int? OutputIndex, string State, string OccurrenceId, string Label)
 {
-    public static BoundedFlowOutputRow Of(ScenarioFlowOccurrence row) =>
-        new(row.SourceIndex, row.Occurrence, row.OutputIndex, TextOf(row.Disposition), row.OccurrenceId);
+    public int SourceNumber => SourceIndex + 1;
+    public string OutputNumber => OutputIndex is int index ? $"{index + 1}번" : "없음";
+
+    public static BoundedFlowOutputRow Of(ScenarioFlowOccurrence row, IReadOnlyList<BoundedFlowSourceRow> source) =>
+        new(row.SourceIndex, row.Occurrence, row.OutputIndex, TextOf(row.Disposition), row.OccurrenceId,
+            row.SourceIndex >= 0 && row.SourceIndex < source.Count ? source[row.SourceIndex].Label : string.Empty);
 
     public static string TextOf(ScenarioFlowDisposition disposition) => disposition switch
     {
@@ -32,12 +37,12 @@ internal sealed record BoundedFlowMode(string Id, string Name)
 internal sealed record BoundedFlowOperation(ScenarioRepeatBlock? Repeat, ScenarioModeBranchBlock? Branch)
 {
     public string Description => Repeat is { } r
-        ? $"반복 | 원본 {Range(r.StartIndex, r.Count)} · {r.RepeatCount}회"
+        ? $"반복: {Range(r.StartIndex, r.Count)} 단계를 {r.RepeatCount}회"
         : Branch is { } b
-            ? $"분기 | mode = {b.ModeEquals} → {Range(b.StartIndex, b.ThenCount)} / 그 외 → {Range((long)b.StartIndex + b.ThenCount, b.ElseCount)}"
+            ? $"분기: 시험 방식 {b.ModeEquals}에서 {Range(b.StartIndex, b.ThenCount)}, 다른 시험 방식에서 {Range((long)b.StartIndex + b.ThenCount, b.ElseCount)}"
             : string.Empty;
 
-    private static string Range(long start, int count) => $"{start + 1}–{start + count}번";
+    private static string Range(long start, int count) => count == 1 ? $"{start + 1}번" : $"{start + 1}~{start + count}번";
 }
 
 /// <summary>Immutable source snapshot and explicit operation list. No file or connection access.</summary>
@@ -69,7 +74,7 @@ internal sealed class BoundedFlowDraftReview
         }
         if (profile.FlowLocalOnly)
         {
-            SourceProblems = ["생성된 FLOW 초안이 아닌 원본 프로필을 선택하세요."];
+            SourceProblems = ["분기 / 반복 초안이 아닌 원본 프로필을 선택하세요."];
             return;
         }
         TestMode? mode = profile.Modes.FirstOrDefault(item => item.Id == modeId);
