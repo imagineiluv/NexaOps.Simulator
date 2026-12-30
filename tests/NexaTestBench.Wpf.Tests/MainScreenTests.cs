@@ -1,0 +1,85 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
+using NexaTestBench.Core;
+using Xunit;
+using static NexaTestBench.Wpf.Tests.WorkflowGroupTests;
+
+namespace NexaTestBench.Wpf.Tests;
+
+/// <summary>워크플로우 화면이 상태를 글자만이 아니라 색 있는 배지와 자리로 보이는지 본다. 창은 화면에 띄우지 않는다.</summary>
+public sealed class MainScreenTests
+{
+    [Fact]
+    public void Scenario_cards_show_the_last_verdict_of_the_current_record()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        Assert.Empty(model.ScenarioMarks);Assert.Empty(CardBadges(panel));
+        Run(model,"A1",StepResult.Pass);Run(model,"A3",StepResult.Fail);Run(model,"B1",StepResult.Unchecked);
+        Assert.Equal(["OK","NG","확인 필요"],new[]{"A1","A3","B1"}.Select(id=>model.ScenarioMarks[id].Text));
+        Assert.Equal([VisualTone.Success,VisualTone.Danger,VisualTone.Warning],new[]{"A1","A3","B1"}.Select(id=>model.ScenarioMarks[id].Tone));
+        Assert.StartsWith("마지막 시험 ",model.ScenarioMarks["A1"].Tip);
+        Layout(panel);
+        Assert.Equal(new Dictionary<string,string>{["A1"]="OK",["A3"]="NG",["B1"]="확인 필요"},CardBadges(panel));
+        // 다시 시험하면 마지막 판정으로 바뀐다.
+        Run(model,"A3",StepResult.Pass);Layout(panel);Assert.Equal("OK",CardBadges(panel)["A3"]);
+        foreach(bool dark in new[]{false,true}){BenchTheme.Apply(window,dark);Layout(panel);Capture(panel,$"main-results-{(dark?"dark":"light")}");}
+        // 다른 시험 방식이나 새 기록에서는 앞의 판정이 남아 있으면 안 된다.
+        model.Mode=model.Modes.Single(mode=>mode.Id=="two");Layout(panel);Assert.Empty(CardBadges(panel));
+        model.Mode=model.Modes.Single(mode=>mode.Id=="one");Layout(panel);Assert.Equal(3,CardBadges(panel).Count);
+        model.NewSession();Layout(panel);Assert.Empty(CardBadges(panel));
+        window.Close();
+    });
+
+    private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
+    {
+        // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var window=new MainWindow(model);window.SelectScenario();
+        var panel=(FrameworkElement)window.Content;Layout(panel);
+        return (window,panel);
+    }
+    private static void Layout(FrameworkElement panel,Size? size=null)
+    {
+        Size room=size??new Size(1350,820);
+        panel.Measure(room);panel.Arrange(new Rect(room));panel.UpdateLayout();
+    }
+    private static Dictionary<string,string> CardBadges(FrameworkElement panel)=>Visuals(panel).OfType<StateBadge>()
+        .Where(badge=>badge.DataContext is Scenario&&badge.Visibility==Visibility.Visible).ToDictionary(badge=>((Scenario)badge.DataContext).Id,badge=>badge.Text);
+    private static Rect Place(FrameworkElement element,Visual panel)=>element.TransformToAncestor(panel).TransformBounds(new Rect(element.RenderSize));
+    private static Color Fill(Control control)=>((SolidColorBrush)control.Background).Color;
+    private static void Run(BenchViewModel model,string id,StepResult answer)
+    {
+        model.Confirm=(_,_)=>true;model.Scenario=model.Scenarios.Single(scenario=>scenario.Id==id);
+        Task run=model.StartAsync();Wait(()=>model.IsAnswering||run.IsCompleted);
+        model.Answer(answer);Wait(()=>run.IsCompleted);run.GetAwaiter().GetResult();
+    }
+    private static void Wait(Func<bool> ready)
+    {
+        var until=DateTime.UtcNow.AddSeconds(10);
+        while(!ready())
+        {
+            Assert.True(DateTime.UtcNow<until,"시험이 10초 안에 끝나지 않았습니다.");
+            Dispatcher.CurrentDispatcher.Invoke(()=>{},DispatcherPriority.Background);Thread.Sleep(5);
+        }
+    }
+}
+
+internal static class Placement
+{
+    /// <summary>창을 띄우지 않은 시험에서는 IsVisible이 언제나 false라, 위쪽까지 접힌 것이 없는지 직접 본다.</summary>
+    internal static bool IsVisibleIn(this FrameworkElement element,FrameworkElement panel)
+    {
+        for(DependencyObject? at=element;at is not null;at=VisualTreeHelper.GetParent(at))
+        {
+            if(at is UIElement{Visibility:not Visibility.Visible})return false;
+            if(ReferenceEquals(at,panel))return element.ActualWidth>0;
+        }
+        return false;
+    }
+}

@@ -58,8 +58,22 @@ public sealed partial class BenchViewModel
         _selectedSession=selected;
         RefreshResultView();
     }
-    private void RefreshResultView()=>NotifyMany(nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),
+    /// <summary>시나리오 ID마다 마지막 시험의 판정. 지금 결과를 쌓는 기록에서만 찾는다.</summary>
+    public IReadOnlyDictionary<string,StateMark> ScenarioMarks { get; private set; }=new Dictionary<string,StateMark>();
+    private Dictionary<string,StateMark> MarksOf()
+    {
+        var marks=new Dictionary<string,StateMark>(StringComparer.Ordinal);
+        if(Profile is null || Mode is null)return marks;
+        foreach(Scenario scenario in Scenarios)
+            if(_book.LastOf(Profile.Profile,Mode,scenario) is { } run)marks[scenario.Id]=StateMark.Of(run);
+        return marks;
+    }
+    private void RefreshResultView()
+    {
+        ScenarioMarks=MarksOf();
+        NotifyMany(nameof(ScenarioMarks),nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),
         nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk));
+    }
     public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";
     public string ResultHtml()=>SelectedSession is { } session?ResultReport.Html(session,ResultFilter.Filter):"";
     public SessionComparison? CompareSession(RunSession other)=>SelectedSession is { } selected && other!=selected?SessionComparison.Of(selected,other):null;

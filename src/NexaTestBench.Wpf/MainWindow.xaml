@@ -10,7 +10,7 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource Nx.Window}" Foreground="{DynamicResource Nx.Text}">
   <Window.Resources>
-    <local:ScenarioSkippedConverter x:Key="ScenarioSkipped"/><BooleanToVisibilityConverter x:Key="ShowIfTrue"/>
+    <local:ScenarioSkippedConverter x:Key="ScenarioSkipped"/><local:ScenarioMarkConverter x:Key="ScenarioMark"/><BooleanToVisibilityConverter x:Key="ShowIfTrue"/>
     <SolidColorBrush x:Key="Surface" Color="#F3F5F9"/>
     <SolidColorBrush x:Key="Panel" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="Text" Color="#1B2230"/>
@@ -140,7 +140,12 @@
                 </ListBox.GroupStyle>
                 <ListBox.ItemTemplate><DataTemplate>
                   <StackPanel ToolTip="{Binding Name}">
-                    <TextBlock x:Name="CardName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    <DockPanel>
+                      <local:StateBadge DockPanel.Dock="Right" Margin="6,0,0,0">
+                        <local:StateBadge.Mark><MultiBinding Converter="{StaticResource ScenarioMark}" Mode="OneWay"><Binding Path="Id"/><Binding Path="DataContext.ScenarioMarks" RelativeSource="{RelativeSource AncestorType=ListBox}"/></MultiBinding></local:StateBadge.Mark>
+                      </local:StateBadge>
+                      <TextBlock x:Name="CardName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <DockPanel Margin="0,2,0,0">
                       <local:SkipToggle x:Name="Skip" DockPanel.Dock="Right" Tag="{Binding Id}" Click="ToggleBatchSkip" AutomationProperties.Name="{Binding Name,StringFormat={}{0} SKIP}" ToolTip="그룹 전체, 이어서, 반복 시험에서 건너뜀. 개별 시험은 가능">
                         <local:SkipToggle.IsChecked><MultiBinding Converter="{StaticResource ScenarioSkipped}" Mode="OneWay"><Binding Path="Id"/><Binding Path="DataContext.SkippedScenarioIds" RelativeSource="{RelativeSource AncestorType=ListBox}"/></MultiBinding></local:SkipToggle.IsChecked>
