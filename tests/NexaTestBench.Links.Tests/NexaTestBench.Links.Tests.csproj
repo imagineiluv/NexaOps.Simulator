@@ -7,6 +7,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
     <ProjectReference Include="../../src/NexaTestBench.Links/NexaTestBench.Links.csproj" />
+    <Reference Include="NexaLogic.Plc.Simulator"><HintPath>../../lib/NexaLogic/NexaLogic.Plc.Simulator.dll</HintPath></Reference>
     <Content Include="../../samples/testbench/indexer.json" Link="profiles/indexer.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/testbench/sample-conveyor.json" Link="profiles/sample-conveyor.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="pair.json" CopyToOutputDirectory="PreserveNewest" />

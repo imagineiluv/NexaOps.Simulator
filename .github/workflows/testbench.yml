@@ -2,9 +2,9 @@ name: TestBench (.NET 10)
 on:
   push:
     branches: [main]
-    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
+    paths: ['src/NexaTestBench.*/**', 'src/NexaOps.Common/Mc3EBinary.cs', 'src/NexaOps.Common/NexaOps.Common.csproj', 'src/NexaEmulator.Core/Runtime/McClient.cs', 'src/NexaEmulator.Core/Runtime/McRelay.cs', 'src/NexaEmulator.Core/Runtime/PlcDevice.cs', 'src/NexaEmulator.Core/NexaEmulator.Core.csproj', 'lib/NexaLogic/NexaLogic.Plc.Simulator.dll', 'tools/NexaEmulator.PlcParityPeer/**', 'tools/NexaTestBench.PlcParity/**', 'tools/Test-SharedPlcLoopback.ps1', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
   pull_request:
-    paths: ['src/NexaTestBench.*/**', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
+    paths: ['src/NexaTestBench.*/**', 'src/NexaOps.Common/Mc3EBinary.cs', 'src/NexaOps.Common/NexaOps.Common.csproj', 'src/NexaEmulator.Core/Runtime/McClient.cs', 'src/NexaEmulator.Core/Runtime/McRelay.cs', 'src/NexaEmulator.Core/Runtime/PlcDevice.cs', 'src/NexaEmulator.Core/NexaEmulator.Core.csproj', 'lib/NexaLogic/NexaLogic.Plc.Simulator.dll', 'tools/NexaEmulator.PlcParityPeer/**', 'tools/NexaTestBench.PlcParity/**', 'tools/Test-SharedPlcLoopback.ps1', 'tests/NexaTestBench.*/**', 'samples/testbench/**', 'docs/testbench/**', 'build/testbench/**', 'tools/*TestBench*.ps1', 'tools/NexaTestBench.Soak/**', 'tests/Test-TestBench*.ps1', 'NexaTestBench.slnx', 'Directory.Build.props', 'Directory.Build.targets', '.github/workflows/testbench.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -109,9 +109,10 @@ jobs:
             if (!$assemblies.Contains("NexaTestBench.$suite.Tests.dll")) { throw "No evidence for $suite tests." }
           }
           ./tests/Test-TestBenchSoakHarness.ps1 | Out-Host
+          ./tools/Test-SharedPlcLoopback.ps1 | Out-Host
           $passed = ($results | Measure-Object -Sum).Sum
           "status=passed" >> $env:GITHUB_OUTPUT
-          "TestBench: **verified** $passed native tests and three-cycle synthetic loopback soak (normal / fault / recovery). No private binaries or raw logs uploaded." >> $env:GITHUB_STEP_SUMMARY
+          "TestBench: **verified** $passed native tests and three-cycle synthetic loopback soak (normal / fault / recovery) and native MC3E cross-app parity. No private binaries or raw logs uploaded." >> $env:GITHUB_STEP_SUMMARY
 
   testbench-evidence-gate:
     if: always()

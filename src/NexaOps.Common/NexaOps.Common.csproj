@@ -49,6 +49,7 @@
     <Compile Include="GroupChoice.cs" />
     <Compile Include="KoreanText.cs" />
     <Compile Include="LocalJsonServer.cs" />
+    <Compile Include="Mc3EBinary.cs" />
     <Compile Include="Mcp\LineLog.cs" />
     <Compile Include="Mcp\McpArguments.cs" />
     <Compile Include="Mcp\McpServer.cs" />
