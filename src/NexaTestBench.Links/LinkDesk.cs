@@ -15,6 +15,8 @@ public sealed class LinkItem
     public IReadOnlyDictionary<string, bool>? Signals { get; internal set; }
 
     internal ILinkConnection? Connection { get; set; }
+    /// <summary>Endpoint captured when the current connection was created; edits do not rewrite it.</summary>
+    public string? OpenedAddress { get; internal set; }
     internal Task Closing { get; set; } = Task.CompletedTask;
 }
 
@@ -98,8 +100,9 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
                 LinkItem? now = next.FirstOrDefault(item => item.Setup.Link.Id == was.Setup.Link.Id);
                 if (now is not null && IsSame(was.Setup, now.Setup))
                 {
-                    (now.Status, now.Signals, now.Connection, now.Closing) = (was.Status, was.Signals, was.Connection, was.Closing);
+                    (now.Status, now.Signals, now.Connection, now.Closing, now.OpenedAddress) = (was.Status, was.Signals, was.Connection, was.Closing, was.OpenedAddress);
                     was.Connection = null;
+                    was.OpenedAddress = null;
                     continue;
                 }
 
@@ -140,8 +143,10 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
 
         Close(item);
         Task closing = Task.WhenAll(_items.Values.SelectMany(list => list).Select(each => each.Closing));
+        string openedAddress = item.Setup.Address;
         ILinkConnection connection = _open(item.Setup);
         item.Connection = connection;
+        item.OpenedAddress = openedAddress;
         item.Signals = null;
         connection.StatusChanged += status => Post(connection, (owner, stamp) => Update(owner, status, stamp));
         connection.Noted += text => Post(connection, (owner, _) => Note(owner, text));
@@ -251,6 +256,7 @@ public sealed class LinkDesk(LinkChanges changes, Action<Action> post, Func<Link
     {
         ILinkConnection? connection = item.Connection;
         item.Connection = null;
+        item.OpenedAddress = null;
         item.Signals = null;
         if (connection is not null) item.Closing = connection.DisposeAsync().AsTask();
     }

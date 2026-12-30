@@ -34,6 +34,9 @@ public static class ScenarioWorkflowCompiler
     public static ScenarioWorkflow Compile(ScenarioPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        foreach (int index in plan.Visible)
+            if (plan.Scenario.Steps[index].Skip && plan.SkipProblem(index) is string problem)
+                throw new InvalidOperationException(problem);
         // Canonical Framework requires at least one node. A wholly hidden scenario is a no-op,
         // and no step executor is called for it. Work still retains its existing empty-run verdict.
         IReadOnlyList<int> indices = plan.Visible.Count == 0 ? [-1] : plan.Visible;

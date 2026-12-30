@@ -1,0 +1,81 @@
+using NexaTestBench.Core;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace NexaTestBench.Wpf;
+
+public partial class MainWindow
+{
+    private bool _canvasSync;
+    private ScenarioPlan? _canvasPlan;
+    private void InitializeSharedCanvas()
+    {
+        ScenarioCanvas.SelectionChanged+=(_,id)=>
+        {
+            if(_canvasSync)return;
+            if(Model.CanChangeSelection&&id is not null&&ScenarioCanvas.Model?.FindNode(id) is { } node)
+                Model.SelectedRow=Model.Rows.FirstOrDefault(row=>row.Index==node.OriginalIndex);
+            SyncCanvasSelection();
+        };
+        CanvasViewport.SizeChanged+=(_,_)=>ScenarioCanvas.Viewport=new Size(Math.Max(0,CanvasViewport.ActualWidth),Math.Max(0,CanvasViewport.ActualHeight));
+        Model.PropertyChanged+=(_,e)=>
+        {
+            if(e.PropertyName is nameof(BenchViewModel.Plan) or nameof(BenchViewModel.Rows))RefreshCanvas();
+            else if(e.PropertyName==nameof(BenchViewModel.SelectedRow))SyncCanvasSelection();
+        };
+        ScenarioLeftColumn.Width=new GridLength(Math.Clamp(_memory.LeftPane,120,420));
+        ScenarioRightColumn.Width=new GridLength(Math.Clamp(_memory.RightPane,180,460));
+        ScenarioPresentation.SelectedIndex=Math.Clamp(_memory.Presentation,0,1);
+        LowerPresentation.SelectedIndex=Math.Clamp(_memory.LowerTab,0,2);
+        double lower=Math.Clamp(_memory.LowerRatio,.15,.65);
+        WaveRow.Height=new GridLength(lower,GridUnitType.Star);
+        WorkflowCanvasRow.Height=new GridLength(1-lower,GridUnitType.Star);
+        ScenarioCanvas.Zoom=_memory.CanvasZoom;
+        RefreshCanvas();
+    }
+    private void SaveCanvasLayout()
+    {
+        _memory.LeftPane=ScenarioLeftColumn.ActualWidth>0?ScenarioLeftColumn.ActualWidth:ScenarioLeftColumn.Width.Value;
+        _memory.RightPane=ScenarioRightColumn.ActualWidth>0?ScenarioRightColumn.ActualWidth:ScenarioRightColumn.Width.Value;
+        _memory.Presentation=ScenarioPresentation.SelectedIndex;
+        _memory.LowerTab=LowerPresentation.SelectedIndex;
+        double total=WaveRow.ActualHeight+WorkflowCanvasRow.ActualHeight;
+        if(total>0)_memory.LowerRatio=WaveRow.ActualHeight/total;
+        _memory.CanvasZoom=ScenarioCanvas.Zoom;
+    }
+    private void RefreshCanvas()
+    {
+        if(!ReferenceEquals(_canvasPlan,Model.Plan)||ScenarioCanvas.Model is null)
+        {
+            _canvasPlan=Model.Plan;
+            _canvasSync=true;
+            ScenarioCanvas.Model=CanvasGraph.ForRows(Model.Rows,Model.Plan);
+            _canvasSync=false;
+        }
+        ScenarioCanvas.ApplyObservedRows(Model.Rows,Model.ActiveCanvasStepIndex);
+        SyncCanvasSelection();
+    }
+    private void SyncCanvasSelection()
+    {
+        _canvasSync=true;
+        string? id=Model.SelectedRow is { } row?"step:"+row.Index:null;
+        ScenarioCanvas.Select(id);
+        if(id is not null&&ScenarioCanvas.IsLoaded)ScenarioCanvas.ScrollToNode(id);
+        _canvasSync=false;
+    }
+    private void ShowLinkDetails(object sender,RoutedEventArgs e)=>Tabs.SelectedIndex=0;
+    private void CanvasZoomIn(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom+.1);
+    private void CanvasZoomOut(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom-.1);
+    private void CanvasFit(object sender,RoutedEventArgs e)=>ScenarioCanvas.FitToViewport(1.4);
+    private void ScenarioSearchKey(object sender,KeyEventArgs e){if(e.Key==Key.Enter){FindScenario(sender,e);e.Handled=true;}}
+    private void FindScenario(object sender,RoutedEventArgs e)
+    {
+        if(!Model.CanChangeSelection)return;
+        string query=ScenarioSearch.Text.Trim();
+        if(query.Length==0)return;
+        var match=Model.VisibleScenarios.FirstOrDefault(s=>s.Id.Contains(query,StringComparison.OrdinalIgnoreCase)||s.Name.Contains(query,StringComparison.OrdinalIgnoreCase));
+        if(match is null)Model.ShowNotice("선택한 그룹에서 일치하는 시나리오를 찾지 못했습니다.");
+        else Model.Scenario=match;
+    }
+}

@@ -53,3 +53,23 @@ WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레
 - NexaCoder 설정 복사 버튼은 `simulators.plcSettings` 및 `simulators.secsSettings` YAML 스니펫만 복사합니다. NexaCoder 설정 또는 원격 서버를 자동 수정하지 않습니다.
 
 전용 편집기는 오프라인 모드를 사용합니다. 실제 통신 시험 실행은 별도 시나리오에서 명시적으로 시작해야 하며, 설정 탭은 실설비 연결·전송을 자동 실행하지 않습니다. 기존 Simulator/Emulator 자체 실행 경로는 유지됩니다.
+
+## Operations and quality
+
+See [offline installation verification, synthetic soak and evidence policy](OPERATIONS.md).
+
+## Commercial hardening guides
+
+- [Visual workflow editor and unified evidence](visual-workflow.md): edit canonical sequential steps and inspect real PLC/SECS run evidence without inventing observations.
+- [Native workflow import](native-workflow-import.md): explicit PLC workflow + MAP and SECS scenario + SMD inputs; representable subset only. The editor's import dialog previews diagnostics, then opens a new unsaved draft. Unsupported native branches, repeats, autonomous triggers and dynamic values require separate design; this importer does not flatten them.
+- [MCP native import preview](mcp-native-import.md), [diagnosis and explicit retest](mcp-diagnosis-retest.md): read-only authoring/diagnosis and separately approved loopback retest.
+- [client initial-connection and PLC/TC extension](../../samples/testbench/client-plc-tc-extended-demo.md): H07–H15 complement H01–H06, all fictional contracts; no customer acceptance implied.
+- [Development client acceptance checklist](client-acceptance-checklist.md), [operations and soak](OPERATIONS.md): required evidence, repeat/short soak, offline package verification and 24-hour invocation.
+- [Hardening design and scope gates](commercial-hardening-plan.md).
+
+- [설정 호환성 사전 검사](native-config-preflight-wpf.md): 불러온 원본 YAML의 선택 장치/연결을 읽기 전용으로 평가하며 모든 네이티브 동작이 이식됐다는 뜻이 아닙니다.
+- [오프라인 리허설](offline-rehearsal.md): 실제 계획의 중단점·단계 이동·계속 진행; 실시간 통신을 중단하거나 T3 등 프로토콜 타이밍을 바꾸지 않습니다.
+- [폐쇄망 배포본 시작 가이드](OFFLINE-QUICKSTART.md).
+
+- [워크플로우 그룹 및 시나리오 제외](workflow-groups-wpf.md): 그룹 단위 필터·실행, 선택적 전체 시나리오 제외, 미실행/미확인 분리.
+- [안전한 단계 스킵](safe-step-skip.md) · [WPF 단계 스킵](safe-step-skip-wpf.md): 정보성 표시 단계만 허용하고 필수 통신·타이밍·수동 확인은 제외할 수 없습니다.

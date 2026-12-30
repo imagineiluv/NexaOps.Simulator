@@ -18,6 +18,9 @@ internal sealed record CliOptions
                                 적지 않으면 그런 일이 있는 시나리오는 시험하지 않습니다.
           --allow <주소>        로그 재생을 이 PC가 아닌 곳으로 보낼 때, 보내도 되는 주소. 여러 번 적습니다.
           --go-on               NG가 나와도 다음 시나리오로 넘어갑니다.
+          --group <name> --list  Read-only named group preview; does not execute.
+          --ungrouped --list    Read-only preview of cases with no group.
+          --skip-scenario <ids> Exclude exact comma-separated case IDs from group preview.
           --list                시험 방식과 시나리오만 보이고 끝냅니다. 통신하지 않습니다.
 
         이미 남은 통신 로그 두 개를 비교하려면 NexaTestBench.Cli compare --help를,
@@ -44,6 +47,10 @@ internal sealed record CliOptions
     public IReadOnlyList<string> Allowed { get; private init; } = [];
 
     public bool List { get; private init; }
+    public string? Group { get; private init; }
+    public bool Ungrouped { get; private init; }
+    public bool HasGroup => Group != null || Ungrouped;
+    public IReadOnlyList<string> SkipScenarioIds { get; private init; } = [];
 
     /// <summary>적은 것을 읽는다. 모르는 것이 하나라도 있으면 시작하지 않고 까닭을 돌려준다.</summary>
     public static (CliOptions? Options, string? Problem) Read(IReadOnlyList<string> args)
@@ -52,9 +59,9 @@ internal sealed record CliOptions
         for (int at = 0; at < args.Count; at++)
         {
             string name = args[at];
-            if (name is "--prepared" or "--go-on" or "--list")
+            if (name is "--prepared" or "--go-on" or "--list" or "--ungrouped")
             {
-                options = name switch { "--prepared" => options with { Prepared = true }, "--go-on" => options with { GoOn = true }, _ => options with { List = true } };
+                options = name switch { "--prepared" => options with { Prepared = true }, "--go-on" => options with { GoOn = true }, "--ungrouped" => options with { Ungrouped = true }, _ => options with { List = true } };
                 continue;
             }
 
@@ -65,13 +72,22 @@ internal sealed record CliOptions
                 continue;
             }
 
-            if (name is not ("--mode" or "--scenario" or "--out" or "--wait" or "--allow")) return (null, $"모르는 옵션입니다: {name}");
+            if (name is not ("--mode" or "--scenario" or "--out" or "--wait" or "--allow" or "--group" or "--skip-scenario")) return (null, $"모르는 옵션입니다: {name}");
             if (at + 1 >= args.Count || args[at + 1].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[at + 1])) return (null, $"{name} 뒤에 값을 적으세요.");
             string value = args[++at];
             switch (name)
             {
                 case "--mode":
                     options = options with { Mode = value };
+                    break;
+                case "--group":
+                    if (options.Group is not null) return (null, "Specify one --group.");
+                    options = options with { Group = value };
+                    break;
+                case "--skip-scenario":
+                    string[] ids = value.Split(',', StringSplitOptions.TrimEntries);
+                    if (ids.Any(string.IsNullOrWhiteSpace)) return (null, "Specify exact nonempty case IDs.");
+                    options = options with { SkipScenarioIds = [.. options.SkipScenarioIds, .. ids] };
                     break;
                 case "--scenario":
                     options = options with { Scenarios = [.. options.Scenarios, .. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)] };
@@ -91,6 +107,11 @@ internal sealed record CliOptions
             }
         }
 
+        if (options.Group is not null && options.Ungrouped) return (null, "Choose --group or --ungrouped, not both.");
+        if (options.SkipScenarioIds.Count > 0 && !options.HasGroup) return (null, "--skip-scenario requires a group preview.");
+        if (options.HasGroup && (!options.List || options.Scenarios.Count > 0 || options.Out != null || options.Allowed.Count > 0 ||
+            options.Prepared || options.GoOn || options.Wait != TimeSpan.FromSeconds(60)))
+            return (null, "Group selection is read-only with --list; execution options are not allowed. Run one explicitly approved case separately.");
         return options.Profile.Length == 0 ? (null, "프로필 파일을 적으세요.") : (options, null);
     }
 }

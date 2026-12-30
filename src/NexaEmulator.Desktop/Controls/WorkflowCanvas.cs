@@ -12,8 +12,18 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+#if TESTBENCH_CANVAS
+using NexaEmulator.Workflows;
+using NodeModel = NexaTestBench.Wpf.CanvasNode;
+using EdgeModel = NexaTestBench.Wpf.CanvasEdge;
+using WorkflowModel = NexaTestBench.Wpf.CanvasGraph;
+using TagProblem = NexaTestBench.Wpf.CanvasWarning;
+using IconWidget = NexaTestBench.Wpf.CanvasIcon;
+using Icons = NexaTestBench.Wpf.CanvasIcons;
+
+namespace NexaTestBench.Wpf
+#elif SECS_CANVAS
 using NexaFramework.Design.Wpf;
-#if SECS_CANVAS
 using NodeModel = NexaSimulator.Desktop.Controls.ScenarioNode;
 using EdgeModel = NexaSimulator.Desktop.Controls.ScenarioEdge;
 using WorkflowModel = NexaSimulator.Desktop.Controls.ScenarioGraph;
@@ -21,6 +31,7 @@ using TagProblem = NexaSimulator.Desktop.Controls.ScenarioWarning;
 
 namespace NexaSimulator.Desktop.Controls
 #else
+using NexaFramework.Design.Wpf;
 using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Workflows;
 
@@ -489,7 +500,7 @@ namespace NexaEmulator.Desktop.Controls
             return double.TryParse(node.GetText(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : (double?)null;
         }
 
-#if !SECS_CANVAS
+#if !SECS_CANVAS && !TESTBENCH_CANVAS
         private static Geometry NodeIcon(string typeId) => EmulatorIcons.Of(IconGlyphs.OfNodeType(typeId));
 #endif
 

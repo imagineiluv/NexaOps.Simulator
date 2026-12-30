@@ -11,7 +11,8 @@ public sealed partial class BenchViewModel
     private int _round;
     public RunRecord? Record { get; private set; }
     public bool IsRunning => _run is not null || _series;
-    public bool CanStart => Plan is { } plan && _run is null && !_turningOff && _left.Count==0 && !_disposing
+    public bool CanStart => Plan is { } plan && CanStartPlan(plan);
+    private bool CanStartPlan(ScenarioPlan plan)=>_run is null && !_turningOff && _left.Count==0 && !_disposing
         && !(plan.Scenario.Replay && plan.Mode.Caution is not null)
         && RunLinks(plan).All(item=>_desk.ProblemsOf(item).Count==0 && (plan.Scenario.Fresh || item.Status.State==ConnectionState.Connected));
     public bool CanStartButton => CanStart && !_series;
@@ -35,23 +36,16 @@ public sealed partial class BenchViewModel
         return task;
     }
 
-    public Task RepeatAsync(int count) => count is >=2 and <=100 && CanStartButton ? SetOperation(SeriesAsync(count,false)) : Task.CompletedTask;
-    public Task RunRemainingAsync() => CanStartButton ? SetOperation(SeriesAsync(Scenarios.Count,true)) : Task.CompletedTask;
+    public Task RepeatAsync(int count) => count is >=2 and <=100 && CanRepeatButton ? SetOperation(RepeatSeriesAsync(count)) : Task.CompletedTask;
 
-    private async Task SeriesAsync(int count,bool advance)
+    private async Task RepeatSeriesAsync(int count)
     {
         _series=true; _stopSeries=false;
         NotifyRunState();
         try
         {
-            var remaining=Scenarios.SkipWhile(s=>s!=Scenario).ToArray();
-            count=advance?remaining.Length:count;
             for(_round=1;_round<=count && !_stopSeries;_round++)
             {
-                if(advance && _round>1)
-                {
-                    _scenario=remaining[_round-1];ChangePlan();Notify(nameof(Scenario));
-                }
                 if(!await RunOneAsync() || Record?.Verdict!=RunVerdict.Pass || HasResidual) break;
             }
         }
@@ -60,11 +54,11 @@ public sealed partial class BenchViewModel
 
     private async Task<bool> RunOneAsync()
     {
-        if(!CanStart || Plan is not { } plan) return false;
-        if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null)
+        if(!CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
+        if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
         {
             if(!Confirm(plan.NeedsCaution ? plan.Mode.Caution! : "시험 시작 확인",StartText(plan)) ||
-               !ReferenceEquals(Plan,plan) || !CanStart) return false;
+               !ReferenceEquals(Plan,plan) || !CanStart || _series&&_stopSeries) return false;
         }
 
         var run=new ScenarioRun(_desk,plan);
@@ -109,6 +103,7 @@ public sealed partial class BenchViewModel
             "시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.",
             "연결 대상: " + string.Join(", ",RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>$"{item.Setup.Link.Name} {item.Setup.Address}")),
         };
+        if(plan.Scenario.Fresh)parts.Add("fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC 또는 SECS 설비 내부 상태를 초기화하지 않습니다. 시험 전 실제 준비 상태와 필요한 초기화를 별도로 확인하세요.");
         if(plan.Scenario.Prep?.For(plan.Mode) is string prep) parts.Add($"시험 전 준비: {prep}");
         foreach(Step step in plan.Visible.Select(index=>plan.Scenario.Steps[index]).Where(step=>ScenarioPlan.Sends(step,plan.Mode)))
         {
@@ -140,7 +135,7 @@ public sealed partial class BenchViewModel
     }
 
     internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),
-        nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
+        nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
 
     public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);
     public void Finish() => _run?.Finish();

@@ -26,11 +26,21 @@ foreach ($project in $projects) {
 }
 foreach ($file in @('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1')) { if (-not (Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) { throw "Package missing $file" } }
 if ([IO.File]::ReadAllText((Join-Path $folder 'NexaTestBench.Mcp.v1')).Trim() -ne 'NexaTestBench.Mcp.v1') { throw 'Invalid MCP marker.' }
-Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/README.md') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OFFLINE-QUICKSTART.md') -Destination (Join-Path $folder 'README.md')
+$guideDir=Join-Path $folder 'docs/testbench'
+New-Item -ItemType Directory -Force -Path $guideDir | Out-Null
+Get-ChildItem -LiteralPath (Join-Path $repo 'docs/testbench') -File -Filter '*.md' | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $guideDir
+}
+Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OPERATIONS.md') -Destination $folder
 if (!(Test-Path -LiteralPath (Join-Path $folder 'profiles/client-plc-tc-demo.json') -PathType Leaf)) { throw 'Package missing client demo profile.' }
 Copy-Item -LiteralPath (Join-Path $repo 'samples/testbench/client-plc-tc-demo.md') -Destination (Join-Path $folder 'profiles')
+if (!(Test-Path -LiteralPath (Join-Path $folder 'profiles/client-plc-tc-extended-demo.json') -PathType Leaf)) { throw 'Package missing extended client demo profile.' }
+Copy-Item -LiteralPath (Join-Path $repo 'samples/testbench/client-plc-tc-extended-demo.md') -Destination (Join-Path $folder 'profiles')
 $inventory=Get-ChildItem -LiteralPath $folder -File -Recurse | Sort-Object FullName | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring($folder.Length+1).Replace('\','/'); bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } }
 $inventory | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $folder 'testbench-manifest.json') -Encoding UTF8
+$verified = & (Join-Path $PSScriptRoot 'Verify-TestBenchInstallation.ps1') -PackageFolder $folder
+"Manifest SHA256 $($verified.manifestSha256) (share via authorized independent channel)"
 Compress-Archive -LiteralPath $folder -DestinationPath $zip
 "Local TestBench package: $zip"
 "SHA256 $((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)"

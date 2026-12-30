@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using NexaOps.Common;
 using Nexa.Components.Tcp;
 using NexaTestBench.Core;
 
@@ -96,7 +96,7 @@ internal sealed class PlcClientLink : SocketLink, ISignalLink
         return answer;
     }
 
-    private static ushort CodeOf(ReadOnlySpan<byte> answer) => BinaryPrimitives.ReadUInt16LittleEndian(answer[9..]);
+    private static ushort CodeOf(ReadOnlySpan<byte> answer) => Mc3EBinary.EndCode(answer);
 
     private static string? ReasonToRefuse(byte[] answer, PlcAddress start, int count)
     {

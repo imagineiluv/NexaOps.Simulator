@@ -34,12 +34,23 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
         if (options is null) return Refuse($"{problem}\n\n{CliOptions.Usage}");
         ProfileReadResult read = ProfileFile.Open(options.Profile);
         if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {options.Profile}\n{string.Join('\n', read.Problems)}");
-        if (options.List) return List(profile);
+        if (options.List && !options.HasGroup) return List(profile);
 
         string modes = string.Join(", ", profile.Modes.Select(item => $"{item.Id}({item.Name})"));
         TestMode? mode = options.Mode is string wanted ? profile.Modes.FirstOrDefault(item => item.Id == wanted) ?? profile.Modes.FirstOrDefault(item => item.Name == wanted)
             : profile.Modes.Count == 1 ? profile.Modes[0] : null;
         if (mode is null) return Refuse(options.Mode is null ? $"--mode에 시험 방식을 적으세요: {modes}" : $"프로필에 시험 방식 {options.Mode}가 없습니다. 있는 것: {modes}");
+        if (options.HasGroup)
+        {
+            try
+            {
+                ScenarioGroupSelector selector = options.Ungrouped ? ScenarioGroupSelector.WithoutGroup() : ScenarioGroupSelector.Named(options.Group!);
+                ScenarioGroupPreview group = ScenarioGroupPreview.Build(profile, mode, selector, options.SkipScenarioIds);
+                output.WriteLine(JsonSerializer.Serialize(group.View(), Json));
+                return group.EligibleIds.Length == 0 ? SomeOpen : AllPassed; // successful preview, never a test verdict
+            }
+            catch (ArgumentException ex) { return Refuse(ex.Message); }
+        }
         if (mode.Caution is not null) return Refuse($"{mode.Name}: 실제 설비에 보내는 시험 방식이라 명령줄로 시험하지 않습니다. 창에서 시험하세요.");
 
         Scenario[] all = [.. profile.ScenariosOf(mode)];
@@ -97,6 +108,12 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
                     ?? (!options.Prepared && WorkOf(plan) is string work ? $"사람이 할 일이 있습니다. {work}" : null);
                 if (why is null && ReplayGuard.Away(plan, desk.ItemsOf(profile, mode).Select(item => item.Setup)).FirstOrDefault(link => !options.Allowed.Contains(link.Host)) is LinkSetup away)
                     why = $"로그 재생을 보낼 곳이 이 PC가 아닙니다({away.Link.Name} {away.Address}). 실제 설비에 붙은 제품이 아닌지 확인한 뒤 --allow {Korean.Josa(away.Host, "을", "를")} 적으세요.";
+                // Static informational SKIP is permitted only for isolated links. Reject a changed
+                // effective override before ReachAsync can start any connection (even with --allow).
+                if (why is null && plan.Visible.Any(index => scenario.Steps[index].Skip) &&
+                    desk.ItemsOf(profile, mode).Any(item => plan.Links.Contains(item.Setup.Link) &&
+                    (item.Setup.Host != LinkSetup.ThisComputer || item.Status.IsOpen && item.OpenedAddress != item.Setup.Address)))
+                    why = "SKIP requires unchanged literal 127.0.0.1 effective links; connection was not started.";
                 if (why is null && await ReachAsync(desk, plan, options.Wait) is string unreached) why = halted = unreached;
                 if (why is not null)
                 {
@@ -158,7 +175,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
             {
                 told++;
                 StepKind kind = plan.KindOf(step.Index);
-                output.WriteLine($"  {told}/{plan.Visible.Count} {ResultTable.ResultTextOf(step.Result, kind)} · {StepText.NameOf(plan.Scenario.Steps[step.Index], plan.Profile)} · {ResultTable.Seconds(step.Time)}");
+                output.WriteLine($"  {told}/{plan.Visible.Count} {(step.Mark == "SKIP" ? "SKIP" : ResultTable.ResultTextOf(step.Result, kind))} · {StepText.NameOf(plan.Scenario.Steps[step.Index], plan.Profile)} · {ResultTable.Seconds(step.Time)}");
                 if (step.Result is not (StepResult.Fail or StepResult.Stopped)) continue;
                 output.WriteLine($"      {step.Mark}{(step.Why is null ? string.Empty : $": {step.Why}")}");
                 foreach (ValueCheck check in step.Checks.Where(check => check.State == ValueState.Different)) output.WriteLine($"      {check.Name}: 기대 {check.Expected}, 실제 {check.Actual}");

@@ -150,6 +150,11 @@ public sealed partial class ScenarioRun
     {
         // Validate the canonical graph before preparation can open a connection.
         ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(Plan);
+        if (Plan.Profile.FlowLocalOnly && (_items.Count != Plan.Links.Count || _items.Any(item =>
+            item.Setup.Host != LinkSetup.ThisComputer || (item.Status.IsOpen && item.OpenedAddress != item.Setup.Address))))
+            throw new InvalidOperationException("FLOW draft execution requires literal loopback links and unchanged actual opened endpoints.");
+        if (Plan.Visible.Any(index => Plan.Scenario.Steps[index].Skip) && !SkipLinksAreSafe())
+            throw new InvalidOperationException("SKIP requires all effective scenario links to be connected on literal IPv4 loopback before the run.");
         string name = $"{Plan.Scenario.Id} {Plan.Scenario.Name}";
         _context = SynchronizationContext.Current;
         _desk.Note(Plan.Profile, $"{name} 시험을 시작했습니다.");
@@ -263,6 +268,10 @@ public sealed partial class ScenarioRun
     private IEnumerable<Step> Unwelcome() => Plan.Visible.Where(index => Plan.KindOf(index) == StepKind.Auto).SelectMany(index => Plan.Scenario.Steps[index].See?.Count ?? [])
         .Where(count => count.Times == 0 && Plan.Profile.Messages[count.Message].Kind == "json" && !Plan.ComingWith(count.Message).Any()).SelectMany(count => Plan.CountedAs(count.Message, 0));
 
+    private bool SkipLinksAreSafe() => _items.Count == Plan.Links.Count &&
+        _items.All(item => item.Setup.Host == LinkSetup.ThisComputer &&
+            item.OpenedAddress == item.Setup.Address && item.Status.State == ConnectionState.Connected);
+
     private async Task<Outcome> TryStepAsync(int index)
     {
         Step step = Plan.Scenario.Steps[index];
@@ -273,6 +282,13 @@ public sealed partial class ScenarioRun
         try
         {
             if (_stop) throw Stopped();
+            if (step.Skip)
+            {
+                if (!SkipLinksAreSafe()) throw new InvalidOperationException("SKIP requires existing connected loopback links.");
+                // Preserve the normal informational row timing and inbox behavior; no action or prompt is admitted.
+                Outcome shown = await ShowAsync(index, step);
+                return shown with { Result = StepResult.Unchecked, Mark = "SKIP", Why = "Explicit informational skip; not a passed check." };
+            }
             return Plan.KindOf(index) switch
             {
                 StepKind.Auto when step.Off => await CheckOffAsync(index, step),

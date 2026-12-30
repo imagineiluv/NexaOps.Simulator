@@ -444,7 +444,7 @@ namespace NexaEmulator.Runtime
     /// </summary>
     internal sealed class McRequest
     {
-        private const int BinaryHeaderLength = 9;
+        private const int BinaryHeaderLength = Mc3EBinary.HeaderLength;
         private const int AsciiHeaderLength = 18;
 
         /// <summary>4E가 3E보다 더 가진 바이트: 시리얼 번호(2)와 고정값(2). ASCII는 그 두 배의 글자.</summary>
@@ -566,7 +566,7 @@ namespace NexaEmulator.Runtime
             }
             else
             {
-                length = header[7] | (header[8] << 8);
+                length = Mc3EBinary.BodyLength(header);
             }
 
             var frame = new byte[header.Length + length];
@@ -650,12 +650,12 @@ namespace NexaEmulator.Runtime
                 Buffer.BlockCopy(rest, 0, header3E, header.Length - Serial4ELength, rest.Length);
                 header = header3E;
             }
-            else if (header[0] != 0x50 || header[1] != 0x00)
+            else if (!Mc3EBinary.HasHeader(header, answers: false, allowSwapped: false))
             {
                 return new McRequest(header) { IsUnknown = true };
             }
 
-            var length = header[7] | (header[8] << 8);
+            var length = Mc3EBinary.BodyLength(header);
             var raw = new byte[header.Length + length];
             Buffer.BlockCopy(header, 0, raw, 0, header.Length);
             await ReadExactAsync(stream, raw, header.Length, length, false).ConfigureAwait(false);

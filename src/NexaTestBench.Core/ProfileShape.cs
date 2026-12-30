@@ -12,13 +12,14 @@ internal static class ProfileShape
     private sealed record Field(string Name, Form Form, bool Required, bool ByMode);
 
     private static readonly Field[]
-        ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O signalsOn:S safetyOn:S signalNote:T messages:O scenarios:L!"),
+        ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
         ParticipantFields = Fields("id:T! name:T! sub:T"),
         ModeFields = Fields("id:T! name:T! target:S! hide:S! note:T caution:?"),
         LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T"),
         MessageFields = Fields("kind:T! title:T! fields:S replyFields:S topic:T vary:S body:? renew:S key:S answer:L"),
+        FlowOccurrenceFields = Fields("sourceIndex:N! occurrence:N! outputIndex:N occurrenceId:T! disposition:T! outputRevision:T"),
         ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
-        StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B"),
+        StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
         FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
         SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
 
@@ -48,6 +49,18 @@ internal static class ProfileShape
         CheckList("modes", ModeFields, "시험 방식 ", "name");
         CheckList("links", LinkFields, "연결 ", "name");
         CheckList("scenarios", ScenarioFields, string.Empty, "id");
+        if (Get(root, "flowSourceStepCount") is JsonElement total && !total.TryGetInt32(out _))
+            problems.Say("FLOW", "Invalid source step count.");
+        foreach (JsonElement row in List(root, "flowOccurrences"))
+        {
+            CheckForm(row, FlowOccurrenceFields, "FLOW occurrence");
+            if (row.ValueKind != JsonValueKind.Object ||
+                Get(row, "sourceIndex") is not { ValueKind: JsonValueKind.Number } source || !source.TryGetInt32(out _) ||
+                Get(row, "occurrence") is not { ValueKind: JsonValueKind.Number } occurrence || !occurrence.TryGetInt32(out _) ||
+                (Get(row, "outputIndex") is JsonElement output && (output.ValueKind != JsonValueKind.Number || !output.TryGetInt32(out _))) ||
+                Text(row, "disposition") is not ("Selected" or "NotSelected" or "NotVisible"))
+                problems.Say("FLOW occurrence", "Invalid occurrence indexes or disposition.");
+        }
         foreach (JsonProperty message in Map(root, "messages")) CheckForm(message.Value, MessageFields, $"메시지 {message.Name}");
         foreach (JsonProperty signal in Map(root, "signals"))
             if (signal.Value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(signal.Value.GetString()))
@@ -202,7 +215,11 @@ internal static class ProfileShape
         return new Profile
         {
             Id = Text(root, "id")!, Name = Text(root, "name")!, Version = Text(root, "version"),
-            Equipment = Text(root, "equipment"), SignalNote = Text(root, "signalNote"), SignalsOn = Names(root, "signalsOn") ?? [], SafetyOn = Names(root, "safetyOn") ?? [],
+            Equipment = Text(root, "equipment"), SignalNote = Text(root, "signalNote"), FlowSourceRevision = Text(root, "flowSourceRevision"), SignalsOn = Names(root, "signalsOn") ?? [], SafetyOn = Names(root, "safetyOn") ?? [],
+            FlowSourceStepCount = Get(root, "flowSourceStepCount")?.GetInt32(), FlowOccurrences = [.. List(root, "flowOccurrences").Select(row => new ScenarioFlowOccurrence(
+                Get(row, "sourceIndex")!.Value.GetInt32(), Get(row, "occurrence")!.Value.GetInt32(), Get(row, "outputIndex")?.GetInt32(),
+                Text(row, "occurrenceId")!, Enum.Parse<ScenarioFlowDisposition>(Text(row, "disposition")!))
+                { OutputRevision = Text(row, "outputRevision") })],
             Signals = signals, Messages = messages,
             Participants = [.. List(root, "participants").Select(item => new Participant
             {
@@ -248,7 +265,7 @@ internal static class ProfileShape
             Direction = Text(frame, "dir")!, Result = Get(frame, "result")!.Value.GetDouble(), Body = Text(frame, "body")!,
             Type = Text(frame, "type"), Reason = Text(frame, "reason"),
         },
-        Early = Flag(item, "early"),
+        Early = Flag(item, "early"), Skip = Flag(item, "skip"),
         See = Get(item, "see") is not JsonElement see ? null : new Sight
         {
             Open = Text(see, "open"), Closed = Text(see, "closed"), On = Names(see, "on") ?? [], Off = Names(see, "off") ?? [], Read = Names(see, "read") ?? [],

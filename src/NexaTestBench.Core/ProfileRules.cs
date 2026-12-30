@@ -25,9 +25,49 @@ internal static partial class ProfileRules
         CheckNames(profile, problems);
         if (problems.Count > 0) return;
         CheckModes(profile, problems);
+        if (profile.FlowLocalOnly && (profile.FlowSourceRevision!.Length != 64 || profile.FlowSourceRevision.Any(c => !(c is >= '0' and <= '9' or >= 'a' and <= 'f')) ||
+            profile.Modes.Count != 1 || profile.Scenarios.Count != 1 || profile.SafetyOn.Count != 0 ||
+            profile.Modes[0].RawCaution?.ValueKind != JsonValueKind.False || profile.Scenarios[0].Replay || profile.Scenarios[0].Fresh ||
+            LinkSetup.For(profile, profile.Modes[0]).Any(link => link.Role != LinkRole.None && link.Host != LinkSetup.ThisComputer)))
+            problems.Say("FLOW", "Generated flow profiles require a single non-caution mode/scenario, source SHA-256, and literal loopback endpoints.");
+        if (profile.FlowLocalOnly && !ValidFlowManifest(profile) || !profile.FlowLocalOnly && (profile.FlowOccurrences.Count > 0 || profile.FlowSourceStepCount is not null))
+            problems.Say("FLOW", "Occurrence manifest is missing, invalid or no longer matches the generated steps. Edit the source and regenerate.");
     }
 
     /// <summary>없는 이름을 가리키는 곳, 함께 쓸 수 없는 항목, 적어도 쓰이지 않는 항목을 찾는다.</summary>
+    private static bool ValidFlowManifest(Profile profile)
+    {
+        if (profile.Scenarios.Count != 1 || profile.FlowOccurrences.Count is < 1 or > 512) return false;
+        if (profile.FlowSourceStepCount is not int sourceCount || sourceCount is < 1 or > ScenarioFlowDraftCompiler.MaximumSteps ||
+            !profile.FlowOccurrences.Select(row => row.SourceIndex).Distinct().Order().SequenceEqual(Enumerable.Range(0, sourceCount))) return false;
+        foreach (var group in profile.FlowOccurrences.GroupBy(row => row.SourceIndex))
+        {
+            if (group.Any(row => row.Disposition != ScenarioFlowDisposition.Selected) ? group.Count() != 1 :
+                !group.Select(row => row.Occurrence).SequenceEqual(Enumerable.Range(1, group.Count()))) return false;
+        }
+        IReadOnlyList<Step> steps = profile.Scenarios[0].Steps;
+        if (steps.Count > ScenarioFlowDraftCompiler.MaximumSteps ||
+            profile.FlowOccurrences.Select(row => row.OccurrenceId).Distinct().Count() != profile.FlowOccurrences.Count) return false;
+        ScenarioFlowOccurrence[] selected = [.. profile.FlowOccurrences.Where(row => row.Disposition == ScenarioFlowDisposition.Selected)];
+        if (!selected.Select(row => row.OutputIndex).SequenceEqual(Enumerable.Range(0, steps.Count).Select(index => (int?)index))) return false;
+        foreach (ScenarioFlowOccurrence row in profile.FlowOccurrences)
+        {
+            if (row.SourceIndex is < 0 or >= ScenarioFlowDraftCompiler.MaximumSteps ||
+                row.OccurrenceId != $"step-{row.SourceIndex}-occ-{row.Occurrence}") return false;
+            if (row.Disposition != ScenarioFlowDisposition.Selected)
+            {
+                if (row.OutputIndex is not null || row.OutputRevision is not null || row.Occurrence != 0) return false;
+                continue;
+            }
+            if (row.Occurrence is < 1 or > ScenarioFlowDraftCompiler.MaximumRepeat ||
+                row.OutputIndex is not int index || index < 0 || index >= steps.Count ||
+                steps[index].SourceNote?.EndsWith($"flow:{profile.FlowSourceRevision}:{row.OccurrenceId}", StringComparison.Ordinal) != true ||
+                row.OutputRevision != ScenarioFlowDraftCompiler.Hash(System.Text.Json.Nodes.JsonNode.Parse(steps[index].Written)!.ToJsonString()))
+                return false;
+        }
+        return true;
+    }
+
     private static void CheckNames(Profile profile, ProblemList problems)
     {
         HashSet<string> participants = [.. profile.Participants.Select(item => item.Id)], modes = [.. profile.Modes.Select(item => item.Id)];
@@ -404,6 +444,8 @@ internal static partial class ProfileRules
                     if (kind is StepKind.Auto or StepKind.Send or StepKind.Self) looked.Add(step);
                     if (kind == StepKind.Auto && (step.Message ?? step.Signal) is not null) heard.Add(step);
                     CheckStep(plan, index, carried, problems);
+                    if (step.Skip && plan.SkipProblem(index) is string skipProblem)
+                        problems.Say(ProfileShape.StepName(scenario.Id, index), skipProblem);
                 }
             }
 
@@ -413,6 +455,8 @@ internal static partial class ProfileRules
             {
                 Step step = scenario.Steps[index];
                 string where = ProfileShape.StepName(scenario.Id, index);
+                if (step.Skip && !profile.Modes.Any(mode => profile.ScenariosOf(mode).Contains(scenario) && ScenarioPlan.IsVisible(step, mode)))
+                    problems.Say(where, "SKIP requires a step visible in at least one scenario mode.");
                 if (step.Ask is not null && !asked.Contains(step)) problems.Say(where, "ask는 사람이 판정하는 단계에만 씁니다. 사람이 판정하려면 check에 manual을 적으세요.");
                 if (step.See is not null && !looked.Contains(step)) problems.Say(where, "see는 테스터가 판정하거나 처리하는 단계에만 씁니다.");
                 if (step.Early && !heard.Contains(step)) problems.Say(where, "early는 시험 대상이 보내는 메시지나 신호에만 적습니다.");
