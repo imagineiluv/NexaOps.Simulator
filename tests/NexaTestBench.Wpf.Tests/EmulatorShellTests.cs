@@ -77,7 +77,7 @@ public sealed class EmulatorShellTests
             foreach(var scenario in vm.VisibleScenarios)Assert.True(vm.SetScenarioSkipped(scenario.Id,true));
             vm.RunGroupAsync().GetAwaiter().GetResult();Assert.Null(vm.Record);
             var batch=Assert.IsAssignableFrom<Button>(window.FindName("BatchSummaryButton"));
-            Assert.Equal(Visibility.Visible,batch.Visibility);Assert.Contains("Not Run",Assert.IsType<TextBlock>(batch.Content).Text);
+            Assert.Equal(Visibility.Visible,batch.Visibility);Assert.Contains("미실행",Assert.IsType<TextBlock>(batch.Content).Text);
             vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
         }
         finally{Directory.Delete(folder,true);}

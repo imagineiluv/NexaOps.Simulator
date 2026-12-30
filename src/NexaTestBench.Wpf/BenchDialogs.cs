@@ -57,9 +57,27 @@ internal static class BenchDialogs
     }
 
     /// <summary>두 가지 가운데 고르게 한다. 버튼에는 "예/아니오" 대신 하는 일을 적는다. 창을 그냥 닫으면 거절이다.</summary>
-    internal static bool Ask(Window owner,string title,string? detail,string accept,bool destructive=false,string cancel="취소")=>
+    internal static bool Ask(Window? owner,string title,string? detail,string accept,bool destructive=false,string cancel="취소")=>
         MessageDialog.Show(owner,new DialogQuestion(title,detail){AcceptText=accept,CancelText=cancel,IsDestructive=destructive,Tone=destructive?VisualTone.Warning:VisualTone.Info})==DialogAnswer.Accept;
 
-    internal static void Tell(Window owner,string title,string? detail=null,VisualTone tone=VisualTone.Info)=>
+    internal static void Tell(Window? owner,string title,string? detail=null,VisualTone tone=VisualTone.Info)=>
         MessageDialog.Show(owner,new DialogQuestion(title,detail){AcceptText="확인",CancelText=null,Tone=tone});
+
+    internal static void ClipboardBusy(Window? owner)=>Tell(owner,"복사 실패","클립보드가 사용 중입니다. 잠시 뒤 다시 복사해 주세요.",VisualTone.Warning);
+
+    /// <summary>오류 알림. 앱의 창을 띄우지 못하면 윈도우 기본 알림으로 보인다. 켜 둔 신호를 알리는 글이라 사라지면 안 된다.</summary>
+    /// <param name="show">시험에서 창을 띄우는 일을 바꾼다.</param>
+    internal static void Notice(Window? owner,string title,string detail,VisualTone tone,Action<NoticeWindow>? show=null,Action<string>? plain=null)
+    {
+        try
+        {
+            var window=new NoticeWindow(title,detail,tone);
+            if(owner is {IsVisible:true})window.Owner=owner;else{window.WindowStartupLocation=WindowStartupLocation.CenterScreen;window.ShowInTaskbar=true;}
+            if(show is null)window.ShowDialog();else show(window);
+        }
+        catch(Exception)
+        {
+            if(plain is null)MessageBox.Show(detail,"NexaTestBench",MessageBoxButton.OK,MessageBoxImage.Error);else plain(detail);
+        }
+    }
 }

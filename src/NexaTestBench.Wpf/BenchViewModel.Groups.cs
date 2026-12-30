@@ -108,7 +108,7 @@ public sealed partial class BenchViewModel
         if(candidates.Length==0)
         {
             Record=null;UpdatedRun();
-            PublishBatch(new(scope,ids,skipped,[],[],"Not Run · 모든 시나리오 SKIP. 실행 없음."));
+            PublishBatch(new(scope,ids,skipped,[],[],"미실행 · 모든 시나리오 SKIP"));
             return Task.CompletedTask;
         }
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
@@ -146,7 +146,7 @@ public sealed partial class BenchViewModel
                     stopped=candidate.Id;
                     status=_stopSeries?"사용자 중지 요청":HasResidual?"남은 신호 확인 필요":
                         !completed&&Record is null?"실행 조건 불충족 또는 안전 확인 취소":
-                        !completed?"실행/기록 저장 미완료":$"판정 {Record?.Verdict}에서 중단";
+                        !completed?"실행/기록 저장 미완료":$"판정 {(Record is { } last?StepText.Of(last.Verdict):"없음")}에서 중단";
                     break;
                 }
                 PublishBatch(new(scope,requested,skipped,attempted.ToArray(),passed.ToArray(),"배치 진행 중"));

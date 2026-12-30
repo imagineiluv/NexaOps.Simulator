@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using NexaFramework.Design;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Wpf;
@@ -14,7 +15,7 @@ internal static class Program
         using var single=new SingleInstance("NexaScenarioTester");
         if(!single.IsFirst)
         {
-            if(args.Length>0)MessageBox.Show("이미 테스터가 실행 중입니다. 기존 창에서 프로필을 열어 주세요.","NexaTestBench");
+            if(args.Length>0)BenchDialogs.Notice(null,"이미 실행 중","이미 테스터가 실행 중입니다. 기존 창에서 프로필을 열어 주세요.",VisualTone.Info);
             single.CallFirst();return;
         }
         var application = new Application();
@@ -24,7 +25,7 @@ internal static class Program
         var window=new MainWindow(model);
         application.DispatcherUnhandledException+=(_,e)=>{
             model.Stop();
-            if(errors.Tell(e.Exception,model.ActiveSignals,ending:false) is string text)MessageBox.Show(window,text,"NexaTestBench",MessageBoxButton.OK,MessageBoxImage.Error);
+            if(errors.Tell(e.Exception,model.ActiveSignals,ending:false) is string text)BenchDialogs.Notice(window,"예상하지 못한 오류",text,VisualTone.Danger);
             e.Handled=true;
         };
         AppDomain.CurrentDomain.UnhandledException+=(_,e)=>errors.Write(e.ExceptionObject as Exception??new InvalidOperationException($"{e.ExceptionObject}"),model.ActiveSignals);

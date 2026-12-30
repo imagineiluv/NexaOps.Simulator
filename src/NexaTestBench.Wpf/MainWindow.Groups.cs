@@ -39,11 +39,6 @@ public partial class MainWindow
     private void ShowBatchSummary(object sender,RoutedEventArgs e)
     {
         if(Model.LastBatch is not { } summary)return;
-        var window=new Window
-        {
-            Title="최근 배치 결과 (SKIP과 실행 기록 구분)",Width=790,Height=480,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Content=new TextBox{Text=summary.Detail,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(14)}
-        };
-        window.ShowDialog();
+        new BatchSummaryWindow(summary,id=>Model.Scenarios.FirstOrDefault(scenario=>scenario.Id==id)?.Name){Owner=this}.ShowDialog();
     }
 }

@@ -77,6 +77,7 @@ public sealed class WorkflowGroupTests
         Assert.Equal(new[]{"A1"},result.AttemptedIds);Assert.Empty(result.PassedIds);
         Assert.Equal(new[]{"A2"},result.SkippedIds);Assert.Equal(new[]{"A3"},result.NotAttemptedIds);
         Assert.Equal(RunVerdict.Unchecked,model.Record!.Verdict);Assert.Equal(0,f.Opened);
+        Assert.Equal("판정 확인 필요에서 중단",result.Status);
     });
 
     [Fact]
@@ -113,7 +114,7 @@ public sealed class WorkflowGroupTests
         foreach(var scenario in model.VisibleScenarios)model.SetScenarioSkipped(scenario.Id,true);
         model.Confirm=(_,_)=>throw new InvalidOperationException("all excluded must not run");
         model.RunGroupAsync().GetAwaiter().GetResult();
-        Assert.Equal(new[]{"A1","A2","A3"},model.LastBatch!.NotRunIds);Assert.Contains("Not Run",model.LastBatch.Status);
+        Assert.Equal(new[]{"A1","A2","A3"},model.LastBatch!.NotRunIds);Assert.Contains("미실행",model.LastBatch.Status);
         Assert.Empty(model.LastBatch.AttemptedIds);Assert.Empty(model.Sessions.SelectMany(s=>s.Runs));Assert.Equal(0,f.Opened);
         model.ClearScenarioSkips();model.Scenario=model.VisibleScenarios[1];model.SetScenarioSkipped("A2",true);
         model.Confirm=(_,_)=>true;

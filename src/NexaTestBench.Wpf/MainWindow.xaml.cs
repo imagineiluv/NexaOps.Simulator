@@ -247,6 +247,6 @@ public partial class MainWindow : Window
 
     private void Help()
     {
-        MessageBox.Show(this,"Ctrl+1/2/3 연결·시나리오·결과\nCtrl+O 프로필 열기\nF5 시험 시작, Shift+F5 중지\n1/2/3 판정 응답\n←/→ 단계 이동\n\n미리보기는 실제 통신하지 않습니다. 시험 중지는 설비의 물리적 정지가 아닙니다.","NexaTestBench 도움말");
+        new HelpWindow{Owner=this}.ShowDialog();
     }
 }
