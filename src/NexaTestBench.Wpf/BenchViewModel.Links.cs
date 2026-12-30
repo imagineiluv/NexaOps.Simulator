@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Threading;
+using NexaFramework.Design;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 using NexaTestBench.Runs;
@@ -27,6 +28,13 @@ public sealed class LinkRow(BenchViewModel owner, LinkItem item) : INotifyProper
         ConnectionState.Failed => "접속 실패",
         _ => "연결 안 됨",
     };
+    public StateMark Mark => new(State,Item.Setup.Role == LinkRole.None ? VisualTone.Neutral : Item.Status.State switch
+    {
+        ConnectionState.Connected => VisualTone.Success,
+        ConnectionState.Waiting => VisualTone.Info,
+        ConnectionState.Lost or ConnectionState.Failed => VisualTone.Danger,
+        _ => VisualTone.Neutral,
+    },Reason);
     public string? Reason => Item.Status.Reason;
     public bool CanEdit => owner.CanEdit(this);
     public bool CanConnect => Item.Setup.Role != LinkRole.None && !Item.Status.IsOpen && owner.CanConnectLink(this);

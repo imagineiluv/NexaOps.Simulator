@@ -58,6 +58,17 @@ public sealed class MainScreenTests
         window.Close();
     });
 
+    [Fact]
+    public void Link_cards_show_the_state_as_a_badge()=>PreviewTests.OnSta(()=>
+    {
+        using var fixture=new Fixture();var model=fixture.Model;
+        var (window,panel)=Open(model);
+        var badge=Visuals(panel).OfType<StateBadge>().Single(item=>item.DataContext is LinkRow&&item.IsVisibleIn(panel));
+        Assert.Equal("연결 안 됨",badge.Text);Assert.Equal(VisualTone.Neutral,badge.Tone);
+        Assert.Equal(model.Links[0].State,badge.Text);Assert.Equal(0,fixture.Opened);
+        window.Close();
+    });
+
     private static (MainWindow Window,FrameworkElement Panel) Open(BenchViewModel model)
     {
         // 앱에서처럼 시험의 이어지는 일이 화면 스레드로 돌아오게 한다.
