@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
+using NexaTestBench.Runs;
 using Xunit;
 
 namespace NexaTestBench.Wpf.Tests;
@@ -22,7 +23,7 @@ public sealed class DialogWidgetTests
     public static TheoryData<string,int,int> Windows=>new()
     {
         {"confirm",620,300},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
-        {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},
+        {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},{"link",420,620},{"link-short",420,440},{"session",900,520},{"session-narrow",640,360},{"group",420,250},
     };
 
     [Theory]
@@ -71,6 +72,55 @@ public sealed class DialogWidgetTests
         dialog.ReadCheck.IsChecked=true;Assert.True(dialog.AcceptButton.IsEnabled);
         dialog.ReadCheck.IsChecked=false;Assert.False(dialog.AcceptButton.IsEnabled);
         dialog.Close();
+    });
+
+    [Fact]
+    public void Link_settings_write_only_what_was_typed()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var bench=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder.Path,post:action=>action());
+        Assert.True(bench.Open(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.json")));
+        var row=bench.Links.First(one=>one.CanEdit);string host=row.Item.Setup.Host;string[] options=[.. row.Item.Setup.Options.Select(option=>option.Value)];
+        var window=new LinkSettingsDialog(bench,row);EmulatorShellTests.Arrange((FrameworkElement)window.Content,420,620);
+        TextBox Named(string name)=>OnScreen((FrameworkElement)window.Content).OfType<TextBox>().Single(box=>AutomationProperties.GetName(box)==name);
+        Assert.Equal(host,Named("주소").Text);
+        Named("포트").Text="15999";
+        // 저장을 누르기 전에는 연결에 쓰지 않는다.
+        Assert.NotEqual("15999",row.Item.Setup.Port);
+        Assert.True(window.Apply());
+        Assert.Equal("15999",row.Item.Setup.Port);Assert.Equal(host,row.Item.Setup.Host);Assert.Equal(options,row.Item.Setup.Options.Select(option=>option.Value));
+        window.Close();
+    });
+
+    [Fact]
+    public void Record_compare_puts_what_changed_in_a_table_with_badges()=>PreviewTests.OnSta(()=>
+    {
+        using var folder=new Folder();
+        var window=Assert.IsType<SessionCompareWindow>(Create("session",folder.Path));
+        EmulatorShellTests.Arrange((FrameworkElement)window.Content,900,520);
+        var rows=window.Table.Items.Cast<SessionChangeRow>().ToArray();
+        Assert.Equal(["고쳐짐","새로 시험"],rows.Select(row=>row.KindText));
+        Assert.Equal(("NG",NexaFramework.Design.VisualTone.Danger,"OK",NexaFramework.Design.VisualTone.Success),(rows[0].BeforeText,rows[0].BeforeTone,rows[0].NowText,rows[0].NowTone));
+        // 시험하지 않은 앞 기록은 통과로도 NG로도 보이지 않는다.
+        Assert.Equal(NexaFramework.Design.VisualTone.Neutral,rows[1].BeforeTone);
+        Assert.Equal(6,OnScreen(window.Table).OfType<StatusBadgeWidget>().Count());
+        Assert.Contains("설비 번호가 다릅니다",window.Differences);
+        window.Close();
+    });
+
+    [Fact]
+    public void Group_name_that_cannot_be_used_stays_in_the_window_with_the_reason()=>PreviewTests.OnSta(()=>
+    {
+        var window=new GroupDialog("H01",null,["투입"]);
+        Assert.False(window.WholeGroup.IsEnabled);
+        window.Input.Text=new string('가',GroupDialog.Longest+1);Assert.False(window.Accept());Assert.Equal("128자 이하 필요",window.Field.ErrorText);
+        // 칸이 화면에 그려지면서 같은 글을 다시 알려도 사유는 남고, 글을 고치면 사라진다.
+        EmulatorShellTests.Arrange((FrameworkElement)window.Content,420,250);Assert.True(window.Field.HasError);
+        window.Input.Text="배출";Assert.False(window.Field.HasError);
+        window.Input.Text="투입\t";Assert.False(window.Accept());
+        window.Input.Text="배출";Assert.True(window.Accept());
+        window.Input.Text="";Assert.True(window.Accept());
+        window.Close();
     });
 
     [Fact]
@@ -198,6 +248,15 @@ public sealed class DialogWidgetTests
         var plan=new ScenarioPlan(demo,demo.Modes[0],demo.Scenarios[0]);
         switch(name.Split('-')[0])
         {
+            case "link":
+                var bench=new BenchViewModel(bundled,Path.Combine(folder,"bench"),post:action=>action());
+                Assert.True(bench.Open(Path.Combine(bundled,"client-plc-tc-demo.json")));
+                return new LinkSettingsDialog(bench,bench.Links.First(row=>row.CanEdit));
+            case "session":
+                RunSession[] sessions=Sessions(folder);
+                return new SessionCompareWindow(sessions.Skip(1),other=>SessionComparison.Of(sessions[0],other));
+            case "group":
+                var group=new GroupDialog("H01","투입",["투입","배출"]);group.Input.Text=new string('가',GroupDialog.Longest+1);group.Accept();return group;
             case "confirm":return new ConfirmDialog("시험 시작 확인",StartText);
             case "prompt":
                 var prompt=new TextPrompt("필드 추가","필드 이름","id",_=>"이미 있는 필드");prompt.Accept();return prompt;
@@ -224,6 +283,24 @@ public sealed class DialogWidgetTests
                 flow.AddRepeatButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));flow.PreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return flow;
             default:throw new ArgumentException(name);
         }
+    }
+
+    /// <summary>NG가 OK로 바뀐 시나리오와 새로 시험한 시나리오가 있는 기록 두 개.</summary>
+    private static RunSession[] Sessions(string folder)
+    {
+        string path=Path.Combine(folder,"grouped.json");File.WriteAllText(path,WorkflowGroupTests.Grouped);
+        var profile=ProfileFile.Open(path).Profile!;var mode=profile.Modes[0];
+        var noon=new DateTimeOffset(2026,1,1,12,0,0,TimeSpan.Zero);
+        RunRecord Run(int scenario,StepResult result,DateTimeOffset at)
+        {
+            var run=new RunRecord(new ScenarioPlan(profile,mode,profile.Scenarios[scenario]),at,[]);
+            run.Add(new StepRecord(0,result,1));run.Close([],[]);return run;
+        }
+        var book=new RunBook();
+        var before=book.Add(Run(0,StepResult.Fail,noon));
+        var now=book.Start(profile,mode,noon.AddHours(1));now.Equipment="IDX-FIELD-02";
+        book.Add(Run(0,StepResult.Pass,noon.AddHours(1)));book.Add(Run(2,StepResult.Pass,noon.AddHours(1)));
+        return [now,before];
     }
 
     /// <summary>시험 로그에 빠진 신호와 없던 신호가 있는 비교.</summary>

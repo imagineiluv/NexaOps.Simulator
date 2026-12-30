@@ -181,8 +181,7 @@ internal sealed class WorkflowEditorWindow : Window
     private bool ConfirmPending()
     {
         if(!Pending)return true;
-        var choice=MessageBox.Show(this,"선택 단계의 편집 내용이 아직 적용되지 않았습니다. 버릴까요?","편집 확인",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
-        return choice==MessageBoxResult.Yes;
+        return BenchDialogs.Ask(this,"적용하지 않은 편집 내용","선택한 단계에서 고친 내용이 아직 초안에 적용되지 않았습니다. 버리면 되돌릴 수 없습니다.","버리기",destructive:true,cancel:"계속 편집");
     }
     private void SelectScenario()
     {
@@ -361,7 +360,7 @@ internal sealed class WorkflowEditorWindow : Window
     private void Remove()
     {
         if(_index<0||!ConfirmPending())return;
-        if(MessageBox.Show(this,$"단계 {_index+1}을 삭제할까요? 시간 참조(since)와 타이머도 변경될 수 있습니다.","단계 삭제",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(!BenchDialogs.Ask(this,$"단계 {_index+1} 삭제","시간 참조(since)와 타이머도 바뀔 수 있습니다.","삭제",destructive:true))return;
         _notice.Text=_workspace.Remove(_scenario,_index)??"단계 삭제 완료";Refresh();
     }
     private void Move(int by){if(_index<0||!ConfirmPending())return;Refresh(_workspace.Move(_scenario,_index,by,_keepSlots.IsChecked==true));}
@@ -394,7 +393,7 @@ internal sealed class WorkflowEditorWindow : Window
             if(picker.ShowDialog(this)!=true)return;path=picker.FileName;
         }
         bool replace=File.Exists(path)&&!StringComparer.OrdinalIgnoreCase.Equals(_workspace.SourcePath,path);
-        if(replace&&MessageBox.Show(this,"대상 파일을 백업하고 덮어쓸까요?","저장 확인",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(replace&&!BenchDialogs.Ask(this,"덮어쓰기 확인",$"{path}\n지금 파일은 백업한 뒤 덮어씁니다.","덮어쓰기",destructive:true))return;
         _notice.Text=_workspace.Save(path,replace)??"저장 완료. TestBench에서 열거나 편집을 계속하세요.";
         if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged)_imported=false;
         RefreshValidation();
@@ -406,29 +405,15 @@ internal sealed class WorkflowEditorWindow : Window
         string? previous=ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(current.Node,"group"));
         var groups=_workspace.Draft.ItemsOf(DraftList.Scenarios).Select(item=>ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(item.Node,"group")))
             .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        var dialog=new Window{Title="시나리오 그룹 편집",Owner=this,Width=460,Height=255,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
-        var panel=new StackPanel{Margin=new Thickness(12)};
-        panel.Children.Add(Label($"{current.Id} · 기존 그룹을 선택하거나 새 이름을 입력하세요. 빈 값은 그룹 없음입니다."));
-        var input=new ComboBox{IsEditable=true,ItemsSource=new[]{""}.Concat(groups),Text=previous??"",Margin=new Thickness(4),MinHeight=30};
-        AutomationProperties.SetName(input,"워크플로우 그룹 이름");panel.Children.Add(input);
-        var rename=new CheckBox{Content="현재 그룹의 모든 시나리오 이름 변경",IsEnabled=previous is not null,Margin=new Thickness(5,8,5,6)};
-        panel.Children.Add(rename);
-        var status=Label("");panel.Children.Add(status);
-        var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        actions.Children.Add(Act("적용",null,()=>
-        {
-            if(input.Text.Length>128||input.Text.Any(char.IsControl)){status.Text="그룹 이름은 128자 이하이고 제어 문자를 포함할 수 없습니다.";return;}
-            dialog.DialogResult=true;
-        }));
-        actions.Children.Add(Act("취소",null,()=>dialog.DialogResult=false));panel.Children.Add(actions);dialog.Content=panel;
+        var dialog=new GroupDialog(current.Id,previous,groups){Owner=this};
         if(dialog.ShowDialog()!=true)return;
-        string? next=ScenarioGroupChoice.Normalize(input.Text);
-        if(rename.IsChecked==true&&previous is not null)
+        string? next=ScenarioGroupChoice.Normalize(dialog.Input.Text);
+        if(dialog.WholeGroup.IsChecked==true&&previous is not null)
         {
             int count=_workspace.Draft.ItemsOf(DraftList.Scenarios).Count(item=>StringComparer.Ordinal.Equals(
                 ScenarioGroupChoice.Normalize(ProfileDraft.TextOf(item.Node,"group")),previous));
-            if(MessageBox.Show(this,$"'{previous}' 그룹의 {count}개 시나리오를 '{next??"그룹 없음"}'으로 변경할까요?\n기존 같은 그룹 이름이 있으면 하나로 묶입니다.",
-                "그룹 이름 변경",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            string change=next is null?$"'{previous}' 그룹의 시나리오 {count}개를 그룹 없음으로 바꿉니다.":$"'{previous}' 그룹의 시나리오 {count}개를 '{next}' 그룹으로 바꿉니다. 같은 이름의 그룹이 이미 있으면 하나로 묶입니다.";
+            if(!BenchDialogs.Ask(this,"그룹 전체 변경",change,"변경"))return;
             _workspace.RenameGroup(previous,next);
         }
         else _workspace.AssignGroup(_scenario,next);
@@ -449,20 +434,20 @@ internal sealed class WorkflowEditorWindow : Window
     private void UseSaved()
     {
         if(_workspace.SavedPath is null)return;
-        if((Pending||_workspace.Draft.IsChanged)&&MessageBox.Show(this,"저장되지 않은 변경을 버리고 마지막 저장본을 열까요?","저장본 열기",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if((Pending||_workspace.Draft.IsChanged)&&!BenchDialogs.Ask(this,"저장본 열기","저장하지 않은 변경을 버리고 마지막 저장본을 엽니다.","버리고 열기",destructive:true,cancel:"계속 편집"))return;
         _allowClose=true;DialogResult=true;
     }
     private void Import()
     {
         if(_nativeImport is null)return;
         string? json=_nativeImport(this);if(json is null)return;
-        if((Pending||_workspace.Draft.IsChanged||_imported)&&MessageBox.Show(this,"현재 초안을 버리고 가져온 새 초안을 열까요?","가져오기",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if((Pending||_workspace.Draft.IsChanged||_imported)&&!BenchDialogs.Ask(this,"가져온 초안 열기","현재 초안을 버리고 가져온 새 초안을 엽니다.","버리고 열기",destructive:true,cancel:"계속 편집"))return;
         try{_workspace=new WorkflowDraftWorkspace(null,json,_workspace.BundledFolder);_imported=true;FillChoices(null,null);Refresh();_notice.Text="가져온 초안입니다. 검증 후 별도 파일로 저장하세요.";}
         catch(InvalidDataException error){_notice.Text=error.Message;}
     }
     protected override void OnClosing(CancelEventArgs e)
     {
-        if(!_allowClose&&(Pending||_workspace.Draft.IsChanged||_imported)&&MessageBox.Show(this,"저장하지 않은 워크플로우 변경을 버릴까요?","편집 종료",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+        if(!_allowClose&&(Pending||_workspace.Draft.IsChanged||_imported)&&!BenchDialogs.Ask(this,"저장하지 않은 변경","편집기를 닫으면 저장하지 않은 워크플로우 변경이 사라집니다.","버리고 닫기",destructive:true,cancel:"계속 편집")){e.Cancel=true;return;}
         base.OnClosing(e);
     }
     private void Keys(object sender,KeyEventArgs e)
