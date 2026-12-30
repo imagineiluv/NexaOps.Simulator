@@ -209,7 +209,7 @@ public sealed class McpHostTests : IDisposable
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
         listener.Start();
-        var sample = Sample(listener.LocalEndpoint.ToString()!);
+        var sample = Sample(listener.LocalEndpoint.ToString()!).Replace("CMD","123");
         File.WriteAllText(Path.Combine(_root,"debug.json"),sample);
         await using var session = new Session(_root,true);
         await session.Initialize();
@@ -217,7 +217,9 @@ public sealed class McpHostTests : IDisposable
         var args = new JsonObject { ["profile"]="debug.json", ["mode"]="test", ["scenario"]="T1",
             ["confirm"]=true, ["profileRevision"]=report["profileRevision"]!.DeepClone(), ["breakpoints"]=new JsonArray("99") };
         Assert.True((bool)(await session.RawCall("tb_run_start",args))["isError"]!);
-        args["breakpoints"] = new JsonArray("0");
+        args["breakpoints"] = new JsonArray("0:step.index = 0");
+        Assert.True((bool)(await session.RawCall("tb_run_start",args))["isError"]!);
+        args["breakpoints"] = new JsonArray("0:step.index == 0 AND NOT (step.completed > 0)");
         var run = await session.Call("tb_run_start",args);
         string id = (string)run["runId"]!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
@@ -235,8 +237,10 @@ public sealed class McpHostTests : IDisposable
             }
         }
         var first = await Pause(0);
+        Assert.True((bool)first["evaluation"]!["hit"]!);
+        Assert.Equal(0,(int)first["watch"]!["step.completed"]!);
         Assert.False(peer.GetStream().DataAvailable);
-        var edit = new JsonObject { ["runId"]=id, ["action"]="breakpoints", ["breakpoints"]=new JsonArray("1") };
+        var edit = new JsonObject { ["runId"]=id, ["action"]="breakpoints", ["breakpoints"]=new JsonArray("1:step.index == 1 AND step.completed == 1") };
         var changed = await session.Call("tb_debug_control",edit);
         Assert.True((bool)changed["paused"]!);
         Assert.Equal(1,(int)Assert.Single(changed["breakpoints"]!.AsArray())!);
@@ -257,6 +261,9 @@ public sealed class McpHostTests : IDisposable
         }
         await session.Call("tb_debug_control",step);
         var next = await Pause(1);
+        Assert.Equal(1,(int)next["watch"]!["step.completed"]!);
+        Assert.Equal(123,(int)next["watch"]!["var.Command"]!);
+        if (action == "continue") Assert.Equal(2,(int)next["evaluation"]!["sequence"]!);
         Assert.True(peer.GetStream().DataAvailable);
         Assert.Single(next["steps"]!.AsArray());
         Assert.True((bool)(await session.RawCall("tb_debug_control",step))["isError"]!);

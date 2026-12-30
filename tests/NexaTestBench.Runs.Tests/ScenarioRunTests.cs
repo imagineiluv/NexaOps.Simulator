@@ -529,6 +529,25 @@ public sealed class ScenarioRunTests
     }
 
     [Fact]
+    public void Debug_watch_preserves_each_plc_snapshot_and_observes_transitions()
+    {
+        var history = new List<IReadOnlyDictionary<string,decimal>>();
+        Stage stage = new Stage("sample-minimal.json","vendor","T2").Connected().Start(watch: history.Add);
+        stage.Pass(0.1);
+        var first = history.Last();
+        Assert.Equal(0m,first["tag.LoadReady"]);
+        stage.Plc.Turn(("LoadReady",true));
+        stage.Drain();
+        Assert.Equal(1m,history.Last()["tag.LoadReady"]);
+        Assert.Equal(0m,first["tag.LoadReady"]);
+        stage.Run.Answer(StepResult.Pass);
+        stage.Pass(1.5);
+        stage.Plc.Turn(("LoadReady",false));
+        Assert.Equal(RunVerdict.Pass,stage.End().Verdict);
+        Assert.Equal(0m,history.Last()["tag.LoadReady"]);
+    }
+
+    [Fact]
     public void Turning_off_waits_for_the_signals_of_the_equipment_too()
     {
         Stage stage = new Stage("sample-minimal.json", "vendor", "T2").Connected().Start();

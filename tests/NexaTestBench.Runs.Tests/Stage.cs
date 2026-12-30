@@ -63,10 +63,11 @@ internal sealed class Stage : SynchronizationContext
 
     /// <param name="alone">답할 사람 없이 시험할 때 기다릴 시간(초).</param>
     /// <param name="confirmed">실제 설비에 보내도 된다고 사람이 확인했는지.</param>
-    public Stage Start(string? scenario = null, double? alone = null, bool confirmed = true)
+    public Stage Start(string? scenario = null, double? alone = null, bool confirmed = true,
+        Action<IReadOnlyDictionary<string,decimal>>? watch = null)
     {
         if (scenario is not null) Plan = new(Profile, Mode, Profile.Scenarios.Single(item => item.Id == scenario));
-        Run = new(Desk, Plan) { IsConfirmed = confirmed, Alone = alone is double seconds ? TimeSpan.FromSeconds(seconds) : null };
+        Run = new(Desk, Plan) { WatchChanged = watch, IsConfirmed = confirmed, Alone = alone is double seconds ? TimeSpan.FromSeconds(seconds) : null };
         Running = Run.RunAsync();
         Drain();
         return this;

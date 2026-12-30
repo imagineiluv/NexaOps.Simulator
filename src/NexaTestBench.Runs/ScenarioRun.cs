@@ -42,6 +42,7 @@ public sealed partial class ScenarioRun
     private readonly TimeProvider _time;
     private readonly IReadOnlyList<LinkItem> _items;
     private readonly MessageWork _messages;
+    private readonly RunValues _values = new();
     private readonly List<Arrival> _inbox = [];
     private readonly List<Edge> _edges = [];
     private readonly Dictionary<string, long> _reads = [], _changes = [];
@@ -69,7 +70,7 @@ public sealed partial class ScenarioRun
         _time = desk.Time;
         Plan = plan;
         _items = [.. desk.ItemsOf(plan.Profile, plan.Mode).Where(item => plan.Links.Contains(item.Setup.Link))];
-        _messages = new(plan.Profile, plan.Mode, new());
+        _messages = new(plan.Profile, plan.Mode, _values);
         Record = new(plan, _time.GetLocalNow(), [.. _items.Select(item => string.Join(" · ",
             [$"{item.Setup.Link.Name} {item.Setup.Address}", .. item.Setup.Options.Select(option => $"{option.Name} {option.Value}{option.Unit}")]))]) { Version = TesterVersion.Current };
     }
@@ -78,6 +79,29 @@ public sealed partial class ScenarioRun
 
     /// <summary>Optional debugger barrier before a visible step can perform any action.</summary>
     public Func<int, Task>? BeforeStep { get; init; }
+    public Action<IReadOnlyDictionary<string,decimal>>? WatchChanged { get; init; }
+
+    private void PublishWatch()
+    {
+        if (WatchChanged == null) return;
+        Dictionary<string,decimal> snapshot = new()
+        {
+            ["step.index"] = Position ?? -1,
+            ["step.completed"] = Record.Steps.Count(),
+            ["step.inbox"] = _inbox.Count(a => !a.Taken)
+        };
+        static bool Safe(string name) => name.Length is > 0 and <= 64 &&
+            name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.') &&
+            !new[] { "password","secret","credential","token","authorization","key","pin","passwd","비밀번호","암호" }
+                .Any(word => name.Contains(word,StringComparison.OrdinalIgnoreCase));
+        if (SignalLink?.Signals is { } signals)
+            foreach (var pair in signals.Where(p => Safe(p.Key)).Take(128))
+                snapshot["tag." + pair.Key] = pair.Value ? 1 : 0;
+        if (_values.Watch is { } values)
+            foreach (var pair in values.Where(p => Safe(p.Key)).Take(128))
+                snapshot["var." + pair.Key] = pair.Value;
+        WatchChanged(snapshot);
+    }
 
     public ScenarioPlan Plan { get; }
 
@@ -149,6 +173,7 @@ public sealed partial class ScenarioRun
     public async Task<RunRecord> RunAsync()
     {
         if (Interlocked.Exchange(ref _invoked, 1) != 0) throw new InvalidOperationException("This scenario run has already been started.");
+        if (WatchChanged != null) _values.Watch = [];
         // A LinkDesk owns one message inbox subscription and a single IsAwaited callback.
         // Claim before any preparation or message side effects, including while awaiting connection setup.
         DeskOwnership ownership = DeskOwners.GetValue(_desk, _ => new DeskOwnership());
@@ -296,6 +321,7 @@ public sealed partial class ScenarioRun
         try
         {
             if (_stop) throw Stopped();
+            PublishWatch();
             if (BeforeStep != null)
             {
                 await BeforeStep(index);
@@ -394,6 +420,7 @@ public sealed partial class ScenarioRun
                 break;
         }
 
+        PublishWatch();
         Wake();
     }
 

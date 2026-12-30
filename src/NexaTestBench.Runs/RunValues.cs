@@ -14,7 +14,19 @@ internal sealed class RunValues
     public string? Find(string name, string example) => _real.GetValueOrDefault(KeyOf(name, example));
 
     /// <summary>처음 나온 값만 기억한다.</summary>
-    public void Keep(string name, string example, string real) => _real.TryAdd(KeyOf(name, example), real);
+    public void Keep(string name, string example, string real)
+    {
+        string key = KeyOf(name, example);
+        _real.TryAdd(key, real);
+        if (Watch == null) return;
+        string actual = _real[key];
+        if (bool.TryParse(actual,out bool flag)) Watch[name] = flag ? 1 : 0;
+        else if (decimal.TryParse(actual,NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,out decimal number)) Watch[name] = number;
+        else Watch.Remove(name);
+    }
+
+    internal Dictionary<string,decimal>? Watch { get; set; }
 
     /// <summary>예시 끝의 숫자를 같은 자릿수의 새 번호로 바꾼다.</summary>
     public static string Renumber(string example)
