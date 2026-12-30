@@ -16,7 +16,7 @@ using NexaTestBench.Core;
 namespace NexaTestBench.Wpf;
 
 /// <summary>Native sequential workflow designer. The document remains a ProfileDraft; execution is elsewhere.</summary>
-internal sealed class WorkflowEditorWindow : Window
+internal sealed partial class WorkflowEditorWindow : Window
 {
     private WorkflowDraftWorkspace _workspace;
     private readonly ComboBox _scenarios=new(){MinWidth=180},_modes=new(){MinWidth=140};
@@ -275,68 +275,6 @@ internal sealed class WorkflowEditorWindow : Window
     }
     /// <summary>추가할 단계 종류. Id는 초안에 넘기는 값이라 바꾸지 않고, 화면에는 Name만 보인다.</summary>
     private sealed record StepTemplate(string Id,string Name){public override string ToString()=>Name;}
-    private void RenderInspector()
-    {
-        _fields.Children.Clear();_inputs.Clear();
-        if(_index<0||_index>=StepCount){_details.Text="단계가 없습니다.";return;}
-        var step=_workspace.Draft.StepsOf(_scenario)[_index];_details.Text=$"단계 {_index+1} · 수정 후 적용. 비워 둔 선택 필드는 삭제됩니다.";
-        var basic=new StackPanel();var advanced=new StackPanel();
-        Field(basic,step,"t","계획 시간(초)",true,true);
-        Field(basic,step,"label","표시명",false,false);
-        SkipField(basic,step);
-        Field(basic,step,"at","참여자(로컬 확인)",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
-        Field(basic,step,"from","보내는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
-        Field(basic,step,"to","받는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
-        Field(basic,step,"link","연결 ID",false,false,Choices(DraftList.Links).Select(choice=>choice.Id));
-        Field(basic,step,"msg","메시지 ID (SECS / 기타)",false,false,Choices(DraftList.Messages).Select(choice=>choice.Id));
-        Field(basic,step,"sig","PLC 신호 ID",false,false,Choices(DraftList.Signals).Select(choice=>choice.Id));
-        Field(basic,step,"on","PLC 값",true,false,new[]{"true","false"});
-        Field(basic,step,"text","설명",false,true);
-        Field(basic,step,"expect","기대 결과",false,false);Field(basic,step,"ask","수동 확인 질문",false,false);Field(basic,step,"note","참고",false,false);
-        Field(basic,step,"limit","제한 시간 (JSON 문자열 또는 시험 방식별 객체)",true,false);
-        Field(basic,step,"since","기준 단계 (0부터 시작)",true,false);
-        foreach(var key in new[]{"both","reply","wait","off","early"})Field(advanced,step,key,key,true,false,new[]{"true","false"});
-        foreach(var key in new[]{"modes","do","check","frame","items","json","see"})Field(advanced,step,key,key+" (JSON)",true,false);
-        foreach(var key in new[]{"tone","src","srcNote"})Field(advanced,step,key,key,false,false);
-        _fields.Children.Add(basic);
-        _fields.Children.Add(new Expander{Header="고급 (시험 방식·타이머·메시지 본문·관측 조건)",Content=advanced,Margin=new Thickness(0,8,0,0),IsExpanded=false});
-        _fields.Children.Add(new Expander{Header="원본 단계 JSON (읽기 전용)",Content=new TextBox{Text=step.ToJsonString(new JsonSerializerOptions{WriteIndented=true}),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MaxHeight=250,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Margin=new Thickness(0,8,0,0)});
-    }
-    private void SkipField(StackPanel panel,JsonObject step)
-    {
-        // Explicit user edit only. Never rewrite check, action, timing or judgment to make a row eligible.
-        string before=step["skip"]?.ToJsonString()??"";
-        bool touched=false;
-        var toggle=new SkipToggle{IsChecked=ProfileDraft.FlagOf(step,"skip"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(5,2,5,2),ToolTip="정보만 표시하는 단계 건너뛰기"};
-        AutomationProperties.SetName(toggle,"정보 단계 SKIP");
-        var row=new Grid{Margin=new Thickness(0,2,0,0)};
-        row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(152)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        var caption=Label("정보 단계 건너뛰기");caption.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(caption);Grid.SetColumn(toggle,1);row.Children.Add(toggle);
-        toggle.Checked+=(_,_)=>touched=true;toggle.Unchecked+=(_,_)=>touched=true;
-        panel.Children.Add(row);
-        var rule=Label("SKIP은 통과가 아닙니다. 실행하면 '확인 못 함'으로 남습니다. 정보만 표시하는 단계(check:none)에만 쓸 수 있고, 통신, PLC, 조작, 판정, 대기, 제한 시간, 의존성이 있는 단계와 fresh, replay, caution 시나리오에는 쓸 수 없습니다. 적용한 뒤 검증 결과를 확인하세요.");
-        rule.FontSize=11;rule.SetResourceReference(ForegroundProperty,"Nx.TextMuted");panel.Children.Add(rule);
-        _inputs["skip"]=(before,()=>touched?(toggle.IsChecked==true?"true":""):before,true,false);
-    }
-    private void Field(StackPanel panel,JsonObject step,string key,string label,bool json,bool required,IEnumerable<string>? choices=null)
-    {
-        string before=json?step[key]?.ToJsonString()??"":ProfileDraft.TextOf(step,key)??"";
-        var row=new Grid{Margin=new Thickness(0,2,0,2)};
-        row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(152)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        var caption=Label(label);caption.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(caption);Func<string> read;Control control;
-        if(choices is not null)
-        {
-            var combo=new ComboBox{ItemsSource=new[]{""}.Concat(choices).Distinct().ToArray(),IsEditable=true,Text=before,MinHeight=30,Margin=new Thickness(5,0,5,4)};
-            control=combo;read=()=>combo.Text;
-        }
-        else
-        {
-            bool multi=key is "text" or "expect" or "ask" or "note" or "frame" or "items" or "json" or "see";
-            var box=new TextBox{Text=before,Padding=new Thickness(6),MinHeight=multi?50:30,AcceptsReturn=multi,TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap,Margin=new Thickness(5,0,5,4),MaxHeight=125,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            control=box;read=()=>box.Text;
-        }
-        AutomationProperties.SetName(control,label);Grid.SetColumn(control,1);row.Children.Add(control);panel.Children.Add(row);_inputs[key]=(before,read,json,required);
-    }
     private bool ApplyInspector()
     {
         if(_index<0)return true;
