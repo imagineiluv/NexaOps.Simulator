@@ -86,7 +86,7 @@ public sealed class SimulatorWorkspaceTests
         Assert.Equal(fixture.Paths,read.Plc);
         Assert.Contains("plcSettings:",read.CoderYaml());
         Assert.DoesNotContain("ABC-private-token",File.ReadAllText(path));
-        var page=new SimulatorSettingsPage(fixture.Folder,fixture.Runner);
+        var page=new ConnectionPage(fixture.Folder,fixture.Runner);
         Assert.NotNull(page.Content);
         Assert.Empty(fixture.Runner.Calls);
     });

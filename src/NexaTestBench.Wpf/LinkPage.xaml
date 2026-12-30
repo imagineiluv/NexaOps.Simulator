@@ -12,6 +12,7 @@
     <DockPanel Margin="0,0,0,8">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <TextBlock Text="{Binding SelectedLink.Name}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="표에서 고른 연결"/>
+        <nexa:ButtonWidget x:Name="SimulatorButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Content="시뮬레이터" Margin="0" Click="OpenSimulator" Visibility="Collapsed"/>
         <nexa:ButtonWidget x:Name="EditLinkButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Settings}" Content="설정" Margin="0" Click="Edit" IsEnabled="{Binding SelectedLink.CanEdit}" ToolTip="고른 연결의 주소와 옵션"/>
         <nexa:ButtonWidget x:Name="ConnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Link}" Content="연결" Margin="0" Click="Connect" IsEnabled="{Binding SelectedLink.CanConnect}" ToolTip="고른 연결만 연결"/>
         <nexa:ButtonWidget x:Name="DisconnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Unlink}" Content="끊기" Margin="0" Click="Disconnect" IsEnabled="{Binding SelectedLink.CanDisconnect}" ToolTip="고른 연결만 끊기"/>
@@ -21,7 +22,7 @@
       </StackPanel>
       <TextBlock Text="연결 및 통신 상태" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
     </DockPanel>
-    <DataGrid x:Name="LinkTable" Grid.Row="1" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}" AutomationProperties.Name="연결 목록" EnableRowVirtualization="True">
+    <DataGrid x:Name="LinkTable" Grid.Row="1" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}" AutomationProperties.Name="연결 목록" EnableRowVirtualization="True" SelectionChanged="LinkChosen">
       <DataGrid.Columns>
         <DataGridTextColumn Header="연결" Binding="{Binding Name}" Width="130"/>
         <nexa:TableStatusColumn Header="상태" Binding="{Binding State}" ToneBinding="{Binding Mark.Tone}" ElementStyle="{StaticResource StateCell}" Width="135"/>

@@ -71,7 +71,7 @@ public partial class MainWindow
         if(id is not null&&ScenarioCanvas.IsLoaded)ScenarioCanvas.ScrollToNode(id);
         _canvasSync=false;
     }
-    private void ShowLinkDetails(object sender,RoutedEventArgs e)=>Tabs.SelectedIndex=0;
+    private void ShowLinkDetails(object sender,RoutedEventArgs e)=>ShowLinks();
     private void CanvasZoomIn(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom+.1);
     private void CanvasZoomOut(object sender,RoutedEventArgs e)=>ScenarioCanvas.ZoomAround(ScenarioCanvas.Zoom-.1);
     private void CanvasFit(object sender,RoutedEventArgs e)=>ScenarioCanvas.FitToViewport(1.4);

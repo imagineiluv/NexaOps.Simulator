@@ -60,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 
 ## PLC / SECS 통합 설정
 
-WPF의 `PLC / SECS 설정` 탭(Ctrl+4)에서 기존 에뮬레이터와 시뮬레이터의 작업 폴더, YAML 설정 파일, 콘솔 및 편집기 실행 파일을 지정합니다. 원본 YAML 전체를 편집·저장할 수 있으며 원본 변경 감지와 백업이 적용됩니다. 검사 명령은 `--check --strict`만 실행하고, 설정을 불러오거나 저장하는 과정에서 장치를 시작하지 않습니다.
+WPF의 `연결` 화면에는 `연결 상태`, `PLC 에뮬레이터`, `SECS 시뮬레이터`, `호환성 점검` 구역이 있습니다. 시뮬레이터 구역(Ctrl+4)에서 기존 에뮬레이터와 시뮬레이터의 작업 폴더, YAML 설정 파일, 콘솔 및 편집기 실행 파일을 지정합니다. 원본 YAML 전체를 편집·저장할 수 있으며 원본 변경 감지와 백업이 적용됩니다. 검사 명령은 `--check --strict`만 실행하고, 설정을 불러오거나 저장하는 과정에서 장치를 시작하지 않습니다.
 
 - PLC: `NexaEmulator.Console.exe <yaml> --check --strict`; `NexaEmulator.exe --edit-only <absolute-emulator.yaml>`. 기존 SettingsWindow의 설정 필드와 연동된 MAP/XML, IOConfig, snapshot, workflow 및 expectation 소스 편집을 지원합니다. 워크플로우 그래프는 오프라인 미리보기이며 노드/구조 변경은 소스 편집을 사용합니다.
 - SECS: `NexaSimulator.Console.exe <yaml> --check --strict`; `NexaSimulator.exe --edit-only <absolute-simulator.yaml> --link <name>`. 선택한 링크의 HSMS 설정을 확인하고 SMD와 시나리오를 기존 전용 화면에서 편집합니다. YAML은 통합 탭에서 수정하며 SECS 편집기에서는 읽기 전용으로 불러옵니다. 여러 링크인 경우 이름을 명시해야 합니다.
