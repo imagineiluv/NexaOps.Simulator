@@ -24,7 +24,7 @@ internal sealed class NativeImportReview(Func<NativeImportSelection, NativeImpor
                 _selection = selection;
             return _preview;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             return new(null, ex.Message, false);
         }

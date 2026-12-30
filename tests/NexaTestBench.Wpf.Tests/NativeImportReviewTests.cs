@@ -33,6 +33,8 @@ public sealed class NativeImportReviewTests
         Assert.Null(review.Accept(selection));
         review = new NativeImportReview(_ => throw new InvalidOperationException("unreadable"));
         Assert.Contains("unreadable", review.Preview(selection).Diagnostic);
+        review = new NativeImportReview(_ => throw new System.IO.InvalidDataException("invalid file"));
+        Assert.Contains("invalid file", review.Preview(selection).Diagnostic);
         Assert.Null(review.Accept(selection));
         review = new NativeImportReview(_ => new NativeImportPreview("{draft}", "okay", false));
         review.Preview(selection);

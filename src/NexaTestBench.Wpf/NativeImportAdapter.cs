@@ -38,7 +38,7 @@ internal static class NativeImportAdapter
                 diagnostic = diagnostic[..SimulatorWorkspace.DiagnosticLimit] + Environment.NewLine + "[표시 제한]";
             return new(result.IsSuccess ? result.DraftJson : null, diagnostic, result.RequiresReview);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
             return new(null, ex.Message, false);
         }

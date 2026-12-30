@@ -55,5 +55,7 @@ public sealed class NativeImportAdapterTests
         Assert.Null(NativeImportAdapter.Convert(selection with { Order = 0 }).DraftJson);
         Assert.Null(NativeImportAdapter.Convert(selection with { SecsT3 = "NaN" }).DraftJson);
         Assert.Null(NativeImportAdapter.Convert(selection with { PlcAddress = "192.0.2.1:57930" }).DraftJson);
+        Assert.Null(NativeImportAdapter.Convert(selection with { PlcWorkflow = "relative.workflow" }).DraftJson);
+        Assert.Null(NativeImportAdapter.Convert(selection with { PlcWorkflow = selection.PlcMap }).DraftJson);
     }
 }
