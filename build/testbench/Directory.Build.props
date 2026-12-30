@@ -10,4 +10,9 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RestoreConfigFile>$(MSBuildThisFileDirectory)nuget.config</RestoreConfigFile>
   </PropertyGroup>
+  <!-- 이 저장소의 코드는 Visual Studio 2019의 C# 컴파일러가 읽는 문법까지만 쓴다. 비공개 입력은 그대로 둔다. -->
+  <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('NexaTestBench.'))">
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
 </Project>

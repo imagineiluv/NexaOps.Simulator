@@ -1,213 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 using NexaGEM.Abstractions;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 
-namespace NexaTestBench.Runs;
-
-/// <summary>프로필의 단계와 실제 메시지를 잇는다. 보낼 메시지를 만들고, 받은 메시지를 기대한 값과 비교한다.</summary>
-internal sealed class MessageWork(Profile profile, TestMode mode, RunValues values)
+namespace NexaTestBench.Runs
 {
-    /// <summary>받은 메시지가 이 단계에서 기다리던 것인지 본다. 메시지에 구별할 값을 정했으면 그 값도 본다.</summary>
-    public bool IsExpected(Step step, LinkMessage message) => IsSameKind(step, message) && profile.Messages[step.Message!] is var definition &&
-        (definition.Key is not { Count: > 0 } key || step.Examples(definition).Where(example => key.Contains(example.Name)).All(example => MayBe(step, definition, example, message)));
-
-    /// <summary>받은 JSON을 이 단계의 메시지로 셀지 본다. 구별할 값을 정했으면 그 값을 읽을 수 있어야 한다.</summary>
-    public bool IsCounted(Step step, JsonMessage message) => IsExpected(step, message) &&
-        (profile.Messages[step.Message!].Key is not { Count: > 0 } || ReadObject(message.Text) is not null);
-
-    /// <summary>이름과, 묻는 메시지인지 답인지만 본다. MQTT로 받은 JSON은 토픽도 본다.</summary>
-    public bool IsSameKind(Step step, LinkMessage message) => message switch
+    /// <summary>프로필의 단계와 실제 메시지를 잇는다. 보낼 메시지를 만들고, 받은 메시지를 기대한 값과 비교한다.</summary>
+    internal sealed class MessageWork
     {
-        FrameMessage frame => step.Frame is FrameContent expected && frame.Frame.Name == step.Message && frame.Frame.IsRequest == expected.IsRequest,
-        // 상대가 요청을 이해하지 못하면 같은 스트림의 0번으로 답한다.
-        HsmsMessage { Message: SecsMessage secs } => SecsName.Of(step.Message!) is var name && secs.Stream == name.Stream && (secs.Function == name.Function || (step.Reply && secs.Function == 0)),
-        JsonMessage { Topic: string topic } => step.Json is not null && topic == StepText.TopicOf(step, profile, mode),
-        _ => step.Json is not null,
-    };
+        private readonly Profile _profile;
+        private readonly TestMode _mode;
+        private readonly RunValues _values;
 
-    /// <summary>구별할 값이 이 단계에 적은 것과 같은지 본다. 값을 찾을 수 없으면 형식이 틀린 것을 알리도록 맞는 것으로 본다.</summary>
-    private bool MayBe(Step step, MessageDefinition definition, Example example, LinkMessage message)
-    {
-        string? actual;
-        Func<string, string?> plain = value => value;
-        switch (message)
+        public MessageWork(Profile profile, TestMode mode, RunValues values)
         {
-            case FrameMessage { Frame: Frame frame }:
-                int column = step.Examples(definition).TakeWhile(other => other.Name != example.Name).Count();
-                actual = frame.Body.Split('|').ElementAtOrDefault(column);
-                break;
-            case HsmsMessage { Message: SecsMessage secs } when secs.Function != 0 && definition.Body is SecsShape body:
-                SecsShape shape = body.Values.First(value => value.Name == example.Name);
-                actual = SecsBody.Find(body, secs.Root, example.Name) is Item found ? SecsBody.TextOf(found) : null;
-                plain = value => SecsBody.Plain(shape, value);
-                break;
-            case JsonMessage { Text: string text } when ReadObject(text) is JsonElement received:
-                // 이름과 값으로 적은 내용이라, 구별할 이름이 없으면 다른 메시지다.
-                if (!received.TryGetProperty(example.Name, out JsonElement value)) return false;
-                actual = MessageContent.Plain(value);
-                break;
-            default:
-                return true;
+            _profile = profile;
+            _mode = mode;
+            _values = values;
         }
 
-        if (actual is null) return true;
-        if (example.Values.Count == 1 && values.Find(example.Name, example.Value) is string known) return plain(known) == actual;
-        return definition.Vary?.Contains(example.Name) == true || example.Values.Any(value => plain(value) == actual);
-    }
+        /// <summary>받은 메시지가 이 단계에서 기다리던 것인지 본다. 메시지에 구별할 값을 정했으면 그 값도 본다.</summary>
+        public bool IsExpected(Step step, LinkMessage message) => IsSameKind(step, message) && _profile.Messages[step.Message!] is var definition &&
+            (definition.Key is not { Count: > 0 } key || step.Examples(definition).Where(example => key.Contains(example.Name)).All(example => MayBe(step, definition, example, message)));
 
-    /// <summary>보낼 메시지를 만든다. 앞에서 기억한 값을 넣고, 처음 나오는 번호는 새로 붙인다.</summary>
-    /// <param name="question">답할 SECS 메시지. 먼저 보내는 메시지면 null.</param>
-    /// <param name="wantsAnswer">SECS에서 상대에게 답을 요청할지 정한다.</param>
-    public LinkMessage Build(Step step, SecsMessage? question, bool wantsAnswer)
-    {
-        MessageDefinition definition = profile.Messages[step.Message!];
-        Example[] examples = [.. step.Examples(definition)];
-        string[] sent = [.. examples.Select(example => ValueToSend(example, definition))];
-        if (step.Frame is FrameContent content) return new FrameMessage(Frame.Of(step.Message!, content) with { Body = string.Join('|', sent) });
-        if (step.Json is JsonElement json)
+        /// <summary>받은 JSON을 이 단계의 메시지로 셀지 본다. 구별할 값을 정했으면 그 값을 읽을 수 있어야 한다.</summary>
+        public bool IsCounted(Step step, JsonMessage message) => IsExpected(step, message) &&
+            (_profile.Messages[step.Message!].Key is not { Count: > 0 } || ReadObject(message.Text) is not null);
+
+        /// <summary>이름과, 묻는 메시지인지 답인지만 본다. MQTT로 받은 JSON은 토픽도 본다.</summary>
+        public bool IsSameKind(Step step, LinkMessage message) => message switch
         {
-            var written = JsonObject.Create(json)!;
-            foreach ((Example example, string value) in examples.Zip(sent))
-                if (value != example.Value) written[example.Name] = json.GetProperty(example.Name).ValueKind == JsonValueKind.String ? value : JsonNode.Parse(value);
-            return new JsonMessage(written.ToJsonString(Plain), StepText.TopicOf(step, profile, mode));
-        }
+            FrameMessage frame => step.Frame is FrameContent expected && frame.Frame.Name == step.Message && frame.Frame.IsRequest == expected.IsRequest,
+            // 상대가 요청을 이해하지 못하면 같은 스트림의 0번으로 답한다.
+            HsmsMessage { Message: SecsMessage secs } => SecsName.Of(step.Message!) is var name && secs.Stream == name.Stream && (secs.Function == name.Function || (step.Reply && secs.Function == 0)),
+            JsonMessage { Topic: string topic } => step.Json is not null && topic == StepText.TopicOf(step, _profile, _mode),
+            _ => step.Json is not null,
+        };
 
-        Item? body = definition.Body is SecsShape shape ? SecsBody.Build(shape, value => sent[Array.FindIndex(examples, example => example.Name == value.Name)]) : null;
-        (byte stream, byte function) = SecsName.Of(step.Message!);
-        return new HsmsMessage(question?.CreateReply(body) ?? new SecsMessage(stream, function, wantsAnswer, body));
-    }
-
-    /// <summary>받은 메시지를 기대한 값과 하나씩 비교한다. 시험 대상이 정하는 값은 기억해 뒤 단계에서 쓴다.</summary>
-    public IReadOnlyList<ValueCheck> Compare(Step step, LinkMessage message, bool mustAskAnswer)
-    {
-        MessageDefinition definition = profile.Messages[step.Message!];
-        Example[] examples = [.. step.Examples(definition)];
-        var checks = new List<ValueCheck>();
-        void Check(string name, string expected, string actual, bool same) => checks.Add(new(name, expected, actual, same ? ValueState.Same : ValueState.Different));
-        void Value(Example example, string actual, Func<string, bool> isSame) => checks.Add(CheckValue(example, definition, actual, isSame));
-
-        switch (message)
+        /// <summary>구별할 값이 이 단계에 적은 것과 같은지 본다. 값을 찾을 수 없으면 형식이 틀린 것을 알리도록 맞는 것으로 본다.</summary>
+        private bool MayBe(Step step, MessageDefinition definition, Example example, LinkMessage message)
         {
-            case FrameMessage { Frame: Frame frame } when step.Frame is FrameContent content:
-                Frame expected = Frame.Of(step.Message!, content);
-                if (!content.IsRequest) Check("결과", MessageContent.ResultOf(expected), MessageContent.ResultOf(frame), expected.Accepted == frame.Accepted);
-                if (content.Type is not null) Check("종류", expected.Type, frame.Type, expected.Type == frame.Type);
-                if (content.Reason is not null) Check("사유", expected.Reason, frame.Reason, expected.Reason == frame.Reason);
-                string[] parts = frame.Body.Split('|');
-                if (parts.Length != examples.Length) Check("본문의 칸 수", $"{examples.Length}칸", $"{parts.Length}칸", same: false);
-                for (int index = 0; index < examples.Length; index++)
-                    Value(examples[index], index < parts.Length ? parts[index] : string.Empty, value => index < parts.Length && parts[index] == value);
-                break;
-
-            case HsmsMessage { Message: SecsMessage secs }:
-                if (secs.Function != SecsName.Of(step.Message!).Function)
-                {
-                    Check("메시지", step.Message!, $"S{secs.Stream}F{secs.Function} (요청을 처리하지 못함)", same: false);
+            string? actual;
+            Func<string, string?> plain = value => value;
+            switch (message)
+            {
+                case FrameMessage { Frame: Frame frame }:
+                    int column = step.Examples(definition).TakeWhile(other => other.Name != example.Name).Count();
+                    actual = frame.Body.Split('|').ElementAtOrDefault(column);
                     break;
-                }
+                case HsmsMessage { Message: SecsMessage secs } when secs.Function != 0 && definition.Body is SecsShape body:
+                    SecsShape shape = body.Values.First(value => value.Name == example.Name);
+                    actual = SecsBody.Find(body, secs.Root, example.Name) is Item found ? SecsBody.TextOf(found) : null;
+                    plain = value => SecsBody.Plain(shape, value);
+                    break;
+                case JsonMessage { Text: string text } when ReadObject(text) is JsonElement received:
+                    // 이름과 값으로 적은 내용이라, 구별할 이름이 없으면 다른 메시지다.
+                    if (!received.TryGetProperty(example.Name, out JsonElement value)) return false;
+                    actual = MessageContent.Plain(value);
+                    break;
+                default:
+                    return true;
+            }
 
-                if (mustAskAnswer) Check("답 요청(W-bit)", "있음", secs.ReplyExpected ? "있음" : "없음", secs.ReplyExpected);
-                if (definition.Body is not SecsShape shape)
-                {
-                    if (secs.Root is { Count: > 0 }) Check("본문", "본문 없음", SecsBody.Outline(secs.Root), same: false);
-                }
-                else if (SecsBody.Read(shape, secs.Root) is not { } read) Check("본문의 구조", SecsBody.Outline(shape), SecsBody.Outline(secs.Root), same: false);
-                else
-                {
-                    foreach (((SecsShape part, Item item), Example example) in read.Zip(examples))
+            if (actual is null) return true;
+            if (example.Values.Count == 1 && _values.Find(example.Name, example.Value) is string known) return plain(known) == actual;
+            return definition.Vary?.Contains(example.Name) == true || example.Values.Any(value => plain(value) == actual);
+        }
+
+        /// <summary>보낼 메시지를 만든다. 앞에서 기억한 값을 넣고, 처음 나오는 번호는 새로 붙인다.</summary>
+        /// <param name="question">답할 SECS 메시지. 먼저 보내는 메시지면 null.</param>
+        /// <param name="wantsAnswer">SECS에서 상대에게 답을 요청할지 정한다.</param>
+        public LinkMessage Build(Step step, SecsMessage? question, bool wantsAnswer)
+        {
+            MessageDefinition definition = _profile.Messages[step.Message!];
+            Example[] examples = step.Examples(definition).ToArray();
+            string[] sent = examples.Select(example => ValueToSend(example, definition)).ToArray();
+            if (step.Frame is FrameContent content) return new FrameMessage(Frame.Of(step.Message!, content) with { Body = string.Join('|', sent) });
+            if (step.Json is JsonElement json)
+            {
+                var written = JsonObject.Create(json)!;
+                foreach ((Example example, string value) in examples.Zip(sent))
+                    if (value != example.Value) written[example.Name] = json.GetProperty(example.Name).ValueKind == JsonValueKind.String ? value : JsonNode.Parse(value);
+                return new JsonMessage(written.ToJsonString(Plain), StepText.TopicOf(step, _profile, _mode));
+            }
+
+            Item? body = definition.Body is SecsShape shape ? SecsBody.Build(shape, value => sent[Array.FindIndex(examples, example => example.Name == value.Name)]) : null;
+            (byte stream, byte function) = SecsName.Of(step.Message!);
+            return new HsmsMessage(question?.CreateReply(body) ?? new SecsMessage(stream, function, wantsAnswer, body));
+        }
+
+        /// <summary>받은 메시지를 기대한 값과 하나씩 비교한다. 시험 대상이 정하는 값은 기억해 뒤 단계에서 쓴다.</summary>
+        public IReadOnlyList<ValueCheck> Compare(Step step, LinkMessage message, bool mustAskAnswer)
+        {
+            MessageDefinition definition = _profile.Messages[step.Message!];
+            Example[] examples = step.Examples(definition).ToArray();
+            var checks = new List<ValueCheck>();
+            void Check(string name, string expected, string actual, bool same) => checks.Add(new(name, expected, actual, same ? ValueState.Same : ValueState.Different));
+            void Value(Example example, string actual, Func<string, bool> isSame) => checks.Add(CheckValue(example, definition, actual, isSame));
+
+            switch (message)
+            {
+                case FrameMessage { Frame: Frame frame } when step.Frame is FrameContent content:
+                    Frame expected = Frame.Of(step.Message!, content);
+                    if (!content.IsRequest) Check("결과", MessageContent.ResultOf(expected), MessageContent.ResultOf(frame), expected.Accepted == frame.Accepted);
+                    if (content.Type is not null) Check("종류", expected.Type, frame.Type, expected.Type == frame.Type);
+                    if (content.Reason is not null) Check("사유", expected.Reason, frame.Reason, expected.Reason == frame.Reason);
+                    string[] parts = frame.Body.Split('|');
+                    if (parts.Length != examples.Length) Check("본문의 칸 수", $"{examples.Length}칸", $"{parts.Length}칸", same: false);
+                    for (int index = 0; index < examples.Length; index++)
+                        Value(examples[index], index < parts.Length ? parts[index] : string.Empty, value => index < parts.Length && parts[index] == value);
+                    break;
+
+                case HsmsMessage { Message: SecsMessage secs }:
+                    if (secs.Function != SecsName.Of(step.Message!).Function)
                     {
-                        string type = SecsBody.TypeOf(item);
-                        if (type == (part.Type![0] == 'A' ? "A" : part.Type)) Value(example, SecsBody.TextOf(item), value => SecsBody.IsSame(part, item, value));
-                        else Check(example.Name, $"{example.Value} · {part.Type}", $"{SecsBody.TextOf(item)} · {type}", same: false);
+                        Check("메시지", step.Message!, $"S{secs.Stream}F{secs.Function} (요청을 처리하지 못함)", same: false);
+                        break;
                     }
-                }
 
-                break;
+                    if (mustAskAnswer) Check("답 요청(W-bit)", "있음", secs.ReplyExpected ? "있음" : "없음", secs.ReplyExpected);
+                    if (definition.Body is not SecsShape shape)
+                    {
+                        if (secs.Root is { Count: > 0 }) Check("본문", "본문 없음", SecsBody.Outline(secs.Root), same: false);
+                    }
+                    else if (SecsBody.Read(shape, secs.Root) is not { } read) Check("본문의 구조", SecsBody.Outline(shape), SecsBody.Outline(secs.Root), same: false);
+                    else
+                    {
+                        foreach (((SecsShape part, Item item), Example example) in read.Zip(examples))
+                        {
+                            string type = SecsBody.TypeOf(item);
+                            if (type == (part.Type![0] == 'A' ? "A" : part.Type)) Value(example, SecsBody.TextOf(item), value => SecsBody.IsSame(part, item, value));
+                            else Check(example.Name, $"{example.Value} · {part.Type}", $"{SecsBody.TextOf(item)} · {type}", same: false);
+                        }
+                    }
 
-            case JsonMessage { Text: string text }:
-                if (ReadObject(text) is not JsonElement received)
-                {
-                    Check("JSON", "읽을 수 있는 JSON 하나", text, same: false);
                     break;
-                }
 
-                foreach (Example example in examples)
-                {
-                    JsonElement written = step.Json!.Value.GetProperty(example.Name);
-                    bool has = received.TryGetProperty(example.Name, out JsonElement found);
-                    string actual = has ? MessageContent.Plain(found) : string.Empty;
-                    Value(example, actual, value => has && found.ValueKind == written.ValueKind && (value == example.Value ? JsonElement.DeepEquals(found, written) : actual == value));
-                }
+                case JsonMessage { Text: string text }:
+                    if (ReadObject(text) is not JsonElement received)
+                    {
+                        Check("JSON", "읽을 수 있는 JSON 하나", text, same: false);
+                        break;
+                    }
 
-                break;
+                    foreach (Example example in examples)
+                    {
+                        JsonElement written = step.Json!.Value.GetProperty(example.Name);
+                        bool has = received.TryGetProperty(example.Name, out JsonElement found);
+                        string actual = has ? MessageContent.Plain(found) : string.Empty;
+                        Value(example, actual, value => has && found.ValueKind == written.ValueKind && (value == example.Value ? JsonElement.DeepEquals(found, written) : actual == value));
+                    }
+
+                    break;
+            }
+
+            return checks;
         }
 
-        return checks;
-    }
-
-    /// <summary>실제로 주고받은 메시지를 화면에 보일 줄로 푼다.</summary>
-    public MessageContent ContentOf(Step step, LinkMessage message)
-    {
-        MessageDefinition definition = profile.Messages[step.Message!];
-        switch (message)
+        /// <summary>실제로 주고받은 메시지를 화면에 보일 줄로 푼다.</summary>
+        public MessageContent ContentOf(Step step, LinkMessage message)
         {
-            case FrameMessage frame: return MessageContent.Of(frame.Frame, definition);
-            case JsonMessage { Text: string text }:
-                return ReadObject(text) is JsonElement json ? MessageContent.Of(step.Message!, json) : new([new("메시지", step.Message!)], [new("받은 글자", text)]);
-            default:
-                SecsMessage secs = ((HsmsMessage)message).Message;
-                var rows = new List<KeyValuePair<string, string>> { new("메시지", $"S{secs.Stream}F{secs.Function}") };
-                if (definition.Body is SecsShape shape && SecsBody.Read(shape, secs.Root) is { } read) rows.AddRange(read.Select(item => new KeyValuePair<string, string>(item.Shape.Name!, SecsBody.TextOf(item.Item))));
-                return new(rows, secs.Root is null ? [] : [new("SECS", secs.Root.ToString())]);
+            MessageDefinition definition = _profile.Messages[step.Message!];
+            switch (message)
+            {
+                case FrameMessage frame: return MessageContent.Of(frame.Frame, definition);
+                case JsonMessage { Text: string text }:
+                    return ReadObject(text) is JsonElement json ? MessageContent.Of(step.Message!, json) : new(new KeyValuePair<string, string>[] { new("메시지", step.Message!) }, new KeyValuePair<string, string>[] { new("받은 글자", text) });
+                default:
+                    SecsMessage secs = ((HsmsMessage)message).Message;
+                    var rows = new List<KeyValuePair<string, string>> { new("메시지", $"S{secs.Stream}F{secs.Function}") };
+                    if (definition.Body is SecsShape shape && SecsBody.Read(shape, secs.Root) is { } read) rows.AddRange(read.Select(item => new KeyValuePair<string, string>(item.Shape.Name!, SecsBody.TextOf(item.Item))));
+                    return new(rows, secs.Root is null ? Array.Empty<KeyValuePair<string, string>>() : new KeyValuePair<string, string>[] { new("SECS", secs.Root.ToString()) });
+            }
         }
-    }
 
-    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private string ValueToSend(Example example, MessageDefinition definition)
-    {
-        string value = values.Find(example.Name, example.Value) ?? (definition.Renew?.Contains(example.Name) == true ? RunValues.Renumber(example.Value) : example.Value);
-        values.Keep(example.Name, example.Value, value);
-        return value;
-    }
-
-    private ValueCheck CheckValue(Example example, MessageDefinition definition, string actual, Func<string, bool> isSame)
-    {
-        string shown = actual.Length == 0 ? "(빈 값)" : actual;
-        if (example.Values.Count == 1 && values.Find(example.Name, example.Value) is string known) return new(example.Name, known, shown, isSame(known) ? ValueState.Same : ValueState.Different);
-        if (definition.Vary?.Contains(example.Name) == true)
+        private string ValueToSend(Example example, MessageDefinition definition)
         {
-            if (actual.Length == 0) return new(example.Name, "빈 값이 아님", shown, ValueState.Different);
-            values.Keep(example.Name, example.Value, actual);
-            return new(example.Name, "받은 값 사용", shown, ValueState.Taken);
+            string value = _values.Find(example.Name, example.Value) ?? (definition.Renew?.Contains(example.Name) == true ? RunValues.Renumber(example.Value) : example.Value);
+            _values.Keep(example.Name, example.Value, value);
+            return value;
         }
 
-        if (example.Values.Count == 1) values.Keep(example.Name, example.Value, example.Value);
-        return new(example.Name, string.Join(" 또는 ", example.Values), shown, example.Values.Any(isSame) ? ValueState.Same : ValueState.Different);
+        private ValueCheck CheckValue(Example example, MessageDefinition definition, string actual, Func<string, bool> isSame)
+        {
+            string shown = actual.Length == 0 ? "(빈 값)" : actual;
+            if (example.Values.Count == 1 && _values.Find(example.Name, example.Value) is string known) return new(example.Name, known, shown, isSame(known) ? ValueState.Same : ValueState.Different);
+            if (definition.Vary?.Contains(example.Name) == true)
+            {
+                if (actual.Length == 0) return new(example.Name, "빈 값이 아님", shown, ValueState.Different);
+                _values.Keep(example.Name, example.Value, actual);
+                return new(example.Name, "받은 값 사용", shown, ValueState.Taken);
+            }
+
+            if (example.Values.Count == 1) _values.Keep(example.Name, example.Value, example.Value);
+            return new(example.Name, string.Join(" 또는 ", example.Values), shown, example.Values.Any(isSame) ? ValueState.Same : ValueState.Different);
+        }
+
+        private static JsonElement? ReadObject(string text)
+        {
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(text);
+                return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
     }
 
-    private static JsonElement? ReadObject(string text)
+    /// <summary>S6F11처럼 적은 이름의 스트림과 기능 번호.</summary>
+    internal static class SecsName
     {
-        try
+        public static (byte Stream, byte Function) Of(string name)
         {
-            using JsonDocument document = JsonDocument.Parse(text);
-            return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+            string[] parts = name[1..].Split('F');
+            return (byte.Parse(parts[0]), byte.Parse(parts[1]));
         }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-}
-
-/// <summary>S6F11처럼 적은 이름의 스트림과 기능 번호.</summary>
-internal static class SecsName
-{
-    public static (byte Stream, byte Function) Of(string name)
-    {
-        string[] parts = name[1..].Split('F');
-        return (byte.Parse(parts[0]), byte.Parse(parts[1]));
     }
 }

@@ -1,13 +1,20 @@
-namespace NexaTestBench.Wpf;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
-public partial class MainWindow
+namespace NexaTestBench.Wpf
 {
-    partial void ConfigureWorkflowEditor(WorkflowEditorWindow editor)
+    public partial class MainWindow
     {
-        editor.NativeImport = owner =>
+        partial void ConfigureWorkflowEditor(WorkflowEditorWindow editor)
         {
-            var dialog = new NativeWorkflowImportWindow(NativeImportAdapter.Convert) { Owner = owner };
-            return dialog.ShowDialog() == true ? dialog.DraftJson : null;
-        };
+            editor.NativeImport = owner =>
+            {
+                var dialog = new NativeWorkflowImportWindow(NativeImportAdapter.Convert) { Owner = owner };
+                return dialog.ShowDialog() == true ? dialog.DraftJson : null;
+            };
+        }
     }
 }

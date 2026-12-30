@@ -1,53 +1,59 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using NexaTestBench.Core;
 
-namespace NexaTestBench.Wpf;
-
-internal sealed class WindowPrefs
+namespace NexaTestBench.Wpf
 {
-    public bool Dark {get;set;}
-    public string? Program {get;set;}
-    public Dictionary<string,string> Modes {get;set;}=[];
-    public Dictionary<string,string> Opened {get;set;}=[];
-    public double[]? Place {get;set;}
-    public bool Maximized {get;set;}
-    public int Tab {get;set;}=1;
-    /// <summary>연결 화면에서 보던 구역의 이름.</summary>
-    public string? ConnectionSection {get;set;}
-    public double LeftPane {get;set;}=250;
-    public double RightPane {get;set;}=300;
-    public double CanvasZoom {get;set;}=.85;
-    public int LowerTab {get;set;}
-    public double LowerRatio {get;set;}=1d/3;
-    public bool EvidenceExpanded {get;set;}
-    public int Presentation {get;set;}
+    internal sealed class WindowPrefs
+    {
+        public bool Dark {get;set;}
+        public string? Program {get;set;}
+        public Dictionary<string,string> Modes {get;set;}=new();
+        public Dictionary<string,string> Opened {get;set;}=new();
+        public double[]? Place {get;set;}
+        public bool Maximized {get;set;}
+        public int Tab {get;set;}=1;
+        /// <summary>연결 화면에서 보던 구역의 이름.</summary>
+        public string? ConnectionSection {get;set;}
+        public double LeftPane {get;set;}=250;
+        public double RightPane {get;set;}=300;
+        public double CanvasZoom {get;set;}=.85;
+        public int LowerTab {get;set;}
+        public double LowerRatio {get;set;}=1d/3;
+        public bool EvidenceExpanded {get;set;}
+        public int Presentation {get;set;}
 
-    public static WindowPrefs Load(string path)
-    {
-        try
+        public static WindowPrefs Load(string path)
         {
-            if(File.Exists(path)&&JsonSerializer.Deserialize<WindowPrefs>(File.ReadAllText(path)) is { } stored)
+            try
             {
-                stored.Modes ??= [];stored.Opened ??= [];
-                if(!double.IsFinite(stored.LeftPane))stored.LeftPane=220;
-                if(!double.IsFinite(stored.RightPane))stored.RightPane=300;
-                if(!double.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
-                if(!double.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
-                if(stored.Place is not {Length:4} place || place.Any(value=>!double.IsFinite(value)))stored.Place=null;
-                return stored;
+                if(File.Exists(path)&&JsonSerializer.Deserialize<WindowPrefs>(File.ReadAllText(path)) is { } stored)
+                {
+                    stored.Modes ??= new Dictionary<string, string>();stored.Opened ??= new Dictionary<string, string>();
+                    if(!double.IsFinite(stored.LeftPane))stored.LeftPane=220;
+                    if(!double.IsFinite(stored.RightPane))stored.RightPane=300;
+                    if(!double.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
+                    if(!double.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
+                    if(stored.Place is not {Length:4} place || place.Any(value=>!double.IsFinite(value)))stored.Place=null;
+                    return stored;
+                }
             }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){}
+            return new();
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){}
-        return new();
-    }
-    public string? Save(string path)
-    {
-        try
+        public string? Save(string path)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            return ProfileFile.Save(path,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                return ProfileFile.Save(path,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
     }
 }
