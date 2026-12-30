@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
@@ -56,7 +57,8 @@ internal sealed class UnifiedEvidenceWindow : Window
         _traffic=GridOf(("시각",nameof(EvidenceTraffic.At),235),("관측 경과(s)",nameof(EvidenceTraffic.RelativeTime),100),("종류",nameof(EvidenceTraffic.Protocol),75),
             ("연결",nameof(EvidenceTraffic.Link),90),("보낸 쪽",nameof(EvidenceTraffic.Sender),120),("메시지 / 신호",nameof(EvidenceTraffic.Name),130),
             ("값",nameof(EvidenceTraffic.Value),250),("상태",nameof(EvidenceTraffic.Status),180),("원본 행",nameof(EvidenceTraffic.Line),75));
-        _traffic.SelectionChanged+=(_,_)=>_raw.Text=_traffic.SelectedItem is EvidenceTraffic row?$"{row.Path}:{row.Line}\n{row.Raw}":"";
+        _traffic.SelectionChanged+=(_,_)=>{var row=_traffic.SelectedItem as EvidenceTraffic;_raw.Text=row is null?"":SourceOf(row);_timeline.Selected=row;};
+        _timeline.Picked+=Show;
         tracePanel.Children.Add(_traffic);tabs.Items.Add(new TabItem{Header="PLC / SECS 통신 타임라인",Content=tracePanel});
         _protocol.SelectionChanged+=(_,_)=>UpdateTraffic();
         root.Children.Add(tabs);Content=root;Closed+=(_,_)=>_closed=true;
@@ -77,11 +79,21 @@ internal sealed class UnifiedEvidenceWindow : Window
         _=>null
     };
     internal DataGrid TrafficGrid=>_traffic;
+    internal EvidenceTimeline Timeline=>_timeline;
+    internal string RawText=>_raw.Text;
+    private static string SourceOf(EvidenceTraffic row)=>$"{row.Path}:{row.Line}\n{row.Raw}";
+
+    /// <summary>타임라인에서 고른 기록으로 표를 옮긴다. 표에 없는 뒤쪽 기록이면 원본만 보인다.</summary>
+    internal void Show(EvidenceTraffic row)
+    {
+        if(_traffic.Items.Contains(row)){_traffic.SelectedItem=row;_traffic.ScrollIntoView(row);return;}
+        _traffic.SelectedItem=null;_timeline.Selected=row;_raw.Text=$"표에 보이는 처음 {TableLimit:N0}건 밖의 기록\n{SourceOf(row)}";
+    }
     private void UpdateTraffic()
     {
         string kind=Kinds[Math.Max(0,_protocol.SelectedIndex)].Key;
         var filtered=_events.Where(row=>kind.Length==0||row.Protocol==kind).ToArray();
-        _timeline.Rows=filtered;_timeline.InvalidateVisual();_traffic.ItemsSource=filtered.Take(TableLimit).ToArray();
+        _timeline.Selected=null;_timeline.Rows=filtered;_timeline.InvalidateVisual();_traffic.ItemsSource=filtered.Take(TableLimit).ToArray();
         _raw.Text=filtered.Length>TableLimit?$"표는 처음 {TableLimit:N0}건만, 타임라인은 고른 종류 전체 표시":"";
     }
 }
@@ -89,7 +101,48 @@ internal sealed class UnifiedEvidenceWindow : Window
 /// <summary>Time positions come only from decoded native trace timestamps. No extrapolation between PLC events.</summary>
 internal sealed class EvidenceTimeline : FrameworkElement
 {
+    private const double Start=70,First=34,Lane=34,Near=5;
+    private static readonly string[] Lanes=["PLC","SECS","OTHER"];
+    private readonly Dictionary<(int Lane,int X),List<EvidenceTraffic>> _bars=[];
+    private EvidenceTraffic? _selected;
+    public EvidenceTimeline(){Cursor=Cursors.Arrow;_=new HoverTip(this,TextAt);}
     public IReadOnlyList<EvidenceTraffic> Rows {get;set;}=[];
+    /// <summary>표에서 고른 기록. 타임라인에도 자리를 표시한다.</summary>
+    public EvidenceTraffic? Selected {get=>_selected;set{if(ReferenceEquals(_selected,value))return;_selected=value;InvalidateVisual();}}
+    public event Action<EvidenceTraffic>? Picked;
+    private double Span=>Math.Max(1,ActualWidth-95);
+    private static int LaneOf(EvidenceTraffic row){int lane=Array.IndexOf(Lanes,row.Protocol);return lane<0?2:lane;}
+    private double X(EvidenceTraffic row,double max)=>Start+(max==0?0:row.RelativeTime/max*Span);
+
+    /// <summary>가리킨 자리에서 가장 가까운 막대의 기록들. 한 막대에 여러 건이 겹칠 수 있다.</summary>
+    internal IReadOnlyList<EvidenceTraffic> RowsAt(Point at)
+    {
+        int lane=(int)Math.Floor((at.Y-First+Lane/2)/Lane),x=(int)Math.Round(at.X);
+        for(int away=0;away<=Near;away++)
+        {
+            if(_bars.TryGetValue((lane,x-away),out var left))return left;
+            if(_bars.TryGetValue((lane,x+away),out var right))return right;
+        }
+        return [];
+    }
+
+    internal string? TextAt(Point at)
+    {
+        if(RowsAt(at) is not [var row,..] rows)return null;
+        string text=$"{row.At:HH:mm:ss.fff} (+{row.RelativeTime:0.###}s)\n{row.Sender} · {row.Name} {row.Value}\n{row.Status}";
+        return rows.Count>1?$"{text}\n같은 자리에 {rows.Count-1:N0}건 더 있음. 다시 누르면 다음 기록":text;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);Cursor=RowsAt(e.GetPosition(this)).Count>0?Cursors.Hand:Cursors.Arrow;}
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e){base.OnMouseLeftButtonDown(e);Pick(e.GetPosition(this));}
+
+    /// <summary>막대를 고른다. 이미 고른 막대면 겹친 기록 가운데 다음 것으로 넘어간다.</summary>
+    internal void Pick(Point at)
+    {
+        var rows=RowsAt(at);if(rows.Count==0)return;
+        int now=Selected is null?-1:rows.ToList().IndexOf(Selected);
+        Picked?.Invoke(rows[(now+1)%rows.Count]);
+    }
     protected override Size MeasureOverride(Size availableSize)=>new(double.IsInfinity(availableSize.Width)?700:Math.Max(260,availableSize.Width),150);
     protected override void OnRender(DrawingContext drawing)
     {
@@ -101,22 +154,27 @@ internal sealed class EvidenceTimeline : FrameworkElement
             var ft=new FormattedText(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Malgun Gothic"),12,ink,VisualTreeHelper.GetDpi(this).PixelsPerDip);
             drawing.DrawText(ft,new Point(x,y));
         }
-        double width=Math.Max(1,ActualWidth-95),start=70,max=Rows.Count==0?0:Rows.Max(row=>row.RelativeTime);
-        string[] lanes=["PLC","SECS","OTHER"];Brush[] colors=[.. new[]{"Nx.Accent","Nx.Purple","Nx.TextMuted"}.Select(key=>TryFindResource(key) as Brush??ink)];
-        for(int lane=0;lane<lanes.Length;lane++)
+        _bars.Clear();
+        double width=Span,max=Rows.Count==0?0:Rows.Max(row=>row.RelativeTime);
+        Brush[] colors=[.. new[]{"Nx.Accent","Nx.Purple","Nx.TextMuted"}.Select(key=>TryFindResource(key) as Brush??ink)];
+        for(int lane=0;lane<Lanes.Length;lane++)
         {
-            double y=34+lane*34;Text(UnifiedEvidenceWindow.Kinds.First(kind=>kind.Key==lanes[lane]).Name,5,y-10);drawing.DrawLine(new Pen(border,1),new Point(start,y),new Point(start+width,y));
+            double y=First+lane*Lane;Text(UnifiedEvidenceWindow.Kinds.First(kind=>kind.Key==Lanes[lane]).Name,5,y-10);drawing.DrawLine(new Pen(border,1),new Point(Start,y),new Point(Start+width,y));
         }
-        if(Rows.Count==0){Text("관측 기록 없음",start,12);return;}
-        Text("첫 관측 +0s",start,4);Text($"+{max:0.###}s",Math.Max(start,ActualWidth-85),4);
+        if(Rows.Count==0){Text("관측 기록 없음",Start,12);return;}
+        Text("첫 관측 +0s",Start,4);Text($"+{max:0.###}s",Math.Max(Start,ActualWidth-85),4);
         // Coalesce only identical screen pixels for painting efficiency; the table retains individual rows.
-        var painted=new HashSet<(int Lane,int X)>();
         foreach(var row in Rows)
         {
-            int lane=Array.IndexOf(lanes,row.Protocol);if(lane<0)lane=2;
-            double x=start+(max==0?0:row.RelativeTime/max*width);int pixel=(int)Math.Round(x);
-            if(!painted.Add((lane,pixel)))continue;
-            double y=34+lane*34;drawing.DrawLine(new Pen(colors[lane],2),new Point(x,y-10),new Point(x,y+10));
+            int lane=LaneOf(row);double x=X(row,max);int pixel=(int)Math.Round(x);
+            if(_bars.TryGetValue((lane,pixel),out var same)){same.Add(row);continue;}
+            _bars.Add((lane,pixel),[row]);
+            double y=First+lane*Lane;drawing.DrawLine(new Pen(colors[lane],2),new Point(x,y-10),new Point(x,y+10));
+        }
+        if(Selected is { } chosen&&Rows.Contains(chosen))
+        {
+            double x=X(chosen,max),y=First+LaneOf(chosen)*Lane;
+            drawing.DrawRoundedRectangle(null,new Pen(ink,1.5),new Rect(x-5,y-13,10,26),3,3);
         }
     }
 }
