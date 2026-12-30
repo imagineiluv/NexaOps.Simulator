@@ -1,6 +1,6 @@
 # WPF optional informational-step SKIP control
 
-In the visual workflow editor, the **정보 단계 SKIP 요청** checkbox explicitly
+In the visual workflow editor, the **정보 단계 건너뛰기** SKIP toggle explicitly
 writes or clears the selected step's skip flag. It does not change the
 step's check kind, criterion, payload, participant, timing, action or
 dependencies in an attempt to make it skippable.
