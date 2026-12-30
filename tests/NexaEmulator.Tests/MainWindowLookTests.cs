@@ -56,6 +56,7 @@ namespace NexaEmulator.Tests
         [InlineData(RunEventKind.NodeStarted, null, VisualTone.Neutral)]
         [InlineData(RunEventKind.NodeFinished, "out", VisualTone.Success)]
         [InlineData(RunEventKind.NodeFinished, "Faulted", VisualTone.Danger)]
+        [InlineData(RunEventKind.NodeFinished, "timeout", VisualTone.Warning)]
         [InlineData(RunEventKind.RunFinished, "Succeeded", VisualTone.Success)]
         [InlineData(RunEventKind.RunFinished, "Canceled", VisualTone.Danger)]
         public void 진행_기록의_배지_색(RunEventKind kind, string? status, VisualTone tone)

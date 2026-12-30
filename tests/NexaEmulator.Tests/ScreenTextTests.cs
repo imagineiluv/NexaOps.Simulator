@@ -29,7 +29,7 @@ namespace NexaEmulator.Tests
         [InlineData(RunEventKind.NodeFinished, "out", "완료", "success")]
         [InlineData(RunEventKind.NodeFinished, "false", "거짓", "success")]
         [InlineData(RunEventKind.NodeFinished, "matched", "조건 맞음", "success")]
-        [InlineData(RunEventKind.NodeFinished, "timeout", "시간 초과", "success")]
+        [InlineData(RunEventKind.NodeFinished, "timeout", "시간 초과", "warning")]
         [InlineData(RunEventKind.NodeFinished, "실패", "실패", "danger")]
         [InlineData(RunEventKind.Notice, "예약", "예약", "accent")]
         [InlineData(RunEventKind.RunStarted, null, "", "accent")]

@@ -85,7 +85,7 @@ namespace NexaSimulator.Runtime
                 catch (SocketException ex)
                 {
                     // 연결은 그대로 돌린다(원격 제어만 못 쓴다).
-                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못했다: " + ex.Message;
+                    host.RemoteError = "원격 제어 포트 127.0.0.1:" + KoreanText.Object(remote.Port) + " 열지 못했다: " + ErrorText.Of(ex);
                 }
             }
 
@@ -136,7 +136,7 @@ namespace NexaSimulator.Runtime
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SmdException || ex is System.Xml.XmlException)
                 {
-                    return new SecsRuntime(settings, null, "SMD를 읽지 못했다(" + smdPath + "): " + ex.Message);
+                    return new SecsRuntime(settings, null, "SMD를 읽지 못했다(" + smdPath + "): " + ErrorText.Of(ex));
                 }
 
                 var toFix = SmdLint.Check(smd).Count(p => !p.IsNote);

@@ -1,3 +1,4 @@
+using NexaOps.Common;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -90,7 +91,7 @@ namespace NexaSimulator.Desktop
                 "변수는 지금 편집한 값 사용, 반복 설정은 제외."), "만들기", VisualTone.Info);
 
         /// <summary>처리하지 못한 예외. 글은 Ctrl+C로 복사된다.</summary>
-        public static DialogQuestion Crash(Exception error) => new DialogQuestion("처리하지 못한 오류", error.ToString())
+        public static DialogQuestion Crash(Exception error) => new DialogQuestion("처리하지 못한 오류", ErrorText.Of(error) + "\n\n" + error)
         {
             Tone = VisualTone.Danger,
             AcceptText = "닫기",

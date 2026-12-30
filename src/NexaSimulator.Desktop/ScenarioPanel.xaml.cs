@@ -117,7 +117,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                _host!.Notify(NoticeLevel.Error, "시나리오 폴더를 읽지 못함.", ex.Message);
+                _host!.Notify(NoticeLevel.Error, "시나리오 폴더를 읽지 못함.", ErrorText.Of(ex));
                 files = new ScenarioFile[0];
             }
 
@@ -196,7 +196,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
             {
-                _host!.Notify(NoticeLevel.Warning, "시나리오 폴더를 열지 못함.", ex.Message);
+                _host!.Notify(NoticeLevel.Warning, "시나리오 폴더를 열지 못함.", ErrorText.Of(ex));
             }
         }
 
@@ -213,7 +213,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                _host.Notify(NoticeLevel.Error, "시나리오를 삭제하지 못함: " + row.Name, ex.Message);
+                _host.Notify(NoticeLevel.Error, "시나리오를 삭제하지 못함: " + row.Name, ErrorText.Of(ex));
                 return false;
             }
 
@@ -260,7 +260,7 @@ namespace NexaSimulator.Desktop
             catch (FormatException ex)
             {
                 Select(row);
-                _host!.Notify(NoticeLevel.Error, "시나리오를 저장하지 못함: " + row.Name, row.Problems.FirstOrDefault()?.Text ?? ex.Message);
+                _host!.Notify(NoticeLevel.Error, "시나리오를 저장하지 못함: " + row.Name, row.Problems.FirstOrDefault()?.Text ?? ErrorText.Of(ex));
                 return false;
             }
 
@@ -282,7 +282,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                _host!.Notify(NoticeLevel.Error, "시나리오를 저장하지 못함: " + row.Name, ex.Message);
+                _host!.Notify(NoticeLevel.Error, "시나리오를 저장하지 못함: " + row.Name, ErrorText.Of(ex));
                 return false;
             }
         }
@@ -477,7 +477,7 @@ namespace NexaSimulator.Desktop
             }
             catch (FormatException ex)
             {
-                problems.Add(new ScenarioProblem(null, ex.Message));
+                problems.Add(new ScenarioProblem(null, ErrorText.Of(ex)));
             }
 
             return problems;

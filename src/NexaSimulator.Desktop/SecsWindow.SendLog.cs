@@ -7,6 +7,7 @@ using NexaFramework.Design.ViewModels;
 using NexaGEM.Abstractions;
 using NexaGEM.Abstractions.Exceptions;
 using NexaSimulator.Secs;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -34,7 +35,7 @@ namespace NexaSimulator.Desktop
                     return notice;
                 }
                 catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
-                { return "전송 영수증 확인 실패: " + ex.Message; }
+                { return "전송 영수증 확인 실패: " + ErrorText.Of(ex); }
             }
         }
 
@@ -47,12 +48,12 @@ namespace NexaSimulator.Desktop
                 if (pending == null) return true;
                 // Only explicit operator reconciliation can release an unresolved operation. No resend on startup.
                 if (Ask(Questions.ReplayAfterUnknown(pending)) != DialogAnswer.Accept) return false;
-                Replay.Reconcile(pending.Id, "Operator confirmed previous operation status before a new replay.");
+                Replay.Reconcile(pending.Id, "앞 전송의 결과를 사람이 확인함.");
                 return true;
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
             {
-                _replayStorageFault = ex.Message;
+                _replayStorageFault = ErrorText.Of(ex);
                 return false;
             }
         }
@@ -65,7 +66,7 @@ namespace NexaSimulator.Desktop
             ReplayReceipt? changed = null;
             try { changed = _replay.ObserveReply(response); }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
-            { _replayStorageFault = ex.Message; }
+            { _replayStorageFault = ErrorText.Of(ex); }
             if (changed != null || _replayStorageFault != null)
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -163,7 +164,7 @@ namespace NexaSimulator.Desktop
             var endpoint = settings.Role + "/" + settings.Mode + " " + address.ToLowerInvariant() + ":" + settings.Port + " DeviceId=" + settings.DeviceId;
             try { Replay.Begin(operationId, endpoint, entry); }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.Text.Json.JsonException)
-            { return new SendOutcome("전송 차단", "warning", ex.Message); }
+            { return new SendOutcome("전송 차단", "warning", ErrorText.Of(ex)); }
 
             _replayActive = true;
             LogEntry? attempt = null;
@@ -172,7 +173,7 @@ namespace NexaSimulator.Desktop
                 if (!ReferenceEquals(attempt, observed)) return;
                 try { Replay.MarkWritten(operationId); }
                 catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
-                { _replayStorageFault = ex.Message; }
+                { _replayStorageFault = ErrorText.Of(ex); }
             }
             session.SendCompleted += Written;
             var clock = Stopwatch.StartNew();
@@ -194,7 +195,7 @@ namespace NexaSimulator.Desktop
             }
             catch (InvalidOperationException ex)
             {
-                return new SendOutcome("보내지 못함", "danger", ex.Message);
+                return new SendOutcome("보내지 못함", "danger", ErrorText.Of(ex));
             }
             catch (OperationCanceledException)
             {
@@ -206,7 +207,7 @@ namespace NexaSimulator.Desktop
             }
             catch (SecsTimeoutException ex) when (SecsSession.IsNoReply(ex))
             {
-                try { Replay.NoteTimeout(operationId, "T3 " + session.Settings.T3 + "s exceeded; initial response timeout."); }
+                try { Replay.NoteTimeout(operationId, "T3 " + session.Settings.T3 + "초 안에 답 없음."); }
                 catch (Exception storage) when (storage is System.IO.IOException || storage is UnauthorizedAccessException ||
                                                 storage is System.Text.Json.JsonException || storage is InvalidOperationException)
                 { _replayStorageFault = storage.Message; }
@@ -223,10 +224,10 @@ namespace NexaSimulator.Desktop
                 try
                 {
                     if (Replay.Find(operationId)?.Resolved != true)
-                        Replay.MarkUnknown(operationId, "Transport outcome is incomplete; reconciliation required.");
+                        Replay.MarkUnknown(operationId, "전송 결과를 끝까지 확인하지 못함. 확인 필요.");
                 }
                 catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException || ex is InvalidOperationException)
-                { _replayStorageFault = ex.Message; }
+                { _replayStorageFault = ErrorText.Of(ex); }
                 Replay.EndOperation(operationId);
                 _replayActive = false;
                 _sendLog?.ShowState();

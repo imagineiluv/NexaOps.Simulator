@@ -110,7 +110,7 @@ namespace NexaSimulator.Secs
                     Use(rows =>
                     {
                         if (_archiveIndex.ContainsKey(id) || rows.Any(r => r.Id == id || !r.Resolved))
-                            throw new InvalidOperationException("Unresolved replay receipt; reconcile before another send.");
+                            throw new InvalidOperationException("결과를 확인하지 못한 전송이 있음. 확인한 뒤 전송.");
                         using var sha = SHA256.Create();
                         rows.Add(new ReplayReceipt
                         {
@@ -133,9 +133,9 @@ namespace NexaSimulator.Secs
             {
                 if (observed.ConnectionId == null || !observed.SystemBytes.HasValue || observed.Direction != LogDirection.Sent ||
                     observed.Stream != r.Stream || observed.Function != r.Function || observed.Wait != r.Wait)
-                    throw new InvalidOperationException("Replay identity unavailable.");
+                    throw new InvalidOperationException("보낸 메시지의 번호를 확인하지 못함.");
                 if (r.ConnectionId != null && (r.ConnectionId != observed.ConnectionId || r.SystemBytes != observed.SystemBytes))
-                    throw new InvalidOperationException("Replay identity changed.");
+                    throw new InvalidOperationException("보낸 메시지의 번호가 바뀜.");
                 r.ConnectionId = observed.ConnectionId;
                 r.SystemBytes = observed.SystemBytes;
                 r.SessionId = observed.SessionId;
@@ -177,10 +177,10 @@ namespace NexaSimulator.Secs
 
         public void Reconcile(Guid id, string reason)
         {
-            if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Reconciliation evidence is required.", nameof(reason));
+            if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("확인한 내용 입력 필요.", nameof(reason));
             lock (_gate)
             {
-                var existing = Find(id) ?? throw new InvalidOperationException("Unknown receipt.");
+                var existing = Find(id) ?? throw new InvalidOperationException("전송 이력에 없는 기록.");
                 if (existing.Resolved) return;
                 using var lease = AcquireEndpoint(existing.Endpoint);
                 Mutate(id, r => { if (!r.Resolved) { r.State = "Reconciled"; r.Detail = reason; } });
@@ -215,7 +215,7 @@ namespace NexaSimulator.Secs
             using var sha = SHA256.Create();
             var id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(endpoint))).Replace("-", "");
             try { return new FileStream(_path + "." + id + ".lease", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException ex) { throw new InvalidOperationException("An operation is still active for this endpoint.", ex); }
+            catch (IOException ex) { throw new InvalidOperationException("이 상대로 보내는 중인 전송이 있음.", ex); }
         }
 
         public ReplayReceipt? ObserveReply(LogEntry response)
@@ -278,10 +278,10 @@ namespace NexaSimulator.Secs
             var row = rows.SingleOrDefault(r => r.Id == id);
             if (row == null)
             {
-                var archived = FindArchived(id) ?? throw new InvalidOperationException("Unknown receipt.");
+                var archived = FindArchived(id) ?? throw new InvalidOperationException("전송 이력에 없는 기록.");
                 var fingerprint = Fingerprint(archived);
                 mutation(archived);
-                if (fingerprint != Fingerprint(archived)) throw new InvalidOperationException("Archived receipt is immutable.");
+                if (fingerprint != Fingerprint(archived)) throw new InvalidOperationException("보관한 전송 이력은 바꿀 수 없음.");
             }
             else mutation(row);
             return true;
@@ -297,51 +297,51 @@ namespace NexaSimulator.Secs
                 var exists = File.Exists(_path);
                 var initialized = !created;
                 if (initialized && exclusive.Length == 0)
-                    throw new IOException("Existing replay ledger marker is empty or truncated. Restore and reconcile before sending.");
+                    throw new IOException("전송 이력의 표식 파일이 비었거나 잘림. 백업을 되돌리고 확인한 뒤 전송.");
                 var legacyArchive = false;
                 LedgerMarker? marker = null;
                 if (initialized && exclusive.Length <= 2)
                 {
                     if (exclusive.ReadByte() != 0x4E || exclusive.Length == 2 && exclusive.ReadByte() != 0x41)
-                        throw new IOException("Replay ledger initialization marker is invalid.");
+                        throw new IOException("전송 이력의 표식 파일이 틀림.");
                     legacyArchive = exclusive.Length == 2;
                 }
                 else if (initialized)
                 {
-                    if (exclusive.Length > 4096) throw new IOException("Replay ledger marker is invalid.");
+                    if (exclusive.Length > 4096) throw new IOException("전송 이력의 표식 파일이 틀림.");
                     var markerBytes = new byte[(int)exclusive.Length];
                     int at = 0;
                     while (at < markerBytes.Length)
                     {
                         var read = exclusive.Read(markerBytes, at, markerBytes.Length - at);
-                        if (read == 0) throw new IOException("Truncated replay ledger marker.");
+                        if (read == 0) throw new IOException("전송 이력의 표식 파일이 잘림.");
                         at += read;
                     }
                     try { marker = JsonSerializer.Deserialize<LedgerMarker>(Encoding.UTF8.GetString(markerBytes)); }
-                    catch (JsonException ex) { throw new IOException("Invalid replay ledger marker.", ex); }
+                    catch (JsonException ex) { throw new IOException("전송 이력의 표식 파일이 틀림.", ex); }
                     if (marker == null || marker.Version != 3 || !ValidHash(marker.Snapshot) ||
                         marker.Manifest != null && !ValidHash(marker.Manifest) ||
                         marker.Pending && (!ValidHash(marker.NextSnapshot) || marker.NextManifest != null && !ValidHash(marker.NextManifest)) ||
                         !marker.Pending && (marker.NextSnapshot != null || marker.NextManifest != null))
-                        throw new IOException("Replay ledger marker is invalid or unsupported.");
+                        throw new IOException("전송 이력의 표식 파일이 틀렸거나 다른 버전의 것.");
                 }
                 if (initialized && !exists)
-                    throw new IOException("Initialized replay ledger is missing. Restore and reconcile before sending.");
+                    throw new IOException("전송 이력 파일이 없어짐. 백업을 되돌리고 확인한 뒤 전송.");
                 var manifestExists = File.Exists(ArchiveManifest);
                 if (created && manifestExists)
-                    throw new IOException("Replay archive exists but its ledger marker is missing. Restore and reconcile before sending.");
+                    throw new IOException("보관한 전송 이력은 있지만 표식 파일이 없음. 백업을 되돌리고 확인한 뒤 전송.");
                 if (legacyArchive && !manifestExists)
-                    throw new IOException("Initialized replay archive manifest is missing. Restore before sending.");
+                    throw new IOException("보관한 전송 이력의 목록 파일이 없음. 백업을 되돌린 뒤 전송.");
                 var snapshotBytes = exists ? File.ReadAllBytes(_path) : Encoding.UTF8.GetBytes("[]");
                 var snapshotHash = Hash(snapshotBytes);
                 var manifestHash = manifestExists ? Hash(File.ReadAllBytes(ArchiveManifest)) : null;
                 if (marker != null && !(marker.Snapshot == snapshotHash && marker.Manifest == manifestHash) &&
                     !(marker.Pending && marker.NextSnapshot == snapshotHash && marker.NextManifest == manifestHash))
-                    throw new IOException("Replay ledger snapshot/manifest is stale or inconsistent. Restore a consistent backup and reconcile before sending.");
+                    throw new IOException("전송 이력 파일들이 서로 맞지 않음. 같은 때의 백업을 되돌리고 확인한 뒤 전송.");
                 var rows = JsonSerializer.Deserialize<List<ReplayReceipt>>(Encoding.UTF8.GetString(snapshotBytes).TrimStart('\uFEFF'))
-                    ?? throw new IOException("Invalid replay ledger.");
+                    ?? throw new IOException("전송 이력 파일이 틀림.");
                 if (rows.Any(r => r == null || r.Id == Guid.Empty) || rows.GroupBy(r => r.Id).Any(g => g.Count() != 1))
-                    throw new IOException("Invalid or duplicate receipt ID in active snapshot.");
+                    throw new IOException("전송 이력에 틀리거나 겹친 번호가 있음.");
                 RefreshArchive();
                 // Legacy markers migrate only after validating the existing snapshot/archive. A pending
                 // publication may recover only either exact old or exact new pair; neither permits guessing.
@@ -417,7 +417,7 @@ namespace NexaSimulator.Secs
             // Only exact resolved duplicates may be removed. Unresolved or conflicting copies fail closed.
             foreach (var row in rows)
                 if (_archiveIndex.TryGetValue(row.Id, out var old) && (!row.Resolved || Fingerprint(row) != old.Fingerprint))
-                    throw new IOException("Conflicting active and archived replay receipt: " + row.Id);
+                    throw new IOException("지금 이력과 보관한 이력이 서로 다름: " + row.Id);
             rows.RemoveAll(row => _archiveIndex.ContainsKey(row.Id));
         }
 
@@ -440,7 +440,7 @@ namespace NexaSimulator.Secs
                 // A crash before manifest publication leaves an orphan; deterministic names allow safe reuse.
                 if (!File.Exists(target)) WriteAtomic(target, bytes);
                 else ReadSegment(segment);
-                if (next.Any(old => old.Name == name)) throw new IOException("Duplicate archive segment.");
+                if (next.Any(old => old.Name == name)) throw new IOException("보관한 전송 이력 파일이 겹침.");
                 next.Add(segment);
             }
             // Archive and manifest become durable before active rows are removed.
@@ -455,20 +455,20 @@ namespace NexaSimulator.Secs
         {
             var manifestExists = File.Exists(ArchiveManifest);
             var segments = manifestExists
-                ? JsonSerializer.Deserialize<List<ArchiveSegment>>(File.ReadAllText(ArchiveManifest)) ?? throw new IOException("Invalid replay archive manifest.")
+                ? JsonSerializer.Deserialize<List<ArchiveSegment>>(File.ReadAllText(ArchiveManifest)) ?? throw new IOException("보관한 전송 이력의 목록 파일이 틀림.")
                 : new List<ArchiveSegment>();
-            if (segments.Any(segment => segment == null)) throw new IOException("Invalid null replay archive manifest segment.");
+            if (segments.Any(segment => segment == null)) throw new IOException("보관한 전송 이력의 목록에 빈 줄이 있음.");
             if (manifestExists && segments.Count == 0)
-                throw new IOException("Replay archive manifest is empty.");
+                throw new IOException("보관한 전송 이력의 목록이 비어 있음.");
             if (segments.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() != segments.Count ||
                 _verifiedSegments.Keys.Any(old => !segments.Any(s => s.Name == old)))
-                throw new IOException("Replay archive manifest has duplicate or missing segments.");
+                throw new IOException("보관한 전송 이력의 목록에 겹치거나 빠진 파일이 있음.");
             foreach (var segment in segments)
             {
                 ValidateSegmentName(segment);
                 var info = new FileInfo(Path.Combine(ArchiveFolder, segment.Name));
                 if (!info.Exists || info.Length != segment.Length)
-                    throw new IOException("Missing or truncated replay archive segment: " + segment.Name);
+                    throw new IOException("보관한 전송 이력 파일이 없거나 잘림: " + segment.Name);
                 if (_verifiedSegments.TryGetValue(segment.Name, out var known) &&
                     known.Length == info.Length && known.Modified == info.LastWriteTimeUtc && known.Count == segment.Count) continue;
                 // Validate hash/content on initial open or metadata change. Cold history is never reread per mutation.
@@ -492,7 +492,7 @@ namespace NexaSimulator.Secs
                 !segment.Name.EndsWith(".json", StringComparison.Ordinal) ||
                 segment.Name.Take(64).Any(c => !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) ||
                 segment.Count < 1 || segment.Count > SegmentSize || segment.Length < 1)
-                throw new IOException("Invalid replay archive segment manifest.");
+                throw new IOException("보관한 전송 이력의 목록 줄이 틀림.");
         }
 
         private IReadOnlyList<ReplayReceipt> ReadSegment(ArchiveSegment segment)
@@ -500,11 +500,11 @@ namespace NexaSimulator.Secs
             ValidateSegmentName(segment);
             var bytes = File.ReadAllBytes(Path.Combine(ArchiveFolder, segment.Name));
             if (bytes.LongLength != segment.Length || Hash(bytes) + ".json" != segment.Name)
-                throw new IOException("Corrupt replay archive segment: " + segment.Name);
-            var rows = JsonSerializer.Deserialize<ReplayReceipt[]>(Encoding.UTF8.GetString(bytes)) ?? throw new IOException("Invalid replay archive segment.");
+                throw new IOException("보관한 전송 이력 파일이 손상됨: " + segment.Name);
+            var rows = JsonSerializer.Deserialize<ReplayReceipt[]>(Encoding.UTF8.GetString(bytes)) ?? throw new IOException("보관한 전송 이력 파일이 틀림.");
             if (rows.Length != segment.Count || rows.Any(r => r == null || !r.Resolved || r.Id == Guid.Empty) ||
                 rows.Select(r => r.Id).Distinct().Count() != rows.Length)
-                throw new IOException("Invalid or unresolved receipts in replay archive segment.");
+                throw new IOException("보관한 전송 이력에 틀리거나 확인하지 않은 기록이 있음.");
             return rows;
         }
 

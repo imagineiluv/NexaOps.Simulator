@@ -6,6 +6,7 @@ using System.Windows;
 using Microsoft.Win32;
 using NexaOps.Common.Wpf;
 using NexaSimulator.Desktop.ViewModels;
+using NexaOps.Common;
 
 namespace NexaSimulator.Desktop
 {
@@ -49,7 +50,7 @@ namespace NexaSimulator.Desktop
                 File.WriteAllText(dialog.FileName, TransmissionRecord.Report(_rows));
                 Hint.Text = "보고서 저장됨: " + dialog.FileName;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Hint.Text = "보고서를 저장하지 못함. " + ex.Message; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Hint.Text = "보고서를 저장하지 못함. " + ErrorText.Of(ex); }
         }
     }
 }

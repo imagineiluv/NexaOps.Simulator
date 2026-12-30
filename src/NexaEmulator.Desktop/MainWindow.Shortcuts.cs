@@ -162,7 +162,7 @@ namespace NexaEmulator.Desktop
             }
             catch (ExternalException ex)
             {
-                Notify(NoticeLevel.Error, "복사 실패", ex.Message);
+                Notify(NoticeLevel.Error, "복사 실패", ErrorText.Of(ex));
             }
         }
 

@@ -76,7 +76,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Notify(NoticeLevel.Error, "로그를 열지 못함: " + Path.GetFileName(path), ex.Message);
+                Notify(NoticeLevel.Error, "로그를 열지 못함: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return false;
             }
 

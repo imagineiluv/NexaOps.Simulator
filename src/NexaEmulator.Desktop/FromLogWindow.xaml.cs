@@ -17,6 +17,7 @@ using NexaEmulator.Workflows;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
+using NexaOps.Common;
 
 namespace NexaEmulator.Desktop
 {
@@ -136,7 +137,7 @@ namespace NexaEmulator.Desktop
                 var showing = ShowTagsAsync(); // 앞의 로그로 돌아간다.
                 var work = _work;
                 await showing;
-                if (work == _work) Frame.Note = "로그 파일 열기 실패: " + title + ". " + ex.Message;
+                if (work == _work) Frame.Note = "로그 파일 열기 실패: " + title + ". " + ErrorText.Of(ex);
                 return;
             }
 

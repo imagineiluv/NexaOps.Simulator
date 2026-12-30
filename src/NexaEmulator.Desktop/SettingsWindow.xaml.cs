@@ -16,6 +16,7 @@ using NexaFramework.Design;
 using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaOps.Common.Wpf;
+using NexaOps.Common;
 
 namespace NexaEmulator.Desktop
 {
@@ -100,7 +101,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                                        ex is ArgumentException || ex is NotSupportedException)
             {
-                NoticeBar.Show(VisualTone.Danger, "설정 읽기 실패: " + Path.GetFileName(path), ex.Message);
+                NoticeBar.Show(VisualTone.Danger, "설정 읽기 실패: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return false;
             }
 
@@ -333,7 +334,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
             {
-                findings = new[] { new SettingsFinding(null, CheckLevel.Error, "잘못된 경로: " + ex.Message) };
+                findings = new[] { new SettingsFinding(null, CheckLevel.Error, "잘못된 경로: " + ErrorText.Of(ex)) };
             }
 
             for (var i = 0; i < _rows.Count; i++)
@@ -457,7 +458,7 @@ namespace NexaEmulator.Desktop
             }
             catch (InvalidDataException ex)
             {
-                NoticeBar.Show(VisualTone.Warning, "저장 안 됨. 설정 확인.", ex.Message);
+                NoticeBar.Show(VisualTone.Warning, "저장 안 됨. 설정 확인.", ErrorText.Of(ex));
                 return false;
             }
 
@@ -488,7 +489,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
-                NoticeBar.Show(VisualTone.Danger, "저장 실패: " + Path.GetFileName(path), ex.Message);
+                NoticeBar.Show(VisualTone.Danger, "저장 실패: " + Path.GetFileName(path), ErrorText.Of(ex));
                 return false;
             }
 

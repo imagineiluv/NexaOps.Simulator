@@ -93,7 +93,7 @@ namespace NexaEmulator.Runtime
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
             {
-                AppLog.Warning("기록 파일", "기록 폴더 '" + folder + "'를 쓰지 못해 기록 파일 없이 시작: " + ex.Message);
+                AppLog.Warning("기록 파일", "기록 폴더 '" + folder + "'를 쓰지 못해 기록 파일 없이 시작: " + ErrorText.Of(ex));
                 return null;
             }
         }

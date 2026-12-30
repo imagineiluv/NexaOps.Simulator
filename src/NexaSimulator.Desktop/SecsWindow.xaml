@@ -478,7 +478,7 @@
                     </StackPanel>
                     <Button Content="로그로 시뮬레이터 만들기 · Ctrl+M" HorizontalAlignment="Center" Margin="0,0,0,12" Click="OnConvert"/>
                     <TextBlock Style="{StaticResource Nx.Muted}" TextAlignment="Center" TextWrapping="Wrap"
-                               Text="직접 만들려면 왼쪽에서 메시지를 고르거나 ‘표준 메시지 넣기’ 사용."/>
+                               Text="직접 만들려면 옆 칸에서 메시지를 고르거나 ‘표준 메시지 넣기’ 사용."/>
                   </StackPanel>
                   <DockPanel x:Name="EditorPanel" Visibility="Collapsed">
                     <!-- 머리: 이름, SxFy, 방향, 설명 / 그 아래에 켜고 끄는 것 -->

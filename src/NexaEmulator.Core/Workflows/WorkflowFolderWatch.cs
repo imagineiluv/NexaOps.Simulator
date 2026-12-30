@@ -114,7 +114,7 @@ namespace NexaEmulator.Workflows
                 {
                     _watchTimer?.Dispose();
                     _watchTimer = null;
-                    AppLog.Warning("장치 " + Device.Name + " 워크플로우 폴더 보기", "바뀌는 것을 감지하지 못함(다시 읽기로 읽기): " + ex.Message);
+                    AppLog.Warning("장치 " + Device.Name + " 워크플로우 폴더 보기", "바뀌는 것을 감지하지 못함(다시 읽기로 읽기): " + ErrorText.Of(ex));
                 }
             }
         }

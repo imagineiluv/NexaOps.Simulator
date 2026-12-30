@@ -249,7 +249,7 @@ namespace NexaEmulator.Desktop
             catch (Exception ex)
             {
                 if (_host is null) ReleaseGuard(); // 아무것도 돌지 않으니 다른 쪽이 띄울 수 있게 한다.
-                Notify(NoticeLevel.Error, "장치 시작 실패", ex.Message);
+                Notify(NoticeLevel.Error, "장치 시작 실패", ErrorText.Of(ex));
             }
             finally
             {
@@ -293,7 +293,7 @@ namespace NexaEmulator.Desktop
             }
             catch (Exception ex)
             {
-                Notify(NoticeLevel.Error, "설정 읽기 실패: " + Path.GetFileName(settingsPath), ex.Message);
+                Notify(NoticeLevel.Error, "설정 읽기 실패: " + Path.GetFileName(settingsPath), ErrorText.Of(ex));
                 return;
             }
 

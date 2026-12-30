@@ -180,7 +180,7 @@ namespace NexaSimulator.Desktop
             }
             catch (ArgumentException ex)
             {
-                Notify(NoticeLevel.Error, "연결 설정 확인 필요.", ex.Message);
+                Notify(NoticeLevel.Error, "연결 설정 확인 필요.", ErrorText.Of(ex));
                 return false;
             }
 
@@ -446,8 +446,8 @@ namespace NexaSimulator.Desktop
             }
             catch (SmdException ex)
             {
-                ShowEditorError(ex.Message);
-                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", ex.Message);
+                ShowEditorError(ErrorText.Of(ex));
+                Notify(NoticeLevel.Error, message.SxFy + " " + message.Name + " 보내지 못함.", ErrorText.Of(ex));
                 return;
             }
 
@@ -467,7 +467,7 @@ namespace NexaSimulator.Desktop
             }
             catch (InvalidOperationException ex)
             {
-                Notify(NoticeLevel.Warning, what + " 보내지 못함.", ex.Message);
+                Notify(NoticeLevel.Warning, what + " 보내지 못함.", ErrorText.Of(ex));
             }
             catch (OperationCanceledException)
             {
@@ -573,7 +573,7 @@ namespace NexaSimulator.Desktop
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
             {
-                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못함.", ex.Message);
+                Notify(NoticeLevel.Warning, "기록 폴더를 열지 못함.", ErrorText.Of(ex));
             }
         }
 
