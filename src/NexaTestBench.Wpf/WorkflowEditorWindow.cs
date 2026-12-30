@@ -1,0 +1,321 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+using NexaTestBench.Core;
+
+namespace NexaTestBench.Wpf;
+
+/// <summary>Native sequential workflow designer. The document remains a ProfileDraft; execution is elsewhere.</summary>
+internal sealed class WorkflowEditorWindow : Window
+{
+    private WorkflowDraftWorkspace _workspace;
+    private readonly ComboBox _scenarios=new(){MinWidth=180},_modes=new(){MinWidth=140};
+    private readonly ListBox _cards=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
+    private readonly StackPanel _fields=new();
+    private readonly ListBox _problems=new(){MaxHeight=115};
+    private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_path=new(){TextWrapping=TextWrapping.Wrap},_details=new(){TextWrapping=TextWrapping.Wrap};
+    private readonly CheckBox _keepSlots=new(){Content="이동 시 시간 위치 유지",IsChecked=true,VerticalAlignment=VerticalAlignment.Center};
+    private readonly ComboBox _template=new(){ItemsSource=new[]{"Manual","Message","PLC","Wait"},SelectedIndex=0,MinWidth=100};
+    private readonly Button _undo,_redo,_useSaved,_import;
+    private readonly Dictionary<string,(string Before,Func<string> Read,bool Json,bool Required)> _inputs=new(StringComparer.Ordinal);
+    private bool _refreshing,_allowClose,_imported;
+    private int _scenario,_index=-1;
+    private Func<Window,string?>? _nativeImport;
+    public Func<Window,string?>? NativeImport
+    {
+        get=>_nativeImport;
+        set{_nativeImport=value;_import.Visibility=value is null?Visibility.Collapsed:Visibility.Visible;}
+    }
+    public string? SavedPath=>_workspace.SavedPath;
+    internal int CardCount=>_cards.Items.Count;
+    internal int SelectedScenario=>_scenario;
+    internal WorkflowDraftWorkspace Workspace=>_workspace;
+
+    public WorkflowEditorWindow(WorkflowDraftWorkspace workspace,string? scenarioId=null,string? modeId=null)
+    {
+        _workspace=workspace;
+        Title="NexaTestBench · 워크플로우 편집기";Width=1180;Height=800;MinWidth=700;MinHeight=480;
+        WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;FontFamily=new FontFamily("Malgun Gothic");FontSize=13;
+        UseLayoutRounding=true;SnapsToDevicePixels=true;
+        Resources["Surface"]=new SolidColorBrush(Color.FromRgb(241,244,248));Resources["Panel"]=Brushes.White;
+        Resources["Text"]=new SolidColorBrush(Color.FromRgb(22,36,58));Resources["Border"]=new SolidColorBrush(Color.FromRgb(204,213,224));Resources["Accent"]=new SolidColorBrush(Color.FromRgb(20,89,168));
+        SetResourceReference(BackgroundProperty,"Surface");SetResourceReference(ForegroundProperty,"Text");
+        _undo=Button("실행 취소 (Ctrl+Z)",()=>Undo(false));_redo=Button("다시 실행 (Ctrl+Y)",()=>Undo(true));
+        _useSaved=Button("저장본 TestBench 열기",UseSaved);_useSaved.IsEnabled=false;
+        _import=Button("Native workflow 가져오기",Import);_import.Visibility=Visibility.Collapsed;
+        var root=new DockPanel{Margin=new Thickness(14)};root.SetResourceReference(BackgroundProperty,"Surface");
+        var top=new StackPanel();
+        top.Children.Add(new TextBlock{Text="순차 워크플로우 설계",FontSize=23,FontWeight=FontWeights.Bold});
+        top.Children.Add(Label("프로파일 안의 실제 시나리오 단계만 편집합니다. 연결선은 실행 순서이며 분기 또는 병렬 실행을 추가하지 않습니다. 저장·실행은 별개입니다."));
+        top.Children.Add(_path);
+        var selectors=new WrapPanel{Margin=new Thickness(0,4,0,6)};
+        selectors.Children.Add(Label("시나리오"));selectors.Children.Add(_scenarios);
+        selectors.Children.Add(Label("실행 모드 미리보기"));selectors.Children.Add(_modes);
+        selectors.Children.Add(_import);top.Children.Add(selectors);
+        var toolbar=new WrapPanel();
+        toolbar.Children.Add(_template);toolbar.Children.Add(Button("단계 추가",Add));toolbar.Children.Add(Button("삭제",Remove));
+        toolbar.Children.Add(Button("↑ 이동 (Ctrl+↑)",()=>Move(-1)));toolbar.Children.Add(Button("↓ 이동 (Ctrl+↓)",()=>Move(1)));
+        toolbar.Children.Add(_keepSlots);toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);
+        top.Children.Add(toolbar);DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
+        var footer=new StackPanel();
+        footer.Children.Add(_notice);
+        var validationRow=new DockPanel();
+        validationRow.Children.Add(new TextBlock{Text="검증 결과",FontWeight=FontWeights.Bold,Margin=new Thickness(0,5,0,0)});
+        footer.Children.Add(validationRow);footer.Children.Add(_problems);
+        var save=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+        save.Children.Add(Button("검증",RefreshValidation));save.Children.Add(Button("저장 (Ctrl+S)",()=>Save(false)));
+        save.Children.Add(Button("다른 이름으로 저장",()=>Save(true)));save.Children.Add(_useSaved);save.Children.Add(Button("닫기",Close));footer.Children.Add(save);
+        DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        var grid=new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=250});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.15,GridUnitType.Star),MinWidth=330});
+        var left=new DockPanel{Margin=new Thickness(0,0,3,0)};
+        var head=Label("순서 / 단계 카드 · PLC, SECS, 기타 메시지");
+        DockPanel.SetDock(head,Dock.Top);left.Children.Add(head);
+        _cards.SetResourceReference(BackgroundProperty,"Surface");_cards.SetResourceReference(ForegroundProperty,"Text");
+        _cards.BorderThickness=new Thickness(0);AutomationProperties.SetName(_cards,"워크플로우 단계");
+        ScrollViewer.SetHorizontalScrollBarVisibility(_cards,ScrollBarVisibility.Disabled);
+        left.Children.Add(_cards);grid.Children.Add(left);
+        var splitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};splitter.SetResourceReference(BackgroundProperty,"Border");
+        Grid.SetColumn(splitter,1);grid.Children.Add(splitter);
+        var right=new DockPanel{Margin=new Thickness(10,0,0,0)};
+        var editTop=new StackPanel();
+        editTop.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.Bold,FontSize=17});
+        editTop.Children.Add(_details);
+        editTop.Children.Add(Button("편집 내용 적용",()=>ApplyInspector()));
+        DockPanel.SetDock(editTop,Dock.Top);right.Children.Add(editTop);
+        right.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=_fields});
+        Grid.SetColumn(right,2);grid.Children.Add(right);root.Children.Add(grid);Content=root;
+        _cards.SelectionChanged+=(_,_)=>SelectCard();_scenarios.SelectionChanged+=(_,_)=>SelectScenario();_modes.SelectionChanged+=(_,_)=>SelectMode();
+        _problems.MouseDoubleClick+=(_,_)=>JumpProblem();
+        PreviewKeyDown+=Keys;
+        FillChoices(scenarioId,modeId);Refresh();
+    }
+
+    public void MatchTheme(Window owner)
+    {
+        foreach(string key in new[]{"Surface","Panel","Text","Border","Accent"})
+            if(owner.TryFindResource(key) is Brush brush)Resources[key]=brush;
+    }
+    private static TextBlock Label(string text)=>new(){Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,5,5,3)};
+    private static Button Button(string text,Action action)
+    {
+        var button=new Button{Content=text,Padding=new Thickness(10,5,10,5),Margin=new Thickness(3),MinHeight=32};
+        AutomationProperties.SetName(button,text);button.Click+=(_,_)=>action();return button;
+    }
+    private string? ModeId=>_modes.SelectedItem is Choice selected?selected.Id:null;
+    private sealed record Choice(string Id,string Name){public override string ToString()=>$"{Id} · {Name}";}
+    private Choice[] Choices(DraftList list)=>_workspace.Draft.ItemsOf(list).Select(item=>new Choice(item.Id,ProfileDraft.TextOf(item.Node,"name")??"")).ToArray();
+    private void FillChoices(string? scenarioId,string? modeId)
+    {
+        _refreshing=true;
+        var scenarios=Choices(DraftList.Scenarios);var modes=Choices(DraftList.Modes);
+        _scenarios.ItemsSource=scenarios;_modes.ItemsSource=modes;
+        _scenario=Math.Max(0,Array.FindIndex(scenarios,choice=>choice.Id==scenarioId));
+        _scenarios.SelectedIndex=scenarios.Length==0?-1:_scenario;
+        _modes.SelectedIndex=modes.Length==0?-1:Math.Max(0,Array.FindIndex(modes,choice=>choice.Id==modeId));
+        AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"실행 모드");
+        _refreshing=false;_index=-1;
+    }
+    private int StepCount=>_scenario>=0&&_scenario<_workspace.Draft.ItemsOf(DraftList.Scenarios).Count?_workspace.Draft.StepsOf(_scenario).Count:0;
+    private bool Pending=>_inputs.Values.Any(input=>input.Read()!=input.Before);
+    private bool ConfirmPending()
+    {
+        if(!Pending)return true;
+        var choice=MessageBox.Show(this,"선택 단계의 편집 내용이 아직 적용되지 않았습니다. 버릴까요?","편집 확인",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
+        return choice==MessageBoxResult.Yes;
+    }
+    private void SelectScenario()
+    {
+        if(_refreshing)return;
+        if(!ConfirmPending()){_refreshing=true;_scenarios.SelectedIndex=_scenario;_refreshing=false;return;}
+        _scenario=_scenarios.SelectedIndex;_index=-1;Refresh();
+    }
+    private void SelectMode()
+    {
+        if(_refreshing)return;
+        // Mode is only a preview. Keep inspector edits and current card selection.
+        if(Pending&&!ApplyInspector())return;
+        Refresh();
+    }
+    private void SelectCard()
+    {
+        if(_refreshing)return;
+        if(!ConfirmPending()){_refreshing=true;_cards.SelectedIndex=_index;_refreshing=false;return;}
+        _index=_cards.SelectedIndex;RenderInspector();
+    }
+    private void Refresh(int? index=null)
+    {
+        _refreshing=true;
+        _cards.Items.Clear();
+        if(StepCount>0)
+        {
+            var cards=_workspace.Cards(_scenario,ModeId);
+            foreach(var card in cards)_cards.Items.Add(Card(card,card.Index<cards.Count-1));
+            _index=Math.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
+            _cards.ScrollIntoView(_cards.SelectedItem);
+        }
+        else _index=-1;
+        _refreshing=false;RenderInspector();RefreshValidation();
+    }
+    private ListBoxItem Card(WorkflowCard card,bool next)
+    {
+        var node=new StackPanel{Margin=new Thickness(5,2,5,2)};
+        var row=new Border{CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1.5),Padding=new Thickness(11)};
+        row.SetResourceReference(BackgroundProperty,"Panel");
+        row.BorderBrush=card.Invalid?Brushes.IndianRed:card.Protocol=="PLC"?Brushes.Teal:card.Protocol=="SECS"?Brushes.SteelBlue:Brushes.Gray;
+        var body=new StackPanel();
+        var title=new DockPanel();
+        var badge=new TextBlock{Text=card.Protocol,FontWeight=FontWeights.Bold,Margin=new Thickness(7,0,0,0),Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center};
+        var tag=new Border{Background=row.BorderBrush,CornerRadius=new CornerRadius(4),Padding=new Thickness(6,2,6,2),Child=badge};DockPanel.SetDock(tag,Dock.Right);title.Children.Add(tag);
+        title.Children.Add(new TextBlock{Text=card.Caption,FontWeight=FontWeights.Bold,FontSize=15,TextWrapping=TextWrapping.Wrap});body.Children.Add(title);
+        body.Children.Add(Label($"{card.Time}s  ·  {card.Direction}  ·  {card.Kind}"+(card.Invalid?"  ·  검증 오류":"")));
+        if(card.Description.Length>0)body.Children.Add(new TextBlock{Text=card.Description,TextWrapping=TextWrapping.Wrap,MaxHeight=52,TextTrimming=TextTrimming.CharacterEllipsis});
+        if(card.Included==false)body.Children.Add(Label("선택 모드에서는 숨겨진 단계 (원본 순서에 포함)"));
+        row.Child=body;node.Children.Add(row);
+        if(next){var arrow=new TextBlock{Text="│\n▼",FontSize=13,FontWeight=FontWeights.Bold,TextAlignment=TextAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};arrow.SetResourceReference(TextBlock.ForegroundProperty,"Accent");node.Children.Add(arrow);}
+        var item=new ListBoxItem{Content=node,HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(1)};
+        AutomationProperties.SetName(item,$"단계 {card.Index+1}, {card.Protocol}, {card.Title}, {card.Time}초");return item;
+    }
+    private void RenderInspector()
+    {
+        _fields.Children.Clear();_inputs.Clear();
+        if(_index<0||_index>=StepCount){_details.Text="단계가 없습니다.";return;}
+        var step=_workspace.Draft.StepsOf(_scenario)[_index];_details.Text=$"단계 {_index+1} · 수정 후 적용. 비워 둔 선택 필드는 삭제됩니다.";
+        var basic=new StackPanel();var advanced=new StackPanel();
+        Field(basic,step,"t","계획 시간(초)",true,true);
+        Field(basic,step,"label","표시명",false,false);
+        Field(basic,step,"at","참여자(로컬 확인)",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
+        Field(basic,step,"from","보내는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
+        Field(basic,step,"to","받는 참여자",false,false,Choices(DraftList.Participants).Select(choice=>choice.Id));
+        Field(basic,step,"link","연결 ID",false,false,Choices(DraftList.Links).Select(choice=>choice.Id));
+        Field(basic,step,"msg","메시지 ID (SECS / 기타)",false,false,Choices(DraftList.Messages).Select(choice=>choice.Id));
+        Field(basic,step,"sig","PLC 신호 ID",false,false,Choices(DraftList.Signals).Select(choice=>choice.Id));
+        Field(basic,step,"on","PLC 값",true,false,new[]{"true","false"});
+        Field(basic,step,"text","설명",false,true);
+        Field(basic,step,"expect","기대 결과",false,false);Field(basic,step,"ask","수동 확인 질문",false,false);Field(basic,step,"note","참고",false,false);
+        Field(basic,step,"limit","제한 시간 (JSON 문자열 또는 모드별 객체)",true,false);
+        Field(basic,step,"since","기준 단계 (0부터 시작)",true,false);
+        foreach(var key in new[]{"both","reply","wait","off","early"})Field(advanced,step,key,key,true,false,new[]{"true","false"});
+        foreach(var key in new[]{"modes","do","check","frame","items","json","see"})Field(advanced,step,key,key+" (JSON)",true,false);
+        foreach(var key in new[]{"tone","src","srcNote"})Field(advanced,step,key,key,false,false);
+        _fields.Children.Add(basic);
+        _fields.Children.Add(new Expander{Header="고급 (모드·타이머·메시지 본문·관측 조건)",Content=advanced,Margin=new Thickness(0,8,0,0),IsExpanded=false});
+        _fields.Children.Add(new Expander{Header="원본 단계 JSON (읽기 전용)",Content=new TextBox{Text=step.ToJsonString(new JsonSerializerOptions{WriteIndented=true}),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MaxHeight=250,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Margin=new Thickness(0,8,0,0)});
+    }
+    private void Field(StackPanel panel,JsonObject step,string key,string label,bool json,bool required,IEnumerable<string>? choices=null)
+    {
+        string before=json?step[key]?.ToJsonString()??"":ProfileDraft.TextOf(step,key)??"";
+        var row=new Grid{Margin=new Thickness(0,2,0,2)};
+        row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(152)});row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        var caption=Label(label);caption.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(caption);Func<string> read;Control control;
+        if(choices is not null)
+        {
+            var combo=new ComboBox{ItemsSource=new[]{""}.Concat(choices).Distinct().ToArray(),IsEditable=true,Text=before,MinHeight=30,Margin=new Thickness(5,0,5,4)};
+            control=combo;read=()=>combo.Text;
+        }
+        else
+        {
+            bool multi=key is "text" or "expect" or "ask" or "note" or "frame" or "items" or "json" or "see";
+            var box=new TextBox{Text=before,Padding=new Thickness(6),MinHeight=multi?50:30,AcceptsReturn=multi,TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap,Margin=new Thickness(5,0,5,4),MaxHeight=125,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            control=box;read=()=>box.Text;
+        }
+        AutomationProperties.SetName(control,label);Grid.SetColumn(control,1);row.Children.Add(control);panel.Children.Add(row);_inputs[key]=(before,read,json,required);
+    }
+    private bool ApplyInspector()
+    {
+        if(_index<0)return true;
+        var patch=new Dictionary<string,JsonNode?>(StringComparer.Ordinal);
+        try
+        {
+            foreach(var (key,input) in _inputs)
+            {
+                string value=input.Read();
+                if(value==input.Before)continue;
+                if(string.IsNullOrWhiteSpace(value)&&!input.Required){patch[key]=null;continue;}
+                patch[key]=input.Json?JsonNode.Parse(value,documentOptions:new JsonDocumentOptions{AllowDuplicateProperties=false}):JsonValue.Create(value);
+            }
+            if(patch.Count>0){_workspace.Patch(_scenario,_index,patch);Refresh();}
+            return true;
+        }
+        catch(JsonException){_notice.Text="JSON 또는 숫자 입력 형식을 확인하세요.";return false;}
+    }
+
+    private void Add(){if(_scenario<0||!ConfirmPending())return;Refresh(_workspace.Add(_scenario,_index,_template.SelectedItem?.ToString()??"Manual"));}
+    private void Remove()
+    {
+        if(_index<0||!ConfirmPending())return;
+        if(MessageBox.Show(this,$"단계 {_index+1}을 삭제할까요? 시간 참조(since)와 타이머도 변경될 수 있습니다.","단계 삭제",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _notice.Text=_workspace.Remove(_scenario,_index)??"단계 삭제 완료";Refresh();
+    }
+    private void Move(int by){if(_index<0||!ConfirmPending())return;Refresh(_workspace.Move(_scenario,_index,by,_keepSlots.IsChecked==true));}
+    private void Undo(bool redo)
+    {
+        if(!ConfirmPending())return;
+        if(redo?_workspace.Draft.Redo():_workspace.Draft.Undo())Refresh();
+    }
+    private void RefreshValidation()
+    {
+        var problems=_workspace.Draft.Check();_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
+        _undo.IsEnabled=_workspace.Draft.CanUndo;_redo.IsEnabled=_workspace.Draft.CanRedo;_useSaved.IsEnabled=_workspace.SavedPath is not null;
+        _path.Text=(_workspace.SourcePath??"새 초안 (미저장)")+( _workspace.Draft.IsChanged||_imported?"  ·  변경됨":"")+"   |   "+(problems.Count==0?"검증 통과":$"검증 오류 {problems.Count}개");
+    }
+    private void JumpProblem()
+    {
+        if(_problems.SelectedItem is not DraftProblem problem||problem.List!=DraftList.Scenarios||problem.Item<0||problem.Step<0||!ConfirmPending())return;
+        _refreshing=true;_scenario=problem.Item;_scenarios.SelectedIndex=_scenario;_refreshing=false;Refresh(problem.Step);
+    }
+    private void Save(bool asCopy)
+    {
+        if(!ApplyInspector())return;
+        RefreshValidation();
+        if(_workspace.Draft.Check().Count>0){_notice.Text="검증 오류를 먼저 수정하세요.";return;}
+        string? path=_workspace.SourcePath;
+        if(asCopy||path is null||_workspace.IsBundled(path))
+        {
+            var picker=new SaveFileDialog{Filter="프로파일 JSON (*.json)|*.json",DefaultExt=".json",AddExtension=true,OverwritePrompt=false,FileName="workflow-profile.json"};
+            if(picker.ShowDialog(this)!=true)return;path=picker.FileName;
+        }
+        bool replace=File.Exists(path)&&!StringComparer.OrdinalIgnoreCase.Equals(_workspace.SourcePath,path);
+        if(replace&&MessageBox.Show(this,"대상 파일을 백업하고 덮어쓸까요?","저장 확인",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _notice.Text=_workspace.Save(path,replace)??"저장 완료. TestBench에서 열거나 편집을 계속하세요.";
+        if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged)_imported=false;
+        RefreshValidation();
+    }
+    private void UseSaved()
+    {
+        if(_workspace.SavedPath is null)return;
+        if((Pending||_workspace.Draft.IsChanged)&&MessageBox.Show(this,"저장되지 않은 변경을 버리고 마지막 저장본을 열까요?","저장본 열기",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        _allowClose=true;DialogResult=true;
+    }
+    private void Import()
+    {
+        if(_nativeImport is null)return;
+        string? json=_nativeImport(this);if(json is null)return;
+        if((Pending||_workspace.Draft.IsChanged||_imported)&&MessageBox.Show(this,"현재 초안을 버리고 가져온 새 초안을 열까요?","가져오기",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        try{_workspace=new WorkflowDraftWorkspace(null,json,_workspace.BundledFolder);_imported=true;FillChoices(null,null);Refresh();_notice.Text="가져온 초안입니다. 검증 후 별도 파일로 저장하세요.";}
+        catch(InvalidDataException error){_notice.Text=error.Message;}
+    }
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if(!_allowClose&&(Pending||_workspace.Draft.IsChanged||_imported)&&MessageBox.Show(this,"저장하지 않은 워크플로우 변경을 버릴까요?","편집 종료",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){e.Cancel=true;return;}
+        base.OnClosing(e);
+    }
+    private void Keys(object sender,KeyEventArgs e)
+    {
+        if((Keyboard.Modifiers&ModifierKeys.Control)==0)return;
+        if(e.Key==Key.S){Save(false);e.Handled=true;return;}
+        if(Keyboard.FocusedElement is TextBox)return;
+        switch(e.Key){case Key.Z:Undo(false);break;case Key.Y:Undo(true);break;case Key.Up:Move(-1);break;case Key.Down:Move(1);break;default:return;}
+        e.Handled=true;
+    }
+}
