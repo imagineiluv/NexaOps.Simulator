@@ -956,6 +956,7 @@ namespace NexaEmulator.Desktop.ViewModels
         public const string Warning = "\uE7BA";
         public const string Copy = "\uE8C8";
         public const string Variable = "\uE943";
+        public const string Add = "\uE710";
         public const string Shuffle = "\uE8B1";
         public const string Repeat = "\uE8EE";
         public const string Call = "\uE8A7";
@@ -966,6 +967,7 @@ namespace NexaEmulator.Desktop.ViewModels
             "plc.check" => Branch,
             "plc.wait" => Clock,
             "plc.copy" => Copy,
+            "plc.add" or "var.add" => Add,
             "plc.read" => Variable,
             "delay" => Stopwatch,
             "log" => Message,

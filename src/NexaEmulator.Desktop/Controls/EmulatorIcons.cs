@@ -39,6 +39,7 @@ namespace NexaEmulator.Desktop.Controls
         public static Geometry Stopwatch { get; } = Parse("M12,6 A7.5,7.5 0 1 1 11.99,6 Z M12,9.5 V13.5 M9.5,3 H14.5 M18.5,6 L20,7.5");
         public static Geometry Sun { get; } = Parse("M12,8 A4,4 0 1 1 11.99,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M2.5,12 H4.5 M19.5,12 H21.5 M5.3,5.3 L6.7,6.7 M17.3,17.3 L18.7,18.7 M18.7,5.3 L17.3,6.7 M6.7,17.3 L5.3,18.7");
         public static Geometry Tag { get; } = Parse("M4,4 H12 L20,12 L12,20 L4,12 Z M8,8 H8.1");
+        public static Geometry Add { get; } = Parse("M12,5 V19 M5,12 H19");
         public static Geometry Undo { get; } = Parse("M4,9 H15 A5,5 0 0 1 15,19 H10 M8,5 L4,9 L8,13");
         public static Geometry Variable { get; } = Parse("M9,4 C6,4 7,11 4,12 C7,13 6,20 9,20 M15,4 C18,4 17,11 20,12 C17,13 18,20 15,20");
         public static Geometry ZoomIn { get; } = Parse("M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.5,15.5 L20,20 M7.5,10.5 H13.5 M10.5,7.5 V13.5");
@@ -50,7 +51,7 @@ namespace NexaEmulator.Desktop.Controls
             [IconGlyphs.Success] = Icons.Success, [IconGlyphs.Error] = Icons.Danger, [IconGlyphs.Cancel] = Icons.Danger, [IconGlyphs.Edit] = Icons.Edit,
             [IconGlyphs.Branch] = Branch, [IconGlyphs.Stopwatch] = Stopwatch, [IconGlyphs.Message] = Message, [IconGlyphs.Node] = Node, [IconGlyphs.Chip] = Node,
             [IconGlyphs.Warning] = Icons.Warning, [IconGlyphs.Copy] = Icons.Copy, [IconGlyphs.Variable] = Variable, [IconGlyphs.Shuffle] = Shuffle,
-            [IconGlyphs.Repeat] = Repeat, [IconGlyphs.Call] = Call, ["\uE783"] = Icons.Danger, ["\uE946"] = Icons.Info, ["\uE73E"] = Icons.Check,
+            [IconGlyphs.Add] = Add, [IconGlyphs.Repeat] = Repeat, [IconGlyphs.Call] = Call, ["\uE783"] = Icons.Danger, ["\uE946"] = Icons.Info, ["\uE73E"] = Icons.Check,
         };
 
         /// <summary>글자 아이콘을 쓰는 행의 그림.</summary>
