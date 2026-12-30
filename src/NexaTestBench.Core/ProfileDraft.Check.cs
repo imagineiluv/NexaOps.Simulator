@@ -16,7 +16,7 @@ public sealed record DraftProblem(string Text, string Where, DraftList? List, in
 public sealed partial class ProfileDraft
 {
     private static readonly string[]
-        ProfileNames = ["id", "name", "version", "equipment", "signalNote", "signalsOn", "safetyOn"],
+        ProfileNames = ["id", "name", "version", "equipment", "signalNote", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences"],
         ParticipantNames = ["id", "name", "sub"],
         ModeNames = ["id", "name", "target", "hide", "note", "caution"],
         LinkNames = ["id", "name", "client", "server", "kind", "via", "topic", "address", "options", "match", "note", "signals"],
@@ -25,7 +25,7 @@ public sealed partial class ProfileDraft
         StepNames =
         [
             "t", "from", "to", "at", "modes", "link", "msg", "sig", "on", "label", "note", "text", "expect", "ask", "do", "check", "limit", "since",
-            "wait", "off", "tone", "frame", "items", "json", "see", "early",
+            "wait", "off", "tone", "frame", "items", "json", "see", "early", "skip",
         ];
 
     /// <summary>고칠 곳. 하나도 없으면 시험에 쓸 수 있다.</summary>
@@ -82,6 +82,7 @@ public sealed partial class ProfileDraft
     /// <summary>검사하는 말은 고칠 항목의 이름을 가장 먼저 적는다. 괄호 안은 사람이 적은 값이라서 보지 않는다.</summary>
     private static string? FieldIn(string text, string[] names)
     {
+        if (names == StepNames && text.Contains("SKIP", StringComparison.Ordinal)) return "skip";
         if (names == StepNames && text.StartsWith("신호가 ", StringComparison.Ordinal)) return "sig";
         if (names == StepNames && text.StartsWith("메시지가 ", StringComparison.Ordinal)) return "msg";
         if (names == StepNames && text.StartsWith("제한 시간을 ", StringComparison.Ordinal)) return "limit";

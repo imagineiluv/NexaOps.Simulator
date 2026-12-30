@@ -16,6 +16,7 @@ public partial class SimulatorSettingsPage : UserControl
     private readonly string _preferencesPath;
     private readonly SimulatorWorkspacePreferences _preferences;
     private readonly SimulatorWorkspace _plc,_secs;
+    private readonly NativeCompatibilityPanel _compatibility;
 
     public SimulatorSettingsPage() : this(TesterFolder.Current) {}
     public SimulatorSettingsPage(string dataFolder) : this(dataFolder,new SimulatorProcessRunner()) {}
@@ -26,6 +27,7 @@ public partial class SimulatorSettingsPage : UserControl
         _preferences=SimulatorWorkspacePreferences.Load(_preferencesPath);
         _plc=new(SimulatorKind.Plc,runner);_secs=new(SimulatorKind.Secs,runner);
         _plc.Configure(_preferences.Plc);_secs.Configure(_preferences.Secs);
+        _compatibility=new NativeCompatibilityPanel(_plc,_secs);CompatibilityHost.Content=_compatibility;
         PlcHost.Content=BuildWorkspace(_plc);SecsHost.Content=BuildWorkspace(_secs);
         RefreshSnippet();
     }
@@ -105,6 +107,7 @@ public partial class SimulatorSettingsPage : UserControl
         void Select(WorkspacePaths next,bool loads)
         {
             if(model.Configure(next) is string problem){Say(problem);return;}
+            _compatibility.Invalidate();
             if(loads)
             {
                 string? error=model.Load();Say(error??"YAML을 읽었습니다. 수정·저장·검사는 각각 직접 실행합니다.");
@@ -162,7 +165,7 @@ public partial class SimulatorSettingsPage : UserControl
             var note=new TextBlock{Text="YAML의 secs[].name (정확한 링크 이름)",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5),VerticalAlignment=VerticalAlignment.Center,FontSize=12};
             Grid.SetRow(label,row);Grid.SetRow(link,row);Grid.SetColumn(link,1);Grid.SetRow(note,row);Grid.SetColumn(note,2);Grid.SetColumnSpan(note,2);
             paths.Children.Add(label);paths.Children.Add(link);paths.Children.Add(note);
-            link.TextChanged+=(_,_)=>{model.Configure(model.Paths with {LinkName=link.Text});RefreshButtons();};
+            link.TextChanged+=(_,_)=>{model.Configure(model.Paths with {LinkName=link.Text});_compatibility.Invalidate();RefreshButtons();};
             link.LostFocus+=(_,_)=>{if(Persist() is string problem)Say(problem);};
         }
 
@@ -180,15 +183,17 @@ public partial class SimulatorSettingsPage : UserControl
         }
         yaml.TextChanged+=(_,_)=>{
             if(filling)return;
-            model.Text=yaml.Text;
+            model.Text=yaml.Text;_compatibility.Invalidate();
             Say(model.IsDirty?"저장하지 않은 변경이 있습니다. 저장은 장치 설정을 적용하지 않습니다.":"YAML 변경 없음.");
             diagnostic.Clear();RefreshButtons();
         };
         read.Click+=(_,_)=>{
             if(!ConfirmDiscard(model))return;
+            _compatibility.Invalidate();
             Say(model.Load()??"YAML을 다시 읽었습니다.");diagnostic.Clear();Refresh();
         };
         save.Click+=(_,_)=>{
+            _compatibility.Invalidate();
             string? problem=model.Save();
             Say(problem??($"YAML 저장 완료. 사용 전에 검사를 실행하세요. 자동 적용/장치 시작 없음. 백업: {model.LastBackup}"));
             diagnostic.Clear();Refresh();

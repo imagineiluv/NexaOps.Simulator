@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NexaLogic.Plc.Simulator;
+using NexaOps.Common;
 
 namespace NexaEmulator.Runtime
 {
@@ -38,7 +39,7 @@ namespace NexaEmulator.Runtime
     /// </summary>
     public sealed class McClient : IDisposable
     {
-        private const int BinaryHeaderLength = 9;
+        private const int BinaryHeaderLength = Mc3EBinary.HeaderLength;
         private const int AsciiHeaderLength = 18;
         private readonly TcpClient _tcp;
         private readonly NetworkStream _stream;
@@ -110,9 +111,7 @@ namespace NexaEmulator.Runtime
                 return words;
             }
 
-            var values = new ushort[result.Data.Length / 2];
-            for (var i = 0; i < values.Length; i++) values[i] = (ushort)(result.Data[i * 2] | (result.Data[i * 2 + 1] << 8));
-            return values;
+            return Mc3EBinary.UnpackWords(result.Data);
         }
 
         /// <summary>상대가 연결을 닫았거나 이 연결을 닫았다(이어 쓰기 전에 본다). 보내는 중에는 부르지 않는다.</summary>
@@ -166,14 +165,7 @@ namespace NexaEmulator.Runtime
                 return Encoding.ASCII.GetBytes(text.ToString());
             }
 
-            var data = new byte[words.Count * 2];
-            for (var i = 0; i < words.Count; i++)
-            {
-                data[i * 2] = (byte)words[i];
-                data[i * 2 + 1] = (byte)(words[i] >> 8);
-            }
-
-            return data;
+            return Mc3EBinary.PackWords(words);
         }
 
         private byte[] BitData(IReadOnlyList<bool> bits)
@@ -185,11 +177,7 @@ namespace NexaEmulator.Runtime
                 return Encoding.ASCII.GetBytes(text);
             }
 
-            // 바이너리 비트 단위는 한 바이트에 두 점: 앞 점이 위 4비트다.
-            var data = new byte[(bits.Count + 1) / 2];
-            for (var i = 0; i < bits.Count; i++)
-                if (bits[i]) data[i / 2] |= (byte)(i % 2 == 0 ? 0x10 : 0x01);
-            return data;
+            return Mc3EBinary.PackBits(bits);
         }
 
         private async Task<McResult> SendAsync(ushort command, ushort subcommand, McDevice device, int start, int count, byte[] data, CancellationToken cancel)
@@ -220,8 +208,8 @@ namespace NexaEmulator.Runtime
                     return new McResult(asciiEnd, Slice(body, 4), clock.Elapsed);
                 }
 
-                if (header[0] != 0xD0 || header[1] != 0x00) throw new InvalidDataException("응답 서브헤더가 D000이 아님: " + header[0].ToString("X2", CultureInfo.InvariantCulture) + header[1].ToString("X2", CultureInfo.InvariantCulture));
-                length = header[7] | (header[8] << 8);
+                if (!Mc3EBinary.HasHeader(header, answers: true, allowSwapped: false)) throw new InvalidDataException("응답 서브헤더가 D000이 아님: " + header[0].ToString("X2", CultureInfo.InvariantCulture) + header[1].ToString("X2", CultureInfo.InvariantCulture));
+                length = Mc3EBinary.BodyLength(header);
                 if (length < 2) throw new InvalidDataException("응답 길이 " + length.ToString(CultureInfo.InvariantCulture) + "가 너무 짧음.");
                 var binary = await ReadExactAsync(length, timeout.Token).ConfigureAwait(false);
                 clock.Stop();
@@ -244,29 +232,7 @@ namespace NexaEmulator.Runtime
 
         private static byte[] BinaryFrame(ushort command, ushort subcommand, McDevice device, int start, int count, byte[] data)
         {
-            var length = 2 + 4 + 6 + data.Length; // 감시 타이머, 명령·하위 명령, 장치 지정, 데이터
-            var frame = new byte[BinaryHeaderLength + length];
-            frame[0] = 0x50;
-            frame[2] = 0x00; // 네트워크
-            frame[3] = 0xFF; // PC
-            frame[4] = 0xFF; // I/O 03FF
-            frame[5] = 0x03;
-            frame[6] = 0x00; // 국번
-            frame[7] = (byte)length;
-            frame[8] = (byte)(length >> 8);
-            frame[9] = 0x10; // 감시 타이머 0010(4초)
-            frame[11] = (byte)command;
-            frame[12] = (byte)(command >> 8);
-            frame[13] = (byte)subcommand;
-            frame[14] = (byte)(subcommand >> 8);
-            frame[15] = (byte)start;
-            frame[16] = (byte)(start >> 8);
-            frame[17] = (byte)(start >> 16);
-            frame[18] = (byte)device;
-            frame[19] = (byte)count;
-            frame[20] = (byte)(count >> 8);
-            Buffer.BlockCopy(data, 0, frame, 21, data.Length);
-            return frame;
+            return Mc3EBinary.Request(command, subcommand, (byte)device, start, count, data, 0x0010);
         }
 
         private static byte[] AsciiFrame(ushort command, ushort subcommand, McDevice device, int start, int count, byte[] data)

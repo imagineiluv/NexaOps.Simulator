@@ -8,6 +8,7 @@ using NexaGEM.SecsCore;
 using NexaGEM.SecsCore.Hsms;
 using NexaGEM.SecsCore.SecsII;
 using NexaTestBench.Core;
+using NexaSimulator.Secs;
 
 namespace NexaTestBench.Links;
 
@@ -146,18 +147,18 @@ internal sealed class HsmsLink(LinkSetup setup) : LinkConnection(setup), IMessag
         {
             if (message.DeviceId is ushort other && other != session)
                 NoteOnce($"{Korean.Josa(Peer, "이", "가")} 세션 번호 {other}로 보냈습니다. 테스터의 설정은 {session}입니다. 두 값을 맞추세요.");
-            if (message is { Stream: 1, Function: 13 })
+            if (ReplyFinder.DefaultReply(message, IdentityRole, Model, Revision) is SecsMessage automatic)
             {
-                await connection.SendAsync(message.CreateReply(Item.L(Item.B(0), WhoAmI())), lost).ConfigureAwait(false);
-                established.TrySetResult();
+                await connection.SendAsync(automatic, lost).ConfigureAwait(false);
+                if (message.Function == 13) established.TrySetResult();
             }
-            else if (message is { Stream: 1, Function: 1 }) await connection.SendAsync(message.CreateReply(WhoAmI()), lost).ConfigureAwait(false);
             else Received?.Invoke(new HsmsMessage(message));
         }
     }
 
     /// <summary>S1F13과 S1F14에 적을 이름. 상위(접속하는 쪽)는 빈 목록을 보내는 것이 규격이다.</summary>
-    private Item WhoAmI() => Role == LinkRole.Listen ? Item.L(Item.A(Model), Item.A(Revision)) : Item.L();
+    private EquipmentRole IdentityRole => Role == LinkRole.Listen ? EquipmentRole.Equipment : EquipmentRole.Host;
+    private Item WhoAmI() => ReplyFinder.Identity(IdentityRole, Model, Revision);
 
     /// <summary>다른 프로그램이 쓰는 포트면 까닭을 돌려준다. 통신 부품은 쓰고 있는 포트도 함께 열어 버려 먼저 확인한다.</summary>
     private string? ReasonPortIsTaken()

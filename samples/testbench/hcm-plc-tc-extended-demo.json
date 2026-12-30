@@ -1,0 +1,375 @@
+{
+  "schema": "nexa-scenario/0.1",
+  "id": "hcm-plc-tc-extended-demo",
+  "name": "HCM 검증 확장 · TC + 설비 대체 (합성 예제)",
+  "version": "1",
+  "equipment": "DEMO-EQP",
+  "participants": [
+    {
+      "id": "plc",
+      "name": "설비 PLC (MC3E)",
+      "sub": "TestBench 대체"
+    },
+    {
+      "id": "hcm",
+      "name": "HCM",
+      "sub": "유일한 시험 대상"
+    },
+    {
+      "id": "tc",
+      "name": "상위 TC (HSMS Host)",
+      "sub": "TestBench 대체"
+    }
+  ],
+  "modes": [
+    {
+      "id": "hcm",
+      "name": "HCM 검증 (TC + PLC 대체)",
+      "target": [
+        "hcm"
+      ],
+      "hide": [],
+      "note": "로컬 합성 예제. 모든 메시지 구조, 값, ID, 정책은 설명용 가상 계약이며 규격/고객/실제 설비 검증 아님.",
+      "caution": false
+    }
+  ],
+  "links": [
+    {
+      "id": "plc",
+      "name": "가상 설비 PLC",
+      "client": "hcm",
+      "server": "plc",
+      "kind": "mc3e",
+      "signals": true,
+      "address": "127.0.0.1:57930",
+      "options": [
+        [
+          "읽는 주기",
+          "0.05",
+          "초"
+        ]
+      ]
+    },
+    {
+      "id": "tc",
+      "name": "가상 상위 TC",
+      "client": "tc",
+      "server": "hcm",
+      "kind": "hsms",
+      "address": "127.0.0.1:57931",
+      "options": [
+        [
+          "세션 번호",
+          "0"
+        ],
+        [
+          "T3",
+          "3",
+          "초"
+        ],
+        [
+          "T5",
+          "0.5",
+          "초"
+        ]
+      ]
+    }
+  ],
+  "signals": {
+    "StartRequest": "M100",
+    "Ready": "M101",
+    "Done": "M102",
+    "Fault": "M103",
+    "StopRequest": "M104",
+    "Stopped": "M105",
+    "ResetRequest": "M106"
+  },
+  "messages": {
+    "S1F1": {
+      "kind": "secs",
+      "title": "합성 통신 상태 요청",
+      "body": []
+    },
+    "S1F2": {
+      "kind": "secs",
+      "title": "합성 모델 응답",
+      "body": [
+        "MDLN:A",
+        "SOFTREV:A"
+      ]
+    },
+    "S1F5": {
+      "kind": "secs",
+      "title": "합성 상태 요청",
+      "body": "SFCD:B"
+    },
+    "S1F6": {
+      "kind": "secs",
+      "title": "합성 상태 응답",
+      "body": [
+        "DEMO_STATE:A"
+      ]
+    },
+    "S2F31": {
+      "kind": "secs",
+      "title": "합성 시간 설정",
+      "body": "TIME:A"
+    },
+    "S2F32": {
+      "kind": "secs",
+      "title": "합성 시간 설정 결과",
+      "body": "TIACK:B"
+    },
+    "S2F41": {
+      "kind": "secs",
+      "title": "가상 원격 명령",
+      "body": [
+        "RCMD:A",
+        []
+      ],
+      "key": [
+        "RCMD"
+      ]
+    },
+    "S2F42": {
+      "kind": "secs",
+      "title": "가상 명령 결과",
+      "body": [
+        "HCACK:B",
+        []
+      ]
+    },
+    "S5F1": {
+      "kind": "secs",
+      "title": "가상 알람 보고",
+      "body": [
+        "ALCD:B",
+        "ALID:U4",
+        "ALTX:A"
+      ],
+      "key": [
+        "ALCD",
+        "ALID"
+      ]
+    },
+    "S5F2": {
+      "kind": "secs",
+      "title": "가상 알람 ACK",
+      "body": "ACKC5:B"
+    },
+    "S6F11": {
+      "kind": "secs",
+      "title": "가상 이벤트 보고",
+      "body": [
+        "DATAID:U4",
+        "CEID:U4",
+        []
+      ],
+      "key": [
+        "DATAID",
+        "CEID"
+      ]
+    },
+    "S6F12": {
+      "kind": "secs",
+      "title": "가상 이벤트 ACK",
+      "body": "ACKC6:B"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "H07",
+      "name": "초기 GEM · 통신/상태/시간",
+      "group": "확장 합성 계약",
+      "goal": "어댑터의 자동 통신 수립 후 가상 상태 및 시간 메시지의 응답 검증. 실제 시계 변경이나 GEM 적합성 증명 아님.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S1F1","text":"가상 계약 S1F1","expect":"메시지 형식 및 값 일치","limit":"8초","items":[]},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S1F2","items":[["MDLN","TESTER"],["SOFTREV","0.1"]],"reply":true,"text":"가상 계약 S1F2","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"tc","to":"hcm","link":"tc","msg":"S1F5","items":[["SFCD","1"]],"text":"가상 계약 S1F5","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.5,"from":"hcm","to":"tc","link":"tc","msg":"S1F6","items":[["DEMO_STATE","DEMO_IDLE"]],"reply":true,"text":"가상 계약 S1F6","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.6,"from":"tc","to":"hcm","link":"tc","msg":"S2F31","items":[["TIME","20261230000000"]],"text":"가상 계약 S2F31","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.7,"from":"hcm","to":"tc","link":"tc","msg":"S2F32","items":[["TIACK","0"]],"reply":true,"text":"가상 계약 S2F32","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.8,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S1F2":1,"S1F6":1,"S2F32":1,"S6F11":0},"for":1,"off":["StartRequest","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H08",
+      "name": "LOCAL · 원격 시작 거부",
+      "group": "확장 합성 계약",
+      "goal": "DEMO_LOCAL 수락 후 DEMO_START 거부 HCACK=2. Start/Done OFF와 보고 0회 관찰; 실제 GEM 제어 상태 규격 아님.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_LOCAL"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.5,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","2"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.6,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S2F42":2,"S6F11":0},"for":1,"off":["StartRequest","Ready","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H09",
+      "name": "REMOTE · LOT 검증/Track In/Out",
+      "group": "확장 합성 계약",
+      "goal": "DEMO_REMOTE와 가상의 LOT-DEMO-001 검증 및 Track In/Out 명령. 가상 완료 이벤트가 1회 기대됨.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_REMOTE"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_LOT_VALIDATE_LOT001"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.5,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.6,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_TRACK_IN_LOT001"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.7,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.8,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.9,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1,"from":"hcm","to":"plc","sig":"StartRequest","on":true,"text":"가상 신호 StartRequest ON","expect":"StartRequest ON","limit":"8초"},
+        {"t":1.1,"from":"plc","to":"hcm","sig":"Ready","on":true,"text":"가상 신호 Ready ON","expect":"Ready ON","limit":"8초"},
+        {"t":1.4,"from":"plc","to":"hcm","sig":"Done","on":true,"text":"가상 신호 Done ON","expect":"Done ON","limit":"8초"},
+        {"t":1.5,"from":"hcm","to":"tc","link":"tc","msg":"S6F11","items":[["DATAID","701"],["CEID","9901"]],"text":"가상 계약 S6F11","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.6,"from":"tc","to":"hcm","link":"tc","msg":"S6F12","items":[["ACKC6","0"]],"reply":true,"text":"가상 계약 S6F12","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.7,"from":"hcm","to":"plc","sig":"StartRequest","on":false,"text":"가상 신호 StartRequest OFF","expect":"StartRequest OFF","limit":"8초"},
+        {"t":1.8,"from":"plc","to":"hcm","sig":"Ready","on":false,"text":"가상 신호 Ready OFF","expect":"Ready OFF","limit":"8초"},
+        {"t":1.9,"from":"plc","to":"hcm","sig":"Done","on":false,"text":"가상 신호 Done OFF","expect":"Done OFF","limit":"8초"},
+        {"t":2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_TRACK_OUT_LOT001"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":2.1,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":2.2,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S2F42":5,"S6F11":1},"for":1,"off":["StartRequest","Ready","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H10",
+      "name": "알람 SET/CLEAR · ACK",
+      "group": "확장 합성 계약",
+      "goal": "가상 Fault 상태 변화에 대해 ALID 98001 SET 및 CLEAR와 각각 ACKC5=0 관찰; 생산 보고 0회.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"plc","to":"hcm","sig":"Fault","on":true,"text":"가상 신호 Fault ON","expect":"Fault ON","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S5F1","items":[["ALCD","128"],["ALID","98001"],["ALTX","DEMO_FAULT"]],"text":"가상 계약 S5F1","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"tc","to":"hcm","link":"tc","msg":"S5F2","items":[["ACKC5","0"]],"reply":true,"text":"가상 계약 S5F2","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.5,"from":"plc","to":"hcm","sig":"Fault","on":false,"text":"가상 신호 Fault OFF","expect":"Fault OFF","limit":"8초"},
+        {"t":0.6,"from":"hcm","to":"tc","link":"tc","msg":"S5F1","items":[["ALCD","0"],["ALID","98001"],["ALTX","DEMO_FAULT"]],"text":"가상 계약 S5F1","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.7,"from":"tc","to":"hcm","link":"tc","msg":"S5F2","items":[["ACKC5","0"]],"reply":true,"text":"가상 계약 S5F2","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.8,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S5F1":2,"S6F11":0},"for":1,"off":["Fault","StartRequest","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H11",
+      "name": "LOT 검증 실패 · Track In 거부",
+      "group": "확장 합성 계약",
+      "goal": "가상의 미등록 LOT999 검증과 Track In 요청에 거부 ACK를 기대하고 생산 보고 0회 관찰.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_LOT_VALIDATE_LOT999"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","2"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_TRACK_IN_LOT999"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.5,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","2"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.6,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S2F42":2,"S6F11":0},"for":1,"off":["StartRequest","Ready","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H12",
+      "name": "재연결 · 동일 이벤트 재보고",
+      "group": "확장 합성 계약",
+      "goal": "첫 이벤트 ACK 후 TC 연결 끊고 재연결. 동일 DATAID/CEID를 새 수신으로 기대하고 두 번째 ACK. 응용 중복 처리 증명 아님.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"hcm","to":"plc","sig":"StartRequest","on":true,"text":"가상 신호 StartRequest ON","expect":"StartRequest ON","limit":"8초"},
+        {"t":0.5,"from":"plc","to":"hcm","sig":"Ready","on":true,"text":"가상 신호 Ready ON","expect":"Ready ON","limit":"8초"},
+        {"t":0.8,"from":"plc","to":"hcm","sig":"Done","on":true,"text":"가상 신호 Done ON","expect":"Done ON","limit":"8초"},
+        {"t":0.9,"from":"hcm","to":"tc","link":"tc","msg":"S6F11","items":[["DATAID","701"],["CEID","9901"]],"text":"가상 계약 S6F11","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1,"from":"tc","to":"hcm","link":"tc","msg":"S6F12","items":[["ACKC6","0"]],"reply":true,"text":"가상 계약 S6F12","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.2,"from":"tc","to":"hcm","link":"tc","label":"TC 연결 끊기","see":{"closed":"tc"},"text":"TestBench가 TC 연결을 끊음"},
+        {"t":1.7,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":1.8,"from":"hcm","to":"tc","link":"tc","msg":"S6F11","items":[["DATAID","701"],["CEID","9901"]],"text":"가상 계약 S6F11","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.9,"from":"tc","to":"hcm","link":"tc","msg":"S6F12","items":[["ACKC6","0"]],"reply":true,"text":"가상 계약 S6F12","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":2,"from":"hcm","to":"plc","sig":"StartRequest","on":false,"text":"가상 신호 StartRequest OFF","expect":"StartRequest OFF","limit":"8초"},
+        {"t":2.1,"from":"plc","to":"hcm","sig":"Ready","on":false,"text":"가상 신호 Ready OFF","expect":"Ready OFF","limit":"8초"},
+        {"t":2.2,"from":"plc","to":"hcm","sig":"Done","on":false,"text":"가상 신호 Done OFF","expect":"Done OFF","limit":"8초"},
+        {"t":2.3,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S6F11":2},"for":1,"off":["StartRequest","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H13",
+      "name": "지연 PLC Ready/Done",
+      "group": "확장 합성 계약",
+      "goal": "StartRequest 확인 후 Ready 2초 지연, Done 뒤 HCM 요청 해제 및 정확히 1회 완료 보고 기대.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"hcm","to":"plc","sig":"StartRequest","on":true,"text":"가상 신호 StartRequest ON","expect":"StartRequest ON","limit":"8초"},
+        {"t":2.4,"from":"plc","to":"hcm","sig":"Ready","on":true,"text":"가상 신호 Ready ON","expect":"Ready ON","limit":"8초"},
+        {"t":2.8,"from":"plc","to":"hcm","sig":"Done","on":true,"text":"가상 신호 Done ON","expect":"Done ON","limit":"8초"},
+        {"t":2.9,"from":"hcm","to":"plc","sig":"StartRequest","on":false,"text":"가상 신호 StartRequest OFF","expect":"StartRequest OFF","limit":"8초"},
+        {"t":3,"from":"hcm","to":"tc","link":"tc","msg":"S6F11","items":[["DATAID","701"],["CEID","9901"]],"text":"가상 계약 S6F11","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":3.1,"from":"tc","to":"hcm","link":"tc","msg":"S6F12","items":[["ACKC6","0"]],"reply":true,"text":"가상 계약 S6F12","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":3.2,"from":"plc","to":"hcm","sig":"Ready","on":false,"text":"가상 신호 Ready OFF","expect":"Ready OFF","limit":"8초"},
+        {"t":3.3,"from":"plc","to":"hcm","sig":"Done","on":false,"text":"가상 신호 Done OFF","expect":"Done OFF","limit":"8초"},
+        {"t":3.4,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S6F11":1},"for":1,"off":["StartRequest","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H14",
+      "name": "PLC Ready 미응답 · 타임아웃",
+      "group": "확장 합성 계약",
+      "goal": "Ready/Done을 주지 않은 상태에서 HCM의 합성 StopRequest 및 StartRequest 해제, 가상 Stopped와 보고 0회 관찰. HCM 내부 타이머는 별도 로그 필요.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"hcm","to":"plc","sig":"StartRequest","on":true,"text":"가상 신호 StartRequest ON","expect":"StartRequest ON","limit":"8초"},
+        {"t":3.4,"from":"hcm","to":"plc","sig":"StopRequest","on":true,"text":"가상 신호 StopRequest ON","expect":"StopRequest ON","limit":"8초"},
+        {"t":3.5,"from":"hcm","to":"plc","sig":"StartRequest","on":false,"text":"가상 신호 StartRequest OFF","expect":"StartRequest OFF","limit":"8초"},
+        {"t":3.6,"from":"plc","to":"hcm","sig":"Stopped","on":true,"text":"가상 신호 Stopped ON","expect":"Stopped ON","limit":"8초"},
+        {"t":3.7,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S6F11":0},"for":1,"off":["StartRequest","Ready","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    },
+    {
+      "id": "H15",
+      "name": "알람 부정 ACK · 정지 및 리셋",
+      "group": "확장 합성 계약",
+      "goal": "Fault 보고를 부정 ACKC5=1로 응답. 가상 협조 정지와 명령 리셋을 별도 확인. 물리적 안전 증명 아님.",
+      "fresh": true,
+      "steps": [
+        {"t":0,"from":"tc","to":"hcm","link":"tc","both":true,"label":"HSMS 연결/통신","see":{"open":"tc"},"text":"Select 및 S1F13/F14는 어댑터 자동 처리","expect":"통신 가능 상태","limit":"15초"},
+        {"t":0.1,"from":"hcm","to":"plc","link":"plc","label":"PLC 초기 읽기","see":{"read":["StartRequest","StopRequest"]},"text":"HCM이 가상 PLC 신호 읽음","expect":"두 신호 읽음","limit":"10초"},
+        {"t":0.2,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_START"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.3,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.4,"from":"hcm","to":"plc","sig":"StartRequest","on":true,"text":"가상 신호 StartRequest ON","expect":"StartRequest ON","limit":"8초"},
+        {"t":0.5,"from":"plc","to":"hcm","sig":"Fault","on":true,"text":"가상 신호 Fault ON","expect":"Fault ON","limit":"8초"},
+        {"t":0.6,"from":"hcm","to":"tc","link":"tc","msg":"S5F1","items":[["ALCD","128"],["ALID","98001"],["ALTX","DEMO_FAULT"]],"text":"가상 계약 S5F1","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.7,"from":"tc","to":"hcm","link":"tc","msg":"S5F2","items":[["ACKC5","1"]],"reply":true,"text":"가상 계약 S5F2","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":0.8,"from":"hcm","to":"plc","sig":"StopRequest","on":true,"text":"가상 신호 StopRequest ON","expect":"StopRequest ON","limit":"8초"},
+        {"t":0.9,"from":"hcm","to":"plc","sig":"StartRequest","on":false,"text":"가상 신호 StartRequest OFF","expect":"StartRequest OFF","limit":"8초"},
+        {"t":1,"from":"plc","to":"hcm","sig":"Stopped","on":true,"text":"가상 신호 Stopped ON","expect":"Stopped ON","limit":"8초"},
+        {"t":1.1,"from":"tc","to":"hcm","link":"tc","msg":"S2F41","items":[["RCMD","DEMO_RESET"]],"text":"가상 계약 S2F41","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.2,"from":"hcm","to":"tc","link":"tc","msg":"S2F42","items":[["HCACK","0"]],"reply":true,"text":"가상 계약 S2F42","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.3,"from":"hcm","to":"plc","sig":"ResetRequest","on":true,"text":"가상 신호 ResetRequest ON","expect":"ResetRequest ON","limit":"8초"},
+        {"t":1.4,"from":"plc","to":"hcm","sig":"Fault","on":false,"text":"가상 신호 Fault OFF","expect":"Fault OFF","limit":"8초"},
+        {"t":1.5,"from":"hcm","to":"tc","link":"tc","msg":"S5F1","items":[["ALCD","0"],["ALID","98001"],["ALTX","DEMO_FAULT"]],"text":"가상 계약 S5F1","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.6,"from":"tc","to":"hcm","link":"tc","msg":"S5F2","items":[["ACKC5","0"]],"reply":true,"text":"가상 계약 S5F2","expect":"메시지 형식 및 값 일치","limit":"8초"},
+        {"t":1.7,"from":"plc","to":"hcm","sig":"Stopped","on":false,"text":"가상 신호 Stopped OFF","expect":"Stopped OFF","limit":"8초"},
+        {"t":1.8,"from":"hcm","to":"plc","sig":"StopRequest","on":false,"text":"가상 신호 StopRequest OFF","expect":"StopRequest OFF","limit":"8초"},
+        {"t":1.9,"from":"hcm","to":"plc","sig":"ResetRequest","on":false,"text":"가상 신호 ResetRequest OFF","expect":"ResetRequest OFF","limit":"8초"},
+        {"t":2,"at":"hcm","modes":["hcm"],"label":"관찰 증거 확인","check":"auto","see":{"count":{"S5F1":2,"S6F11":0},"for":1,"off":["StartRequest","StopRequest","ResetRequest","Fault","Done"]},"text":"이번 시나리오에서 받은 횟수 및 마지막 상태 확인","expect":"기대된 수신 횟수와 신호 상태","limit":"8초"}
+      ]
+    }
+  ]
+}

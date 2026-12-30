@@ -18,7 +18,7 @@ public sealed record ResultStepDisplay(ResultItem Item)
     public int Number=>Item.Position;
     public string Round=>(Item.Round+1).ToString();
     public string Name=>StepText.NameOf(Item.Step,Item.Plan.Profile);
-    public string Verdict=>ResultTable.ResultTextOf(Item.Result,Item.Kind);
+    public string Verdict=>Item.Record is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ResultTable.ResultTextOf(Item.Result,Item.Kind);
     public string Want=>Item.Want;
     public string Got=>Item.Got;
     public string Limit=>Item.Used;

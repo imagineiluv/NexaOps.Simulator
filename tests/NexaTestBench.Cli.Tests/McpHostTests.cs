@@ -26,7 +26,10 @@ public sealed class McpHostTests : IDisposable
         var tools = responses[1]["result"]!["tools"]!.AsArray();
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_validate");
         Assert.Contains(tools, t => (string?)t!["name"] == "tb_workflow_export" && (bool)t["annotations"]!["readOnlyHint"]!);
+        foreach (string name in new[] { "tb_validate_draft", "tb_diagnose", "tb_retest_plan", "tb_import_native" })
+            Assert.Contains(tools, t => (string?)t!["name"] == name && (bool)t["annotations"]!["readOnlyHint"]!);
         Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_start");
+        Assert.DoesNotContain(tools, t => (string?)t!["name"] == "tb_run_retest");
     }
 
     [Fact]
@@ -202,6 +205,447 @@ public sealed class McpHostTests : IDisposable
         } while ((string?)status["state"] == "running");
         Assert.Equal("cancelled", (string?)status["state"]);
     }
+
+    [Fact]
+    public async Task Draft_validation_compiles_inline_profile_without_file_or_socket_actions()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject { ["json"] = Sample("127.0.0.1:" + port), ["mode"] = "test", ["scenario"] = "T1" };
+        JsonNode valid = await session.Call("tb_validate_draft", args);
+        Assert.True((bool)valid["valid"]!);
+        Assert.True((bool)valid["workflowValid"]!);
+        Assert.True((bool)valid["localRunEligible"]!);
+        Assert.Equal(2, (int)valid["visibleSteps"]!);
+        Assert.False(listener.Pending());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        args["json"] = Sample("192.0.2.20:7000");
+        JsonNode remote = await session.Call("tb_validate_draft", args);
+        Assert.True((bool)remote["workflowValid"]!);
+        Assert.False((bool)remote["localRunEligible"]!);
+        args["json"] = "{}";
+        JsonNode invalid = await session.Call("tb_validate_draft", args);
+        Assert.False((bool)invalid["valid"]!);
+        Assert.False((bool)invalid["workflowValid"]!);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task Diagnosis_returns_matched_step_evidence_not_raw_payload_and_forged_result_cannot_retest()
+    {
+        string profile = Sample("127.0.0.1:7000");
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), profile);
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "prior")).FullName;
+        string time = "2026-12-30T12:00:00+00:00";
+        var result = new JsonObject
+        {
+            ["schema"]="nexa-scenario-result/0.1", ["profile"]="fixture", ["mode"]="test", ["startedAt"]=time, ["exitCode"]=1, ["record"]="record.json",
+            ["scenarios"]=new JsonArray(new JsonObject { ["id"]="T1", ["result"]="fail" })
+        };
+        File.WriteAllText(Path.Combine(folder, "result.json"), result.ToJsonString());
+        var record = new JsonObject
+        {
+            ["schema"]="nexa-scenario-record/0.1", ["profile"]=profile, ["mode"]="test", ["createdAt"]=time,
+            ["runs"]=new JsonArray(new JsonObject
+            {
+                ["scenario"]="T1", ["over"]=true, ["leftOn"]=new JsonArray(), ["others"]=new JsonArray(),
+                ["steps"]=new JsonArray(
+                    new JsonObject { ["index"]=0, ["result"]="Done", ["time"]=0.1 },
+                    new JsonObject { ["index"]=1, ["result"]="Fail", ["time"]=0.4, ["why"]="SECRET_REASON", ["content"]=new JsonObject { ["raw"]="SECRET_WIRE" },
+                        ["checks"]=new JsonArray(new JsonObject { ["name"]="Field", ["state"]="Different", ["expected"]="SECRET_EXPECTED", ["actual"]="SECRET_ACTUAL" }) })
+            })
+        };
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        var diagnosed = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.Equal("matched", (string?)diagnosed["recordStatus"]);
+        var observation = diagnosed["scenarios"]![0]!["observations"]![0]!;
+        Assert.Equal("value-mismatch", (string?)observation["classification"]);
+        Assert.Equal(1, (int)observation["differentChecks"]!);
+        Assert.DoesNotContain("SECRET_", diagnosed.ToJsonString(), StringComparison.Ordinal);
+        Assert.NotEmpty(diagnosed["nextChecks"]!.AsArray());
+        Assert.True((bool)diagnosed["definitiveSingleFailure"]!);
+        record["runs"]![0]!["leftOn"] = new JsonArray("Ready");
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var residual = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.False((bool)residual["definitiveSingleFailure"]!);
+        Assert.Equal(1, (int)residual["scenarios"]![0]!["residualSignalCount"]!);
+        record["runs"]![0]!["leftOn"] = new JsonArray();
+        record["runs"]![0]!["over"] = false;
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var incomplete = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.False((bool)incomplete["definitiveSingleFailure"]!);
+        record["runs"]![0]!["over"] = true;
+        File.WriteAllText(Path.Combine(folder, "record.json"), record.ToJsonString());
+        var args = new JsonObject { ["priorResult"]="prior/result.json", ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1" };
+        var plan = await session.Call("tb_retest_plan", args);
+        Assert.False((bool)plan["eligible"]!);
+        args["confirm"] = true; args["resetConfirmed"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+        result["record"] = "../candidate.json";
+        File.WriteAllText(Path.Combine(folder, "result.json"), result.ToJsonString());
+        var unsafeResult = await session.Call("tb_diagnose", new() { ["path"]="prior/result.json" });
+        Assert.NotEqual("matched", (string?)unsafeResult["recordStatus"]);
+    }
+
+    [Fact]
+    public async Task Definite_local_failure_retest_requires_reset_and_approval_and_preserves_prior_result()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("127.0.0.1:" + port));
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var started = await session.Call("tb_run_start", new() { ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1", ["confirm"]=true, ["timeoutSeconds"]=10 });
+        string priorId = (string)started["runId"]!;
+        using (var peer = await listener.AcceptTcpClientAsync(timeout.Token))
+        {
+            JsonNode status;
+            do
+            {
+                await Task.Delay(50, timeout.Token);
+                status = await session.Call("tb_run_status", new() { ["runId"]=priorId });
+            } while ((string?)status["state"] == "running");
+            Assert.Equal("fail", (string?)status["state"]);
+        }
+        string relative = (string)started["output"]!;
+        string full = Path.Combine(_root, relative);
+        byte[] before = File.ReadAllBytes(full);
+        var diagnosed = await session.Call("tb_diagnose", new() { ["path"]=relative });
+        Assert.Equal("matched", (string?)diagnosed["recordStatus"]);
+        Assert.Contains(diagnosed["scenarios"]![0]!["observations"]!.AsArray(), o => o!["classification"]!.ToString() == "missing-response");
+        var args = new JsonObject { ["priorResult"]=relative, ["profile"]="candidate.json", ["mode"]="test", ["scenario"]="T1" };
+        JsonNode plan = await session.Call("tb_retest_plan", args);
+        Assert.True((bool)plan["eligible"]!, plan.ToJsonString());
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("192.0.2.20:7000"));
+        JsonNode remote = await session.Call("tb_retest_plan", args);
+        Assert.False((bool)remote["eligible"]!);
+        File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("127.0.0.1:" + port));
+        args["confirm"] = false; args["resetConfirmed"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        args.Remove("resetConfirmed");
+        args["confirm"] = true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        args["resetConfirmed"] = true;
+        File.AppendAllText(full, "\n");
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        File.WriteAllBytes(full, before);
+        JsonNode second = await session.Call("tb_run_retest", args);
+        string secondId = (string)second["runId"]!;
+        Assert.NotEqual(priorId, secondId);
+        Assert.Equal(priorId, (string?)second["priorRunId"]);
+        Assert.Equal(before, File.ReadAllBytes(full));
+        using var secondPeer = await listener.AcceptTcpClientAsync(timeout.Token);
+        await session.Call("tb_run_cancel", new() { ["runId"]=secondId });
+    }
+
+    private const string NativePlc = """
+        {"version":"2.0","metadata":{"id":"reply","name":"Synthetic reply","extensions":{"nexa.plcemu":{"trigger":{"on":"write","source":"client","tag":"REQ","item":"START","op":"eq","value":"1"}}}},
+         "graph":{"nodes":[{"id":"ready","typeId":"plc.write","joinPolicy":"all","properties":{"writes":"STATUS.READY = 1"},"ports":[{"id":"in","direction":"input"},{"id":"out","direction":"output"}]}],"edges":[]}}
+        """;
+    private const string NativeMap = """
+        <PLCDriver><ItemGroupCollection><ItemGroup Name="FLAGS"><Item Name="READY" Offset="1" Points="1" Representation="BIT"/></ItemGroup></ItemGroupCollection><BlockMap>
+        <Block Name="REQ" DeviceCode="M" HeadDevice="100" Points="2"><Item Name="START" Offset="0" Points="1" Representation="BIT"/></Block>
+        <Block Name="STATUS" DeviceCode="B" HeadDevice="1A0" Points="16"><ItemGroup Name="FLAGS"/></Block></BlockMap></PLCDriver>
+        """;
+    private const string NativeSecs = """
+        name: Synthetic TC
+        start: manual
+        steps:
+          - send: S2F41_Start
+            reply: S2F42_Ack
+            values: true
+            set: { RCMD: START }
+        """;
+    private const string NativeSmd = """
+        <SECSMessage>
+        <S2F41_Start><Header><MessageName>S2F41_Start</MessageName><Stream>2</Stream><Function>41</Function><Direction>H-&gt;E</Direction><Wait>True</Wait></Header><DataItem><L ItemName="" Count="2" Fixed="True"><A ItemName="RCMD" Count="10" Fixed="False">DEMO_START</A><L ItemName="" Count="0" Fixed="True"/></L></DataItem></S2F41_Start>
+        <S2F42_Ack><Header><MessageName>S2F42_Ack</MessageName><Stream>2</Stream><Function>42</Function><Direction>H&lt;-E</Direction><Wait>False</Wait></Header><DataItem><L ItemName="" Count="2" Fixed="True"><B ItemName="HCACK" Count="1" Fixed="True">0x00</B><L ItemName="" Count="0" Fixed="True"/></L></DataItem></S2F42_Ack>
+        </SECSMessage>
+        """;
+
+    [Fact]
+    public async Task Native_import_preview_validates_both_protocols_and_never_writes_or_runs()
+    {
+        File.WriteAllText(Path.Combine(_root, "reply.workflow"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "map.xml"), NativeMap);
+        File.WriteAllText(Path.Combine(_root, "scenario.yml"), NativeSecs);
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd);
+        using var plcListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        using var secsListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        plcListener.Start(); secsListener.Start();
+        string plcAddress = $"127.0.0.1:{((System.Net.IPEndPoint)plcListener.LocalEndpoint).Port}";
+        string secsAddress = $"127.0.0.1:{((System.Net.IPEndPoint)secsListener.LocalEndpoint).Port}";
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject
+        {
+            ["plcWorkflow"]="reply.workflow", ["plcMap"]="map.xml", ["secsScenario"]="scenario.yml", ["secsSmd"]="messages.smd",
+            ["order"]="plcThenSecs", ["secsOwner"]="tcHost", ["secsT3Seconds"]=3,
+            ["plcAddress"]=plcAddress, ["secsAddress"]=secsAddress
+        };
+        JsonNode converted = await session.Call("tb_import_native", args);
+        Assert.True((bool)converted["valid"]!, converted.ToJsonString());
+        Assert.True((bool)converted["workflowValid"]!);
+        Assert.True((bool)converted["requiresReview"]!);
+        Assert.False((bool)converted["saved"]!);
+        Assert.False((bool)converted["executed"]!);
+        Assert.Equal(4, converted["sources"]!.AsArray().Count);
+        Assert.Equal(4, converted["steps"]!.AsArray().Count);
+        var read = ProfileFile.Read((string)converted["draftJson"]!);
+        Assert.NotNull(read.Profile);
+        Assert.Equal("M100", read.Profile!.Signals["REQ.START"]);
+        Assert.Equal("B1A1", read.Profile.Signals["STATUS.READY"]);
+        Assert.Equal(4, read.Profile.Scenarios.Single().Steps.Count);
+        Assert.DoesNotContain(_root.Replace("\\", "\\\\"), converted.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.False(plcListener.Pending());
+        Assert.False(secsListener.Pending());
+        Assert.Equal(4, Directory.EnumerateFileSystemEntries(_root).Count());
+        args.Remove("order");
+        var unordered = await session.Call("tb_import_native", args);
+        Assert.False((bool)unordered["valid"]!);
+        Assert.Null(unordered["draftJson"]);
+        args["order"]="plcThenSecs";
+        args["secsAddress"]="192.0.2.20:5000";
+        var remote = await session.Call("tb_import_native", args);
+        Assert.False((bool)remote["valid"]!);
+        Assert.Null(remote["draftJson"]);
+    }
+
+    [Fact]
+    public async Task Native_import_rejects_traversal_wrong_extension_large_file_and_missing_explicit_t3()
+    {
+        File.WriteAllText(Path.Combine(_root, "reply.workflow"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "map.xml"), NativeMap);
+        File.WriteAllText(Path.Combine(_root, "wrong.txt"), NativePlc);
+        File.WriteAllText(Path.Combine(_root, "scenario.yaml"), NativeSecs);
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd);
+        using (var big = File.Create(Path.Combine(_root, "large.workflow"))) big.SetLength(McpWorkspace.MaximumFileBytes + 1L);
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        foreach (string path in new[] { "../reply.workflow", "C:/Windows/reply.workflow", "wrong.txt", "large.workflow", "reply.workflow:stream" })
+            Assert.True((bool)(await session.RawCall("tb_import_native", new() { ["plcWorkflow"]=path, ["plcMap"]="map.xml" }))["isError"]!);
+        Assert.True((bool)(await session.RawCall("tb_import_native", new() { ["secsScenario"]="scenario.yaml", ["secsSmd"]="messages.smd", ["secsOwner"]="tcHost" }))["isError"]!);
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+    }
+
+    [Fact]
+    public async Task Native_import_current_public_sample_reports_unsupported_behavior_without_partial_draft()
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "NativeSamples", "lot-start-reply.workflow"), Path.Combine(_root, "lot-start-reply.workflow"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "NativeSamples", "EQ01_PLC_MAP.xml"), Path.Combine(_root, "EQ01_PLC_MAP.xml"));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var result = await session.Call("tb_import_native", new() { ["plcWorkflow"]="lot-start-reply.workflow", ["plcMap"]="EQ01_PLC_MAP.xml" });
+        Assert.False((bool)result["valid"]!);
+        Assert.Contains(result["diagnostics"]!.AsArray(), d => (string?)d!["code"] == "PLC.NODE_UNSUPPORTED");
+        Assert.Null(result["draftJson"]);
+        Assert.Equal(2, Directory.EnumerateFileSystemEntries(_root).Count());
+    }
+
+    [Fact]
+    public async Task Native_import_withholds_draft_with_credential_like_payload()
+    {
+        File.WriteAllText(Path.Combine(_root, "scenario.yaml"), NativeSecs.Replace("RCMD: START", "Password: PWD1234", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd.Replace("RCMD", "Password", StringComparison.Ordinal));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var result = await session.Call("tb_import_native", new() { ["secsScenario"]="scenario.yaml", ["secsSmd"]="messages.smd", ["secsOwner"]="tcHost", ["secsT3Seconds"]=3 });
+        Assert.True((bool)result["valid"]!, result.ToJsonString());
+        Assert.Null(result["draftJson"]);
+        Assert.Equal("possible-credential-content", (string?)result["draftWithheldReason"]);
+        Assert.DoesNotContain("PWD1234", result.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    private static string GroupSample(string address)
+    {
+        var root = JsonNode.Parse(Sample(address))!;
+        var cases = root["scenarios"]!.AsArray();
+        var first = (JsonObject)cases[0]!;
+        first["group"] = " Batch ";
+        first["steps"]!.AsArray().Insert(0, JsonNode.Parse("""{"t":0,"at":"cim","label":"Info","check":"none","text":"Informational annotation","skip":true}"""));
+        JsonObject second = (JsonObject)first.DeepClone();
+        second["id"]="T2"; second["group"]="Batch";
+        JsonObject ungrouped = (JsonObject)second.DeepClone();
+        ungrouped["id"]="T3"; ungrouped.Remove("group");
+        JsonObject other = (JsonObject)second.DeepClone();
+        other["id"]="T4"; other["group"]="batch";
+        cases.Add(second); cases.Add(ungrouped); cases.Add(other);
+        return root.ToJsonString();
+    }
+
+    [Fact]
+    public async Task Group_preview_is_stable_ordered_and_preserves_static_skip_original_indexes()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(_root, "group.json"), GroupSample("127.0.0.1:" + port));
+        await using var session = new Session(_root, false);
+        await session.Initialize();
+        var args = new JsonObject { ["profile"]="group.json", ["mode"]="test", ["group"]="Batch", ["skipScenarioIds"]=new JsonArray("T2") };
+        JsonNode plan = await session.Call("tb_plan", args);
+        Assert.Equal("not-run", (string?)plan["status"]);
+        Assert.Equal(new[] { "T1", "T2" }, Strings(plan, "memberIds"));
+        Assert.Equal(new[] { "T1" }, Strings(plan, "selectedIds"));
+        Assert.Equal(new[] { "T2" }, Strings(plan, "skippedIds"));
+        Assert.Equal(new[] { "T1", "T2" }, Strings(plan, "notRunIds"));
+        Assert.Equal(new[] { "T1" }, Strings(plan, "eligibleIds"));
+        var member = plan["members"]![0]!;
+        Assert.Equal(new[] { 0, 1, 2 }, member["originalStepIndexes"]!.AsArray().Select(v => (int)v!));
+        Assert.Equal(new[] { 0 }, member["staticSkippedStepIndexes"]!.AsArray().Select(v => (int)v!));
+        Assert.Equal("cmd", (string?)member["links"]![0]!["id"]);
+        Assert.True((bool)member["links"]![0]!["localOnly"]!);
+        Assert.Equal((string?)plan["planFingerprint"], (string?)(await session.Call("tb_plan", args))["planFingerprint"]);
+        Assert.False(listener.Pending());
+        Assert.Single(Directory.EnumerateFileSystemEntries(_root));
+        args["skipScenarioIds"] = new JsonArray("T3");
+        Assert.True((bool)(await session.RawCall("tb_plan", args))["isError"]!);
+        args.Remove("skipScenarioIds"); args.Remove("group"); args["ungrouped"]=true;
+        Assert.Equal(new[] { "T3" }, Strings(await session.Call("tb_plan", args), "memberIds"));
+        args.Remove("ungrouped"); args["group"]="batch";
+        Assert.Equal(new[] { "T4" }, Strings(await session.Call("tb_plan", args), "memberIds"));
+    }
+
+    [Fact]
+    public async Task Group_bound_run_rejects_omitted_fingerprint_skipped_case_reset_and_drift_before_socket()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        string profilePath = Path.Combine(_root, "group.json"), json = GroupSample("127.0.0.1:" + port);
+        File.WriteAllText(profilePath, json);
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        var preview = await session.Call("tb_plan", new() { ["profile"]="group.json", ["mode"]="test", ["group"]="Batch", ["skipScenarioIds"]=new JsonArray("T2") });
+        string fingerprint = (string)preview["planFingerprint"]!;
+        var args = new JsonObject { ["profile"]="group.json", ["mode"]="test", ["scenario"]="T1", ["confirm"]=true, ["timeoutSeconds"]=10 };
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        args["planFingerprint"]=fingerprint; args["resetConfirmed"]=true;
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!); // missing selector
+        args["group"]="batch";
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!); // case-sensitive group
+        args["group"]="Batch"; args.Remove("resetConfirmed");
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        args["resetConfirmed"]=true; args["scenario"]="T2";
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        args["scenario"]="T1";
+        args["skipScenarioIds"]=new JsonArray("T1");
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        args["skipScenarioIds"]=new JsonArray("T2");
+        File.WriteAllText(Path.Combine(_root, "other.json"), json);
+        args["profile"]="other.json";
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        args["profile"]="group.json";
+        File.AppendAllText(profilePath, "\n");
+        Assert.True((bool)(await session.RawCall("tb_run_start", args))["isError"]!);
+        Assert.False(listener.Pending());
+        Assert.False(Directory.Exists(Path.Combine(_root, "mcp-results")));
+        File.WriteAllText(profilePath, json);
+        var started = await session.Call("tb_run_start", args);
+        Assert.Equal(fingerprint, (string?)started["planFingerprint"]);
+        Assert.Equal("T1", (string?)started["scenario"]);
+        string runFolder = Path.GetDirectoryName(Path.GetDirectoryName(Path.Combine(_root, (string)started["output"]!))!)!;
+        var receipt = JsonNode.Parse(File.ReadAllText(Path.Combine(runFolder, "group-plan.json")))!;
+        Assert.Equal(fingerprint, (string?)receipt["planFingerprint"]);
+        Assert.True((bool)receipt["resetConfirmed"]!);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+        await session.Call("tb_run_cancel", new() { ["runId"]=(string)started["runId"]! });
+    }
+
+    [Fact]
+    public async Task Group_all_skipped_cannot_run_and_cli_group_list_is_not_execution()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        string profile = Path.Combine(_root, "group.json");
+        File.WriteAllText(profile, GroupSample("127.0.0.1:" + port));
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        var preview = await session.Call("tb_plan", new() { ["profile"]="group.json", ["mode"]="test", ["group"]="Batch", ["skipScenarioIds"]=new JsonArray("T1", "T2") });
+        Assert.Equal("not-run", (string?)preview["status"]);
+        Assert.True((bool)preview["allSkipped"]!);
+        Assert.Empty(Strings(preview, "eligibleIds"));
+        Assert.True((bool)(await session.RawCall("tb_run_start", new() { ["profile"]="group.json", ["mode"]="test", ["scenario"]="T1", ["confirm"]=true,
+            ["resetConfirmed"]=true, ["group"]="Batch", ["planFingerprint"]=(string)preview["planFingerprint"]! }))["isError"]!);
+        using var output = new StringWriter(); using var errors = new StringWriter();
+        var cli = new CliRun(output, errors, Path.Combine(_root, "unused.json"), CancellationToken.None);
+        Assert.Equal(CliRun.SomeOpen, cli.Start([profile, "--mode", "test", "--group", "Batch", "--skip-scenario", "T1,T2", "--list"]));
+        var cliPlan = JsonNode.Parse(output.ToString())!;
+        Assert.Equal(Strings(preview, "notRunIds"), Strings(cliPlan, "notRunIds"));
+        Assert.Equal((string?)preview["planFingerprint"], (string?)cliPlan["planFingerprint"]);
+        Assert.Equal(CliRun.Failed, cli.Start([profile, "--mode", "test", "--group", "Batch"]));
+        Assert.False(listener.Pending());
+        Assert.Single(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public void Static_skip_cli_rejects_changed_nonliteral_effective_endpoint_before_reach()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        string profile = Path.Combine(_root, "group.json"), overrides = Path.Combine(_root, "links.json");
+        File.WriteAllText(profile, GroupSample("127.0.0.1:" + port));
+        File.WriteAllText(overrides, """{"fixture/test/cmd":{"host":"localhost"}}""");
+        using var output = new StringWriter(); using var errors = new StringWriter();
+        string resultFolder = Path.Combine(_root, "out");
+        var cli = new CliRun(output, errors, overrides, CancellationToken.None);
+        int code = cli.Start([profile, "--mode", "test", "--scenario", "T1", "--out", resultFolder, "--wait", "0.3", "--allow", "localhost"]);
+        Assert.Equal(CliRun.SomeOpen, code);
+        Assert.False(listener.Pending());
+        var result = JsonNode.Parse(File.ReadAllText(Path.Combine(resultFolder, "result.json")))!;
+        Assert.Equal("not-run", (string?)result["scenarios"]![0]!["result"]);
+        Assert.Contains("SKIP", (string?)result["scenarios"]![0]!["why"]);
+        Assert.False(File.Exists(Path.Combine(resultFolder, "wire-T1.jsonl")));
+    }
+
+    [Fact]
+    public async Task New_group_preview_blocks_an_older_definitive_failure_retest_for_excluded_case()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var profile = JsonNode.Parse(GroupSample("127.0.0.1:" + port))!;
+        foreach (JsonObject scenario in profile["scenarios"]!.AsArray().OfType<JsonObject>())
+            scenario["steps"]!.AsArray().RemoveAt(0); // a definite fail, not a static skip/unchecked run
+        File.WriteAllText(Path.Combine(_root, "group.json"), profile.ToJsonString());
+        await using var session = new Session(_root, true);
+        await session.Initialize();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var first = await session.Call("tb_run_start", new() { ["profile"]="group.json", ["mode"]="test", ["scenario"]="T1", ["confirm"]=true, ["timeoutSeconds"]=10 });
+        using (var peer = await listener.AcceptTcpClientAsync(timeout.Token))
+        {
+            JsonNode status;
+            do
+            {
+                await Task.Delay(50, timeout.Token);
+                status = await session.Call("tb_run_status", new() { ["runId"]=(string)first["runId"]! });
+            } while ((string?)status["state"] == "running");
+            Assert.Equal("fail", (string?)status["state"]);
+        }
+        var args = new JsonObject { ["priorResult"]=(string)first["output"]!, ["profile"]="group.json", ["mode"]="test", ["scenario"]="T1" };
+        Assert.True((bool)(await session.Call("tb_retest_plan", args))["eligible"]!);
+        var group = await session.Call("tb_plan", new() { ["profile"]="group.json", ["mode"]="test", ["group"]="Batch", ["skipScenarioIds"]=new JsonArray("T1") });
+        Assert.False((bool)(await session.Call("tb_retest_plan", args))["eligible"]!);
+        args["confirm"]=true; args["resetConfirmed"]=true;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        args["group"]="Batch"; args["planFingerprint"]=(string)group["planFingerprint"]!;
+        Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
+        Assert.False(listener.Pending());
+        Assert.Single(Directory.GetDirectories(Path.Combine(_root, "mcp-results")));
+    }
+
+    private static string[] Strings(JsonNode value, string key) => value[key]!.AsArray().Select(v => (string)v!).ToArray();
 
     private static string Sample(string address) => """
         {

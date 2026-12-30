@@ -11,6 +11,7 @@
     <TabControl x:Name="WorkspaceTabs" Grid.Row="1" Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Border}" AutomationProperties.Name="PLC 및 SECS 설정">
       <TabItem Header="PLC 에뮬레이터"><ContentControl x:Name="PlcHost"/></TabItem>
       <TabItem Header="SECS 시뮬레이터"><ContentControl x:Name="SecsHost"/></TabItem>
+      <TabItem Header="호환성 사전 점검"><ContentControl x:Name="CompatibilityHost"/></TabItem>
     </TabControl>
     <DockPanel Grid.Row="2" Margin="0,6,0,0">
       <Button DockPanel.Dock="Right" Content="NexaCoder YAML 복사" Click="CopyCoder" VerticalAlignment="Center"/>

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Nexa.Components.Tcp;
+using NexaLogic.Plc.Simulator;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Links;
@@ -11,14 +12,14 @@ internal sealed class PlcServerLink : SocketLink, ISignalLink
 
     private readonly Lock _gate = new();
     private readonly (string Name, PlcAddress Address)[] _signals;
-    private readonly Dictionary<PlcAddress, bool> _bits = [];
-    private readonly Dictionary<PlcAddress, ushort> _words = [];
+    private readonly PlcDriverMemory _driver = new();
+    internal McStationMemory SharedMemory => _driver.Primary;
     private readonly HashSet<byte> _told = [];
 
     public PlcServerLink(LinkSetup setup) : base(setup)
     {
         _signals = [.. setup.Profile.Signals.Select(signal => (signal.Key, PlcAddress.Parse(signal.Value)))];
-        foreach ((string name, PlcAddress address) in _signals) _bits[address] = setup.Profile.SignalsOn.Contains(name);
+        foreach ((string name, PlcAddress address) in _signals) _driver.SetBit(address, setup.Profile.SignalsOn.Contains(name));
     }
 
     public event Action<IReadOnlyDictionary<string, bool>>? SignalsChanged;
@@ -33,14 +34,14 @@ internal sealed class PlcServerLink : SocketLink, ISignalLink
     public Task SetAsync(string signal, bool on, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate) _bits[_signals.First(item => item.Name == signal).Address] = on;
+        lock (_gate) _driver.SetBit(_signals.First(item => item.Name == signal).Address, on);
         TellSignals();
         return Task.CompletedTask;
     }
 
     public Task<bool> ReadAsync(string signal, CancellationToken cancellationToken)
     {
-        lock (_gate) return Task.FromResult(_bits[_signals.First(item => item.Name == signal).Address]);
+        lock (_gate) return Task.FromResult(_driver.ReadBit(_signals.First(item => item.Name == signal).Address));
     }
 
     protected override async Task ServeAsync(ITcpSession session, CancellationToken stop)
@@ -61,7 +62,7 @@ internal sealed class PlcServerLink : SocketLink, ISignalLink
     private void TellSignals()
     {
         // 값을 읽은 순서대로 알려야 나중 값이 화면에 남는다.
-        lock (_gate) SignalsChanged?.Invoke(_signals.ToDictionary(item => item.Name, item => _bits[item.Address]));
+        lock (_gate) SignalsChanged?.Invoke(_signals.ToDictionary(item => item.Name, item => _driver.ReadBit(item.Address)));
     }
 
     private (ushort Code, byte[] Data, bool Changed) Run(ReadOnlySpan<byte> request)
@@ -88,56 +89,58 @@ internal sealed class PlcServerLink : SocketLink, ISignalLink
 
         lock (_gate)
         {
-            if (command == PlcFrame.Read) return (Done, bits ? PlcFrame.Pack(ReadBits(start, count), swapped) : ReadWords(start, count), false);
-            if (sent.Length != (bits ? (count + 1) / 2 : count * 2)) return (BadLength, [], false);
-            return (Done, [], bits ? WriteBits(start, PlcFrame.Unpack(sent, count, swapped)) : WriteWords(start, count, sent));
+            bool writing = command == PlcFrame.Write;
+            int expected = bits ? (count + 1) / 2 : count * 2;
+            if (writing && sent.Length != expected) return (BadLength, [], false);
+            var affected = writing ? _signals.Where(item => IsIn(item.Address, start, length))
+                .Select(item => item.Address).Distinct().ToArray() : [];
+            bool[] before = affected.Select(_driver.ReadBit).ToArray();
+
+            // Keep the existing TestBench command/length/error policy; native
+            // driver executes the validated canonical command and owns all memory.
+            // Old TestBench readers ignored surplus bytes; keep that behavior.
+            var (memory, device) = _driver.For(start.Device);
+            byte[] body = new byte[6 + (writing ? expected : 0)];
+            request.Slice(15, 6).CopyTo(body);
+            body[3] = (byte)device;
+            if (writing)
+            {
+                // TestBench historically masks bit nibbles and accepts swapped
+                // legacy packing. Normalize to native driver canonical bits.
+                if (bits) PlcFrame.Pack(PlcFrame.Unpack(sent, count, swapped), false).CopyTo(body, 6);
+                else sent.CopyTo(body.AsSpan(6));
+            }
+            // HandleCommand returns an empty payload for a successful write
+            // AND some rejected writes. Require the real synchronous native
+            // Client write event for this command before acknowledging. The
+            // desk gate serializes all clients and host writes; additionally
+            // scope the handler to this memory/device/address/thread and
+            // unsubscribe even when the driver throws.
+            int observedWrites = 0;
+            int requestThread = Environment.CurrentManagedThreadId;
+            int requestAddress = start.Number;
+            EventHandler<McDeviceWrittenEventArgs> confirm = (_, write) =>
+            {
+                if (Environment.CurrentManagedThreadId == requestThread &&
+                    write.Source == McWriteSource.Client && write.Device == device &&
+                    write.StartNumber == requestAddress)
+                    observedWrites++;
+            };
+            if (writing) memory.Written += confirm;
+            byte[] data;
+            try { data = memory.HandleCommand(command, unit, body); }
+            finally { if (writing) memory.Written -= confirm; }
+            if (data is null || data.Length != (writing ? 0 : expected) || (writing && observedWrites != 1))
+            {
+                NoteOnce($"공유 PLC 드라이버의 요청 {command:X4}/{unit:X4} ({start}) 완료를 확인하지 못했습니다(오류 {BadLength:X4}).");
+                return (BadLength, [], false);
+            }
+            bool changed = writing && affected.Select(_driver.ReadBit).Where((value, index) => value != before[index]).Any();
+            if (!writing && bits && swapped)
+                data = PlcFrame.Pack(PlcFrame.Unpack(data, count, false), true);
+            return (Done, data, changed);
         }
     }
-
-    private bool[] ReadBits(PlcAddress start, int count) =>
-        [.. Enumerable.Range(0, count).Select(offset => _bits.GetValueOrDefault(start with { Number = start.Number + offset }))];
-
-    private byte[] ReadWords(PlcAddress start, int count)
-    {
-        var bytes = new byte[count * 2];
-        bool[] bits = PlcAddress.IsBit(start.Device) ? ReadBits(start, count * 16) : [];
-        for (int index = 0; index < count; index++)
-        {
-            int value = bits.Length == 0 ? _words.GetValueOrDefault(start with { Number = start.Number + index }) : 0;
-            for (int bit = 0; bit < 16 && bits.Length > 0; bit++)
-                if (bits[(index * 16) + bit]) value |= 1 << bit;
-            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(index * 2), (ushort)value);
-        }
-
-        return bytes;
-    }
-
-    private bool WriteBits(PlcAddress start, bool[] values)
-    {
-        bool changed = false;
-        for (int offset = 0; offset < values.Length; offset++)
-        {
-            PlcAddress address = start with { Number = start.Number + offset };
-            changed |= _bits.GetValueOrDefault(address) != values[offset] && _signals.Any(item => item.Address == address);
-            _bits[address] = values[offset];
-        }
-
-        return changed;
-    }
-
-    private bool WriteWords(PlcAddress start, int count, ReadOnlySpan<byte> sent)
-    {
-        if (PlcAddress.IsBit(start.Device))
-        {
-            var bits = new bool[count * 16];
-            for (int bit = 0; bit < bits.Length; bit++) bits[bit] = (sent[bit / 8] & (1 << (bit % 8))) != 0;
-            return WriteBits(start, bits);
-        }
-
-        for (int index = 0; index < count; index++) _words[start with { Number = start.Number + index }] = BinaryPrimitives.ReadUInt16LittleEndian(sent[(index * 2)..]);
-        return false;
-    }
-
     private static bool IsIn(PlcAddress address, PlcAddress start, int count) =>
         address.Device == start.Device && address.Number >= start.Number && address.Number < start.Number + count;
 

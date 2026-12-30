@@ -13,6 +13,12 @@ internal sealed class WindowPrefs
     public double[]? Place {get;set;}
     public bool Maximized {get;set;}
     public int Tab {get;set;}=1;
+    public double LeftPane {get;set;}=220;
+    public double RightPane {get;set;}=300;
+    public double CanvasZoom {get;set;}=.85;
+    public int LowerTab {get;set;}
+    public double LowerRatio {get;set;}=1d/3;
+    public int Presentation {get;set;}
 
     public static WindowPrefs Load(string path)
     {
@@ -21,6 +27,10 @@ internal sealed class WindowPrefs
             if(File.Exists(path)&&JsonSerializer.Deserialize<WindowPrefs>(File.ReadAllText(path)) is { } stored)
             {
                 stored.Modes ??= [];stored.Opened ??= [];
+                if(!double.IsFinite(stored.LeftPane))stored.LeftPane=220;
+                if(!double.IsFinite(stored.RightPane))stored.RightPane=300;
+                if(!double.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
+                if(!double.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
                 if(stored.Place is not {Length:4} place || place.Any(value=>!double.IsFinite(value)))stored.Place=null;
                 return stored;
             }

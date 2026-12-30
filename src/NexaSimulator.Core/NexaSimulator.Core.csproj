@@ -101,6 +101,8 @@
     <Compile Include="Secs\SecsPeer.cs" />
     <Compile Include="Secs\SecsKinds.cs" />
     <Compile Include="Secs\SecsPresets.cs" />
+    <Compile Include="Secs\ReplyFinder.cs" />
+    <Compile Include="Secs\SecsSessionSettings.cs" />
     <Compile Include="Secs\SecsSession.cs" />
     <Compile Include="Secs\SmdCheck.cs" />
     <Compile Include="Secs\SmdFile.cs" />
