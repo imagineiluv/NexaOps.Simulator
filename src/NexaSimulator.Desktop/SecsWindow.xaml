@@ -197,7 +197,7 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
           <TextBlock x:Name="ScenarioStateText" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="{StaticResource Nx.FontSmall}" AutomationProperties.LiveSetting="Polite" />
           <nexa:ButtonWidget x:Name="ResumeScenariosButton" FillMode="Subtle" Padding="8,2" Margin="0,0,6,0" Click="OnResumeScenarios" Visibility="Collapsed"
-                             Content="재개" ToolTip="중지한 시나리오의 자동 시작 다시 켜기" AutomationProperties.Name="시나리오 자동 시작 모두 재개" />
+                             Content="재개" ToolTip="중지했거나 연결이 끊겨 꺼진 자동 시작 다시 켜기" AutomationProperties.Name="시나리오 자동 시작 모두 재개" />
           <nexa:ButtonWidget x:Name="StopScenariosButton" FillMode="Subtle" Variant="Danger" Padding="10,2" Click="OnStopScenarios" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                              Content="STOP" Icon="{x:Static controls:SimulatorIcons.Stop}" ToolTip="시나리오 모두 중지, 자동 시작도 끔 (Shift+F5)" AutomationProperties.Name="시나리오 모두 STOP" />
         </StackPanel>

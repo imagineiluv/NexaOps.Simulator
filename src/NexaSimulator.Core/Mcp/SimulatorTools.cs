@@ -82,7 +82,7 @@ namespace NexaSimulator.Mcp
         public const string ScenarioGuide =
             "시나리오(YAML, 연결의 scenarioFolder에 이름.scenario.yaml. 파일 하나에 시나리오 하나)\n" +
             "name: LOT 진행\n" +
-            "start: received                    # manual(기본, 직접) | connected(붙을 때마다) | received(첫 단계의 메시지를 받을 때마다) | every 10s\n" +
+            "start: received                    # manual(기본, 직접) | connected(붙으면. 다시 붙을 때는 보내지 않는다) | received(첫 단계의 메시지를 받을 때마다) | every 10s\n" +
             "steps:\n" +
             "  - receive: S2F41_Start           # 상대가 보낼 때까지 기다린다. within 기본 3s, 0이면 제한 없이\n" +
             "    answer: S2F42_HostCommandAck   # 자동 응답 대신 보낼 답\n" +

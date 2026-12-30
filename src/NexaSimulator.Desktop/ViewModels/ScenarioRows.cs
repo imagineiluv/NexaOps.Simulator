@@ -140,7 +140,7 @@ namespace NexaSimulator.Desktop.ViewModels
                 switch (Scenario.StartKind)
                 {
                     case ScenarioStart.Connected:
-                        text = "연결될 때마다";
+                        text = "연결되면";
                         break;
                     case ScenarioStart.Received:
                         text = (Scenario.Steps.FirstOrDefault()?.Receive ?? "첫 단계의 메시지") + " 받을 때마다";

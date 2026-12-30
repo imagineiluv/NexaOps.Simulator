@@ -61,6 +61,8 @@ namespace NexaSimulator.Desktop
             ScenarioStateText.Text = running > 0 ? "실행 중 시나리오 " + Text(running) + "개"
                 : held > 0 ? "자동 시작 꺼진 시나리오 " + Text(held) + "개"
                 : waiting > 0 ? "자동 시작 시나리오 " + Text(waiting) + "개" : string.Empty;
+            var sending = _engine.SelfSending();
+            ScenarioStateText.ToolTip = sending.Count == 0 ? null : "저절로 보낼 메시지\n" + string.Join("\n", sending);
             ScenarioStateText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, running > 0 ? "Nx.Accent" : held > 0 ? "Nx.Warning" : "Nx.TextMuted");
             StopScenariosButton.IsEnabled = running > 0 || waiting > 0;
             ResumeScenariosButton.Visibility = running == 0 && held > 0 ? Visibility.Visible : Visibility.Collapsed;
