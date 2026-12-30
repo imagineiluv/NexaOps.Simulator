@@ -20,11 +20,11 @@ public sealed record ScenarioBatchSummary(string Scope,IReadOnlyList<string> Req
 {
     public IReadOnlyList<string> NotRunIds=>RequestedIds.Where(id=>!AttemptedIds.Contains(id,StringComparer.Ordinal)).ToArray();
     public IReadOnlyList<string> NotAttemptedIds=>RequestedIds.Where(id=>!SkippedIds.Contains(id,StringComparer.Ordinal)&&!AttemptedIds.Contains(id,StringComparer.Ordinal)).ToArray();
-    public string Counts=>$"배치: 대상 {RequestedIds.Count} · 스킵 {SkippedIds.Count} · 실제 시도 {AttemptedIds.Count} · 정상 완료 {PassedIds.Count} · 미시도 {NotAttemptedIds.Count} · 미실행 {NotRunIds.Count}";
+    public string Counts=>$"배치: 대상 {RequestedIds.Count} · SKIP {SkippedIds.Count} · 실제 시도 {AttemptedIds.Count} · 정상 완료 {PassedIds.Count} · 미시도 {NotAttemptedIds.Count} · 미실행 {NotRunIds.Count}";
     public string Detail=>string.Join("\n",new[]{
         Scope,Counts,Status,StoppedAtId is null?"":$"중단 위치: {StoppedAtId}",
-        $"대상: {List(RequestedIds)}",$"스킵 (미실행 / 판정 없음): {List(SkippedIds)}",
-        $"실제 시도: {List(AttemptedIds)}",$"정상 완료: {List(PassedIds)}",$"미시도 (스킵과 별개): {List(NotAttemptedIds)}",$"미실행 전체 (스킵 포함): {List(NotRunIds)}"
+        $"대상: {List(RequestedIds)}",$"SKIP (미실행 / 판정 없음): {List(SkippedIds)}",
+        $"실제 시도: {List(AttemptedIds)}",$"정상 완료: {List(PassedIds)}",$"미시도 (SKIP과 별개): {List(NotAttemptedIds)}",$"미실행 전체 (SKIP 포함): {List(NotRunIds)}"
     });
     private static string List(IReadOnlyList<string> ids)=>ids.Count==0?"없음":string.Join(", ",ids);
 }
@@ -52,8 +52,8 @@ public sealed partial class BenchViewModel
     }
     public IReadOnlyList<Scenario> VisibleScenarios=>Scenarios.Where(_groupFilter.Includes).ToArray();
     public IReadOnlyList<string> SkippedScenarioIds=>Scenarios.Where(scenario=>_batchSkips.Contains(scenario.Id)).Select(scenario=>scenario.Id).ToArray();
-    public string SkippedIdsText=>SkippedScenarioIds.Count==0?"스킵 없음":string.Join(", ",SkippedScenarioIds);
-    public string SkipSummary=>$"스킵 {SkippedScenarioIds.Count}개 (이 그룹 {VisibleScenarios.Count(scenario=>IsScenarioSkipped(scenario.Id))}개)";
+    public string SkippedIdsText=>SkippedScenarioIds.Count==0?"SKIP 없음":string.Join(", ",SkippedScenarioIds);
+    public string SkipSummary=>$"SKIP {SkippedScenarioIds.Count}개 (이 그룹 {VisibleScenarios.Count(scenario=>IsScenarioSkipped(scenario.Id))}개)";
     public bool HasScenarioSkips=>_batchSkips.Count>0;
     public bool CanClearScenarioSkips=>CanChangeSelection&&HasScenarioSkips;
     public ScenarioBatchSummary? LastBatch=>_lastBatch;
@@ -108,13 +108,13 @@ public sealed partial class BenchViewModel
         if(candidates.Length==0)
         {
             Record=null;UpdatedRun();
-            PublishBatch(new(scope,ids,skipped,[],[],"Not Run · 모든 시나리오 스킵. 실행 없음."));
+            PublishBatch(new(scope,ids,skipped,[],[],"Not Run · 모든 시나리오 SKIP. 실행 없음."));
             return Task.CompletedTask;
         }
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
         string text=$"{scope}\n실행 후보 {candidates.Length}개: {string.Join(", ",candidates.Select(s=>s.Id))}\n"+
-            $"스킵 {skipped.Length}개: {string.Join(", ",skipped)}\n"+
-            "\n스킵한 시나리오는 실행하거나 판정하지 않습니다.\n"+
+            $"SKIP {skipped.Length}개: {string.Join(", ",skipped)}\n"+
+            "\nSKIP한 시나리오는 실행하거나 판정하지 않습니다.\n"+
             "실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.\n"+
             "시나리오마다 하던 안전 확인과 초기 상태 확인은 그대로 합니다.\n"+
             "fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC, SECS 상태의 초기화는 보장하지 않습니다.";

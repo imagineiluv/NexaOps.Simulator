@@ -169,8 +169,8 @@ public sealed class WorkflowGroupTests
         list.ScrollIntoView(list.Items[1]);list.UpdateLayout();
         var container=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1)!;
         var check=Visuals(container).OfType<SkipToggle>().Single();
-        Assert.Equal("A2",check.Tag);Assert.EndsWith(" 스킵",AutomationProperties.GetName(check));
-        Assert.Contains(Visuals(check).OfType<TextBlock>(),text=>text.Text=="스킵");
+        Assert.Equal("A2",check.Tag);Assert.EndsWith(" SKIP",AutomationProperties.GetName(check));
+        Assert.Contains(Visuals(check).OfType<TextBlock>(),text=>text.Text=="SKIP");
         var name=Visuals(container).OfType<TextBlock>().First(text=>text.Text==((Scenario)list.Items[1]).Name);Assert.Empty(name.TextDecorations);
         check.SetCurrentValue(SkipToggle.IsCheckedProperty,true);
         check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -181,10 +181,10 @@ public sealed class WorkflowGroupTests
         {
             BenchTheme.Apply(window,dark);panel.UpdateLayout();
             var label=Visuals(check).OfType<TextBlock>().Single();var badge=Visuals(check).OfType<Border>().First();
-            Assert.True(ChartColorTests.Contrast(((SolidColorBrush)label.Foreground).Color,((SolidColorBrush)badge.Background).Color)>=4.5,$"{(dark?"어두운":"밝은")} 화면의 스킵 배지");
+            Assert.True(ChartColorTests.Contrast(((SolidColorBrush)label.Foreground).Color,((SolidColorBrush)badge.Background).Color)>=4.5,$"{(dark?"어두운":"밝은")} 화면의 SKIP 배지");
             Capture(panel,$"workflow-skip-{(dark?"dark":"light")}");
         }
-        Assert.Equal("스킵 1개 (이 그룹 1개)",model.SkipSummary);
+        Assert.Equal("SKIP 1개 (이 그룹 1개)",model.SkipSummary);
         window.Close();
     });
     private static void Capture(FrameworkElement panel,string name)
