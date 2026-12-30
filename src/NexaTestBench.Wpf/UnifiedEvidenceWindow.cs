@@ -102,7 +102,7 @@ internal sealed class EvidenceTimeline : FrameworkElement
             drawing.DrawText(ft,new Point(x,y));
         }
         double width=Math.Max(1,ActualWidth-95),start=70,max=Rows.Count==0?0:Rows.Max(row=>row.RelativeTime);
-        string[] lanes=["PLC","SECS","OTHER"];Brush[] colors=[Brushes.Teal,Brushes.SteelBlue,Brushes.Gray];
+        string[] lanes=["PLC","SECS","OTHER"];Brush[] colors=[.. new[]{"Nx.Accent","Nx.Purple","Nx.TextMuted"}.Select(key=>TryFindResource(key) as Brush??ink)];
         for(int lane=0;lane<lanes.Length;lane++)
         {
             double y=34+lane*34;Text(UnifiedEvidenceWindow.Kinds.First(kind=>kind.Key==lanes[lane]).Name,5,y-10);drawing.DrawLine(new Pen(border,1),new Point(start,y),new Point(start+width,y));
