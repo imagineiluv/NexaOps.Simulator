@@ -374,7 +374,7 @@
                   <TextBlock Text="종류" Style="{StaticResource Nx.FieldLabel}" />
                   <ComboBox x:Name="StartBox" AutomationProperties.Name="시작하는 때" SelectionChanged="OnStartChanged">
                     <ComboBoxItem Content="직접 실행" />
-                    <ComboBoxItem Content="연결될 때마다" />
+                    <ComboBoxItem Content="연결되면" />
                     <ComboBoxItem Content="첫 메시지를 받을 때마다" />
                     <ComboBoxItem Content="일정 간격마다" />
                   </ComboBox>

@@ -84,6 +84,9 @@ namespace NexaSimulator.Scenarios
         private readonly List<StepSequence> _answering = new List<StepSequence>();
         private readonly Dictionary<Scenario, (TimeSpan Every, CancellationTokenSource Stop)> _timers = new Dictionary<Scenario, (TimeSpan, CancellationTokenSource)>();
         private readonly HashSet<Scenario> _held = new HashSet<Scenario>();
+
+        // 연결을 시작한 뒤 한 번 붙었다 끊긴 것. 다시 연결될 때마다 같은 명령이 또 나가지 않게 사람이 다시 시작할 때까지 둔다.
+        private readonly HashSet<Scenario> _spent = new HashSet<Scenario>();
         private IReadOnlyList<Scenario> _scenarios = new Scenario[0];
 
         // 저절로 시작할 수 있는지: 연결되면 켜지고, 끊기거나 모두 멈추면 꺼진다.
@@ -110,12 +113,12 @@ namespace NexaSimulator.Scenarios
             }
         }
 
-        /// <summary>사람이 중지해 저절로 시작하지 않는 시나리오.</summary>
+        /// <summary>사람이 중지했거나 연결이 끊겨 저절로 시작하지 않는 시나리오.</summary>
         public IReadOnlyList<Scenario> Held
         {
             get
             {
-                lock (_gate) return _scenarios.Where(_held.Contains).ToArray();
+                lock (_gate) return _scenarios.Where(s => _held.Contains(s) || _spent.Contains(s)).ToArray();
             }
         }
 
@@ -146,10 +149,10 @@ namespace NexaSimulator.Scenarios
             AutomaticChanged?.Invoke();
         }
 
-        /// <summary>사람이 중지했는지. 그런 시나리오는 <see cref="Release"/> 전에는 저절로 시작하지 않는다.</summary>
+        /// <summary>사람이 중지했거나 연결이 끊겨 멈췄는지. 그런 시나리오는 <see cref="Release"/> 전에는 저절로 시작하지 않는다.</summary>
         public bool IsHeld(Scenario scenario)
         {
-            lock (_gate) return _held.Contains(scenario);
+            lock (_gate) return _held.Contains(scenario) || _spent.Contains(scenario);
         }
 
         /// <summary>
@@ -163,7 +166,12 @@ namespace NexaSimulator.Scenarios
         /// <summary>중지한 시나리오가 다시 저절로 시작하게 한다. 지금 바로 시작하지는 않는다.</summary>
         public void Release(params Scenario[] scenarios)
         {
-            lock (_gate) _held.ExceptWith(scenarios);
+            lock (_gate)
+            {
+                _held.ExceptWith(scenarios);
+                _spent.ExceptWith(scenarios);
+            }
+
             SetTimers();
             AutomaticChanged?.Invoke();
         }
@@ -184,20 +192,28 @@ namespace NexaSimulator.Scenarios
             lock (_gate) return _running.FirstOrDefault(r => ReferenceEquals(r.Scenario, scenario));
         }
 
-        /// <summary>도는 것을 모두 멈추고, 저절로 시작하지 않게 한다. 다시 연결되면 저절로 시작한다.</summary>
+        /// <summary>
+        /// 사람이 연결을 중지할 때 부른다. 도는 것을 모두 멈추고, 저절로 시작하지 않게 한다. 다시 시작해 연결되면 저절로 시작한다.
+        /// </summary>
         public void StopAll(string? why = null)
         {
             Disarm();
+            lock (_gate) _spent.Clear();
             foreach (var run in Running) run.Stop(why);
         }
 
-        /// <summary>연결 상태가 바뀌면 연결이 부른다. 같은 상태로 여러 번 불러도 된다.</summary>
+        /// <summary>
+        /// 연결 상태가 바뀌면 연결이 부른다. 같은 상태로 여러 번 불러도 된다.
+        /// 끊겼다 다시 연결되면 스스로 보내는 시나리오(<see cref="SendsByItself"/>)는 시작하지 않는다. 사람이 <see cref="Release"/>하거나 연결을 다시 시작해야 한다.
+        /// </summary>
         public void OnConnected(bool connected)
         {
             if (!connected)
             {
                 if (!Disarm()) return;
+                lock (_gate) _spent.UnionWith(_scenarios.Where(SendsByItself));
                 foreach (var run in Running.Where(r => r.IsAutomatic)) run.Stop("연결이 끊겨 중지됨");
+                AutomaticChanged?.Invoke();
                 return;
             }
 
@@ -236,6 +252,18 @@ namespace NexaSimulator.Scenarios
         {
             lock (_gate) _answering.Add(sequence);
         }
+
+        /// <summary>상대가 먼저 보내지 않아도 스스로 시작해(연결되면, 간격마다) 메시지를 보내는지.</summary>
+        private static bool SendsByItself(Scenario scenario) => scenario.IsAutomatic && scenario.StartKind != ScenarioStart.Received && Sends(scenario.Steps).Any();
+
+        /// <summary>
+        /// 연결되면 사람이 누르지 않아도 나갈 메시지: 시나리오마다 "이름(때): 메시지, …". 연결하기 전에 보인다. 없으면 빈 목록.
+        /// </summary>
+        public IReadOnlyList<string> SelfSending() => !AutoStart ? new string[0] : Scenarios.Where(s => SendsByItself(s) && !IsHeld(s))
+            .Select(s => s.DisplayName + "(" + (s.StartKind == ScenarioStart.Every ? DurationText.Format(s.EveryValue) + "마다" : "연결되면") + "): " + string.Join(", ", Sends(s.Steps).Distinct())).ToList();
+
+        private static IEnumerable<string> Sends(IEnumerable<SecsStep> steps) =>
+            steps.SelectMany(s => s.IsSend ? new[] { s.Send! } : s.Steps is { } inner ? Sends(inner) : new string[0]);
 
         private IReadOnlyList<Scenario> Automatic(ScenarioStart kind)
         {

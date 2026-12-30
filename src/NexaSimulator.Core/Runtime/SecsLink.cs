@@ -56,6 +56,7 @@ namespace NexaSimulator.Runtime
         private long _different;
         private long _number;
         private volatile string _state = string.Empty;
+        private readonly bool _staysOnThisPc;
         private int _disposed;
 
         /// <param name="settings">연결 설정.</param>
@@ -70,6 +71,7 @@ namespace NexaSimulator.Runtime
             _role = session.Role;
             var mode = settings.ReplyMode();
             _session = new SecsSession(session);
+            _staysOnThisPc = SecsPeer.StaysOnThisPc(session);
             if (_log != null) { _session.ConnectionEnded += _log.EndConnection; _session.SendCompleted += _log.WriteCompletion; }
             Scenarios = new ScenarioEngine(this);
             _session.ReplyPicker = async request =>
@@ -95,6 +97,12 @@ namespace NexaSimulator.Runtime
         public SecsLinkSettings Settings { get; }
 
         public string Name => Settings.Name.Trim();
+
+        /// <summary>사람이 이 PC 밖의 상대에게 보내도 된다고 확인했는지. 아니면 그런 상대에게는 자동 응답만 한다.</summary>
+        public bool OutsideConfirmed { get; internal set; }
+
+        /// <summary>상대가 어디인지 찾는 법(시험에서 바꾼다).</summary>
+        internal Func<SecsSessionSettings, SecsPeer> FindPeer { get; set; } = SecsPeer.Find;
 
         /// <summary>메시지 정의.</summary>
         public SmdFile Smd { get; }
@@ -161,16 +169,36 @@ namespace NexaSimulator.Runtime
         /// <summary>마지막 메시지의 번호. 없으면 0.</summary>
         public long LastNumber => Interlocked.Read(ref _number);
 
-        /// <summary>정의 없이 보낸다. 요청(W)이면 답을 기다려 돌려주고, 아니면 null.</summary>
-        public Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null) =>
-            _session.SendAsync(stream, function, wait, body, name);
+        /// <summary>
+        /// 정의 없이 보낸다. 요청(W)이면 답을 기다려 돌려주고, 아니면 null.
+        /// 이 PC 밖의 상대인데 사람이 확인하지 않았으면 <see cref="InvalidOperationException"/>. 원격 제어, MCP, 시나리오가 모두 여기를 지난다.
+        /// </summary>
+        public async Task<SecsMessage?> SendAsync(byte stream, byte function, bool wait, Item? body, string? name = null)
+        {
+            EnsureMaySend();
+            return await _session.SendAsync(stream, function, wait, body, name).ConfigureAwait(false);
+        }
+
+        /// <summary>부르는 쪽이 확인을 잊어도 이 PC 밖으로 나가지 않게 한다.</summary>
+        private void EnsureMaySend()
+        {
+            // 붙지 않았으면 세션이 그 까닭을 말한다.
+            if (_staysOnThisPc || OutsideConfirmed || !IsConnected) return;
+            var peer = FindPeer(_session.Settings);
+            if (!peer.IsThisPc)
+                throw new InvalidOperationException("이 PC 밖의 상대(" + peer.Address + ")라 보내지 않았다. 실제 설비면 움직일 수 있다. " + OutsideTarget.HowToConfirm);
+        }
 
         /// <summary>이름으로 정의를 찾는다(대소문자 구분 없이). 없으면 null.</summary>
         public SmdMessage? Find(string messageName) =>
             Smd.Messages.FirstOrDefault(m => string.Equals(m.Name, (messageName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
 
         /// <summary>SMD의 메시지를 보낸다. 요청(W)이면 답을 기다려 돌려주고, 아니면 null.</summary>
-        public Task<SecsMessage?> SendAsync(SmdMessage definition) => _session.SendAsync(definition);
+        public async Task<SecsMessage?> SendAsync(SmdMessage definition)
+        {
+            EnsureMaySend();
+            return await _session.SendAsync(definition).ConfigureAwait(false);
+        }
 
         public async ValueTask DisposeAsync()
         {

@@ -617,6 +617,64 @@ namespace NexaSimulator.Tests
             Assert.Equal(1, pair.Engine.AutomaticCount);
         }
 
+        /// <summary>호스트 노릇을 하는 시뮬레이터가 다시 연결될 때마다 START를 또 보내면 장비가 여러 번 시작한다.</summary>
+        [Fact]
+        public async Task A_command_sent_on_connect_goes_out_once_however_often_the_link_drops()
+        {
+            var port = FreePort();
+            var starts = 0;
+            await using var equipment = new SecsSession(new SecsSessionSettings { Role = EquipmentRole.Equipment, Mode = ConnectionMode.Passive, Port = port, T3 = 10 });
+            equipment.ReplyPicker = request =>
+            {
+                if (request.Stream == 2 && request.Function == 41) Interlocked.Increment(ref starts);
+                return Task.FromResult<SecsMessage?>(request.CreateReply(Item.L(Item.B(0), Item.L())));
+            };
+            equipment.Start();
+            await using var link = new SecsLink(new SecsLinkSettings { Name = "HOST", Role = "host", Mode = "active", Port = port, T5 = 1 }, Example());
+            var connected = Scenario.Parse("name: 연결되면\nstart: connected\nsteps:\n  - send: S2F41_Start\n");
+            var timed = Scenario.Parse("name: 간격마다\nstart: every 300ms\nsteps:\n  - send: S1F1_AreYouThere\n");
+            link.Scenarios.Use(new[] { connected, timed });
+            link.Start();
+            await TestSupport.EventuallyAsync(() => Volatile.Read(ref starts) == 1, "처음 연결되면 한 번 보내야 한다.");
+
+            for (var i = 0; i < 3; i++)
+            {
+                await TestSupport.EventuallyAsync(() => link.IsConnected && equipment.IsConnected, "다시 붙어야 한다.");
+                equipment.Drop();
+                await TestSupport.EventuallyAsync(() => !link.IsConnected, "끊겨야 한다.");
+            }
+
+            await TestSupport.EventuallyAsync(() => link.IsConnected, "다시 붙어야 한다.");
+            var timedRuns = 0;
+            link.Scenarios.Started += _ => Interlocked.Increment(ref timedRuns);
+            await Task.Delay(1000);
+            Assert.Equal(1, Volatile.Read(ref starts));
+            Assert.Equal(0, Volatile.Read(ref timedRuns));
+        }
+
+        [Fact]
+        public async Task What_goes_out_by_itself_is_listed_before_connecting_and_a_person_can_allow_it_again()
+        {
+            await using var pair = new Pair("all",
+                Scenario.Parse("name: 시작\nstart: connected\nsteps:\n  - repeat: 2\n    steps:\n      - send: S6F11_LotStarted\n  - send: S6F11_LotEnded\n"),
+                Scenario.Parse("name: 알람\nstart: every 10s\nsteps:\n  - send: S5F1_AlarmReport\n"),
+                Scenario.Parse("name: 받기만\nstart: connected\nsteps:\n  - receive: S10F3\n    within: 0\n"),
+                Scenario.Parse("name: 답\nstart: received\nsteps:\n  - receive: S2F41\n  - send: S6F11_LotStarted\n"),
+                Scenario.Parse("name: 직접\nsteps:\n  - send: S6F11_LotStarted\n"));
+            Assert.Equal(new[] { "시작(연결되면): S6F11_LotStarted, S6F11_LotEnded", "알람(10s마다): S5F1_AlarmReport" }, pair.Engine.SelfSending());
+
+            await pair.ConnectAsync();
+            await TestSupport.EventuallyAsync(() => pair.HostReceived(6, 11).Count == 3, "연결되면 보내야 한다.");
+            await pair.DisconnectAsync();
+            await TestSupport.EventuallyAsync(() => pair.Engine.Held.Count == 2, "끊기면 스스로 보내는 것만 꺼져야 한다.");
+            Assert.Empty(pair.Engine.SelfSending());
+
+            // 끊긴 동안 사람이 다시 켜면 다음 연결에서 한 번 더 보낸다.
+            pair.Engine.Release(pair.Engine.Held.ToArray());
+            await pair.ConnectAsync();
+            await TestSupport.EventuallyAsync(() => pair.HostReceived(6, 11).Count == 3, "다시 켠 뒤에는 보내야 한다.");
+        }
+
         [Fact]
         public async Task A_timed_scenario_repeats_and_skips_while_it_still_runs()
         {

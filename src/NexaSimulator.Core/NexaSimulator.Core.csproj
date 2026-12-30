@@ -73,6 +73,7 @@
     <Compile Include="Mcp\SimulatorTools.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Runtime\HeadlessRunner.cs" />
+    <Compile Include="Runtime\OutsideTarget.cs" />
     <Compile Include="Runtime\PartnerLinks.cs" />
     <Compile Include="Runtime\RemoteControlServer.cs" />
     <Compile Include="Runtime\SecsLink.cs" />

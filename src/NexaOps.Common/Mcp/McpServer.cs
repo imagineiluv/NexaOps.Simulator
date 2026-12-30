@@ -30,8 +30,10 @@ namespace NexaOps.Common.Mcp
     /// <summary>모델이 부르는 도구 하나.</summary>
     public sealed class McpTool
     {
-        public McpTool(string name, string title, string description, JsonObject inputSchema, bool readOnly, Func<JsonObject, CancellationToken, Task<McpToolResult>> call)
+        /// <param name="sends">붙은 상대에게 메시지를 보낼 수 있는지. 상대가 설비면 움직일 수 있다.</param>
+        public McpTool(string name, string title, string description, JsonObject inputSchema, bool readOnly, Func<JsonObject, CancellationToken, Task<McpToolResult>> call, bool sends = false)
         {
+            Sends = sends;
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Title = title ?? throw new ArgumentNullException(nameof(title));
             Description = description ?? throw new ArgumentNullException(nameof(description));
@@ -50,6 +52,9 @@ namespace NexaOps.Common.Mcp
 
         /// <summary>시뮬레이터의 값과 실행 상태를 바꾸지 않는다(MCP readOnlyHint).</summary>
         public bool ReadOnly { get; }
+
+        /// <summary>이 프로그램 밖의 상대에게 되돌릴 수 없는 일을 시킬 수 있다(MCP destructiveHint, openWorldHint).</summary>
+        public bool Sends { get; }
 
         public Func<JsonObject, CancellationToken, Task<McpToolResult>> Call { get; }
     }
@@ -228,9 +233,9 @@ namespace NexaOps.Common.Mcp
                         {
                             ["title"] = tool.Title,
                             ["readOnlyHint"] = tool.ReadOnly,
-                            // 바꾸는 것은 시뮬레이터 안의 값과 실행뿐이고, 밖으로 나가지 않는다.
-                            ["destructiveHint"] = false,
-                            ["openWorldHint"] = false,
+                            // 보내지 않는 도구가 바꾸는 것은 시뮬레이터 안의 값과 실행뿐이다.
+                            ["destructiveHint"] = tool.Sends,
+                            ["openWorldHint"] = tool.Sends,
                         },
                     });
                 }

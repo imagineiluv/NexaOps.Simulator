@@ -18,7 +18,7 @@ namespace NexaSimulator.Scenarios
         /// <summary>사람이 시작한다.</summary>
         Manual,
 
-        /// <summary>연결될 때마다.</summary>
+        /// <summary>연결되면. 메시지를 보내는 시나리오는 다시 연결돼도 또 시작하지 않는다.</summary>
         Connected,
 
         /// <summary>첫 단계(receive)의 메시지를 받을 때마다.</summary>
