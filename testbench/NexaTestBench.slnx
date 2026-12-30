@@ -1,0 +1,34 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NexaOps.Logs.Analysis/NexaOps.Logs.Analysis.csproj" />
+    <Project Path="src/NexaOps.Logs.Core/NexaOps.Logs.Core.csproj" />
+    <Project Path="src/NexaTestBench.Cli/NexaTestBench.Cli.csproj" />
+    <Project Path="src/NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <Project Path="src/NexaTestBench.Links/NexaTestBench.Links.csproj" />
+    <Project Path="src/NexaTestBench.Runs/NexaTestBench.Runs.csproj" />
+    <Project Path="src/NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
+    <Project Path="src/NexaTestBench.WinForms/NexaTestBench.WinForms.csproj" />
+    <Project Path="src/NexaTestBench.Wpf/NexaTestBench.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/submodules/" />
+  <Folder Name="/submodules/NexaFramework/" />
+  <Folder Name="/submodules/NexaFramework/components/">
+    <Project Path="submodules/NexaFramework/components/src/TcpComponent/TcpComponent.csproj" />
+  </Folder>
+  <Folder Name="/submodules/NexaFramework/src/">
+    <Project Path="submodules/NexaFramework/src/NexaFramework.Design.AI/NexaFramework.Design.AI.csproj" />
+    <Project Path="submodules/NexaFramework/src/NexaFramework.Design.Charts/NexaFramework.Design.Charts.csproj" />
+    <Project Path="submodules/NexaFramework/src/NexaFramework.Design.Core/NexaFramework.Design.Core.csproj" />
+    <Project Path="submodules/NexaFramework/src/NexaFramework.Design.WinForms/NexaFramework.Design.WinForms.csproj" />
+    <Project Path="submodules/NexaFramework/src/NexaFramework.Workflow/NexaFramework.Workflow.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NexaTestBench.Cli.Tests/NexaTestBench.Cli.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.Core.Tests/NexaTestBench.Core.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.Links.Tests/NexaTestBench.Links.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.Runs.Tests/NexaTestBench.Runs.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.Traces.Tests/NexaTestBench.Traces.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.WinForms.Tests/NexaTestBench.WinForms.Tests.csproj" />
+    <Project Path="tests/NexaTestBench.Wpf.Tests/NexaTestBench.Wpf.Tests.csproj" />
+  </Folder>
+</Solution>

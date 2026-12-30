@@ -1,0 +1,179 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows.Threading;
+using NexaTestBench.Core;
+using NexaTestBench.Links;
+using NexaTestBench.Runs;
+
+namespace NexaTestBench.Wpf;
+
+public sealed record SignalValue(string Name, string Address, string Value);
+
+public sealed class LinkRow(BenchViewModel owner, LinkItem item) : INotifyPropertyChanged
+{
+    public LinkItem Item { get; } = item;
+    public string Name => Item.Setup.Link.Name;
+    public string Kind => Item.Setup.KindName;
+    public string SourceName=>Item.Setup.Profile.NameOf(Item.Setup.Link.Client);
+    public string TargetName=>Item.Setup.Profile.NameOf(Item.Setup.Link.Server);
+    public string Direction => $"{Item.Setup.Profile.NameOf(Item.Setup.Link.Client)} → {Item.Setup.Profile.NameOf(Item.Setup.Link.Server)}";
+    public string Address => Item.Setup.Address;
+    public string Role => LinkText.RoleOf(Item.Setup);
+    public string State => Item.Setup.Role == LinkRole.None ? "필요 없음" : Item.Status.State switch
+    {
+        ConnectionState.Connected => "연결됨",
+        ConnectionState.Waiting => Item.Setup.Role == LinkRole.Listen ? "기다리는 중" : "접속 중",
+        ConnectionState.Lost => "끊김",
+        ConnectionState.Failed => "접속 실패",
+        _ => "연결 안 됨",
+    };
+    public string? Reason => Item.Status.Reason;
+    public bool CanEdit => owner.CanEdit(this);
+    public bool CanConnect => Item.Setup.Role != LinkRole.None && !Item.Status.IsOpen && owner.CanConnectLink(this);
+    public bool CanDisconnect => Item.Status.IsOpen && owner.CanChangeSelection;
+    internal void Refresh() => PropertyChanged?.Invoke(this,new(null));
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed partial class BenchViewModel
+{
+    private LinkDesk _desk = null!;
+    private RunBook _book = null!;
+    private bool _disposing;
+    private ScenarioRun? _run = null;
+    private IReadOnlyList<string> _left = [];
+    private string _dataFolder = "";
+    private LinkRow? _selectedLink;
+    private IReadOnlyList<LinkRow> _links = [];
+    private string _logFilter = "";
+    private bool _logDirty;
+    private long _lastFlush;
+    private LinkLogFile _logFile = null!;
+
+    public Func<string,string,bool> Confirm { get; set; } = (_,_) => false;
+    public IReadOnlyList<LinkRow> Links => _links;
+    public LinkRow? SelectedLink { get => _selectedLink; set { _selectedLink=value; Notify(); } }
+    public IReadOnlyList<SignalValue> Signals => Profile is null ? [] : Profile.Profile.Signals.Select(pair =>
+    {
+        var found=Links.Select(row=>row.Item).Where(item=>item.Setup.Link.Signals && item.Status.State==ConnectionState.Connected)
+            .Select(item=>item.Signals?.TryGetValue(pair.Key,out bool level)==true ? (bool?)level : null).FirstOrDefault(value=>value.HasValue);
+        return new SignalValue(pair.Key,pair.Value,found is bool value ? value ? "ON":"OFF" : "?");
+    }).ToArray();
+    public string LogFilter { get=>_logFilter; set { _logFilter=value; NotifyMany(nameof(LogFilter),nameof(Log)); } }
+    public IReadOnlyList<LinkLogEntry> Log => Profile is null ? [] : _desk.LogOf(Profile.Profile).Where(entry =>
+        string.IsNullOrWhiteSpace(LogFilter) || entry.Who.Contains(LogFilter,StringComparison.OrdinalIgnoreCase) ||
+        entry.Text.Contains(LogFilter,StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    private void InitializeLinks(string folder, Func<LinkSetup,ILinkConnection>? open, Action<Action>? post, TimeProvider? time)
+    {
+        _dataFolder=folder;
+        var dispatch=Dispatcher.CurrentDispatcher;
+        var changes=new LinkChanges(Path.Combine(folder,"links.json"),new WindowsSecrets());
+        if (changes.Load() is string problem) Notice=problem;
+        _desk=new LinkDesk(changes,post ?? (action=>dispatch.BeginInvoke(action)),open,time);
+        _book=new RunBook(Path.Combine(folder,"records"),time);
+        _logFile=new LinkLogFile(Path.Combine(folder,"logs"));
+        _logFile.DropOld(_desk.Time.GetLocalNow().Date);
+        _desk.Changed+=RefreshStates;
+        _desk.Logged+=Logged;
+    }
+
+    private void Logged(LinkLogEntry entry)
+    {
+        _logFile.Add(entry,Profiles.FirstOrDefault(p=>p.Profile.Id==entry.ProfileId)?.Name ?? entry.ProfileId);
+        _logDirty=true;
+    }
+
+    internal void Pulse()
+    {
+        if(_logDirty){_logDirty=false;Notify(nameof(Log));}
+        long now=_desk.Time.GetTimestamp();
+        if(_desk.Time.GetElapsedTime(_lastFlush,now)>=TimeSpan.FromSeconds(1))
+        {
+            _lastFlush=now;
+            if(_logFile.Flush() is string problem)Notice=problem;
+        }
+    }
+
+    private void RefreshLinks()
+    {
+        var current=Profile is null || Mode is null ? [] : _desk.ItemsOf(Profile.Profile,Mode);
+        if (!_links.Select(row=>row.Item).SequenceEqual(current))
+        {
+            var key=SelectedLink?.Item.Setup.Key;
+            _links=current.Select(item=>new LinkRow(this,item)).ToArray();
+            var selected=_links.FirstOrDefault(row=>row.Item.Setup.Key==key) ?? _links.FirstOrDefault();
+            Notify(nameof(Links));
+            SelectedLink=selected;
+        }
+        RefreshStates();
+    }
+
+    private void RefreshStates()
+    {
+        foreach (LinkRow row in Links) row.Refresh();
+        NotifyMany(nameof(Signals),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
+        NotifyRunState();
+    }
+
+    internal bool CanConnectLink(LinkRow row) => !_disposing && _run is null && !_turningOff && !_series && (_left.Count==0 || row.Item.Setup.Link.Signals);
+    public bool CanEdit(LinkRow row) => CanChangeSelection && Links.Contains(row) && row.Item.Setup.Role!=LinkRole.None && !row.Item.Status.IsOpen;
+
+    public bool ApplySettings(LinkRow row, IReadOnlyDictionary<string,string> values)
+    {
+        if (!CanEdit(row)) return false;
+        foreach (var pair in values) row.Item.Setup.Set(pair.Key,pair.Value);
+        if (_desk.Edited(row.Item) is string problem) Notice=problem;
+        RefreshStates();
+        return true;
+    }
+
+    public bool ResetSettings(LinkRow row)
+    {
+        if (!CanEdit(row)) return false;
+        row.Item.Setup.Reset();
+        if (_desk.Edited(row.Item) is string problem) Notice=problem;
+        RefreshStates();
+        return true;
+    }
+
+    public void Connect(LinkRow row)
+    {
+        if (!Links.Contains(row) || !row.CanConnect || Profile is null || Mode is null) return;
+        var problems=_desk.ProblemsOf(row.Item);
+        if (problems.Count>0) { Notice=string.Join("\n",problems.Select(problem=>problem.Text)); return; }
+        var away=ReplayGuard.AwayToConnect(Profile.Profile,Mode,[row.Item.Setup]).ToArray();
+        if (away.Length>0 && !Confirm("다른 PC 연결 확인",$"로그 재생 프로필의 대상: {string.Join(", ",away.Select(link=>link.Address))}\n실제 설비가 아닌 시험용 대상인지 확인하세요.")) return;
+        if (!row.CanConnect) return;
+        _desk.Connect(row.Item);
+    }
+
+    public void Disconnect(LinkRow row)
+    {
+        if (!Links.Contains(row) || !row.CanDisconnect) return;
+        _desk.Disconnect(row.Item);
+    }
+
+    public void ConnectAll()
+    {
+        foreach (LinkRow row in Links) Connect(row);
+    }
+
+    public void DisconnectAll()
+    {
+        foreach (LinkRow row in Links) Disconnect(row);
+    }
+
+    public ValueTask DisposeAsync() => CloseAsync(false);
+
+    internal async ValueTask CloseAsync(bool allowResidual)
+    {
+        if (_disposing) return;
+        if (_run is not null || _series || _turningOff || (!allowResidual && _left.Count>0)) throw new InvalidOperationException("시험 또는 남은 신호가 있습니다.");
+        _disposing=true;
+        await _desk.DisposeAsync();
+        _desk.Logged-=Logged;
+        _desk.Changed-=RefreshStates;
+        if (_logFile.Flush() is string problem) Notice=problem;
+    }
+}

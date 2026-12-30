@@ -182,6 +182,9 @@
     </Border>
 
     <!-- ───────── 알림 막대(메시지 상자 대신) ───────── -->
+    <Border x:Name="OfflineWorkspaceBanner" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource Nx.WarningSoft}" Padding="12,6" Margin="12,4,12,0">
+      <TextBlock x:Name="OfflineWorkspaceText" Foreground="{DynamicResource Nx.Warning}" TextWrapping="Wrap" />
+    </Border>
     <nexa:NoticeBarWidget x:Name="NoticeBar" DockPanel.Dock="Top" Margin="12,8,12,8" />
 
     <!-- ───────── 상태 줄 ───────── -->

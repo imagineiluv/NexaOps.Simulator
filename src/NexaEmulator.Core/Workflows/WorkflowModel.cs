@@ -263,6 +263,9 @@ namespace NexaEmulator.Workflows
         /// 워크플로우 파일의 내용을 읽는다. 축약형이면 먼저 채운다(<see cref="CompactWorkflow"/>).
         /// 읽지 못하면 <paramref name="source"/>(파일 이름)와 이유를 적은 <see cref="InvalidDataException"/>.
         /// </summary>
+        /// <summary>Parses an unsaved offline editor document using the same compact and canonical workflow codec.</summary>
+        public static WorkflowModel ParseText(string content, string source) => Parse(System.Text.Encoding.UTF8.GetBytes(content), source);
+
         internal static WorkflowModel Parse(byte[] content, string source)
         {
             var expanded = CompactWorkflow.Expand(content, source);

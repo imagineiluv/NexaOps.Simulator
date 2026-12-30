@@ -30,9 +30,18 @@ namespace NexaSimulator.Desktop
             }
 
             ThemeManager.Product = SimulatorProduct.Name;
-            KeepLegacyTheme();
+            if (!options.IsEditOnly) KeepLegacyTheme();
             ThemeManager.LoadSaved();
-            SimulatorStartup.Open(options, options.LayoutFile, LayoutStore.FileFor(LegacyProduct)).Show();
+            try
+            {
+                SimulatorStartup.Open(options, options.IsEditOnly ? string.Empty : options.LayoutFile,
+                    options.IsEditOnly ? null : LayoutStore.FileFor(LegacyProduct)).Show();
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show(ex.Message, SimulatorProduct.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown(1);
+            }
         }
 
         /// <summary>SECS 창이 PLC 에뮬레이터 안에 있던 때(0.4.x)의 제품 이름. 그때의 테마와 창 배치를 한 번 가져온다.</summary>

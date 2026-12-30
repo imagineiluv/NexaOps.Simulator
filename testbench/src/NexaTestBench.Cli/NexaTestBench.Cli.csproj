@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="NexaTestBench.Mcp.v1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" />
+    <ProjectReference Include="../NexaTestBench.Runs/NexaTestBench.Runs.csproj" />
+    <ProjectReference Include="../NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
+    <InternalsVisibleTo Include="NexaTestBench.Cli.Tests" />
+  </ItemGroup>
+</Project>

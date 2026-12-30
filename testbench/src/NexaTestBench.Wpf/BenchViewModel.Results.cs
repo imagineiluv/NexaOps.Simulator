@@ -1,0 +1,109 @@
+using System.IO;
+using NexaTestBench.Core;
+using NexaTestBench.Runs;
+
+namespace NexaTestBench.Wpf;
+
+public sealed record ResultDisplay(ResultRow Row)
+{
+    public string Id=>Row.Scenario.Id;
+    public string Name=>Row.Scenario.Name;
+    public string Verdict=>ResultTable.NameOf(Row.Verdict);
+    public string Time=>Row.Last is { } run?ResultTable.SpanOf(run):"";
+    public string Reason=>Row.Trouble ?? Row.More;
+}
+public sealed record ResultChoice(ResultFilter Filter) { public string Name=>ResultTable.NameOf(Filter); }
+public sealed record ResultStepDisplay(ResultItem Item)
+{
+    public int Number=>Item.Position;
+    public string Round=>(Item.Round+1).ToString();
+    public string Name=>StepText.NameOf(Item.Step,Item.Plan.Profile);
+    public string Verdict=>ResultTable.ResultTextOf(Item.Result,Item.Kind);
+    public string Want=>Item.Want;
+    public string Got=>Item.Got;
+    public string Limit=>Item.Used;
+    public string Detail=>string.Join("\n",Item.Record.Checks.Select(check=>$"{check.Name}: {check.Expected} → {check.Actual} ({check.State})").Concat(new[]{Item.Record.Note ?? ""}));
+}
+public sealed partial class BenchViewModel
+{
+    private RunSession? _selectedSession;
+    private ResultChoice _resultFilter=new(NexaTestBench.Runs.ResultFilter.All);
+    private ResultDisplay? _selectedResult;
+    private ResultStepDisplay? _selectedResultStep;
+    private string _sessionFilter="";
+    public IReadOnlyList<RunSession> Sessions=>Profile is null || Mode is null ? [] : _book.Sessions
+        .Where(session=>session.Profile.Id==Profile.Profile.Id && session.Mode.Id==Mode.Id && session.Matches(SessionFilter)).Reverse().ToArray();
+    public RunSession? SelectedSession
+    {
+        get=>_selectedSession;
+        set { if(_selectedSession==value)return; _selectedSession=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView(); }
+    }
+    public string SessionFilter {get=>_sessionFilter;set{_sessionFilter=value;RefreshResults();}}
+    public IReadOnlyList<ResultChoice> ResultFilters {get;}=ResultTable.Filters.Select(filter=>new ResultChoice(filter)).ToArray();
+    public ResultChoice ResultFilter {get=>_resultFilter;set{if(value is null)return;_resultFilter=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView();}}
+    public IReadOnlyList<ResultDisplay> Results=>SelectedSession is { } session?ResultTable.RowsOf(session,ResultFilter.Filter).Select(row=>new ResultDisplay(row)).ToArray():[];
+    public ResultDisplay? SelectedResult {get=>_selectedResult;set{_selectedResult=value;_selectedResultStep=null;NotifyMany(nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk));}}
+    public IReadOnlyList<ResultStepDisplay> ResultSteps=>SelectedResult?.Row.Items.Select(item=>new ResultStepDisplay(item)).ToArray() ?? [];
+    public ResultStepDisplay? SelectedResultStep {get=>_selectedResultStep;set{_selectedResultStep=value;Notify();}}
+    public IReadOnlyList<StepTimes> ResultTimes=>SelectedResult is { } result ? ResultTable.TimesOf(result.Row.Runs):[];
+    internal string? SelectedWirePath=> (SelectedResultStep?.Item.Run ?? SelectedResult?.Row.Last) is { } record && _book.WireOf(record) is string path && File.Exists(path)?path:null;
+    public string ResultTalk=>SelectedResult?.Row.Last is { } run?string.Join("\n",ResultTable.TalkOf(run)):"";
+    public string ResultSummary=>SelectedSession is { } session?ResultTable.TallyOf(session).Text:"시험 기록 없음";
+
+    private void RefreshResults()
+    {
+        var sessions=Sessions;
+        RunSession? selected=SelectedSession is not null && sessions.Contains(SelectedSession)?SelectedSession:sessions.FirstOrDefault();
+        NotifyMany(nameof(Sessions),nameof(SessionFilter));
+        _selectedSession=selected;
+        RefreshResultView();
+    }
+    private void RefreshResultView()=>NotifyMany(nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),
+        nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk));
+    public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";
+    public string ResultHtml()=>SelectedSession is { } session?ResultReport.Html(session,ResultFilter.Filter):"";
+    public SessionComparison? CompareSession(RunSession other)=>SelectedSession is { } selected && other!=selected?SessionComparison.Of(selected,other):null;
+    public void NewSession()
+    {
+        if(!CanChangeSelection || Profile is null || Mode is null)return;
+        SelectedSession=_book.Start(Profile.Profile,Mode,_desk.Time.GetLocalNow());
+        RefreshResults();
+    }
+    public bool SaveMetadata()
+    {
+        if(SelectedSession is not { } session || IsRunning)return false;
+        if(_book.Save(session) is string error){Notice=error;return false;}
+        RefreshResults();return true;
+    }
+    public void ImportResult(string path)
+    {
+        if(!CanChangeSelection)return;
+        var result=_book.Import(path,Profiles.Select(source=>source.Profile));
+        if(result.Problem is string problem){Notice=problem;return;}
+        if(result.Session is not { } session)return;
+        var source=Profiles.FirstOrDefault(p=>p.Profile.Id==session.Profile.Id);
+        if(source is not null)
+        {
+            Profile=source;Mode=Modes.FirstOrDefault(mode=>mode.Id==session.Mode.Id);
+        }
+        SessionFilter="";SelectedSession=session;RefreshResults();
+    }
+    public void DeleteSession()
+    {
+        if(!CanChangeSelection || SelectedSession is not { } session || !Confirm("시험 기록 삭제",$"{session.FullName}\n이 기록을 삭제할까요?"))return;
+        if(_book.Remove(session,File.Delete) is string problem)Notice=problem;
+        _selectedSession=null;RefreshResults();
+    }
+    public bool ShowResultChart()
+    {
+        if(!CanChangeSelection)return false;
+        RunRecord? run=SelectedResultStep?.Item.Run ?? SelectedResult?.Row.Last;
+        if(run is null)return false;
+        var source=Profiles.FirstOrDefault(p=>p.Profile.Written==run.Plan.Profile.Written);
+        if(source is null){Notice="이 기록의 원래 프로필 버전을 열어야 차트에 표시할 수 있습니다.";return false;}
+        int? index=SelectedResultStep?.Item.Index;
+        Profile=source; Mode=Modes.FirstOrDefault(mode=>mode.Id==run.Plan.Mode.Id);Scenario=Scenarios.FirstOrDefault(s=>s.Id==run.Plan.Scenario.Id);
+        Record=run;UpdatedRun();if(index is int found)SelectedRow=Rows.FirstOrDefault(row=>row.Index==found);
+        return true;
+    }
+}
