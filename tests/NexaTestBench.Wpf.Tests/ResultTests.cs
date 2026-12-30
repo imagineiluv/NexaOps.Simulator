@@ -99,6 +99,7 @@ public sealed class ResultTests
             var asked=new List<string>();
             window.Closed+=(_,_)=>closed=true;
             model.Confirm=(title,_)=>{asked.Add(title);return agree;};
+            model.ConfirmStart=_=>true;
             model.Profile=model.Profiles.First(p=>p.Profile.Id=="my-cim");
             model.Scenario=model.Scenarios.First(s=>s.Id=="T1");
             model.Connect(model.Links.First(row=>row.Item.Setup.Link.Id=="cmd"));

@@ -112,13 +112,17 @@ public sealed partial class BenchViewModel
             return Task.CompletedTask;
         }
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
-        string text=$"{scope}\n실행 후보 {candidates.Length}개: {string.Join(", ",candidates.Select(s=>s.Id))}\n"+
-            $"SKIP {skipped.Length}개: {string.Join(", ",skipped)}\n"+
-            "\nSKIP한 시나리오는 실행하거나 판정하지 않습니다.\n"+
-            "실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.\n"+
-            "시나리오마다 하던 안전 확인과 초기 상태 확인은 그대로 합니다.\n"+
-            "fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC, SECS 상태의 초기화는 보장하지 않습니다.";
-        if(!Confirm("배치 실행 확인",text)||_stopSeries||!CanChangeSelection||!ReferenceEquals(Profile,profile)||!ReferenceEquals(Mode,mode)||
+        var groups=new List<StartGroup>{new($"실행할 시나리오 {candidates.Length}개",[..candidates.Select(s=>new StartItem(s.Id,s.Name))])};
+        if(skipped.Length>0)groups.Add(new($"SKIP {skipped.Length}개",[..requested.Where(s=>skipped.Contains(s.Id)).Select(s=>new StartItem(s.Id,s.Name))]));
+        var warnings=new List<string>
+        {
+            "시험을 중지해도 이미 보낸 명령이나 신호를 되돌리지 못하며 설비가 물리적으로 멈추지 않습니다.",
+            "실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.",
+            "시나리오마다 하던 안전 확인과 초기 상태 확인은 그대로 합니다.",
+        };
+        if(skipped.Length>0)warnings.Add("SKIP한 시나리오는 실행하거나 판정하지 않습니다. SKIP은 통과가 아닙니다.");
+        if(candidates.Any(s=>s.Fresh))warnings.Add($"연결을 새로 여는 시나리오({string.Join(", ",candidates.Where(s=>s.Fresh).Select(s=>s.Id))}): {FreshText}");
+        if(!AskStart(new("배치 실행 확인",scope,null,groups,warnings))||_stopSeries||!CanChangeSelection||!ReferenceEquals(Profile,profile)||!ReferenceEquals(Mode,mode)||
             !ReferenceEquals(Scenario,selected)||GroupFilter!=filter||_batchContextVersion!=version||!requested.Where(s=>IsScenarioSkipped(s.Id)).Select(s=>s.Id).SequenceEqual(skipped)||
             !CanStartBatch(requested))return Task.CompletedTask;
         return SetOperation(RunScenarioBatchAsync(scope,ids,skipped,candidates));

@@ -104,7 +104,7 @@ public sealed class RunTests
         private void Tell()=>SignalsChanged?.Invoke(new Dictionary<string,bool>(Levels));
     }
 
-    private sealed class ConnectedFake(Action sent) : IMessageLink
+    internal sealed class ConnectedFake(Action sent) : IMessageLink
     {
         public event Action<LinkStatus>? StatusChanged;
         public event Action<string>? Noted {add{} remove{}}

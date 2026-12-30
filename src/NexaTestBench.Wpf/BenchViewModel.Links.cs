@@ -63,6 +63,9 @@ public sealed partial class BenchViewModel
     private LinkLogFile _logFile = null!;
 
     public Func<string,string,bool> Confirm { get; set; } = (_,_) => false;
+    /// <summary>시험을 시작하기 전에 묻는 창. 정하지 않으면 같은 내용을 글로 만들어 <see cref="Confirm"/>에 묻는다.</summary>
+    internal Func<StartQuestion,bool>? ConfirmStart { get; set; }
+    private bool AskStart(StartQuestion question)=>ConfirmStart?.Invoke(question)??Confirm(question.Title,question.Text);
     public IReadOnlyList<LinkRow> Links => _links;
     public string ConnectionSummary=>$"연결 {Links.Count(row=>row.State=="연결됨")}/{Links.Count(row=>row.State!="필요 없음")}";
     public LinkRow? SelectedLink { get => _selectedLink; set { _selectedLink=value; Notify(); } }
