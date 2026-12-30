@@ -19,6 +19,7 @@ internal sealed class WorkflowEditorWindow : Window
     private WorkflowDraftWorkspace _workspace;
     private readonly ComboBox _scenarios=new(){MinWidth=180},_modes=new(){MinWidth=140};
     private readonly ListBox _cards=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
+    private readonly WorkflowCanvas _canvas=new();
     private readonly StackPanel _fields=new();
     private readonly ListBox _problems=new(){MaxHeight=115};
     private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_path=new(){TextWrapping=TextWrapping.Wrap},_details=new(){TextWrapping=TextWrapping.Wrap};
@@ -45,8 +46,7 @@ internal sealed class WorkflowEditorWindow : Window
         Title="NexaTestBench · 워크플로우 편집기";Width=1180;Height=800;MinWidth=700;MinHeight=480;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;FontFamily=new FontFamily("Malgun Gothic");FontSize=13;
         UseLayoutRounding=true;SnapsToDevicePixels=true;
-        Resources["Surface"]=new SolidColorBrush(Color.FromRgb(241,244,248));Resources["Panel"]=Brushes.White;
-        Resources["Text"]=new SolidColorBrush(Color.FromRgb(22,36,58));Resources["Border"]=new SolidColorBrush(Color.FromRgb(204,213,224));Resources["Accent"]=new SolidColorBrush(Color.FromRgb(20,89,168));
+        BenchTheme.Apply(this,false);
         SetResourceReference(BackgroundProperty,"Surface");SetResourceReference(ForegroundProperty,"Text");
         _undo=Button("실행 취소 (Ctrl+Z)",()=>Undo(false));_redo=Button("다시 실행 (Ctrl+Y)",()=>Undo(true));
         _useSaved=Button("저장본 TestBench 열기",UseSaved);_useSaved.IsEnabled=false;
@@ -76,9 +76,11 @@ internal sealed class WorkflowEditorWindow : Window
         save.Children.Add(Button("다른 이름으로 저장",()=>Save(true)));save.Children.Add(_useSaved);save.Children.Add(Button("닫기",Close));footer.Children.Add(save);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var grid=new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=250});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(180),MinWidth=125});
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.15,GridUnitType.Star),MinWidth=330});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=200});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(380),MinWidth=330});
         var left=new DockPanel{Margin=new Thickness(0,0,3,0)};
         var head=Label("순서 / 단계 카드 · PLC, SECS, 기타 메시지");
         DockPanel.SetDock(head,Dock.Top);left.Children.Add(head);
@@ -88,6 +90,26 @@ internal sealed class WorkflowEditorWindow : Window
         left.Children.Add(_cards);grid.Children.Add(left);
         var splitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};splitter.SetResourceReference(BackgroundProperty,"Border");
         Grid.SetColumn(splitter,1);grid.Children.Add(splitter);
+        var canvasPanel=new DockPanel{Margin=new Thickness(4,0,4,0)};
+        var canvasToolbar=new WrapPanel();
+        canvasToolbar.Children.Add(Button("−",()=>_canvas.ZoomAround(_canvas.Zoom-.1)));
+        canvasToolbar.Children.Add(Button("+",()=>_canvas.ZoomAround(_canvas.Zoom+.1)));
+        canvasToolbar.Children.Add(Button("맞춤",()=>_canvas.FitToViewport(1.25)));
+        canvasToolbar.Children.Add(Label("위치 이동은 시각만 변경 · 위/아래로 순서 변경 · 모드 제외 단계는 연결 없음"));
+        DockPanel.SetDock(canvasToolbar,Dock.Top);canvasPanel.Children.Add(canvasToolbar);
+        _canvas.Zoom=.85;
+        var scroller=new ScrollViewer{Content=_canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        scroller.SizeChanged+=(_,_)=>_canvas.Viewport=new Size(Math.Max(0,scroller.ActualWidth),Math.Max(0,scroller.ActualHeight));
+        AutomationProperties.SetName(_canvas,"워크플로우 캔버스");
+        _canvas.SelectionChanged+=(_,id)=>
+        {
+            if(_refreshing)return;
+            if(id is not null&&_canvas.Model?.FindNode(id) is { } node)_cards.SelectedIndex=node.OriginalIndex;
+            SyncDraftCanvasSelection();
+        };
+        canvasPanel.Children.Add(scroller);Grid.SetColumn(canvasPanel,2);grid.Children.Add(canvasPanel);
+        var secondSplitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};
+        secondSplitter.SetResourceReference(BackgroundProperty,"Border");Grid.SetColumn(secondSplitter,3);grid.Children.Add(secondSplitter);
         var right=new DockPanel{Margin=new Thickness(10,0,0,0)};
         var editTop=new StackPanel();
         editTop.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.Bold,FontSize=17});
@@ -95,7 +117,7 @@ internal sealed class WorkflowEditorWindow : Window
         editTop.Children.Add(Button("편집 내용 적용",()=>ApplyInspector()));
         DockPanel.SetDock(editTop,Dock.Top);right.Children.Add(editTop);
         right.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=_fields});
-        Grid.SetColumn(right,2);grid.Children.Add(right);root.Children.Add(grid);Content=root;
+        Grid.SetColumn(right,4);grid.Children.Add(right);root.Children.Add(grid);Content=root;
         _cards.SelectionChanged+=(_,_)=>SelectCard();_scenarios.SelectionChanged+=(_,_)=>SelectScenario();_modes.SelectionChanged+=(_,_)=>SelectMode();
         _problems.MouseDoubleClick+=(_,_)=>JumpProblem();
         PreviewKeyDown+=Keys;
@@ -104,8 +126,8 @@ internal sealed class WorkflowEditorWindow : Window
 
     public void MatchTheme(Window owner)
     {
-        foreach(string key in new[]{"Surface","Panel","Text","Border","Accent"})
-            if(owner.TryFindResource(key) is Brush brush)Resources[key]=brush;
+        bool dark=owner.TryFindResource("Nx.Window") is SolidColorBrush brush&&brush.Color.R<80;
+        BenchTheme.Apply(this,dark);_canvas.Redraw();
     }
     private static TextBlock Label(string text)=>new(){Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,5,5,3)};
     private static Button Button(string text,Action action)
@@ -152,8 +174,8 @@ internal sealed class WorkflowEditorWindow : Window
     private void SelectCard()
     {
         if(_refreshing)return;
-        if(!ConfirmPending()){_refreshing=true;_cards.SelectedIndex=_index;_refreshing=false;return;}
-        _index=_cards.SelectedIndex;RenderInspector();
+        if(!ConfirmPending()){_refreshing=true;_cards.SelectedIndex=_index;_refreshing=false;SyncDraftCanvasSelection();return;}
+        _index=_cards.SelectedIndex;RenderInspector();SyncDraftCanvasSelection();
     }
     private void Refresh(int? index=null)
     {
@@ -163,11 +185,20 @@ internal sealed class WorkflowEditorWindow : Window
         {
             var cards=_workspace.Cards(_scenario,ModeId);
             foreach(var card in cards)_cards.Items.Add(Card(card,card.Index<cards.Count-1));
+            _canvas.Model=CanvasGraph.ForDraft(cards);
+            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"Profile validation error")));
             _index=Math.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
             _cards.ScrollIntoView(_cards.SelectedItem);
         }
-        else _index=-1;
-        _refreshing=false;RenderInspector();RefreshValidation();
+        else {_index=-1;_canvas.Model=CanvasGraph.ForDraft([]);}
+        _refreshing=false;SyncDraftCanvasSelection();RenderInspector();RefreshValidation();
+    }
+    private void SyncDraftCanvasSelection()
+    {
+        bool before=_refreshing;_refreshing=true;
+        _canvas.Select(_index>=0?"step:"+_index:null);
+        if(_index>=0&&_canvas.IsLoaded)_canvas.ScrollToNode("step:"+_index);
+        _refreshing=before;
     }
     private ListBoxItem Card(WorkflowCard card,bool next)
     {

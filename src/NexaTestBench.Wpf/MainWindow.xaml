@@ -12,29 +12,6 @@
         <SolidColorBrush x:Key="Text" Color="#16243A" />
         <SolidColorBrush x:Key="Border" Color="#CCD5E0" />
         <SolidColorBrush x:Key="Accent" Color="#1459A8" /><SolidColorBrush x:Key="Selection" Color="#1459A8"/>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource Panel}"/>
-            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
-            <Setter Property="Padding" Value="14,7" />
-            <Setter Property="Margin" Value="3" />
-            <Setter Property="MinHeight" Value="34" />
-            <Setter Property="Template">
-                <Setter.Value><ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter x:Name="Label" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Surface}"/><Setter TargetName="Label" Property="Opacity" Value=".55"/></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate></Setter.Value>
-            </Setter>
-            <Style.Triggers><MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="Primary"/><Condition Property="IsEnabled" Value="True"/></MultiTrigger.Conditions><Setter Property="Background" Value="{DynamicResource Selection}"/><Setter Property="Foreground" Value="White"/></MultiTrigger></Style.Triggers>
-        </Style>
-        <Style TargetType="ComboBox"><Setter Property="Padding" Value="6" /><Setter Property="Margin" Value="6,0" /></Style>
-        <Style TargetType="TextBox"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/></Style>
         <Style TargetType="ListBox"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/></Style>
 
         <Style TargetType="GridSplitter"><Setter Property="Background" Value="{DynamicResource Border}"/></Style>
@@ -76,7 +53,7 @@
             <Grid Margin="18,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <TextBlock Text="NexaTestBench" FontWeight="Bold" FontSize="23" VerticalAlignment="Center" />
-                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" MaxWidth="890">
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" MaxWidth="1170">
                     <Button Content="프로필 열기" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}"/>
                     <Button Content="프로필 편집" Click="EditProfile" IsEnabled="{Binding CanEditProfile}"/>
                     <Button Content="새 프로필" Click="NewProfile" IsEnabled="{Binding CanEditProfile}"/>
@@ -97,6 +74,31 @@
                 <TextBlock Text="{Binding Mode.Note}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="440"/>
             </WrapPanel>
         </Border>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="6">
+          <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=Tabs}" Value="1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+          <StackPanel>
+              <WrapPanel>
+                <Button Content="시험 시작" Click="StartRun" IsEnabled="{Binding CanStartButton}" Style="{DynamicResource Nx.PrimaryButton}" Margin="3"/>
+                <Button Content="반복 시험" Click="RepeatRun" IsEnabled="{Binding CanRepeatButton}"/>
+                <Button Content="이어서 시험" Click="SeriesRun" IsEnabled="{Binding CanStartRemaining}"/>
+                <Button Content="그룹 전체 시험" Click="GroupBatchRun" IsEnabled="{Binding CanStartGroupBatch}"/>
+                <Button Content="시험 중지" Click="StopRun" IsEnabled="{Binding IsRunning}" Style="{DynamicResource Nx.DangerButton}" Margin="3"/>
+                <Button Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}"/>
+                <TextBlock Text="{Binding RunStatus}" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="400" VerticalAlignment="Center"/>
+              </WrapPanel>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="연결 상세" Click="ShowLinkDetails"/>
+                <ItemsControl ItemsSource="{Binding Links}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate>
+                    <Border BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1" CornerRadius="4" Padding="5,3" Margin="3">
+                      <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,7,0"/><TextBlock Text="{Binding State}"/></StackPanel>
+                    </Border>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+          </StackPanel>
+        </Border>
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="8">
           <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=Tabs}" Value="1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
             <StackPanel>
@@ -112,39 +114,31 @@
                 <Button Content="PLC / SECS 통합 근거" Click="OpenUnifiedEvidence" IsEnabled="{Binding CanChangeSelection}" />
                 <Button Content="오프라인 리허설 (중단점)" Click="OpenPlanRehearsal" IsEnabled="{Binding CanChangeSelection}" ToolTip="실제 연결/송신/판정 없이 계획 단계만 리허설합니다."/>
               </WrapPanel>
-              <WrapPanel>
-                <Button Content="시험 시작" Click="StartRun" IsEnabled="{Binding CanStartButton}" Tag="Primary"/>
-                <Button Content="반복 시험" Click="RepeatRun" IsEnabled="{Binding CanRepeatButton}"/>
-                <Button Content="이어서 시험" Click="SeriesRun" IsEnabled="{Binding CanStartRemaining}"/>
-                <Button Content="그룹 전체 시험" Click="GroupBatchRun" IsEnabled="{Binding CanStartGroupBatch}"/>
-                <Button Content="시험 중지" Click="StopRun" IsEnabled="{Binding IsRunning}" Foreground="#C53030"/>
-                <Button Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}"/>
-                <TextBlock Text="{Binding RunStatus}" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="400" VerticalAlignment="Center"/>
-              </WrapPanel>
+
                 <WrapPanel><Button Content="배치 결과" Click="ShowBatchSummary" IsEnabled="{Binding HasBatchSummary}"/><TextBlock Text="{Binding BatchSummaryText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="7,0,0,0" MaxWidth="850"/></WrapPanel>
-              <TextBlock Text="주의: 시험 중지는 설비의 물리적 정지가 아닙니다." Foreground="#C16A13" Margin="4,0"/>
+              <TextBlock Text="주의: 시험 중지는 설비의 물리적 정지가 아닙니다." Foreground="{DynamicResource Nx.Warning}" Margin="4,0"/>
             </StackPanel>
         </Border>
-        <TextBlock DockPanel.Dock="Top" Foreground="#C16A13" TextWrapping="Wrap" Text="{Binding Notice}" Margin="12,0">
+        <TextBlock DockPanel.Dock="Top" Foreground="{DynamicResource Nx.Warning}" TextWrapping="Wrap" Text="{Binding Notice}" Margin="12,0">
           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Notice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
-        <TabControl x:Name="Tabs" Margin="12" SelectedIndex="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}">
+        <TabControl Style="{DynamicResource Nx.Tabs}" x:Name="Tabs" Margin="12" SelectedIndex="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}">
         <TabItem Header="연결"><local:LinkPage/></TabItem>
         <TabItem Header="시나리오">
         <Grid Margin="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" MinWidth="120"/>
+                <ColumnDefinition x:Name="ScenarioLeftColumn" Width="220" MinWidth="120"/>
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*" MinWidth="240"/>
                 <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="300" MinWidth="180"/>
+                <ColumnDefinition x:Name="ScenarioRightColumn" Width="300" MinWidth="180"/>
             </Grid.ColumnDefinitions>
             <Border Background="{DynamicResource Panel}" Padding="10">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,5">
                         <TextBlock FontWeight="Bold" Text="워크플로우 그룹" Margin="4,0,0,3"/>
                         <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding GroupFilter}" DisplayMemberPath="Display" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="워크플로우 그룹 필터"/>
-                        <TextBlock Text="{Binding SkipSummary}" TextWrapping="Wrap" Margin="4,3" ToolTip="{Binding SkippedIdsText}"/>
+                        <DockPanel><Button DockPanel.Dock="Right" Content="찾기" Click="FindScenario" IsEnabled="{Binding CanChangeSelection}"/><TextBox x:Name="ScenarioSearch" AutomationProperties.Name="Scenario search" KeyDown="ScenarioSearchKey" Margin="4,4" ToolTip="현재 그룹에서 찾기. 배치 범위는 변경하지 않습니다."/></DockPanel><TextBlock Text="{Binding SkipSummary}" TextWrapping="Wrap" Margin="4,3" ToolTip="{Binding SkippedIdsText}"/>
                         <Button Content="배치 제외 모두 해제" Click="ClearBatchSkips" IsEnabled="{Binding CanClearScenarioSkips}" ToolTip="프로파일 또는 실행 모드 변경 시 제외 설정도 해제됩니다."/>
                     </StackPanel>
                     <ListBox IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding VisibleScenarios}" SelectedItem="{Binding Scenario}" Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}"
@@ -169,25 +163,72 @@
             </Border>
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"/>
             <Grid Grid.Column="2" Background="{DynamicResource Panel}" Margin="4,0">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*"/><RowDefinition x:Name="WaveSplitterRow" Height="Auto"/><RowDefinition x:Name="WaveRow" Height="*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="WorkflowCanvasRow" Height="2*"/><RowDefinition x:Name="WaveSplitterRow" Height="Auto"/><RowDefinition x:Name="WaveRow" Height="*"/></Grid.RowDefinitions>
                 <StackPanel Margin="12,6">
                     <DockPanel><Button x:Name="FoldWaveButton" DockPanel.Dock="Right" Content="신호 차트 접기" Click="FoldWave"/><TextBlock Text="{Binding Scenario.Name}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"/></DockPanel>
                     <TextBlock Text="{Binding Scenario.Id}" /><TextBlock Text="{Binding GoalText}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                <TabControl Style="{DynamicResource Nx.Tabs}" Grid.Row="1" x:Name="ScenarioPresentation" SelectedIndex="0">
+                    <TabItem Header="워크플로우">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" Margin="2">
+                                <Button Content="−" Click="CanvasZoomOut" AutomationProperties.Name="Workflow zoom out"/>
+                                <Button Content="+" Click="CanvasZoomIn" AutomationProperties.Name="Workflow zoom in"/>
+                                <Button Content="맞춤" Click="CanvasFit" />
+                                <Button Content="워크플로우 편집" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}" />
+                                <TextBlock Text="선택한 프로필의 실행 순서 · 결과는 실제 기록만 표시" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </WrapPanel>
+                            <ScrollViewer x:Name="CanvasViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <local:WorkflowCanvas x:Name="ScenarioCanvas" IsHitTestVisible="{Binding CanChangeSelection}" AutomationProperties.Name="Workflow canvas" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="시퀀스">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                     <local:SequenceChart x:Name="ScenarioSequence" Plan="{Binding Plan}" Rows="{Binding Rows}" SelectedRow="{Binding SelectedRow,Mode=TwoWay}" IsHitTestVisible="{Binding CanChangeSelection}" MinWidth="370" AutomationProperties.Name="시나리오 순서 차트"/>
                 </ScrollViewer>
+                    </TabItem>
+                </TabControl>
                 <GridSplitter x:Name="WaveSplitter" Grid.Row="2" Height="5" HorizontalAlignment="Stretch"/>
-                <ScrollViewer x:Name="WaveViewport" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TabControl Grid.Row="3" x:Name="LowerPresentation" Style="{DynamicResource Nx.Tabs}">
+                  <TabItem x:Name="SignalTab" Header="PLC 신호">
+                <ScrollViewer x:Name="WaveViewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                     <local:SignalChart x:Name="ScenarioSignals" Plan="{Binding Plan}" Rows="{Binding Rows}" SelectedRow="{Binding SelectedRow}" MinWidth="370" MinHeight="120" AutomationProperties.Name="PLC 신호 타이밍 차트"/>
                 </ScrollViewer>
+                  </TabItem>
+                  <TabItem Header="통신 로그">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Top" Text="실제 연결 기록 · 검색은 연결 탭과 동일" Margin="6,1"/>
+                      <DataGrid ItemsSource="{Binding Log}" EnableRowVirtualization="True" AutomationProperties.Name="Workflow communication log">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="100"/>
+                          <DataGridTextColumn Header="연결" Binding="{Binding Who}" Width="110"/>
+                          <DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="350"/>
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </DockPanel>
+                  </TabItem>
+                  <TabItem Header="실행 결과">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Top" Text="실제 실행 기록 · 미기록 단계 결과는 공란" Margin="6,1"/>
+                      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow,Mode=OneWay}" EnableRowVirtualization="True" AutomationProperties.Name="Workflow actual results">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="50"/>
+                          <DataGridTextColumn Header="단계명" Binding="{Binding Description}" Width="210"/>
+                          <DataGridTextColumn Header="판정" Binding="{Binding VerdictText}" Width="105"/>
+                          <DataGridTextColumn Header="근거" Binding="{Binding Actual}" Width="300"/>
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </DockPanel>
+                  </TabItem>
+                </TabControl>
             </Grid>
             <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch"/>
             <Border Grid.Column="4" Background="{DynamicResource Panel}" Padding="12">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="선택 단계" FontWeight="Bold" FontSize="18" Margin="0,0,0,8"/>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10">
-                      <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding SelectedRow.Details}" TextWrapping="Wrap"/></ScrollViewer>
+                      <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding SelectedRow.Details}" TextWrapping="Wrap"/></ScrollViewer>
                       <TextBlock Text="{Binding SelectedRow.Step.Ask}" TextWrapping="Wrap" FontWeight="Bold" Margin="0,5"/>
                       <TextBox x:Name="AnswerNote" IsEnabled="{Binding IsAnswering}" AutomationProperties.Name="판정 메모" MinHeight="28"/>
                       <WrapPanel>

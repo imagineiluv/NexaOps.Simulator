@@ -31,7 +31,8 @@ public partial class MainWindow : Window
         _memory=WindowPrefs.Load(_memoryPath);
         model.RestoreChoices(_memory);
         DataContext = model;
-        if(_memory.Dark){_dark=true;ApplyTheme();}
+        _dark=_memory.Dark;ApplyTheme();
+        InitializeSharedCanvas();
         Tabs.SelectedIndex=Math.Clamp(_memory.Tab,0,3);
         Loaded+=(_,_)=>RestorePlace();
         StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
@@ -66,9 +67,8 @@ public partial class MainWindow : Window
         bool visible=available&&_waveOpen;
         FoldWaveButton.Visibility=available?Visibility.Visible:Visibility.Collapsed;
         FoldWaveButton.Content=visible?"신호 차트 접기":"신호 차트 펼치기";
-        WaveViewport.Visibility=WaveSplitter.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-        WaveRow.Height=visible?new GridLength(1,GridUnitType.Star):new GridLength(0);
-        WaveSplitterRow.Height=visible?GridLength.Auto:new GridLength(0);
+        SignalTab.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+        if(!visible&&LowerPresentation.SelectedIndex==0)LowerPresentation.SelectedIndex=1;
     }
 
     private void ExportWorkflow(object sender, RoutedEventArgs e)
@@ -132,8 +132,8 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        foreach (var (key, light, dark) in new[] { ("Surface","#F1F4F8","#142133"), ("Panel","#FFFFFF","#202D40"), ("Text","#16243A","#E5EDF6"), ("Border","#CCD5E0","#48586E"), ("Accent","#1459A8","#76BAFF"), ("Selection","#1459A8","#295F9A") })
-            Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_dark ? dark : light));
+        BenchTheme.Apply(this,_dark);
+        ScenarioCanvas.Redraw();
         InvalidateVisual();
         ScenarioSequence.InvalidateVisual();ScenarioSignals.InvalidateVisual();
     }
@@ -227,6 +227,7 @@ public partial class MainWindow : Window
     private void SavePlace()
     {
         Model.RememberChoices(_memory);
+        SaveCanvasLayout();
         _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.Maximized=WindowState==WindowState.Maximized;
         Rect area=WindowState==WindowState.Normal?new Rect(double.IsFinite(Left)?Left:0,double.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
         if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(double.IsFinite))_memory.Place=[area.X,area.Y,area.Width,area.Height];

@@ -2,10 +2,17 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><OutputType>WinExe</OutputType><ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
-    <AssemblyName>NexaTestBench.Wpf</AssemblyName>
+    <AssemblyName>NexaTestBench.Wpf</AssemblyName><DefineConstants>$(DefineConstants);TESTBENCH_CANVAS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" /><ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" /><ProjectReference Include="../NexaTestBench.Runs/NexaTestBench.Runs.csproj" /><ProjectReference Include="../NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
+        <Compile Include="../NexaEmulator.Desktop/Controls/WorkflowCanvas.cs" Link="Shared/WorkflowCanvas.cs" />
+    <Compile Include="../NexaEmulator.Core/Workflows/EdgeRoute.cs" Link="Shared/EdgeRoute.cs" />
+    <Page Include="../NexaOps.Common.Wpf/Themes/Light.xaml" Link="Themes/Light.xaml" />
+    <Page Include="../NexaOps.Common.Wpf/Themes/Dark.xaml" Link="Themes/Dark.xaml" />
+    <Page Include="../NexaOps.Common.Wpf/Themes/Controls.xaml" Link="Themes/Controls.xaml" />
+    <Compile Include="../NexaOps.Common.Wpf/AccessibleName.cs" Link="Shared/AccessibleName.cs" />
+    <Compile Include="../NexaOps.Common.Wpf/FieldError.cs" Link="Shared/FieldError.cs" />
     <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
