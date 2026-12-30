@@ -180,6 +180,7 @@
     </Compile>
     <Compile Include="Controls\EmulatorIcons.cs" />
     <Compile Include="Controls\WorkflowCanvas.cs" />
+    <Compile Include="OfflineTextEditorWindow.cs" />
     <Compile Include="Questions.cs" />
     <Compile Include="FolderPicker.cs" />
     <Compile Include="ViewModels\FieldWarning.cs" />

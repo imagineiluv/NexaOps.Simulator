@@ -42,6 +42,17 @@
 
     <!-- 열기·저장이 안 될 때 알린다(메시지 상자 대신). -->
     <nexa:NoticeBarWidget x:Name="NoticeBar" DockPanel.Dock="Top" Margin="20,12,20,0" />
+    <StackPanel x:Name="OfflineTools" DockPanel.Dock="Top" Margin="20,12,20,8" Visibility="Collapsed">
+      <TextBlock Text="오프라인 설정 편집 · PLC, 통신, 워크플로우 실행 없음" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <WrapPanel Margin="0,6,0,0">
+        <Button x:Name="OfflineYamlButton" Content="전체 YAML (로그/Remote 포함)" Click="OnOfflineYaml" Margin="0,0,8,6" />
+        <Button x:Name="OfflineMapButton" Content="MAP XML 편집" Click="OnOfflineMap" Margin="0,0,8,6" />
+        <Button x:Name="OfflineIoButton" Content="IOConfig JSON 편집" Click="OnOfflineIo" Margin="0,0,8,6" />
+        <Button x:Name="OfflineWorkflowButton" Content="워크플로우 파일 편집" Click="OnOfflineWorkflow" Margin="0,0,8,6" />
+        <Button x:Name="OfflineOtherButton" Content="메모리/기대/기타 설정 파일" Click="OnOfflineOther" Margin="0,0,8,6" />
+      </WrapPanel>
+      <TextBlock Text="그래프 배치와 원본 파일 편집은 가능하지만 실시간 태그, 통신, 실행, 고장 주입은 별도 실행 창에서만 사용합니다." TextWrapping="Wrap" />
+    </StackPanel>
 
     <!-- ───────── 아래 줄 ───────── -->
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource {x:Static nexa:ThemeKeys.Surface}}"
