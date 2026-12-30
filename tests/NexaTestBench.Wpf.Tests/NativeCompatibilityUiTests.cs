@@ -54,7 +54,10 @@ secs:
         Assert.True(panel.Result.HasUnrepresentedBehavior);
         Assert.Contains("127.0.0.1:57930",panel.Result.Summary);
         Assert.Contains("127.0.0.1:57931",panel.Result.Summary);
-        Assert.Contains("not",panel.Result.Summary,StringComparison.OrdinalIgnoreCase);
+        // 연결 설정만 본 결과라는 말이 빠지면 "호환됨"으로 읽힌다.
+        Assert.Contains("전체 동작이 같다는 보증 아님",panel.Result.Summary);
+        Assert.Contains("열거나 적용하지 않음",panel.Result.Summary);
+        Assert.Equal("연결 설정 사용 가능",Descendants(panel).OfType<NexaFramework.Design.Wpf.StatusBadgeWidget>().First().Text);
         Assert.Contains(panel.Result.Settings,row=>row.Path.EndsWith("mapFile")&&row.Status==NativeSettingStatus.ReferenceOnly);
         Assert.Contains(panel.Result.Settings,row=>row.Path.EndsWith("autoReply")&&row.Status==NativeSettingStatus.Unsupported);
         Assert.DoesNotContain("SECRET-DO-NOT-DISPLAY",panel.Result.ToString()+string.Join(" ",panel.Result.Settings));
@@ -91,6 +94,18 @@ secs:
         string display=report.Summary+string.Join(" ",report.Settings)+string.Join(" ",report.Diagnostics);
         Assert.DoesNotContain("SECRET-DO-NOT-DISPLAY",display);
         Assert.Contains(report.Diagnostics,row=>row.Code=="unknown-native-key");
+    }
+    [Fact]
+    public void Compatibility_texts_are_Korean_words_not_code_names()
+    {
+        foreach(var (device,secs) in new[]{("PLC1",Secs),("PLC1",Secs.Replace("mode: active","mode: passive").Replace("57931","0")),("nobody",Secs)})
+        {
+            var report=NativeCompatibilityReport.From(NativeSimulatorConfigInspector.Inspect(Plc,secs,device,"SECS1"));
+            string[] texts=[report.Summary,report.Verdict,..report.Settings.SelectMany(row=>new[]{row.StatusText,row.Detail,row.Origin}),..report.Diagnostics.SelectMany(row=>new[]{row.SeverityText,row.Message})];
+            Assert.All(texts.Where(text=>text!="YAML"),text=>Assert.Matches("[가-힣]",text));
+            Assert.All(texts,text=>Assert.DoesNotMatch("CanMapTransport|MappedTransport|ReferenceOnly|Unsupported|Blocker|parity|withheld|redacted|[a-z]{3,} [a-z]{3,} [a-z]{3,}",text));
+            Assert.All(report.Settings,row=>Assert.DoesNotMatch("withheld|redacted|not set|opened",row.Value));
+        }
     }
     private static void ReadYaml(SimulatorSettingsPage page,string host)
     {
