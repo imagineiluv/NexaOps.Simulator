@@ -9,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using NexaFramework.Design;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Wpf;
@@ -23,9 +25,9 @@ internal sealed class WorkflowEditorWindow : Window
     private readonly StackPanel _fields=new();
     private readonly ListBox _problems=new(){MaxHeight=115};
     private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_path=new(){TextWrapping=TextWrapping.Wrap},_details=new(){TextWrapping=TextWrapping.Wrap};
-    private readonly CheckBox _keepSlots=new(){Content="이동 시 시간 위치 유지",IsChecked=true,VerticalAlignment=VerticalAlignment.Center};
+    private readonly CheckBox _keepSlots=new(){Content="이동 시 시간 위치 유지",IsChecked=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,6,0)};
     private readonly ComboBox _template=new(){ItemsSource=new[]{"Manual","Message","PLC","Wait"},SelectedIndex=0,MinWidth=100};
-    private readonly Button _undo,_redo,_useSaved,_import;
+    private readonly ButtonWidget _undo,_redo,_useSaved,_import;
     private readonly Dictionary<string,(string Before,Func<string> Read,bool Json,bool Required)> _inputs=new(StringComparer.Ordinal);
     private bool _refreshing,_allowClose,_imported;
     private int _scenario,_index=-1;
@@ -49,9 +51,9 @@ internal sealed class WorkflowEditorWindow : Window
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         BenchTheme.Apply(this,false);
         SetResourceReference(BackgroundProperty,"Surface");SetResourceReference(ForegroundProperty,"Text");
-        _undo=Button("실행 취소 (Ctrl+Z)",()=>Undo(false));_redo=Button("다시 실행 (Ctrl+Y)",()=>Undo(true));
-        _useSaved=Button("저장본 TestBench 열기",UseSaved);_useSaved.IsEnabled=false;
-        _import=Button("Native workflow 가져오기",Import);_import.Visibility=Visibility.Collapsed;
+        _undo=Tool("실행 취소",BenchIcons.Undo,()=>Undo(false),"실행 취소 (Ctrl+Z)");_redo=Tool("다시 실행",BenchIcons.Redo,()=>Undo(true),"다시 실행 (Ctrl+Y)");
+        _useSaved=Act("저장본 열기",Icons.FolderOpen,UseSaved,"마지막으로 저장한 프로필을 TestBench에서 열기");_useSaved.IsEnabled=false;
+        _import=Act("PLC / SECS 원본 가져오기",Icons.FolderOpen,Import);_import.Visibility=Visibility.Collapsed;
         var root=new DockPanel();root.SetResourceReference(BackgroundProperty,"Surface");
         var title=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)};
         title.Children.Add(new TextBlock{Text="워크플로우 편집기",FontSize=15,FontWeight=FontWeights.SemiBold});
@@ -60,25 +62,28 @@ internal sealed class WorkflowEditorWindow : Window
         title.Children.Add(_path);
         var selectors=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         _scenarios.MaxWidth=215;_modes.MaxWidth=175;
-        selectors.Children.Add(_scenarios);selectors.Children.Add(_modes);
-        selectors.Children.Add(Button("시나리오 그룹 편집",EditGroup));selectors.Children.Add(_import);
+        selectors.Children.Add(_scenarios);selectors.Children.Add(Tool("시나리오 그룹 편집",Icons.Edit,EditGroup));
+        selectors.Children.Add(_modes);selectors.Children.Add(_import);
         var headerGrid=new DockPanel();DockPanel.SetDock(selectors,Dock.Right);headerGrid.Children.Add(selectors);headerGrid.Children.Add(title);
         var header=new Border{Child=headerGrid};header.SetResourceReference(StyleProperty,"Nx.HeaderBar");
         DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
-        var toolbar=new WrapPanel{Margin=new Thickness(8,3,8,3)};
-        toolbar.Children.Add(_template);toolbar.Children.Add(Button("단계 추가",Add));toolbar.Children.Add(Button("삭제",Remove));
-        toolbar.Children.Add(Button("↑ 이동 (Ctrl+↑)",()=>Move(-1)));toolbar.Children.Add(Button("↓ 이동 (Ctrl+↓)",()=>Move(1)));
-        toolbar.Children.Add(_keepSlots);toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);
-        toolbar.Children.Add(Button("오프라인 리허설",RehearseDraft));
-        var tools=new Border{Child=toolbar,BorderThickness=new Thickness(0,0,0,1)};
+        var toolbar=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+        toolbar.Children.Add(_template);toolbar.Children.Add(Act("단계 추가",Icons.Add,Add,"고른 단계 뒤에 추가"));toolbar.Children.Add(Divider());
+        toolbar.Children.Add(Tool("위로 이동",BenchIcons.Up,()=>Move(-1),"위로 이동 (Ctrl+↑)"));toolbar.Children.Add(Tool("아래로 이동",BenchIcons.Down,()=>Move(1),"아래로 이동 (Ctrl+↓)"));
+        toolbar.Children.Add(Tool("단계 삭제",Icons.Delete,Remove));
+        toolbar.Children.Add(_keepSlots);toolbar.Children.Add(Divider());toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);toolbar.Children.Add(Divider());
+        var rehearse=Act("오프라인 리허설",Icons.Play,RehearseDraft,"설비 연결 없이 초안의 단계 순서 확인");rehearse.FillMode=WidgetFillMode.Flat;toolbar.Children.Add(rehearse);
+        var canvasTools=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        var toolRow=new DockPanel{Margin=new Thickness(8,3,8,3)};DockPanel.SetDock(canvasTools,Dock.Right);toolRow.Children.Add(canvasTools);toolRow.Children.Add(toolbar);
+        var tools=new Border{Child=toolRow,BorderThickness=new Thickness(0,0,0,1)};
         tools.SetResourceReference(BackgroundProperty,"Nx.Surface");tools.SetResourceReference(BorderBrushProperty,"Nx.Border");
         DockPanel.SetDock(tools,Dock.Top);root.Children.Add(tools);
         var footer=new StackPanel();
         _notice.Margin=new Thickness(12,2,12,2);_notice.SetResourceReference(ForegroundProperty,"Nx.Warning");
         footer.Children.Add(_notice);footer.Children.Add(_problems);
         var save=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(8,3,8,3)};
-        save.Children.Add(Button("검증",RefreshValidation));var saveButton=Button("저장 (Ctrl+S)",()=>Save(false));saveButton.SetResourceReference(StyleProperty,"Nx.PrimaryButton");save.Children.Add(saveButton);
-        save.Children.Add(Button("다른 이름으로 저장",()=>Save(true)));save.Children.Add(_useSaved);save.Children.Add(Button("닫기",Close));
+        save.Children.Add(Act("닫기",null,Close));save.Children.Add(_useSaved);save.Children.Add(Act("검증",BenchIcons.Checklist,RefreshValidation));
+        save.Children.Add(Act("다른 이름으로 저장",null,()=>Save(true)));save.Children.Add(Act("저장",Icons.Save,()=>Save(false),"저장 (Ctrl+S)",ButtonVariant.Primary));
         var footerBar=new Border{Child=save,BorderThickness=new Thickness(0,1,0,0)};
         footerBar.SetResourceReference(BackgroundProperty,"Nx.Surface");footerBar.SetResourceReference(BorderBrushProperty,"Nx.Border");footer.Children.Add(footerBar);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
@@ -101,15 +106,13 @@ internal sealed class WorkflowEditorWindow : Window
         _canvas.Zoom=.85;
         var scroller=new ScrollViewer{Content=_canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         canvasPanel.Children.Add(scroller);
-        var canvasToolbar=new StackPanel{Orientation=Orientation.Horizontal};
-        var minus=Button("−",()=>_canvas.ZoomAround(_canvas.Zoom-.1));minus.ToolTip="축소";minus.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(minus);
-        var zoomText=new TextBlock{Text="85%",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,4,0),FontSize=11};
-        _canvas.ZoomChanged+=(_,_)=>zoomText.Text=$"{_canvas.Zoom:P0}";canvasToolbar.Children.Add(zoomText);
-        var plus=Button("+",()=>_canvas.ZoomAround(_canvas.Zoom+.1));plus.ToolTip="확대";plus.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(plus);
-        var fit=Button("화면 맞춤",()=>_canvas.FitToViewport(1.25));fit.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(fit);
-        var reset=Button("자동 배치",ResetDraftCanvasLayout);reset.ToolTip="시각 배치만 초기화";reset.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(reset);
-        var floating=new Border{Child=canvasToolbar,Padding=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,16)};
-        floating.SetResourceReference(StyleProperty,"Nx.Card");canvasPanel.Children.Add(floating);
+        // 확대 단추는 캔버스 위에 띄우지 않고 도구 줄에 둔다. 띄우면 아래쪽 단계 카드를 가린다.
+        canvasTools.Children.Add(Tool("작게",BenchIcons.ZoomOut,()=>_canvas.ZoomAround(_canvas.Zoom-.1)));
+        var zoomText=new TextBlock{Text="85%",Width=40,TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,FontSize=11};
+        _canvas.ZoomChanged+=(_,_)=>zoomText.Text=$"{_canvas.Zoom:P0}";canvasTools.Children.Add(zoomText);
+        canvasTools.Children.Add(Tool("크게",BenchIcons.ZoomIn,()=>_canvas.ZoomAround(_canvas.Zoom+.1)));
+        canvasTools.Children.Add(Tool("화면 맞춤",BenchIcons.Fit,()=>_canvas.FitToViewport(1.25),"화면 맞춤: 단계가 모두 보이게"));
+        canvasTools.Children.Add(Tool("자동 배치",BenchIcons.Layout,ResetDraftCanvasLayout,"자동 배치: 보이는 위치만 초기화. 순서와 실행에는 영향 없음"));
         scroller.SizeChanged+=(_,_)=>MainWindow.UpdateCanvasViewport(scroller,_canvas);
         scroller.ScrollChanged+=(_,e)=>{if(e.ViewportWidthChange!=0||e.ViewportHeightChange!=0)MainWindow.UpdateCanvasViewport(scroller,_canvas);};
         AutomationProperties.SetName(_canvas,"워크플로우 캔버스");
@@ -124,9 +127,11 @@ internal sealed class WorkflowEditorWindow : Window
         secondSplitter.SetResourceReference(StyleProperty,"Nx.ColumnSplitter");Grid.SetColumn(secondSplitter,3);grid.Children.Add(secondSplitter);
         var right=new DockPanel{Margin=new Thickness(10,8,10,8)};
         var editTop=new StackPanel();
-        editTop.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.SemiBold,FontSize=14});
+        var apply=Act("적용",Icons.Check,()=>ApplyInspector(),"편집 내용을 초안에 적용");AutomationProperties.SetName(apply,"편집 내용 적용");
+        var editTitle=new DockPanel();DockPanel.SetDock(apply,Dock.Right);editTitle.Children.Add(apply);
+        editTitle.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.SemiBold,FontSize=14,VerticalAlignment=VerticalAlignment.Center});
+        editTop.Children.Add(editTitle);
         editTop.Children.Add(_details);
-        editTop.Children.Add(Button("편집 내용 적용",()=>ApplyInspector()));
         DockPanel.SetDock(editTop,Dock.Top);right.Children.Add(editTop);
         right.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=_fields});
         var propertyPanel=new Border{Child=right,BorderThickness=new Thickness(1,0,0,0)};propertyPanel.SetResourceReference(BackgroundProperty,"Nx.Surface");propertyPanel.SetResourceReference(BorderBrushProperty,"Nx.Border");Grid.SetColumn(propertyPanel,4);grid.Children.Add(propertyPanel);root.Children.Add(grid);Content=root;
@@ -142,10 +147,19 @@ internal sealed class WorkflowEditorWindow : Window
         BenchTheme.Apply(this,dark);_canvas.Redraw();
     }
     private static TextBlock Label(string text)=>new(){Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5,5,5,3)};
-    private static Button Button(string text,Action action)
+    private static ButtonWidget Act(string text,Geometry? icon,Action run,string? tip=null,ButtonVariant variant=ButtonVariant.Secondary)
     {
-        var button=new Button{Content=text,Padding=new Thickness(10,5,10,5),Margin=new Thickness(3),MinHeight=32};
-        AutomationProperties.SetName(button,text);button.Click+=(_,_)=>action();return button;
+        var button=BenchDialogs.Button(text,icon,run,variant);button.Margin=new Thickness(3);button.ToolTip=tip;
+        AutomationProperties.SetName(button,text);return button;
+    }
+    private static ButtonWidget Tool(string name,Geometry icon,Action run,string? tip=null)
+    {
+        var button=BenchDialogs.IconButton(name,icon,run);button.Margin=new Thickness(0);if(tip is not null)button.ToolTip=tip;
+        return button;
+    }
+    private static Border Divider()
+    {
+        var line=new Border{Width=1,Height=20,Margin=new Thickness(6,0,6,0)};line.SetResourceReference(BackgroundProperty,"Nx.Border");return line;
     }
     private string? ModeId=>_modes.SelectedItem is Choice selected?selected.Id:null;
     private sealed record Choice(string Id,string Name){public override string ToString()=>$"{Id} · {Name}";}
@@ -381,12 +395,12 @@ internal sealed class WorkflowEditorWindow : Window
         panel.Children.Add(rename);
         var status=Label("");panel.Children.Add(status);
         var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        actions.Children.Add(Button("적용",()=>
+        actions.Children.Add(Act("적용",null,()=>
         {
             if(input.Text.Length>128||input.Text.Any(char.IsControl)){status.Text="그룹 이름은 128자 이하이고 제어 문자를 포함할 수 없습니다.";return;}
             dialog.DialogResult=true;
         }));
-        actions.Children.Add(Button("취소",()=>dialog.DialogResult=false));panel.Children.Add(actions);dialog.Content=panel;
+        actions.Children.Add(Act("취소",null,()=>dialog.DialogResult=false));panel.Children.Add(actions);dialog.Content=panel;
         if(dialog.ShowDialog()!=true)return;
         string? next=ScenarioGroupChoice.Normalize(input.Text);
         if(rename.IsChecked==true&&previous is not null)

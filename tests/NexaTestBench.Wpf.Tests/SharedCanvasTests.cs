@@ -50,13 +50,13 @@ public sealed class SharedCanvasTests
         var inspector=Descendants((DependencyObject)editor.Content).OfType<TextBox>().Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="표시명");
         inspector.Text="Canvas authoritative edit";
         var buttons=Descendants((DependencyObject)editor.Content).OfType<Button>().ToArray();
-        buttons.Single(b=>Equals(b.Content,"편집 내용 적용")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        buttons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="편집 내용 적용").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal("Canvas authoritative edit",(string?)workspace.Draft.StepsOf(1)[2]["label"]);
         Assert.Contains("Canvas authoritative edit",canvas.Model.Nodes[2].Label);
-        buttons.Single(b=>Equals(b.Content,"실행 취소 (Ctrl+Z)")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        buttons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="실행 취소").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.False(workspace.Draft.IsChanged);
         Assert.DoesNotContain("Canvas authoritative edit",canvas.Model.Nodes[2].Label);
-        buttons.Single(b=>Equals(b.Content,"다시 실행 (Ctrl+Y)")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        buttons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="다시 실행").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Contains("Canvas authoritative edit",canvas.Model.Nodes[2].Label);
         string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
         try{string path=Path.Combine(folder,"copy.json");Assert.Null(workspace.Save(path));Assert.Equal("Canvas authoritative edit",ProfileFile.Open(path).Profile!.Scenarios[1].Steps[2].Label);Capture((FrameworkElement)editor.Content,"editor-light",1180,800);var owner=new Window();BenchTheme.Apply(owner,true);editor.MatchTheme(owner);Capture((FrameworkElement)editor.Content,"editor-dark",1180,800);owner.Close();editor.Close();}finally{Directory.Delete(folder,true);}

@@ -123,7 +123,7 @@ public sealed class EmulatorShellTests
         var input=all.OfType<TextBox>().Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="표시명");
         string draft=workspace.Draft.Written;
         input.Text="pending property";
-        all.OfType<Button>().Single(x=>Equals(x.Content,"자동 배치")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        all.OfType<Button>().Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="자동 배치").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal("pending property",input.Text);Assert.Equal(draft,workspace.Draft.Written);
         input.Text=ProfileDraft.TextOf(workspace.Draft.StepsOf(1)[0],"label")??"";
         editor.Close();
