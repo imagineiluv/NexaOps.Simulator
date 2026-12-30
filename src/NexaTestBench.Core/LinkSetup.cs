@@ -153,7 +153,7 @@ public sealed partial class LinkSetup
         if (Role == LinkRole.None) return [];
         var problems = new List<LinkProblem>();
         if (Profile.FlowLocalOnly && Host != ThisComputer)
-            problems.Add(new(HostField, "FLOW draft connections are restricted to literal IPv4 loopback."));
+            problems.Add(new(HostField, "분기 / 반복 초안은 이 PC(127.0.0.1)에만 연결할 수 있습니다."));
         if (!IsHost(Host)) problems.Add(new(HostField, "주소를 확인하세요. 예: 192.0.2.20"));
         if (PortNumber is not int port) problems.Add(new(PortField, "1에서 65535 사이로 적으세요."));
         else if (Role == LinkRole.Listen && all.FirstOrDefault(other => other != this && other.Role == LinkRole.Listen && other.PortNumber == port) is { } twin)

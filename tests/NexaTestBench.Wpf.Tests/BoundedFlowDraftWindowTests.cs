@@ -72,7 +72,16 @@ public sealed class BoundedFlowDraftWindowTests
         Assert.Null(window.AcceptedPreview);
         Assert.Equal(5, window.OccurrenceGrid.Items.Count);
         Assert.Contains("미선택 1개", window.DiagnosticBox.Text);
-        Assert.Contains(window.OccurrenceGrid.Items.OfType<BoundedFlowOutputRow>(), row => row is { State: "미선택", OutputIndex: null });
+        Assert.Contains(window.OccurrenceGrid.Items.OfType<BoundedFlowOutputRow>(), row => row is { State: "미선택", OutputIndex: null, OutputNumber: "없음" });
+        // 두 표가 같은 단계를 같은 번호와 이름으로 부른다.
+        var source = window.SourceGrid.Items.OfType<BoundedFlowSourceRow>().ToDictionary(row => row.Number, row => row.Label);
+        Assert.All(window.OccurrenceGrid.Items.OfType<BoundedFlowOutputRow>(), row => Assert.Equal(source[row.SourceNumber], row.Label));
+        Assert.Equal(["1번", "2번", "3번", "4번"], window.OccurrenceGrid.Items.OfType<BoundedFlowOutputRow>().Where(row => row.OutputIndex is not null).OrderBy(row => row.OutputIndex).Select(row => row.OutputNumber));
+        string[] shown = [.. window.OperationList.Items.OfType<BoundedFlowOperation>().Select(item => item.Description), .. window.SourceGrid.Items.OfType<BoundedFlowSourceRow>().Select(row => row.Choice),
+            .. window.SourceGrid.Columns.Concat(window.OccurrenceGrid.Columns).Select(column => (string)column.Header), .. window.ConfigurationTabs.Items.OfType<TabItem>().Select(tab => (string)tab.Header), window.DiagnosticBox.Text];
+        Assert.All(shown, text => Assert.DoesNotMatch("index|then|else|mode|SHA|FLOW", text));
+        Assert.Contains("반복: 1번 단계를 3회", shown);
+        Assert.Contains("분기: 시험 방식 yes에서 2번, 다른 시험 방식에서 3번", shown);
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         var size = new Size(1000, 700);
         content.Measure(size);

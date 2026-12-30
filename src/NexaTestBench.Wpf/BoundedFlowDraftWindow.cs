@@ -48,7 +48,7 @@ internal sealed class BoundedFlowDraftWindow : Window
         var root = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
         header.Children.Add(BenchDialogs.Heading(_review.SourceTitle));
-        header.Children.Add(BenchDialogs.Muted("검토용 초안. 분기는 시험 방식 ID로만 결정. PLC/SECS 실행 조건, 재시도, 안전과 시간 기준은 바꾸지 않음"));
+        header.Children.Add(BenchDialogs.Muted("검토용 초안. 분기는 시험 방식으로만 결정. PLC/SECS 실행 조건, 재시도, 안전과 시간 기준은 바꾸지 않음"));
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
 
         var cancel = BenchDialogs.Button("취소"); cancel.IsCancel = true;
@@ -64,7 +64,6 @@ internal sealed class BoundedFlowDraftWindow : Window
         var sourceTitle = BenchDialogs.Heading("원본 단계 (바뀌지 않음)");
         DockPanel.SetDock(sourceTitle, Dock.Top); source.Children.Add(sourceTitle);
         AddColumn(SourceGrid, "번호", nameof(BoundedFlowSourceRow.Number), 54);
-        AddColumn(SourceGrid, "index", nameof(BoundedFlowSourceRow.Index), 62);
         AddColumn(SourceGrid, "단계", nameof(BoundedFlowSourceRow.Label), 1, star: true);
         AddColumn(SourceGrid, "종류", nameof(BoundedFlowSourceRow.Kind), 84);
         AddColumn(SourceGrid, "표시", nameof(BoundedFlowSourceRow.Visibility), 58);
@@ -86,19 +85,21 @@ internal sealed class BoundedFlowDraftWindow : Window
         ConditionMode.SelectedIndex = _review.Modes.Count == 0 ? -1 : 0;
 
         var repeat = Form();
-        Row(repeat, "원본 시작 단계", RepeatStart);
-        Row(repeat, "연속 원본 단계 수", RepeatCount);
+        Row(repeat, "시작 단계", RepeatStart);
+        Row(repeat, "단계 수 (시작 포함)", RepeatCount);
         Row(repeat, "반복 횟수", RepeatTimes);
         Row(repeat, " ", AddRepeatButton);
         configuration.Items.Add(new TabItem { Header = "반복", Content = repeat });
 
         var branch = Form();
-        Row(branch, "원본 시작 단계", BranchStart);
-        Row(branch, "then 연속 단계 수", ThenCount);
-        Row(branch, "else 연속 단계 수", ElseCount);
-        Row(branch, "시험 방식 ID", ConditionMode);
+        Row(branch, "시험 방식", ConditionMode);
+        Row(branch, "시작 단계", BranchStart);
+        Row(branch, "이 방식의 단계 수", ThenCount);
+        Row(branch, "다른 방식의 단계 수", ElseCount);
+        ThenCount.ToolTip = "시작 단계부터, 고른 시험 방식에서만 실행할 단계 수";
+        ElseCount.ToolTip = "바로 뒤에 이어지는, 다른 시험 방식에서만 실행할 단계 수";
         Row(branch, " ", AddBranchButton);
-        configuration.Items.Add(new TabItem { Header = "분기 (then / else)", Content = branch });
+        configuration.Items.Add(new TabItem { Header = "분기", Content = branch });
         DockPanel.SetDock(configuration, Dock.Top); right.Children.Add(configuration);
 
         var list = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
@@ -116,13 +117,13 @@ internal sealed class BoundedFlowDraftWindow : Window
         DockPanel.SetDock(diagnostic, Dock.Top); right.Children.Add(diagnostic);
 
         var preview = new DockPanel();
-        var previewTitle = BenchDialogs.Heading("펼친 단계 (index는 0부터)");
+        var previewTitle = BenchDialogs.Heading("펼친 단계");
         DockPanel.SetDock(previewTitle, Dock.Top); preview.Children.Add(previewTitle);
-        AddColumn(OccurrenceGrid, "원본", nameof(BoundedFlowOutputRow.SourceIndex), 56);
+        AddColumn(OccurrenceGrid, "원본", nameof(BoundedFlowOutputRow.SourceNumber), 56);
+        AddColumn(OccurrenceGrid, "단계", nameof(BoundedFlowOutputRow.Label), 1, star: true);
         AddColumn(OccurrenceGrid, "회차", nameof(BoundedFlowOutputRow.Occurrence), 56);
-        AddColumn(OccurrenceGrid, "출력", nameof(BoundedFlowOutputRow.OutputIndex), 56);
+        AddColumn(OccurrenceGrid, "초안 순서", nameof(BoundedFlowOutputRow.OutputNumber), 84);
         AddColumn(OccurrenceGrid, "상태", nameof(BoundedFlowOutputRow.State), 72);
-        AddColumn(OccurrenceGrid, "발생 ID", nameof(BoundedFlowOutputRow.OccurrenceId), 1, star: true);
         preview.Children.Add(OccurrenceGrid); right.Children.Add(preview);
         root.Children.Add(body); Content = root;
 
@@ -156,7 +157,7 @@ internal sealed class BoundedFlowDraftWindow : Window
                 !CountOf(ThenCount, out int thenCount) || !CountOf(ElseCount, out int elseCount) ||
                 ConditionMode.SelectedItem is not BoundedFlowMode mode)
             {
-                Invalidate("시작 단계, 1 이상의 then/else 단계 수, 시험 방식 ID 필요");
+                Invalidate("시작 단계, 두 묶음에 1 이상의 단계 수, 시험 방식 필요");
                 return;
             }
             if (!_review.AddBranch(row.Index, thenCount, elseCount, mode.Id))
@@ -175,11 +176,11 @@ internal sealed class BoundedFlowDraftWindow : Window
             var result = _review.Preview();
             DraftJson = null; AcceptedPreview = null;
             AcceptButton.IsEnabled = result.IsSuccess && result.RequiresReview;
-            OccurrenceGrid.ItemsSource = result.Occurrences.Select(BoundedFlowOutputRow.Of).ToArray();
+            OccurrenceGrid.ItemsSource = result.Occurrences.Select(row => BoundedFlowOutputRow.Of(row, _review.SourceRows)).ToArray();
             DiagnosticBox.Text = result.IsSuccess
                 ? $"검증됨 · 선택 {result.Occurrences.Count(row => row.Disposition == ScenarioFlowDisposition.Selected)}개 · 미선택 {result.Occurrences.Count(row => row.Disposition == ScenarioFlowDisposition.NotSelected)}개 · 숨김 {result.Occurrences.Count(row => row.Disposition == ScenarioFlowDisposition.NotVisible)}개\n" +
                     "미선택과 숨김 단계는 실행이나 합격으로 세지 않음. 초안을 열어도 자동 실행 없음\n" +
-                    "원본 SHA-256: " + result.SourceRevision
+                    "원본 확인값: " + result.SourceRevision[..12]
                 : string.Join("\n", result.Diagnostics);
         };
         AcceptButton.Click += (_, _) =>

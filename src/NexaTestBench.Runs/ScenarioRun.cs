@@ -162,7 +162,7 @@ public sealed partial class ScenarioRun
         ScenarioWorkflow workflow = ScenarioWorkflowCompiler.Compile(Plan);
         if (Plan.Profile.FlowLocalOnly && (_items.Count != Plan.Links.Count || _items.Any(item =>
             item.Setup.Host != LinkSetup.ThisComputer || (item.Status.IsOpen && item.OpenedAddress != item.Setup.Address))))
-            throw new InvalidOperationException("FLOW draft execution requires literal loopback links and unchanged actual opened endpoints.");
+            throw new InvalidOperationException("분기 / 반복 초안은 이 PC(127.0.0.1)의 연결로만, 연결한 주소가 바뀌지 않았을 때만 실행할 수 있습니다.");
         if (Plan.Visible.Any(index => Plan.Scenario.Steps[index].Skip) && !SkipLinksAreSafe())
             throw new InvalidOperationException("SKIP이 있는 시나리오는 시작하기 전에 모든 연결이 127.0.0.1에 연결되어 있어야 합니다.");
         string name = $"{Plan.Scenario.Id} {Plan.Scenario.Name}";

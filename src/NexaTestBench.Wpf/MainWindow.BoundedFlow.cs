@@ -15,14 +15,14 @@ internal static class BoundedFlowSave
     internal static string? Save(ScenarioFlowDraftResult accepted, string sourcePath, string destination, string bundledFolder)
     {
         if (!accepted.IsSuccess || !accepted.RequiresReview || accepted.DraftJson is not string draft)
-            return "검증 및 확인된 FLOW 초안이 필요합니다.";
+            return "검증하고 확인한 분기 / 반복 초안이 필요합니다.";
         string current = CurrentSource(sourcePath);
         if (current.Length == 0 || !StringComparer.Ordinal.Equals(
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(current))).ToLowerInvariant(), accepted.SourceRevision))
             return "원본이 변경되었거나 읽을 수 없습니다. 다시 미리보기 하세요.";
         if (ProfileFile.Read(draft).Profile is not { FlowLocalOnly:true } generated ||
             generated.FlowSourceRevision != accepted.SourceRevision)
-            return "생성 프로필의 검증 또는 원본 리비전이 일치하지 않습니다.";
+            return "만든 프로필의 형식이 잘못되었거나 원본과 맞지 않습니다.";
         // Never replace an existing file (including the original). Workspace checks path and
         // atomically creates a new file, checking again before commit.
         return new WorkflowDraftWorkspace(null, draft, bundledFolder).Save(destination, replaceExisting:false);
@@ -50,7 +50,7 @@ public partial class MainWindow
             if (BoundedFlowSave.Save(accepted, source.Path, save.FileName, Model.ProfileFolder) is string error)
             { Model.ShowNotice(error); return; }
             if (Model.Open(save.FileName))
-                Model.ShowNotice("검증된 FLOW 초안을 따로 저장했습니다. 단계와 연결을 확인한 뒤 새 시험을 시작하세요.");
+                Model.ShowNotice("검증한 분기 / 반복 초안을 따로 저장했습니다. 단계와 연결을 확인한 뒤 새 시험을 시작하세요.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         { Model.ShowNotice(error.Message); }

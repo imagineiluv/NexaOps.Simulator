@@ -50,7 +50,7 @@ public static class ScenarioFlowDraftCompiler
         Scenario? scenario = mode is null ? null : profile.ScenariosOf(mode).SingleOrDefault(item => item.Id == request.ScenarioId);
         if (mode is null || scenario is null) return Refuse("시험 방식이나 시나리오가 원본 프로필과 다름");
         if (mode.RawCaution?.ValueKind != JsonValueKind.False || scenario.Fresh || scenario.Replay || profile.SafetyOn.Count != 0)
-            return Refuse("주의 확인(caution), 연결 초기화(fresh), 로그 재생, 안전 연동이 있는 시나리오는 분기와 반복 불가");
+            return Refuse("주의 확인, 시작할 때 새로 연결, 로그 재생, 안전 연동이 있는 시나리오는 분기와 반복 불가");
         var plan = new ScenarioPlan(profile, mode, scenario);
         if (scenario.Steps.Count > MaximumSteps) return Refuse($"원본 단계 수 제한({MaximumSteps}개) 초과");
         if (LinkSetup.For(profile, mode).Any(link => link.Role != LinkRole.None && link.Host != LinkSetup.ThisComputer))
@@ -69,7 +69,7 @@ public static class ScenarioFlowDraftCompiler
             if (branch is null || branch.ThenCount < 1 || branch.ElseCount < 1 ||
                 (long)branch.ThenCount + branch.ElseCount > MaximumSteps ||
                 !profile.Modes.Any(item => item.Id == branch.ModeEquals))
-                return Refuse("then과 else 단계 각각 1개 이상, 프로필에 있는 시험 방식 ID 필요");
+                return Refuse("분기의 두 묶음에 단계가 각각 1개 이상, 프로필에 있는 시험 방식 필요");
             operations.Add(new(branch.StartIndex, branch.ThenCount + branch.ElseCount, 1, branch));
         }
         operations.Sort((a, b) => a.Start.CompareTo(b.Start));
@@ -126,7 +126,7 @@ public static class ScenarioFlowDraftCompiler
         JsonArray sourceSteps = sourceScenario["steps"]!.AsArray();
         JsonObject selectedScenario = (JsonObject)sourceScenario.DeepClone();
         selectedScenario.Remove("modes");
-        selectedScenario["name"] = scenario.Name + " [FLOW selected path: " + mode.Id + "]";
+        selectedScenario["name"] = $"{scenario.Name} (분기 / 반복 초안, 시험 방식 {mode.Id})";
         Normalize(selectedScenario, mode.Id);
         var expanded = new JsonArray();
         var occurrences = new List<ScenarioFlowOccurrence>();
@@ -139,7 +139,7 @@ public static class ScenarioFlowDraftCompiler
             if (scenario.Steps[source].Since is double since)
             {
                 if (!unique.TryGetValue((int)since, out int[]? anchors) || anchors.Length != 1)
-                    return Refuse("since 기준 단계가 없거나 반복됨");
+                    return Refuse("시간 기준이 되는 단계가 없거나 반복됨");
                 step["since"] = anchors[0];
             }
             string origin = $"flow:{revision}:{Id(source, occurrence)}";
@@ -163,7 +163,7 @@ public static class ScenarioFlowDraftCompiler
         // A new profile has exactly one mode/scenario and a distinct identity, so source overrides/history cannot carry over.
         string identity = Hash(JsonSerializer.Serialize(new { revision, mode = mode.Id, scenario = scenario.Id, operations }));
         root["id"] = "flow-" + identity[..24];
-        root["name"] = profile.Name + " [FLOW selected path]";
+        root["name"] = profile.Name + " (분기 / 반복 초안)";
         root["flowSourceRevision"] = revision;
         root["flowSourceStepCount"] = scenario.Steps.Count;
         ScenarioFlowOccurrence[] manifest = [.. occurrences, .. omitted.OrderBy(item => item.SourceIndex)];
@@ -207,7 +207,7 @@ public static class ScenarioFlowDraftCompiler
         if (scenario.Timers.Any(timer => timer.From <= end && timer.To >= op.Start) ||
             scenario.Steps.Any(step => step.Since is double since && since >= op.Start && since <= end) ||
             plan.Visible.Where(i => i > end).Take(1).Any(i => scenario.Steps[i].Limit is not null))
-            return "타이머 구간의 단계와 since나 제한 시간의 기준이 되는 단계는 블록에 포함 불가";
+            return "타이머 구간의 단계와 다른 단계의 시간 기준이 되는 단계는 블록에 포함 불가";
         bool connected = plan.Links.Count != 0;
         for (int i = op.Start; i <= end; i++)
         {
