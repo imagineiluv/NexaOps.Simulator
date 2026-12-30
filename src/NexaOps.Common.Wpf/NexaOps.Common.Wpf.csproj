@@ -94,6 +94,7 @@
     <Compile Include="DesignTheme.cs" />
     <Compile Include="FieldError.cs" />
     <Compile Include="GridLayout.cs" />
+    <Compile Include="GroupDrag.cs" />
     <Compile Include="GroupFilter.xaml.cs">
       <DependentUpon>GroupFilter.xaml</DependentUpon>
     </Compile>

@@ -136,6 +136,71 @@ namespace NexaEmulator.Tests
             Assert.Equal((Visibility.Collapsed, 3), (hidden.Visibility, changed));
         });
 
+        /// <summary>끌어다 놓기를 놓을 곳의 이벤트로 흉내 낸다(실제 마우스는 쓰지 않는다).</summary>
+        private static void DropOn(GroupFilter filter, GroupDrag drag, string text)
+        {
+            filter.UpdateLayout();
+            var targets = (ItemsControl)filter.FindName("MoveTargets");
+            var target = targets.Items.Cast<GroupTarget>().Single(t => t.Text == text);
+            var box = (Border)System.Windows.Media.VisualTreeHelper.GetChild(targets.ItemContainerGenerator.ContainerFromItem(target), 0);
+            Assert.Equal(target.CanDrop, box.AllowDrop);
+            foreach (var routed in new[] { DragDrop.DragEnterEvent, DragDrop.DropEvent })
+            {
+                var args = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null,
+                    new object[] { new DataObject(typeof(GroupDrag), drag), DragDropKeyStates.None, DragDropEffects.Move, box, new Point() }, null)!;
+                args.RoutedEvent = routed;
+                box.RaiseEvent(args);
+                Assert.True(args.Handled);
+            }
+        }
+
+        [Fact]
+        public void Dragged_rows_move_to_the_group_they_are_dropped_on() => _wpf.Run(() =>
+        {
+            var groups = new System.Collections.Generic.Dictionary<string, string?> { ["a"] = "LOT", ["b"] = "LOT", ["c"] = null, ["d"] = "알람", ["broken"] = null };
+            var filter = new GroupFilter();
+            var list = new ListBox { SelectionMode = SelectionMode.Extended, ItemsSource = groups.Keys.ToList() };
+            var moved = string.Empty;
+            var drag = new GroupDrag(list, filter, row => groups[(string)row], row => (string)row != "broken", () => groups.Values,
+                (rows, group) => moved = string.Join(",", rows) + " → " + (group ?? "없음"), rows => moved = string.Join(",", rows) + " → 새 이름");
+            var window = new Window { Content = new StackPanel { Children = { filter, list } }, Width = 300, Height = 400, Left = -5000, ShowActivated = false, ShowInTaskbar = false };
+            window.Show();
+            try
+            {
+                // 고른 것들 가운데 하나를 끌면 모두, 고르지 않은 것을 끌면 그것만, 읽지 못한 파일은 빼고.
+                foreach (var row in new[] { "b", "broken", "a" }) list.SelectedItems.Add(row);
+                Assert.Equal(new object[] { "a", "b" }, drag.RowsFor("a"));
+                Assert.Equal(new object[] { "c" }, drag.RowsFor("c"));
+
+                var panel = (Border)filter.FindName("MovePanel");
+                drag.Run(drag.RowsFor("a"), () =>
+                {
+                    Assert.Equal((Visibility.Visible, Visibility.Visible), (filter.Visibility, panel.Visibility));
+                    var targets = ((ItemsControl)filter.FindName("MoveTargets")).Items.Cast<GroupTarget>().ToList();
+                    Assert.Equal(new[] { "LOT", "알람", "그룹 없음", "+ 새 그룹…" }, targets.Select(t => t.Text));
+                    Assert.Equal(new[] { false, true, true, true }, targets.Select(t => t.CanDrop));
+                    DropOn(filter, drag, "알람");
+                    Assert.Equal(string.Empty, moved); // 놓는 동안이 아니라 끌기가 끝난 뒤에 옮긴다.
+                });
+                Assert.Equal("a,b → 알람", moved);
+                Assert.Equal((Visibility.Collapsed, Visibility.Collapsed), (filter.Visibility, panel.Visibility));
+
+                drag.Run(new object[] { "d" }, () => DropOn(filter, drag, "그룹 없음"));
+                Assert.Equal("d → 없음", moved);
+                drag.Run(new object[] { "c" }, () => DropOn(filter, drag, "+ 새 그룹…"));
+                Assert.Equal("c → 새 이름", moved);
+
+                moved = string.Empty;
+                drag.Run(new object[] { "c" }, () => { }); // Esc나 다른 곳에 놓기
+                drag.Run(drag.RowsFor("broken").Where(r => (string)r == "broken").ToList(), () => throw new InvalidOperationException());
+                Assert.Equal(string.Empty, moved);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
         [Fact]
         public void Picker_tells_once_and_uses_the_known_spelling() => _wpf.Run(() =>
         {

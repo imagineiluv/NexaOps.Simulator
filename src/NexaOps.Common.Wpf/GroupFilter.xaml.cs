@@ -16,6 +16,9 @@ namespace NexaOps.Common.Wpf
     {
         private GroupChoice _chosen = GroupChoice.All;
         private bool _loading;
+        private bool _moving;
+        private bool _hasGroups;
+        private GroupTarget? _dropped;
 
         public GroupFilter() => InitializeComponent();
 
@@ -44,7 +47,8 @@ namespace NexaOps.Common.Wpf
             var gone = all.Count > 0 && !_chosen.IsAll && !choices.Any(c => c.Matches(_chosen));
             if (gone) _chosen = GroupChoice.All;
 
-            Visibility = choices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            _hasGroups = choices.Count > 0;
+            ShowParts();
             _loading = true;
             try
             {
@@ -71,6 +75,56 @@ namespace NexaOps.Common.Wpf
             SelectChosen();
             _loading = false;
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>끄는 동안 놓을 그룹들을 보인다. 그룹이 하나도 없어도 새 그룹에 놓을 수 있다.</summary>
+        /// <param name="moving">끄는 것들의 지금 그룹.</param>
+        internal void BeginMove(IReadOnlyList<string?> moving, IEnumerable<string?> groups)
+        {
+            _moving = true;
+            _dropped = null;
+            var names = GroupChoice.Names(groups);
+            GroupTarget Target(string? name) => new GroupTarget(name, false, moving.All(g => GroupChoice.SameName(g, name)));
+            var targets = names.Select(n => Target(n)).ToList();
+            if (names.Count > 0) targets.Add(Target(null));
+            targets.Add(new GroupTarget(null, true, false));
+            MoveText.Text = moving.Count + "개 이동: 놓을 그룹 선택";
+            MoveTargets.ItemsSource = targets;
+            ShowParts();
+        }
+
+        /// <summary>놓을 그룹들을 감추고, 놓은 곳을 돌려준다. 놓지 않았으면 null.</summary>
+        internal GroupTarget? EndMove()
+        {
+            _moving = false;
+            MoveTargets.ItemsSource = null;
+            ShowParts();
+            var dropped = _dropped;
+            _dropped = null;
+            return dropped;
+        }
+
+        private void ShowParts()
+        {
+            Visibility = _hasGroups || _moving ? Visibility.Visible : Visibility.Collapsed;
+            GroupBox.Visibility = _hasGroups ? Visibility.Visible : Visibility.Collapsed;
+            MovePanel.Visibility = _moving ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnTargetOver(object sender, DragEventArgs e)
+        {
+            var ours = _moving && e.Data.GetDataPresent(typeof(GroupDrag));
+            e.Effects = ours ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+            if (ours) ((FrameworkElement)sender).Tag = "over";
+        }
+
+        private void OnTargetLeave(object sender, DragEventArgs e) => ((FrameworkElement)sender).Tag = null;
+
+        private void OnTargetDrop(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            if (_moving && e.Data.GetDataPresent(typeof(GroupDrag))) _dropped = ((FrameworkElement)sender).DataContext as GroupTarget;
         }
 
         private void SelectChosen() => GroupBox.SelectedItem = GroupBox.Items.Cast<GroupChoice>().FirstOrDefault(c => c.Matches(_chosen));

@@ -11,11 +11,16 @@ namespace NexaSimulator.Desktop
     /// <summary>시나리오 탭: 시나리오 그룹과 목록 거르기.</summary>
     public partial class ScenarioPanel
     {
+        /// <summary>시나리오를 끌어 그룹을 옮기는 부품.</summary>
+        internal GroupDrag? ScenarioDrag { get; private set; }
+
         private void InitGroups(LayoutStore layout)
         {
             ScenarioGroupFilter.Saved = layout["filter.group"];
             ScenarioGroupFilter.Changed += (s, e) => FilterList();
             FilterList();
+            ScenarioDrag = new GroupDrag(ScenarioList, ScenarioGroupFilter, row => ((ScenarioRow)row).Group, row => ((ScenarioRow)row).Scenario != null, AllGroups,
+                (rows, group) => SetGroup(rows.Cast<ScenarioRow>().ToList(), group), rows => AskGroup(rows.Cast<ScenarioRow>().ToList()));
             ScenarioGroupPicker.Groups = AllGroups;
             ScenarioGroupPicker.Changed += (s, e) =>
             {
@@ -49,7 +54,11 @@ namespace NexaSimulator.Desktop
         private void OnSetGroup(object sender, RoutedEventArgs e)
         {
             var rows = SelectedScenarios();
-            if (rows.Count == 0) return;
+            if (rows.Count > 0) AskGroup(rows);
+        }
+
+        private void AskGroup(IReadOnlyList<ScenarioRow> rows)
+        {
             var window = new GroupWindow(rows.Select(r => r.Name).ToList(), rows.Select(r => r.Group).ToList(), AllGroups()) { Owner = Window.GetWindow(this) };
             if (window.ShowDialog() == true) SetGroup(rows, window.Group);
         }

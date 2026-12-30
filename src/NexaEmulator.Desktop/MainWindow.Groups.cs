@@ -13,9 +13,15 @@ namespace NexaEmulator.Desktop
     /// <summary>메인 창: 워크플로우 그룹.</summary>
     public partial class MainWindow
     {
+        /// <summary>카드를 끌어 그룹을 옮기는 부품.</summary>
+        internal GroupDrag? WorkflowDrag { get; private set; }
+
         private void InitGroups()
         {
             WorkflowGroupFilter.Changed += (s, e) => RefreshWorkflowList();
+            WorkflowDrag = new GroupDrag(WorkflowList, WorkflowGroupFilter, row => ((WorkflowRow)row).Group, row => ((WorkflowRow)row).Entry.Model != null, AllGroups,
+                (rows, group) => SetGroup(rows.Cast<WorkflowRow>().Select(r => r.Entry.FilePath).ToList(), group),
+                rows => AskGroup(rows.Cast<WorkflowRow>().ToList()));
             WorkflowGroupPicker.Groups = AllGroups;
             WorkflowGroupPicker.Changed += (s, e) =>
             {
