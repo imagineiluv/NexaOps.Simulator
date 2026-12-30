@@ -12,7 +12,7 @@ namespace NexaTestBench.Wpf.Tests;
 
 public sealed class WorkflowGroupTests
 {
-    private const string Grouped="""
+    internal const string Grouped="""
 {
   "schema":"nexa-scenario/0.1","id":"grouped-demo","name":"Group demo",
   "participants":[{"id":"tester","name":"Tester"},{"id":"eqp","name":"Equipment"}],
