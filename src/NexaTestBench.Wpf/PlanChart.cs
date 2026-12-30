@@ -23,6 +23,11 @@ public abstract class PlanChart : FrameworkElement
     protected Brush Line => TryFindResource("Border") as Brush ?? Brushes.LightGray;
     protected Brush Accent => TryFindResource("Accent") as Brush ?? Brushes.SteelBlue;
     protected Brush Surface => TryFindResource("Panel") as Brush ?? Brushes.White;
+    // 판정과 표시선의 색도 테마에서 가져온다. 정해 둔 색은 밝은 화면이나 어두운 화면 가운데 한쪽에서 흐려진다.
+    protected Brush Good => TryFindResource("Nx.Success") as Brush ?? Brushes.DarkGreen;
+    protected Brush Bad => TryFindResource("Nx.Danger") as Brush ?? Brushes.DarkRed;
+    protected Brush Marker => TryFindResource("Nx.Warning") as Brush ?? Brushes.SaddleBrown;
+    protected Brush Quiet => TryFindResource("Nx.TextMuted") as Brush ?? Brushes.DimGray;
 
     protected void Label(DrawingContext dc, string text, Point at, Brush? brush = null, double size = 12, double width = 400, bool center=false)
     {
@@ -36,6 +41,8 @@ public abstract class PlanChart : FrameworkElement
 public sealed class SequenceChart : PlanChart
 {
     private const double Header = 52, RowHeight = 45, Side = 68;
+    /// <summary>고른 줄의 바탕. 더 진하면 그 위의 판정 글자가 흐려져서, 고른 줄은 왼쪽의 막대로 알린다.</summary>
+    internal const double HighlightOpacity = .06;
     protected override Size MeasureOverride(Size availableSize) =>
         new(Math.Max(440, double.IsInfinity(availableSize.Width) ? 620 : availableSize.Width), Math.Max(Header + Rows.Count * RowHeight, 240));
 
@@ -62,12 +69,13 @@ public sealed class SequenceChart : PlanChart
             double y = Header + (row.Number - 1) * RowHeight;
             if (SelectedRow?.Index == row.Index)
             {
-                var highlight = Accent.Clone(); highlight.Opacity = .12;
+                var highlight = Accent.Clone(); highlight.Opacity = HighlightOpacity;
                 dc.DrawRectangle(highlight, null, new Rect(0,y,ActualWidth,RowHeight));
+                dc.DrawRectangle(Accent, null, new Rect(0,y,3,RowHeight));
             }
             dc.DrawLine(thin, new Point(0,y+RowHeight), new Point(ActualWidth,y+RowHeight));
             Label(dc, $"{row.Number} {row.Time:0.0}s", new Point(4,y+12), Ink, 11, Side-5);
-            Brush color = row.Verdict == "Fail" ? Brushes.IndianRed : row.Verdict == "Pass" ? Brushes.SeaGreen : Accent;
+            Brush color = row.Verdict == "Fail" ? Bad : row.Verdict == "Pass" ? Good : Accent;
             if (row.Step.At is string actor)
             {
                 double x = X(actor);
@@ -84,7 +92,8 @@ public sealed class SequenceChart : PlanChart
                 if (row.Step.Both) DrawArrow(dc,color,from,y+31,Math.Sign(from-to));
                 Label(dc,row.Description,new Point(left+4,y+6),Ink,12,Math.Max(1,right-left-8));
             }
-            Label(dc,row.VerdictText.Length > 0 ? row.VerdictText : row.Limit,new Point(ActualWidth-Side,y+12),color,11,Side-4);
+            bool judged = row.VerdictText.Length > 0;
+            Label(dc,judged ? row.VerdictText : row.Limit,new Point(ActualWidth-Side,y+12),judged && row.Verdict is "Pass" or "Fail" ? color : Quiet,11,Side-4);
         }
     }
 
@@ -187,13 +196,13 @@ public sealed class SignalChart : PlanChart
                 foreach(var actual in changes.Where(change=>change.Signal==signal&&change.Observed))
                 {
                     double x=X(actual.Time);
-                    dc.DrawEllipse(Brushes.SeaGreen,new Pen(Ink,1),new Point(x,Y(actual.On)),4,4);
+                    dc.DrawEllipse(Good,new Pen(Ink,1),new Point(x,Y(actual.On)),4,4);
                     Label(dc,actual.On?"ON":"OFF",new Point(x+6,Y(actual.On)-8),Ink,10,40);
                 }
             }
         }
         if(SelectedRow is { } selected)
-            dc.DrawLine(new Pen(Brushes.Orange,1),new Point(X(selected.Time),Header),new Point(X(selected.Time),bottom));
+            dc.DrawLine(new Pen(Marker,1.5),new Point(X(selected.Time),Header),new Point(X(selected.Time),bottom));
         int timer=0;
         foreach(var interval in Plan.Scenario.Timers)
         {
