@@ -38,6 +38,7 @@ namespace NexaSimulator.Desktop
 
         /// <summary>칸을 코드로 채우는 동안 참이다. 그동안의 변경 사건은 사람이 고친 것으로 보지 않는다.</summary>
         private bool _loading;
+        private bool _executionAllowed = true;
 
         /// <summary>SMD가 바뀌어 다시 볼 차례를 잡아 두었는지.</summary>
         private bool _checkQueued;
@@ -72,8 +73,9 @@ namespace NexaSimulator.Desktop
         /// <summary>고칠 수 없는 글이 칸에 남아 있는지. 단계에는 앞의 값이 그대로 있다.</summary>
         private bool HasFieldProblem => new[] { StartProblem, RepeatProblem, ConditionProblem, WithinProblem, DelayProblem }.Any(t => t.Tag != null);
 
-        internal void Init(IScenarioHost host, ScenarioEngine engine, IStepLink link, string folder, LayoutStore layout)
+        internal void Init(IScenarioHost host, ScenarioEngine engine, IStepLink link, string folder, LayoutStore layout, bool executionAllowed = true)
         {
+            _executionAllowed = executionAllowed;
             _host = host;
             _engine = engine;
             _link = link;
@@ -430,7 +432,7 @@ namespace NexaSimulator.Desktop
             if (!(Row?.Scenario is { } scenario)) return;
             scenario.Enabled = enabled;
             // 켜고 끄는 것은 중지보다 나중에 정한 것이다.
-            _engine.Release(scenario);
+            if (_executionAllowed) _engine.Release(scenario);
             Edited(steps: false);
         }
 
@@ -1080,6 +1082,7 @@ namespace NexaSimulator.Desktop
         /// <summary>고른 시나리오를 중지하고 저절로 시작하지도 않게 한다. 이미 그랬으면 다시 저절로 시작하게 한다.</summary>
         public void StopOrResume()
         {
+            if (!_executionAllowed) return;
             if (!(Row?.Scenario is { } scenario)) return;
             if (CanResume(Row)) _engine.Release(scenario);
             else _engine.Hold(scenario, "사람이 중지");
@@ -1090,6 +1093,7 @@ namespace NexaSimulator.Desktop
         /// <summary>고른 시나리오를 실행한다. 이미 돌고 있거나 실행할 수 없으면 거짓이고, 실행할 수 없는 사유를 알린다.</summary>
         public bool Run()
         {
+            if (!_executionAllowed) return false;
             if (!(Row?.Scenario is { } scenario) || Row.IsRunning) return false;
 
             if (WhyNot() is { } why)
@@ -1104,6 +1108,7 @@ namespace NexaSimulator.Desktop
         /// <summary>지금 실행할 수 없는 까닭. 실행할 수 있으면 null.</summary>
         private string? WhyNot()
         {
+            if (!_executionAllowed) return "편집 전용: 실행 불가";
             var row = Row!;
             if (HasFieldProblem) return "빨간 글이 보이는 칸 수정 필요.";
             if (row.Problems.Count > 0)
@@ -1121,13 +1126,13 @@ namespace NexaSimulator.Desktop
         {
             if (_host is null || !(Row is { Scenario: { } } row)) return;
             var why = row.IsRunning ? null : WhyNot();
-            RunButton.IsEnabled = why is null && !row.IsRunning;
+            RunButton.IsEnabled = _executionAllowed && why is null && !row.IsRunning;
             var resume = CanResume(row);
             StopButton.Content = resume ? "재개" : "STOP";
             StopButton.Icon = resume ? NexaFramework.Design.Wpf.Icons.Play : Controls.SimulatorIcons.Stop;
             System.Windows.Automation.AutomationProperties.SetName(StopButton, resume ? "시나리오 자동 시작 재개" : "시나리오 STOP");
             StopButton.ToolTip = resume ? "다시 자동으로 시작" : "실행 중지, 자동 시작도 끔 (모두 STOP: Shift+F5)";
-            StopButton.IsEnabled = resume || row.IsRunning || row.Scenario.IsAutomatic;
+            StopButton.IsEnabled = _executionAllowed && (resume || row.IsRunning || row.Scenario.IsAutomatic);
             RunHint.Text = why ?? row.StartText + (row.Path is null ? string.Empty : " · " + Path.GetFileName(row.Path));
         }
 

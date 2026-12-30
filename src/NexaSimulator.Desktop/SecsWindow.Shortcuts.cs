@@ -15,8 +15,15 @@ namespace NexaSimulator.Desktop
         {
             // Alt와 함께 누른 키는 SystemKey로 온다.
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (HandleKey(key, Keyboard.Modifiers, Keyboard.FocusedElement as DependencyObject)) e.Handled = true;
+            // 누르고 있는 동안 되풀이해 오는 키로는 보내지 않는다.
+            if (e.IsRepeat && IsSendKey(key, Keyboard.Modifiers, Keyboard.FocusedElement)) e.Handled = true;
+            else if (HandleKey(key, Keyboard.Modifiers, Keyboard.FocusedElement as DependencyObject)) e.Handled = true;
         }
+
+        private bool IsSendKey(Key key, ModifierKeys modifiers, object? focus) =>
+            ReferenceEquals(Tabs.SelectedItem, SimulatorTab) &&
+            (modifiers == ModifierKeys.None ? key == Key.F5
+                : modifiers == ModifierKeys.Control && (key == Key.R || key == Key.Enter && !ReferenceEquals(focus, BodyTextBox)));
 
         /// <summary>단축키 하나를 처리한다. 처리했으면 참. focus는 키를 받은 칸이다(없으면 null).</summary>
         public bool HandleKey(Key key, ModifierKeys modifiers, DependencyObject? focus)
@@ -116,8 +123,10 @@ namespace NexaSimulator.Desktop
             switch (key)
             {
                 case Key.F5:
-                case Key.Enter when inMessages:
                     SendByKey();
+                    return true;
+                case Key.Enter when inMessages:
+                    EditMessage();
                     return true;
                 case Key.Delete when inMessages:
                     OnDeleteMessage(this, click);
@@ -237,6 +246,22 @@ namespace NexaSimulator.Desktop
             if (_item is null) return;
             ItemFormatBox.Focus();
             ItemFormatBox.IsDropDownOpen = true;
+        }
+
+        /// <summary>고른 메시지를 고치러 간다. 값이 있는 첫 항목의 값 칸, 없으면 이름 칸이다.</summary>
+        private void EditMessage()
+        {
+            if (_message is null) return;
+            var row = ItemGrid.Items.OfType<ViewModels.SecsItemRow>().FirstOrDefault(r => !r.Item.IsList);
+            if (row is null || !ItemGrid.IsVisible)
+            {
+                FocusAndSelect(NameBox);
+                return;
+            }
+
+            ItemGrid.SelectedItem = row;
+            ItemGrid.ScrollIntoView(row);
+            EditItemValue();
         }
 
         /// <summary>고른 항목의 값 칸으로 간다. 리스트는 값이 없어 이름 칸으로 간다.</summary>

@@ -35,6 +35,7 @@ namespace NexaEmulator.Desktop
 
         private string? _path;
         private string _folder;
+        private readonly bool _offline;
         private bool _dirty;
         private bool _hasComments;
         private bool _closeConfirmed;
@@ -45,9 +46,23 @@ namespace NexaEmulator.Desktop
 
         /// <param name="path">고칠 설정 파일. null이거나 읽지 못하면 새 설정으로 시작한다.</param>
         /// <param name="folder">새 설정을 저장할 때 처음 보일 폴더.</param>
-        public SettingsWindow(string? path, string? folder = null)
+        public SettingsWindow(string? path, string? folder = null) : this(path, folder, false) { }
+
+        /// <summary>Dedicated offline launch; no Apply/runtime action is exposed.</summary>
+        public SettingsWindow(string path, bool offline) : this(path, null, offline) { }
+
+        private SettingsWindow(string? path, string? folder, bool offline)
         {
+            _offline = offline;
             InitializeComponent();
+            if (_offline)
+            {
+                ShowInTaskbar = true;
+                WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                ApplyButton.IsEnabled = false;
+                ApplyButton.Visibility = Visibility.Collapsed;
+                OfflineTools.Visibility = Visibility.Visible;
+            }
             _folder = folder ?? (path != null ? Path.GetDirectoryName(Path.GetFullPath(path))! : AppDomain.CurrentDomain.BaseDirectory);
             DeviceList.ItemsSource = _rows;
             _checkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -61,7 +76,11 @@ namespace NexaEmulator.Desktop
             PreviewKeyDown += OnPreviewKey;
             Closing += OnClosing;
 
-            if (path is null || !TryLoad(path)) NewSettings();
+            if (path is null || !TryLoad(path))
+            {
+                if (_offline) throw new InvalidDataException("The selected YAML cannot be loaded by the offline settings editor.");
+                NewSettings();
+            }
         }
 
         /// <summary>이 창 위에 묻는 길. 시험은 답을 대신 정한다.</summary>
@@ -72,6 +91,8 @@ namespace NexaEmulator.Desktop
 
         /// <summary>"저장하고 적용"으로 닫았으면 그 파일.</summary>
         public string? AppliedPath { get; private set; }
+
+        public bool IsOffline => _offline;
 
         /// <summary>상대 경로를 풀 폴더. 저장하지 않은 새 설정은 저장할 폴더로 짐작한 곳.</summary>
         private string BaseDirectory => _path != null ? Path.GetDirectoryName(_path)! : _folder;
@@ -397,12 +418,73 @@ namespace NexaEmulator.Desktop
 
         // ───────── 저장 ─────────
 
+        private void OnOfflineYaml(object sender, RoutedEventArgs e)
+        {
+            if (!_offline || !ConfirmDiscard() || _path is null) return;
+            string path = _path;
+            EditOfflineFile(path);
+            TryLoad(path); // A discarded form must reload even if the raw editor was cancelled.
+        }
+
+        private void OnOfflineMap(object sender, RoutedEventArgs e) => EditReferenced(Selected?.MapFile);
+        private void OnOfflineIo(object sender, RoutedEventArgs e) => EditReferenced(Selected?.IoConfigFile);
+        private void EditReferenced(string? path)
+        {
+            if (!_offline) return;
+            var resolved = Resolve(path);
+            if (resolved is null || !File.Exists(resolved))
+            {
+                NoticeBar.Show(VisualTone.Warning, "편집할 파일을 먼저 지정하세요.");
+                return;
+            }
+            if (EditOfflineFile(resolved)) RunCheck();
+        }
+
+        private void OnOfflineWorkflow(object sender, RoutedEventArgs e)
+        {
+            if (!_offline) return;
+            PickOfflineFile("워크플로우 (*.workflow)|*.workflow", Resolve(Selected?.WorkflowFolder));
+        }
+
+        private void OnOfflineOther(object sender, RoutedEventArgs e)
+        {
+            if (!_offline) return;
+            PickOfflineFile("설정 파일 (*.yaml;*.yml;*.xml;*.json;*.workflow)|*.yaml;*.yml;*.xml;*.json;*.workflow", BaseDirectory);
+        }
+
+        private void PickOfflineFile(string filter, string? folder)
+        {
+            var dialog = new OpenFileDialog { Title = "오프라인 파일 편집", Filter = filter };
+            if (folder != null && Directory.Exists(folder)) dialog.InitialDirectory = folder;
+            if (dialog.ShowDialog(this) != true) return;
+            // The settings YAML must reload the visual form after a raw edit, and must not overwrite pending form edits.
+            if (_path != null && string.Equals(Path.GetFullPath(dialog.FileName), _path, StringComparison.OrdinalIgnoreCase))
+            { OnOfflineYaml(this, new RoutedEventArgs()); return; }
+            if (EditOfflineFile(dialog.FileName)) RunCheck();
+        }
+
+        private bool EditOfflineFile(string path)
+        {
+            if (!_offline) return false;
+            try
+            {
+                var editor = new OfflineTextEditorWindow(path) { Owner = this };
+                editor.ShowDialog();
+                return editor.Saved;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is InvalidDataException)
+            {
+                NoticeBar.Show(VisualTone.Danger, "오프라인 파일 열기 실패", error.Message);
+                return false;
+            }
+        }
         private void OnSave(object sender, RoutedEventArgs e) => Save();
 
         private void OnSaveAs(object sender, RoutedEventArgs e) => SaveAs();
 
         private void OnApply(object sender, RoutedEventArgs e)
         {
+            if (_offline) return; // Guard even a programmatically raised click.
             if ((_dirty || _path is null) && !Save()) return;
             AppliedPath = _path;
             _closeConfirmed = true;
@@ -415,7 +497,7 @@ namespace NexaEmulator.Desktop
         {
             var dialog = new SaveFileDialog
             {
-                Title = "설정 저장",
+                Title = (_offline ? "[오프라인] " : string.Empty) + "설정 저장",
                 Filter = EmulatorSettings.DialogFilter,
                 DefaultExt = ".yaml",
                 AddExtension = true,
@@ -595,7 +677,7 @@ namespace NexaEmulator.Desktop
             FilePathText.Text = _path is null ? NewFileText : ShortName(_path);
             FilePathText.ToolTip = _path;
             DirtyBadge.Visibility = _dirty ? Visibility.Visible : Visibility.Collapsed;
-            Title = "에뮬레이터 설정 - " + (_path != null ? Path.GetFileName(_path) : "새 설정") + (_dirty ? " *" : string.Empty);
+            Title = (_offline ? "[오프라인] " : string.Empty) + "에뮬레이터 설정 - " + (_path != null ? Path.GetFileName(_path) : "새 설정") + (_dirty ? " *" : string.Empty);
         }
     }
 }

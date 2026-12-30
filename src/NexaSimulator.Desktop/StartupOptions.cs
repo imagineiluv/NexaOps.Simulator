@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using NexaGEM.Abstractions;
 using NexaOps.Common.Wpf;
+using NexaSimulator.Configuration;
 
 namespace NexaSimulator.Desktop
 {
@@ -25,6 +26,7 @@ namespace NexaSimulator.Desktop
             "  --address      Active면 붙을 주소, Passive면 받을 주소.\n" +
             "  --port         포트(1~65535).\n" +
             "  --device       Device ID(0~32767).\n" +
+            "  --edit-only <absolute simulator.yaml> [--link <name>] : 연결 없는 SMD/시나리오 편집\n" +
             "  --connect      띄우자마자 연결 시작.";
 
         /// <summary>띄우면서 열 SMD. 없으면 null.</summary>
@@ -45,6 +47,8 @@ namespace NexaSimulator.Desktop
 
         /// <summary>띄우자마자 연결을 시작한다.</summary>
         public bool Connect { get; set; }
+        public OfflineWorkspace? Workspace { get; private set; }
+        public bool IsEditOnly => Workspace != null;
 
         /// <summary>창 배치와 연결 설정을 기억하는 파일(%LOCALAPPDATA%\NexaSimulator\layout.txt 또는 layout-이름.txt).</summary>
         public string LayoutFile => Profile is null
@@ -56,6 +60,7 @@ namespace NexaSimulator.Desktop
         {
             if (args is null) throw new ArgumentNullException(nameof(args));
             var options = new StartupOptions();
+            string? workspacePath = null, workspaceLink = null;
             string Value(ref int index, string option, string example)
             {
                 if (index + 1 >= args.Count) throw new ArgumentException(option + " 뒤에 값 필요(예: " + option + " " + example + ").");
@@ -74,6 +79,14 @@ namespace NexaSimulator.Desktop
                 var arg = args[i];
                 switch (arg.ToLowerInvariant())
                 {
+                    case "--edit-only":
+                        if (workspacePath != null) throw new ArgumentException("--edit-only 중복 지정 불가");
+                        workspacePath = Value(ref i, arg, @"C:\Project\simulator.yaml");
+                        break;
+                    case "--link":
+                        if (workspaceLink != null) throw new ArgumentException("--link 중복 지정 불가");
+                        workspaceLink = Value(ref i, arg, "EQ01");
+                        break;
                     case "--profile":
                     {
                         var name = Value(ref i, arg, "host").Trim();
@@ -121,6 +134,14 @@ namespace NexaSimulator.Desktop
                 }
             }
 
+            if (workspacePath != null)
+            {
+                if (options.Connect || options.SmdPath != null || options.Profile != null || options.Role.HasValue ||
+                    options.Mode.HasValue || options.Address != null || options.Port.HasValue || options.DeviceId.HasValue)
+                    throw new ArgumentException("--edit-only와 --link 외 실행/설정 옵션 병용 불가");
+                options.Workspace = OfflineWorkspace.Load(workspacePath, workspaceLink);
+            }
+            else if (workspaceLink != null) throw new ArgumentException("--link 사용 조건: --edit-only 동시 지정");
             return options;
         }
 
@@ -128,11 +149,105 @@ namespace NexaSimulator.Desktop
         public void ApplyTo(LayoutStore layout)
         {
             if (layout is null) throw new ArgumentNullException(nameof(layout));
+            if (Workspace is OfflineWorkspace workspace) { workspace.ApplyTo(layout); return; }
             if (Role is EquipmentRole role) layout["secs.role"] = role == EquipmentRole.Host ? "host" : "equipment";
             if (Mode is ConnectionMode mode) layout["secs.mode"] = mode == ConnectionMode.Active ? "active" : "passive";
             if (Address != null) layout["secs.address"] = Address;
             if (Port is int port) layout["secs.port"] = port.ToString(CultureInfo.InvariantCulture);
             if (DeviceId is int device) layout["secs.device"] = device.ToString(CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>Validated, read-only little bridge from a headless YAML workspace to the native editor.
+    /// YAML is authoritative: the editor does not serialize or rewrite it, including other links and advanced fields.</summary>
+    public sealed class OfflineWorkspace
+    {
+        private OfflineWorkspace(string path, SecsLinkSettings link, string? smd, string? scenarios)
+        {
+            SettingsPath = path; Link = link; SmdPath = smd; ScenarioFolder = scenarios;
+        }
+
+        public string SettingsPath { get; }
+        public SecsLinkSettings Link { get; }
+        public string? SmdPath { get; }
+        public string? ScenarioFolder { get; }
+
+        public static OfflineWorkspace Load(string path, string? wanted)
+        {
+            try
+            {
+                string full = LocalPath(path);
+                if (!new[] { ".yaml", ".yml" }.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase) || !File.Exists(full))
+                    throw new ArgumentException("기존 simulator.yaml (.yaml/.yml) 파일 필수");
+                var settings = SimulatorSettings.Load(full); // Current core parser + validation; never opens a session.
+                var link = wanted == null && settings.Secs.Count == 1
+                    ? settings.Secs[0]
+                    : settings.Secs.SingleOrDefault(s => string.Equals(s.Name.Trim(), wanted?.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (link == null)
+                    throw new ArgumentException("설정의 연결 이름 --link 지정 필요. 연결: " + string.Join(", ", settings.Secs.Select(s => s.Name)));
+                string? smd = settings.Resolve(link.SmdFile);
+                if (smd != null)
+                {
+                    smd = LocalPath(smd);
+                    if (!File.Exists(smd)) throw new ArgumentException("선택한 연결의 SMD 파일 없음");
+                }
+                string? scenarios = settings.Resolve(link.ScenarioFolder);
+                if (scenarios != null)
+                {
+                    scenarios = LocalPath(scenarios);
+                    // Do not follow remote/reparse scenario files while importing.
+                    if (Directory.Exists(scenarios))
+                        foreach (var file in Directory.EnumerateFiles(scenarios, "*.scenario.yaml")) LocalPath(file);
+                }
+                return new OfflineWorkspace(full, link, smd, scenarios);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+            { throw new ArgumentException("SECS 작업공간 읽기 실패: " + ex.Message, ex); }
+        }
+
+        private static string LocalPath(string path)
+        {
+            // A fully qualified drive path, no network shares, device paths, mapped network drives or reparse points.
+            if (string.IsNullOrWhiteSpace(path) || path.Length < 3 || !char.IsLetter(path[0]) || path[1] != ':' ||
+                (path[2] != '\\' && path[2] != '/') || path.Substring(2).Contains(":"))
+                throw new ArgumentException("절대 로컬 드라이브 경로 필수");
+            string full = Path.GetFullPath(path);
+            var drive = new DriveInfo(Path.GetPathRoot(full));
+            if (drive.DriveType == DriveType.Network) throw new ArgumentException("편집 전용 모드: 네트워크 드라이브 금지");
+            var ancestors = new Stack<string>();
+            for (string? part = full; part != null; part = Path.GetDirectoryName(part)) ancestors.Push(part);
+            foreach (string part in ancestors)
+            {
+                try
+                {
+                    if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                        throw new ArgumentException("재분석 지점/링크 경로 열기 금지");
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+            }
+            return full;
+        }
+
+        public void ApplyTo(LayoutStore layout)
+        {
+            var options = Link.ToSession();
+            layout["secs.role"] = options.Role == EquipmentRole.Host ? "host" : "equipment";
+            layout["secs.mode"] = options.Mode == ConnectionMode.Active ? "active" : "passive";
+            layout["secs.address"] = options.Address;
+            layout["secs.port"] = Number(options.Port);
+            layout["secs.device"] = Number(options.DeviceId);
+            layout["secs.t3"] = Number(options.T3);
+            layout["secs.t5"] = Number(options.T5);
+            layout["secs.t6"] = Number(options.T6);
+            layout["secs.t7"] = Number(options.T7);
+            layout["secs.t8"] = Number(options.T8);
+            layout["secs.linktest"] = Number(options.LinkTest);
+            layout["secs.s1f13"] = options.SendS1F13 ? "1" : "0";
+            layout["secs.autoreply"] = Link.AutoReply.ToLowerInvariant();
+            layout["secs.more"] = "1";
+            layout["secs.link"] = "1";
+        }
+        private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
     }
 }

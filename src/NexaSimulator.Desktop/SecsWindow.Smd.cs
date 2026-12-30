@@ -299,8 +299,8 @@ namespace NexaSimulator.Desktop
 
         private void OnMessageDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            // 줄을 두 번 누르면 보낸다. 머리글이나 빈 곳은 아니다.
-            if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(MessageGrid, source) is DataGridRow && IsConnected) OnSend(sender, e);
+            // 줄을 두 번 누르면 고치러 간다(보내지 않는다). 머리글이나 빈 곳은 아니다.
+            if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(MessageGrid, source) is DataGridRow) EditMessage();
         }
 
         private const string NewMessageName = "NewMessage";

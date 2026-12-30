@@ -332,6 +332,40 @@ namespace NexaEmulator.Desktop
         }
 
         /// <summary>노드의 태그 칸에서 골랐다. 항목 줄이면 항목 칸을 채우고, 블록 줄이면(항목이 여럿이면) 항목 칸으로 넘어간다.</summary>
+        /// <summary>함수 넣기 단추: 고른 함수를 칸의 커서 자리에 넣는다. 예의 이름은 이 노드의 태그·항목이다.</summary>
+        private void OnInsertFunction(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is Button button) || !(button.Parent is Panel panel) || !(panel.Children.OfType<TextBox>().FirstOrDefault() is TextBox box)) return;
+            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var group in ValueFunction.For(_shownNode?.GetText("tag"), _shownNode?.GetText("item")).GroupBy(f => f.Group))
+            {
+                var parent = new MenuItem { Header = group.Key };
+                foreach (var function in group)
+                {
+                    var choice = new MenuItem { Header = function.Name, InputGestureText = function.Text };
+                    choice.Click += (s, args) => InsertText(box, function.Text);
+                    parent.Items.Add(choice);
+                }
+
+                menu.Items.Add(parent);
+            }
+
+            menu.IsOpen = true;
+        }
+
+        private void InsertText(TextBox box, string text)
+        {
+            var at = box.SelectionStart;
+            box.SelectedText = text;
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            // 메뉴가 닫히며 초점을 되돌린 뒤에 칸으로 옮긴다.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                box.Focus();
+                box.CaretIndex = Math.Min(at + text.Length, box.Text.Length);
+            }), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
         private void OnTagPicked(object sender, TagPickedEventArgs e)
         {
             if (!((sender as FrameworkElement)?.DataContext is PropertyRow row) || row.Info.Kind != NodePropertyKind.Tag) return;

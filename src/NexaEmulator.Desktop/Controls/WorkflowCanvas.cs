@@ -482,7 +482,9 @@ namespace NexaEmulator.Desktop.Controls
         /// <summary>기다리는 노드(값 기다리기, 기다리기)의 정해진 시간(ms). 없으면 null.</summary>
         private static double? DurationOf(NodeModel node)
         {
-            var name = node.TypeId == "plc.wait" ? "timeoutMs" : node.TypeId == "delay" ? "ms" : null;
+            var name = node.TypeId == "plc.wait" ? "timeoutMs"
+                : node.TypeId == "delay" ? node.GetText("maxMs").Trim().Length > 0 ? "maxMs" : "ms"
+                : node.TypeId == "plc.pulse" || node.TypeId == "plc.ramp" ? "ms" : null;
             if (name is null) return null;
             return double.TryParse(node.GetText(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? ms : (double?)null;
         }
@@ -496,9 +498,9 @@ namespace NexaEmulator.Desktop.Controls
             "plc.write" or "secs.send" => ("Nx.Success", "Nx.SuccessSoft"),
             "plc.check" or "secs.receive" => ("Nx.Purple", "Nx.PurpleSoft"),
             "plc.wait" or "secs.wait" => ("Nx.AccentOnSoft", "Nx.AccentSoft"),
-            "plc.copy" => ("Nx.Success", "Nx.SuccessSoft"),
+            "plc.copy" or "plc.add" or "plc.toggle" or "plc.pulse" or "plc.ramp" => ("Nx.Success", "Nx.SuccessSoft"),
             "delay" => ("Nx.Warning", "Nx.WarningSoft"),
-            "plc.read" or "var.set" or "var.random" or "var.check" or "flow.chance" or "flow.if" => ("Nx.Purple", "Nx.PurpleSoft"),
+            "plc.read" or "var.set" or "var.add" or "var.random" or "var.check" or "flow.chance" or "flow.if" or "flow.switch" => ("Nx.Purple", "Nx.PurpleSoft"),
             "flow.call" or "flow.repeat" => ("Nx.AccentOnSoft", "Nx.AccentSoft"),
             _ => ("Nx.TextMuted", "Nx.SurfaceAlt"),
         };

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using NexaFramework.Design;
 using NexaFramework.Design.ViewModels;
+using NexaGEM.Abstractions;
 using NexaSimulator.Scenarios;
 using NexaSimulator.Secs;
 
@@ -30,6 +31,27 @@ namespace NexaSimulator.Desktop
         public static DialogQuestion SaveScenarios(IReadOnlyCollection<string> names) =>
             Save("저장 안 한 시나리오 " + names.Count + "개", Lines(names.Take(NamedScenarios).Concat(
                 names.Count > NamedScenarios ? new[] { "외 " + (names.Count - NamedScenarios) + "개" } : new string[0]).ToArray()) + "\n저장하지 않으면 변경이 사라짐.");
+
+        /// <summary>
+        /// 메시지를 보내기 전. 이 PC 밖의 상대에게 보낼 때와, 답이 없던 요청을 다시 보낼 때 묻는다. 잘못 누른 Enter로 나가지 않게 Enter는 취소다.
+        /// </summary>
+        public static DialogQuestion Send(string what, SecsPeer peer, SecsSessionSettings settings, Item? body, bool unanswered) =>
+            Lose(what + (unanswered ? " 다시 보내기" : " 보내기"), Lines(
+                "상대: " + (settings.Role == EquipmentRole.Host ? "장비" : "호스트") + " · " + peer.Address + (peer.IsThisPc ? " (이 PC)" : string.Empty) +
+                    " · Device ID " + settings.DeviceId.ToString(CultureInfo.InvariantCulture),
+                unanswered ? "같은 요청에 답 없었음. 상대가 이미 처리했으면 같은 동작이 두 번 실행될 수 있음." : null,
+                string.Empty,
+                body is null ? "본문 없음" : Short(SmlText.Write(body))), unanswered ? "다시 보내기" : "보내기");
+
+        /// <summary>물음에 보일 본문의 줄 수와 한 줄의 글자 수.</summary>
+        private const int BodyLines = 12, BodyWidth = 80;
+
+        private static string Short(string body)
+        {
+            var lines = body.Replace("\r", string.Empty).TrimEnd('\n').Split('\n');
+            var shown = lines.Take(BodyLines).Select(line => line.Length > BodyWidth ? line.Substring(0, BodyWidth) + "…" : line);
+            return string.Join("\n", shown) + (lines.Length > BodyLines ? "\n… 외 " + (lines.Length - BodyLines) + "줄" : string.Empty);
+        }
 
         /// <summary>메시지를 지울 때.</summary>
         public static DialogQuestion DeleteMessages(IReadOnlyList<SmdMessage> messages) => messages.Count == 1

@@ -82,6 +82,7 @@
     <Compile Include="HelpTests.cs" />
     <Compile Include="McpServerTests.cs" />
     <Compile Include="ProgramTests.cs" />
+    <Compile Include="OfflineWorkspaceTests.cs" />
     <Compile Include="QuestionTests.cs" />
     <Compile Include="ScenarioEditTests.cs" />
     <Compile Include="SameDesignTests.cs" />
@@ -94,6 +95,7 @@
     <Compile Include="SecsSmdTests.cs" />
     <Compile Include="SecsWindowTests.cs" />
     <Compile Include="SecsWindowTests.Groups.cs" />
+    <Compile Include="SecsWindowTests.AskSend.cs" />
     <Compile Include="SecsWindowTests.Scenario.cs" />
     <Compile Include="SecsWindowTests.SendLog.cs" />
     <Compile Include="SecsWindowTests.SendLogSender.cs" />

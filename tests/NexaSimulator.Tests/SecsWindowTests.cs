@@ -1462,13 +1462,12 @@ namespace NexaSimulator.Tests
                 await Within(up.Task);
                 await TestSupport.EventuallyAsync(() => On(() => window.IsConnected), "창이 연결되지 않았다");
 
-                // F5, Ctrl+Enter, 목록의 Enter가 모두 고른 메시지를 보낸다.
+                // F5, Ctrl+Enter가 고른 메시지를 보낸다. 목록의 Enter는 보내지 않는다.
                 _wpf.Run(() => Assert.True(window.HandleKey(Key.F5, ModifierKeys.None, null)));
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 2, "F5로 보낸 메시지와 답이 보이지 않는다");
                 _wpf.Run(() => Assert.True(window.HandleKey(Key.Enter, ModifierKeys.Control, Box(window, "NameBox"))));
                 await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 4, "Ctrl+Enter로 보낸 메시지와 답이 보이지 않는다");
                 _wpf.Run(() => Assert.True(window.HandleKey(Key.Enter, ModifierKeys.None, Grid(window, "MessageGrid"))));
-                await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 6, "Enter로 보낸 메시지와 답이 보이지 않는다");
 
                 // Ctrl+R은 주고받은 메시지에서 고른 줄을 다시 보낸다.
                 _wpf.Run(() =>
@@ -1477,7 +1476,7 @@ namespace NexaSimulator.Tests
                     live.SelectedItem = live.Items.Cast<SecsLogRow>().First(row => row.Name == "S6F11_LotStarted");
                     Assert.True(window.HandleKey(Key.R, ModifierKeys.Control, null));
                 });
-                await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 8, "Ctrl+R로 다시 보낸 메시지와 답이 보이지 않는다");
+                await TestSupport.EventuallyAsync(() => On(() => window.LiveCount) == 6, "Ctrl+R로 다시 보낸 메시지와 답이 보이지 않는다");
             }
             finally
             {

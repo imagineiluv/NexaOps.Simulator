@@ -91,6 +91,49 @@ namespace NexaEmulator.Tests
             Assert.Contains(map.Warnings, w => w.Contains("NUM") && w.Contains("BIT 필요"));
         }
 
+        [Fact]
+        public void Map_reads_empty_representation_as_bit_like_the_client()
+        {
+            var map = PlcMapReader.Parse(
+                "<PLCDriver><BlockMap>" +
+                "<Block Name='B' DeviceCode='B' HeadDevice='10' Points='16'><Item Name='ON' Offset='0' Points='1' Representation='' /></Block>" +
+                "<Block Name='W' DeviceCode='W' HeadDevice='10' Points='1'><Item Name='RUN' Offset='0:3' Points='1:1' Representation='' /></Block>" +
+                "</BlockMap></PLCDriver>");
+
+            Assert.Empty(map.Warnings);
+            Assert.Equal(ItemRepresentation.BIT, map.Blocks[0].FindItem("ON")!.Representation);
+            Assert.Equal(ItemRepresentation.BIT, map.Blocks[1].FindItem("RUN")!.Representation);
+        }
+
+        [Fact]
+        public void Map_keeps_items_with_unknown_representation_and_warns_once_per_value()
+        {
+            var map = PlcMapReader.Parse(
+                "<PLCDriver><ItemGroupCollection><ItemGroup Name='G'>" +
+                "<Item Name='LOT' Offset='0' Points='10' Representation='S' />" +
+                "<Item Name='PPID' Offset='10' Points='10' Representation='S' />" +
+                "<Item Name='RAW' Offset='20' Points='2' Representation='FLOAT' />" +
+                "<Item Name='NUMBER' Offset='22' Points='1' Representation='1' />" +
+                "<Item Name='FLAG' Offset='23:0' Points='1:1' Representation='BOOL' />" +
+                "</ItemGroup></ItemGroupCollection><BlockMap>" +
+                "<Block Name='P1' DeviceCode='D' HeadDevice='100' Points='24'><ItemGroup Name='G' /></Block>" +
+                "<Block Name='P2' DeviceCode='D' HeadDevice='200' Points='24'><ItemGroup Name='G' /></Block>" +
+                "</BlockMap></PLCDriver>");
+
+            foreach (var block in map.Blocks)
+            {
+                Assert.Equal(
+                    new[] { ItemRepresentation.A, ItemRepresentation.A, ItemRepresentation.H, ItemRepresentation.H, ItemRepresentation.BIT },
+                    block.Items.Select(i => i.Representation));
+            }
+
+            Assert.Equal(4, map.Warnings.Count);
+            Assert.Contains(map.Warnings, w => w.Contains("LOT") && w.Contains("'S'(같은 값 모두 2개)") && w.Contains("A로 표시"));
+            Assert.Contains(map.Warnings, w => w.Contains("RAW") && w.Contains("'FLOAT'.") && w.Contains("사용 가능: I, SI, DBL"));
+            Assert.Contains(map.Warnings, w => w.Contains("NUMBER") && w.Contains("'1'"));
+            Assert.Contains(map.Warnings, w => w.Contains("FLAG") && w.Contains("BIT로 표시"));
+        }
+
         [Theory]
         [InlineData(McDevice.B, "B00", 0xB00)] // B는 이름 글자가 16진 숫자라 떼지 않는다
         [InlineData(McDevice.B, "BA0", 0xBA0)]

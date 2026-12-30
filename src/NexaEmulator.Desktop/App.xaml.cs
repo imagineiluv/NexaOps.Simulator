@@ -1,5 +1,8 @@
 using System;
 using System.Reflection;
+using System.IO;
+using System.Linq;
+using NexaEmulator.Configuration;
 using System.Windows;
 using System.Windows.Threading;
 using NexaFramework.Design.Wpf;
@@ -11,6 +14,50 @@ namespace NexaEmulator.Desktop
 {
     public partial class App : Application
     {
+        /// <summary>Null means the existing positional/no-argument runtime launch. Any option-style invocation
+        /// must be the explicit offline editor command; malformed options never fall back to remembered settings.</summary>
+        internal static string? OfflineSettingsPath(string[] args)
+        {
+            if (!args.Any(arg => arg.StartsWith("-", StringComparison.Ordinal))) return null;
+            if (args.Length != 2 || args[0] != "--edit-only")
+                throw new ArgumentException("Usage: NexaEmulator.exe --edit-only <absolute emulator.yaml>");
+            string path = args[1];
+            // Path.IsPathRooted alone also accepts Windows drive-relative paths and UNC shares.
+            if (path.Length < 3 || !char.IsLetter(path[0]) || path[1] != ':' || (path[2] != '\\' && path[2] != '/'))
+                throw new ArgumentException("The offline editor requires an absolute local drive YAML file.");
+            try { path = Path.GetFullPath(path); }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            { throw new ArgumentException("Invalid offline settings path.", ex); }
+            if (!EmulatorSettings.IsSettingsFile(path) || !File.Exists(path))
+                throw new ArgumentException("The offline settings YAML file must exist.");
+            return path;
+        }
+
+        internal static Window CreateInitialWindow(string[] args)
+        {
+            var path = OfflineSettingsPath(args);
+            // Never construct MainWindow in offline mode: it automatically opens the host, logs,
+            // remembered profile and startup workflows when loaded.
+            return path is null ? (Window)new MainWindow() : new SettingsWindow(path, offline: true);
+        }
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+            try
+            {
+                MainWindow = CreateInitialWindow(e.Args);
+                if (MainWindow is SettingsWindow) ShutdownMode = ShutdownMode.OnMainWindowClose;
+                MainWindow.Show();
+            }
+            catch (Exception ex)
+            {
+                // There is no StartupUri fallback. Invalid offline arguments cannot start runtime.
+                MessageBox.Show(ex.Message, "NexaEmulator startup", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+            }
+        }
+
         /// <summary>화면 처리 중 예외로 프로그램이 꺼지지 않게 알리고 계속한다(장치는 계속 돈다).</summary>
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
