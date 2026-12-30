@@ -1,6 +1,8 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
@@ -42,5 +44,36 @@ public sealed class PageWidgetTests
         results.SelectedItem=results.Items.OfType<ResultDisplay>().Single(row=>row.Id=="B1");Assert.False(Part<ButtonWidget>("ShowRunButton").IsEnabled);
         model.NewSession();Assert.True(Part<ButtonWidget>("CompareButton").IsEnabled);
         window.Close();
+    });
+
+    [Fact]
+    public void Link_page_lists_each_link_once_and_an_unread_signal_is_neither_OFF_nor_a_warning()=>PreviewTests.OnSta(()=>
+    {
+        string folder=Directory.CreateTempSubdirectory("link-page-").FullName;
+        try
+        {
+            var fake=new LinkTests.SignalFake();
+            var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>fake,action=>action()){Confirm=(_,_)=>true};
+            Assert.True(model.Open(Path.Combine(AppContext.BaseDirectory,"profiles","indexer.json")));
+            model.Mode=model.Modes.First(mode=>LinkSetup.For(model.Profile!.Profile,mode) is var setups&&setups.Any(setup=>setup.Role==LinkRole.None)&&setups.Any(setup=>setup.Link.Signals&&setup.Role!=LinkRole.None));
+            var (window,panel)=Open(model);Assert.IsType<TabControl>(window.FindName("Tabs")).SelectedIndex=0;Layout(panel);RunTests.Settle();Layout(panel);
+            var page=Visuals(panel).OfType<LinkPage>().Single();
+            Assert.Equal(model.Links.Count,Visuals(page).OfType<StatusBadgeWidget>().Count(badge=>badge.DataContext is LinkRow));
+            Assert.DoesNotContain(Visuals(page),item=>item is ListBoxItem{DataContext:LinkRow});
+            Assert.All(model.Links,row=>Assert.Equal(row.State=="필요 없음"?"없음":row.Item.Setup.Address,row.Address));
+            Assert.Contains(model.Links,row=>row.Address=="없음");
+
+            (string Text,Brush Back) Pill(string signal)=>Visuals(page).OfType<Border>().Where(border=>border.Name=="SignalPill"&&border.DataContext is SignalValue value&&value.Name==signal)
+                .Select(border=>(((TextBlock)border.Child).Text,border.Background)).Single();
+            string[] names=model.Signals.Take(3).Select(signal=>signal.Name).ToArray();
+            Assert.All(names,name=>Assert.Equal(("읽지 않음",Colors.Transparent),(Pill(name).Text,((SolidColorBrush)Pill(name).Back).Color)));
+            model.Connect(model.Links.First(row=>row.Item.Setup.Link.Signals));fake.Report(names[0],true);Layout(panel);Capture(panel,"page-link-on-light");
+            Assert.Equal("ON",Pill(names[0]).Text);Assert.Equal("읽지 않음",Pill(names[1]).Text);
+            fake.Report(names[0],false);Layout(panel);
+            Assert.Equal("OFF",Pill(names[0]).Text);Assert.NotEqual(Colors.Transparent,((SolidColorBrush)Pill(names[0]).Back).Color);
+            fake.Report(names[0],true);BenchTheme.Apply(window,true);Layout(panel);Capture(panel,"page-link-dark");
+            window.Close();model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        finally{SynchronizationContext.SetSynchronizationContext(null);Directory.Delete(folder,true);}
     });
 }

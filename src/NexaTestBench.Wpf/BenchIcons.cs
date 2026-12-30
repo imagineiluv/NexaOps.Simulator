@@ -15,6 +15,7 @@ internal static class BenchIcons
     public static Geometry Fit { get; } = Parse("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15");
     public static Geometry Help { get; } = Parse("M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 Z M9.5,9.5 A2.5,2.5 0 1 1 12,12.2 V13.5 M12,16.3 V16.4");
     public static Geometry Layout { get; } = Parse("M4,4 H10 V10 H4 Z M14,14 H20 V20 H14 Z M10,7 H17 V14");
+    public static Geometry Link { get; } = Parse("M9.5,14.5 L14.5,9.5 M11,7.5 L13.5,5 A3.9,3.9 0 0 1 19,10.5 L16.5,13 M13,16.5 L10.5,19 A3.9,3.9 0 0 1 5,13.5 L7.5,11");
     public static Geometry Moon { get; } = Parse("M19.5,14.5 A8,8 0 1 1 9.5,4.5 A6.5,6.5 0 0 0 19.5,14.5 Z");
     public static Geometry More { get; } = Parse("M5,11.3 A0.7,0.7 0 1 1 4.99,11.3 Z M12,11.3 A0.7,0.7 0 1 1 11.99,11.3 Z M19,11.3 A0.7,0.7 0 1 1 18.99,11.3 Z");
     public static Geometry Next { get; } = Parse("M6,5 L15,12 L6,19 Z M18.5,5 V19");
@@ -25,6 +26,7 @@ internal static class BenchIcons
     public static Geometry Stop { get; } = Parse("M6,6 H18 V18 H6 Z");
     public static Geometry Sun { get; } = Parse("M12,8 A4,4 0 1 1 11.99,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M2.5,12 H4.5 M19.5,12 H21.5 M5.3,5.3 L6.7,6.7 M17.3,17.3 L18.7,18.7 M18.7,5.3 L17.3,6.7 M6.7,17.3 L5.3,18.7");
     public static Geometry Undo { get; } = Parse("M9,5.5 L4.5,10 L9,14.5 M4.5,10 H14.5 A4.5,4.5 0 0 1 14.5,19 H10.5");
+    public static Geometry Unlink { get; } = Parse("M11,7.5 L13.5,5 A3.9,3.9 0 0 1 19,10.5 L16.5,13 M13,16.5 L10.5,19 A3.9,3.9 0 0 1 5,13.5 L7.5,11 M4.5,4.5 L19.5,19.5");
     public static Geometry ZoomIn { get; } = Parse("M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.5,15.5 L20,20 M7.5,10.5 H13.5 M10.5,7.5 V13.5");
     public static Geometry ZoomOut { get; } = Parse("M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.5,15.5 L20,20 M7.5,10.5 H13.5");
 
