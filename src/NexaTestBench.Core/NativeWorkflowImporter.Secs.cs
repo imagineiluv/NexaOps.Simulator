@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Linq;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
+using NexaSimulator.Secs;
 
 namespace NexaTestBench.Core;
 
@@ -108,6 +109,7 @@ public static partial class NativeWorkflowImporter
         }
         catch (YamlException) { state.Error("SECS.YAML", source, "root", "Invalid native scenario YAML or duplicate key."); }
         catch (XmlException) { state.Error("SECS.SMD_XML", state.Request.SecsSmd!.Name, "root", "Invalid or forbidden SMD XML (no DTD/external entities)."); }
+        catch (SmdException) { state.Error("SECS.SMD_FORMAT", state.Request.SecsSmd!.Name, "root", "Selected SMD definition is rejected by the native SMD schema."); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or OverflowException)
         { state.Error("SECS.FORMAT", source, "root", "Native scenario or SMD contains unsupported structure."); }
     }
@@ -172,8 +174,12 @@ public static partial class NativeWorkflowImporter
             string value = Normalize(field.Type, overrides.GetValueOrDefault(field.Name, field.Value));
             using var valueShape = JsonDocument.Parse(JsonSerializer.Serialize($"{field.Name}:{field.Type}"));
             SecsShape? scalar = SecsShape.Read(valueShape.RootElement);
-            if (scalar is null || scalar.ValueOf(value) is null || (field.Type == "A" && ((field.Count > 0 && value.Length > field.Count) || value.EndsWith(' ') || (sender == "hcm" && !loose && value.Length == 0))))
+            if (SmdValues.HasPlaceholder(value) || scalar is null || scalar.ValueOf(value) is null || (field.Type == "A" && ((field.Count > 0 && value.Length > field.Count) || value.EndsWith(' ') || (sender == "hcm" && !loose && value.Length == 0))))
             { state.Error("SECS.SMD_VALUE", source, loc, "An SMD exemplar or override is not representable as its literal scalar type."); return; }
+            // Reuse the native SML encoder after the stricter TestBench literal subset check.
+            // Never evaluate SMD placeholders or broaden one scalar to a native array here.
+            if (SmlText.Build(SmlText.FormatOf(field.Type), scalar.ValueOf(value)!).Count != (field.Type == "A" ? value.Length : 1))
+            { state.Error("SECS.SMD_VALUE", source, loc, "Native SML encoder cannot represent the selected TestBench scalar unchanged."); return; }
             items.Add(new JsonArray(field.Name, value));
         }
         var step = new JsonObject { ["from"] = sender, ["to"] = sender == "tc" ? "hcm" : "tc", ["link"] = "tc", ["msg"] = message.Code,
@@ -201,30 +207,36 @@ public static partial class NativeWorkflowImporter
         { state.Error("SECS.SMD_FORMAT", source, loc, "SMD definition lacks representable stream/function, direction or W flag."); return null; }
         if (element.Element("DataItem") is not XElement data || data.Elements().Count() > 1)
         { state.Error("SECS.SMD_FORMAT", source, loc, "Expected a single SMD DataItem root (or empty body)."); return null; }
+        // The enclosing XML has already been parsed using SafeXml (no DTD or external resolution).
+        // Validate the explicitly selected message using the actual native SMD model; keep the
+        // stricter TestBench subset checks below rather than flattening native dynamic semantics.
+        var native = SmdFile.Parse(new XElement("SECSMessage", new XElement(element)).ToString(SaveOptions.DisableFormatting)).Messages.Single();
         var fields = new List<SecsField>();
         JsonNode? shape = null;
-        if (data.Elements().SingleOrDefault() is XElement body && !TryShape(body, fields, 0, out shape))
+        if (data.Elements().SingleOrDefault() is XElement body && (native.Body is null || !TryShape(body, native.Body, fields, 0, out shape)))
         { state.Error("SECS.SMD_BODY_UNSUPPORTED", source, loc, "Only fixed list structure and uniquely named literal scalar A/B/BOOLEAN/U/I/F items are representable; arrays, variable-length list structure and duplicate item names are rejected."); return null; }
         if (fields.Count > MaxFields || fields.Select(f => f.Name).Distinct(StringComparer.Ordinal).Count() != fields.Count)
         { state.Error("SECS.SMD_BODY_UNSUPPORTED", source, loc, "Too many or ambiguous duplicate SMD leaf names."); return null; }
-        return new(name!, $"S{stream}F{function}", stream, function, direction, wait, shape, fields);
+        return new(native.Name, native.SxFy, native.Stream, native.Function, native.Direction, native.Wait, shape, fields);
     }
 
-    private static bool TryShape(XElement item, List<SecsField> fields, int depth, out JsonNode? shape)
+    private static bool TryShape(XElement item, SmdItem native, List<SecsField> fields, int depth, out JsonNode? shape)
     {
         shape = null;
         if (depth > 12 || fields.Count >= MaxFields || item.Attributes().Any(a => a.Name.LocalName is not ("ItemName" or "Count" or "Fixed"))) return false;
         string type = item.Name.LocalName.ToUpperInvariant();
+        if (native.Format != type) return false;
         if (!int.TryParse((string?)item.Attribute("Count"), NumberStyles.None, CultureInfo.InvariantCulture, out int count) || count < 0 || count > MaxFields * 32 ||
             !bool.TryParse((string?)item.Attribute("Fixed"), out bool fixedCount)) return false;
         if (type == "L")
         {
-            if (!fixedCount || item.Elements().Count() != count || count > MaxFields) return false;
+            if (!fixedCount || item.Elements().Count() != count || native.Children.Count != count || count > MaxFields) return false;
             var list = new JsonArray();
-            foreach (XElement child in item.Elements()) { if (!TryShape(child, fields, depth + 1, out var nested)) return false; list.Add(nested); }
+            foreach (var pair in item.Elements().Zip(native.Children)) { if (!TryShape(pair.First, pair.Second, fields, depth + 1, out var nested)) return false; list.Add(nested); }
             shape = list; return true;
         }
         string? name = (string?)item.Attribute("ItemName");
+        if (native.Name != name || native.Count != count || native.Fixed != fixedCount) return false;
         if (!PlainName(name, 128) || name!.Contains(':') || item.HasElements) return false;
         if (type == "A")
         {

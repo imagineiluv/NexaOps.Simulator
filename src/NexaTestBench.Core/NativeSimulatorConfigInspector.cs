@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using NexaGEM.Abstractions;
+using NexaSimulator.Secs;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
@@ -183,15 +185,23 @@ public static class NativeSimulatorConfigInspector
         {
             var n = e.Node;
             string p = e.Path;
+            var native = new SecsSessionSettings();
             string role = Choice(n,"role",p,"equipment",["equipment","host"]);
             string mode = Choice(n,"mode",p,"passive",["passive","active"]);
-            string address = Scalar(n,"address",p,"127.0.0.1",required:true) ?? "";
+            string address = Scalar(n,"address",p,native.Address,required:true) ?? "";
             if (string.IsNullOrWhiteSpace(address)) Problem("invalid-address",p+".address","Native HSMS address is required.");
-            int port = Integer(n,"port",p,5000,1,65535), id = Integer(n,"deviceId",p,0,0,32767);
+            int port = Integer(n,"port",p,native.Port,1,65535), id = Integer(n,"deviceId",p,native.DeviceId,0,SecsSessionSettings.MaxDeviceId);
             string? smd = Scalar(n,"smdFile",p), scenario = Scalar(n,"scenarioFolder",p);
             string auto = Choice(n,"autoReply",p,"all",["all","marked","off"]);
-            bool enabled = Boolean(n,"enabled",p,true), first = Boolean(n,"sendS1F13",p,false);
-            int test = Integer(n,"linkTest",p,30,0,3600);
+            bool enabled = Boolean(n,"enabled",p,true), first = Boolean(n,"sendS1F13",p,native.SendS1F13);
+            int test = Integer(n,"linkTest",p,native.LinkTest,0,SecsSessionSettings.MaxTimerSeconds);
+            native.Role = role == "equipment" ? EquipmentRole.Equipment : EquipmentRole.Host;
+            native.Mode = mode == "passive" ? ConnectionMode.Passive : ConnectionMode.Active;
+            native.Address = address;
+            native.Port = port;
+            native.DeviceId = (ushort)id;
+            native.LinkTest = test;
+            native.SendS1F13 = first;
             var options = new List<LinkOption> { new(LinkOptionNames.Session,Num(id),null) };
             var mapped = NativeSettingStatus.MappedTransport;
             var reference = NativeSettingStatus.ReferenceOnly;
@@ -203,12 +213,24 @@ public static class NativeSimulatorConfigInspector
             Add(e,selected,"port",Num(port),mapped,"Fixed port.");
             Add(e,selected,"deviceId",Num(id),mapped,$"Maps to {LinkOptionNames.Session}.");
             Add(e,selected,"enabled",Bool(enabled),mapped,"Disabled source cannot map to an active replacement.");
-            foreach (var (field, fallback) in new[] { ("t3",45),("t5",10),("t6",5),("t7",10),("t8",5) })
+            foreach (var (field, fallback) in new[] { ("t3",native.T3),("t5",native.T5),("t6",native.T6),("t7",native.T7),("t8",native.T8) })
             {
-                int timer = Integer(n,field,p,fallback,1,3600);
+                int timer = Integer(n,field,p,fallback,1,SecsSessionSettings.MaxTimerSeconds);
+                switch (field)
+                {
+                    case "t3": native.T3 = timer; break;
+                    case "t5": native.T5 = timer; break;
+                    case "t6": native.T6 = timer; break;
+                    case "t7": native.T7 = timer; break;
+                    case "t8": native.T8 = timer; break;
+                }
                 Add(e,selected,field,Num(timer),mapped,"Maps to TestBench timer in seconds.");
                 options.Add(new(field.ToUpperInvariant(),Num(timer),"초"));
             }
+            // Native validator is the final compatibility gate; the per-field checks above retain
+            // exact audit locations and the tighter TestBench literal-loopback policy.
+            if (native.Problem() is string nativeProblem)
+                Problem("native-hsms-setting",p,nativeProblem);
             Add(e,selected,"smdFile",smd,reference,Reference);
             Add(e,selected,"scenarioFolder",scenario,reference,Reference);
             Add(e,selected,"autoReply",auto,unsupported,"TestBench only automatically handles S1F1/S1F13 and uses profile-defined replies; native autoReply policy is not reproduced.");

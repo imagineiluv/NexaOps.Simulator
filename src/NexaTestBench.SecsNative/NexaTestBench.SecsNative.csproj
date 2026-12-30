@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The legacy project compiles these same files directly with VS2019/net48.
+       The SDK project compiles them against TestBench's existing authorized NexaGEM dependency.
+       No native session/remote server/log spooling engine is linked. -->
+  <ItemGroup>
+    <Compile Include="../NexaSimulator.Core/Secs/SmlText.cs" Link="Native/SmlText.cs" />
+    <Compile Include="../NexaSimulator.Core/Secs/SmdFile.cs" Link="Native/SmdFile.cs" />
+    <Compile Include="../NexaSimulator.Core/Secs/SmdValues.cs" Link="Native/SmdValues.cs" />
+    <Compile Include="../NexaSimulator.Core/Secs/ReplyFinder.cs" Link="Native/ReplyFinder.cs" />
+    <Compile Include="../NexaSimulator.Core/Secs/SecsSessionSettings.cs" Link="Native/SecsSessionSettings.cs" />
+    <Compile Include="../NexaOps.Common/AtomicFile.cs" Link="Native/AtomicFile.cs" />
+    <PackageReference Include="NexaGEM.Aggregate" Version="0.1.0-local.20261215" />
+  </ItemGroup>
+</Project>

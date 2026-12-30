@@ -21,19 +21,6 @@ using NexaGEM.SecsCore.SecsII;
 
 namespace NexaSimulator.Secs
 {
-    /// <summary>받은 요청에 스스로 답하는 방식.</summary>
-    public enum AutoReplyMode
-    {
-        /// <summary>답하지 않는다. 사람이 응답 메시지를 골라 보낸다.</summary>
-        Off,
-
-        /// <summary>SMD에서 그 요청에 AutoReply가 켜져 있을 때만 답한다.</summary>
-        Marked,
-
-        /// <summary>SMD에 응답 정의가 있으면 답한다. 없으면 S1F1과 S1F13에만 기본 답을 보낸다.</summary>
-        All,
-    }
-
     /// <summary>자동 응답을 일부러 틀리게 보내는 방식(통신 이상 흉내).</summary>
     public enum ReplyFault
     {
@@ -57,63 +44,6 @@ namespace NexaSimulator.Secs
 
         /// <summary>답 대신 S9F11(너무 긴 데이터)을 보낸다.</summary>
         S9F11,
-    }
-
-    /// <summary>연결 설정.</summary>
-    public sealed class SecsSessionSettings
-    {
-        /// <summary>시뮬레이터가 맡을 역할.</summary>
-        public EquipmentRole Role { get; set; } = EquipmentRole.Equipment;
-
-        /// <summary>접속하는 쪽(Active)인지 기다리는 쪽(Passive)인지.</summary>
-        public ConnectionMode Mode { get; set; } = ConnectionMode.Passive;
-
-        /// <summary>주소. Passive면 받을 주소.</summary>
-        public string Address { get; set; } = "127.0.0.1";
-
-        /// <summary>포트.</summary>
-        public int Port { get; set; } = 5000;
-
-        /// <summary>Device ID(Session ID).</summary>
-        public ushort DeviceId { get; set; }
-
-        /// <summary>응답 제한(초).</summary>
-        public int T3 { get; set; } = 45;
-
-        /// <summary>다시 접속하는 간격(초).</summary>
-        public int T5 { get; set; } = 10;
-
-        /// <summary>제어 응답 제한(초).</summary>
-        public int T6 { get; set; } = 5;
-
-        /// <summary>Select 제한(초).</summary>
-        public int T7 { get; set; } = 10;
-
-        /// <summary>글자 사이 제한(초).</summary>
-        public int T8 { get; set; } = 5;
-
-        /// <summary>링크 테스트 간격(초). 0이면 보내지 않는다.</summary>
-        public int LinkTest { get; set; } = 30;
-
-        /// <summary>연결되면 S1F13을 먼저 보낸다.</summary>
-        public bool SendS1F13 { get; set; }
-
-        /// <summary>같은 값의 사본.</summary>
-        public SecsSessionSettings Copy() => (SecsSessionSettings)MemberwiseClone();
-
-        /// <summary>쓸 수 없는 값이 있으면 무엇이 틀렸는지 적는다. 없으면 null.</summary>
-        public string? Problem()
-        {
-            if (string.IsNullOrWhiteSpace(Address)) return "주소 입력 필요.";
-            if (Port < 1 || Port > 65535) return "포트는 1~65535 사이의 수 필요.";
-            if (DeviceId > 0x7FFF) return "Device ID는 0~32767 사이의 수 필요.";
-            foreach (var timer in new[] { ("T3", T3), ("T5", T5), ("T6", T6), ("T7", T7), ("T8", T8) })
-            {
-                if (timer.Item2 < 1 || timer.Item2 > 3600) return timer.Item1 + "은 1~3600초 사이의 수 필요.";
-            }
-
-            return LinkTest < 0 || LinkTest > 3600 ? "링크 테스트 간격은 0~3600초 사이의 수 필요." : null;
-        }
     }
 
     /// <summary>HSMS 연결 하나. 끊기면 멈출 때까지 스스로 다시 붙는다. GEM 절차는 하지 않고 메시지만 주고받는다.</summary>
@@ -794,39 +724,4 @@ namespace NexaSimulator.Secs
         }
     }
 
-    /// <summary>받은 요청에 보낼 답을 SMD에서 찾는다.</summary>
-    public static class ReplyFinder
-    {
-        /// <summary>S1F13과 S1F14에 넣는 이름표. 호스트는 빈 리스트를 보낸다(E5).</summary>
-        public static Item Identity(EquipmentRole role) =>
-            role == EquipmentRole.Host ? Item.L() : Item.L(Item.A("NEXASIM"), Item.A("1.0"));
-
-        /// <summary>SMD에 있는 답을 쓴다. <see cref="AutoReplyMode.All"/>에서는 정의가 없어도 S1F1과 S1F13에 기본 답을 만든다.</summary>
-        public static SecsMessage? Find(SmdFile file, SecsMessage request, EquipmentRole role, AutoReplyMode mode = AutoReplyMode.All)
-        {
-            if (mode == AutoReplyMode.Off || !request.IsPrimary) return null;
-            if (mode == AutoReplyMode.Marked &&
-                !file.Messages.Any(m => m.Stream == request.Stream && m.Function == request.Function && m.AutoReply && !SentOnlyBy(m, role)))
-                return null;
-
-            var definition = file.Messages.FirstOrDefault(m => m.Stream == request.Stream && m.Function == request.Function + 1 && m.IsSentBy(role));
-            if (definition is not null) return request.CreateReply(definition.Body?.ToItem(sending: true));
-            if (mode != AutoReplyMode.All || request.Stream != 1) return null;
-            if (request.Function == 1) return request.CreateReply(Identity(role));
-            return request.Function == 13 ? request.CreateReply(Item.L(Item.B(0), Identity(role))) : null;
-        }
-
-        /// <summary>이 요청의 정의에 적힌 응답 지연. 없으면 0.</summary>
-        public static TimeSpan DelayFor(SmdFile file, SecsMessage request, EquipmentRole role) =>
-            TimeSpan.FromMilliseconds(file.Messages
-                .Where(m => m.Stream == request.Stream && m.Function == request.Function && !SentOnlyBy(m, role))
-                .Select(m => m.ReplyDelayMs).FirstOrDefault(ms => ms > 0));
-
-        /// <summary>이 역할만 보내는 메시지인지(그러면 이 역할이 받을 요청이 아니다).</summary>
-        private static bool SentOnlyBy(SmdMessage message, EquipmentRole role)
-        {
-            var other = role == EquipmentRole.Host ? EquipmentRole.Equipment : EquipmentRole.Host;
-            return message.IsSentBy(role) && !message.IsSentBy(other);
-        }
-    }
 }
