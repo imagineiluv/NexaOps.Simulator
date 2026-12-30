@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NexaEmulator.Configuration;
+using NexaEmulator.Desktop.ViewModels;
 using NexaEmulator.Runtime;
 using NexaEmulator.Tags;
 using NexaEmulator.Workflows;
@@ -156,6 +157,73 @@ namespace NexaEmulator.Tests
             {
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
+        }
+
+        [Fact]
+        public async Task An_error_counts_as_saved_only_after_it_is_in_the_file()
+        {
+            var folder = NewFolder();
+            FileStream? held = null;
+            try
+            {
+                var logs = new EmulatorLogFiles(folder);
+                Task<bool>? saved = null;
+                // 화면처럼 같은 알림을 받아 묻는다. 다른 테스트의 경고는 거른다.
+                EventHandler<AppLogEventArgs> ask = (s, e) => { if (e.Source == "저장 확인") saved = logs.WhenSaved(e); };
+                AppLog.Logged += ask;
+                try
+                {
+                    AppLog.Warning("저장 확인", "파일에 남는 오류");
+                    Assert.True(await Finish(saved!));
+                    var run = logs.PathFor(EmulatorLogFiles.RunPrefix, DateTime.Now.Date);
+                    Assert.Contains("파일에 남는 오류", ReadShared(run));
+                    logs.Dispose();
+
+                    // 다른 프로그램이 파일을 혼자 쓰는 동안에는 남기지 못한다.
+                    held = new FileStream(run, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    logs = new EmulatorLogFiles(folder);
+                    AppLog.Warning("저장 확인", "남기지 못한 오류");
+                    Assert.False(await Finish(saved!));
+                    held.Dispose();
+
+                    // 다시 쓸 수 있으면 다음 오류부터 남는다.
+                    AppLog.Warning("저장 확인", "다시 남는 오류");
+                    Assert.True(await Finish(saved!));
+                    var text = ReadShared(run);
+                    Assert.DoesNotContain("남기지 못한 오류", text);
+                    Assert.Contains("다시 남는 오류", text);
+
+                    logs.Dispose();
+                    AppLog.Warning("저장 확인", "닫은 뒤 오류");
+                    Assert.False(await Finish(saved!));
+                }
+                finally
+                {
+                    AppLog.Logged -= ask;
+                    logs.Dispose();
+                }
+            }
+            finally
+            {
+                held?.Dispose();
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+
+            static async Task<bool> Finish(Task<bool> saved)
+            {
+                Assert.Same(saved, await Task.WhenAny(saved, Task.Delay(TimeSpan.FromSeconds(10))));
+                return await saved;
+            }
+        }
+
+        [Fact]
+        public void The_error_notice_names_the_file_only_when_it_was_saved_there()
+        {
+            var error = new AppLogEventArgs("장치", "처리기 오류", null);
+            Assert.EndsWith("통신 기록과 기록 파일에도 저장됨", ErrorNotice.Detail(error, true));
+            Assert.EndsWith("통신 기록에만 저장됨. 기록 파일 저장은 확인 안 됨", ErrorNotice.Detail(error, false));
+            Assert.EndsWith("통신 기록에만 저장됨. 기록 파일 없음", ErrorNotice.Detail(error, null));
+            Assert.All(new bool?[] { true, false, null }, inFile => Assert.StartsWith("처리기 오류", ErrorNotice.Detail(error, inFile)));
         }
 
         [Fact]

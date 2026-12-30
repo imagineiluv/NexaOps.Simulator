@@ -182,6 +182,7 @@
     <Compile Include="Controls\WorkflowCanvas.cs" />
     <Compile Include="Questions.cs" />
     <Compile Include="FolderPicker.cs" />
+    <Compile Include="ViewModels\ErrorNotice.cs" />
     <Compile Include="ViewModels\FieldWarning.cs" />
     <Compile Include="ViewModels\MissingNames.cs" />
     <Compile Include="ViewModels\Rows.cs" />

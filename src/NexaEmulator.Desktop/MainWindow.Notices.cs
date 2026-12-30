@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -33,14 +34,22 @@ namespace NexaEmulator.Desktop
             if (notice.ShowsBar) NoticeBar.Show(DesignTheme.ToneOf(level), title, notice.Detail);
         }
 
-        /// <summary>에뮬레이터가 삼킨 예외(처리기 오류 등)를 통신 기록에 알림으로 남긴다.</summary>
-        private void OnEmulatorLog(object? sender, AppLogEventArgs e)
+        /// <summary>
+        /// 에뮬레이터가 삼킨 예외(처리기 오류 등)를 통신 기록에 알림으로 남긴다.
+        /// 알림에 어디에 저장됐는지 적으므로 기록 파일의 결과를 잠깐 기다린다. 그 안에 모르면 확인하지 못했다고 적는다.
+        /// </summary>
+        private async void OnEmulatorLog(object? sender, AppLogEventArgs e)
         {
-            Post(() =>
+            var saved = _logFiles?.WhenSaved(e);
+            Post(() => InsertComm(CommRow.ForNotice("에뮬레이터", "오류 — " + e.Source + ": " + e.Message)));
+            bool? inFile = null;
+            if (saved != null)
             {
-                InsertComm(CommRow.ForNotice("에뮬레이터", "오류 — " + e.Source + ": " + e.Message));
-                Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, (e.Exception is null ? e.Message : ErrorText.Of(e.Exception)) + Environment.NewLine + "통신 기록과 기록 파일에도 저장됨");
-            });
+                await Task.WhenAny(saved, Task.Delay(ErrorNotice.SaveWait)).ConfigureAwait(false);
+                inFile = saved.Status == TaskStatus.RanToCompletion && saved.Result;
+            }
+
+            Post(() => Notify(NoticeLevel.Error, "에뮬레이터 오류: " + e.Source, ErrorNotice.Detail(e, inFile)));
         }
 
         /// <summary>
