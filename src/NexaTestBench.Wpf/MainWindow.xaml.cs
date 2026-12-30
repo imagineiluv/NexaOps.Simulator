@@ -57,6 +57,18 @@ public partial class MainWindow : Window
         Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
     }
 
+    internal ProjectDialog? NextProject { get; private set; }
+
+    private void ManageProjects(object sender, RoutedEventArgs e)
+    {
+        if (!Model.CanChangeSelection || _closing) return;
+        var dialog = new ProjectDialog(TesterFolder.Current, Path.Combine(AppContext.BaseDirectory, "profiles"), Model)
+            { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        if (dialog.ShowDialog() != true || !Model.CanChangeSelection) return;
+        NextProject = dialog;
+        Close();
+    }
+
     private void OpenProfile(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog { Filter = "프로필 (*.json)|*.json" };
@@ -188,7 +200,7 @@ public partial class MainWindow : Window
             _ = Dispatcher.BeginInvoke(new Action(Close));
         }
         catch(Exception error) {MessageBox.Show(this,error.Message,"닫지 못했습니다");}
-        finally{_closing=false;}
+        finally{_closing=false; if (!_closeApproved) NextProject = null;}
     }
     internal void SelectScenario()=>Tabs.SelectedIndex=1;
 

@@ -43,6 +43,7 @@
           <nexa:ButtonWidget x:Name="AppMenuButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.More}" Margin="0" Click="OpenCommandMenu" AutomationProperties.Name="메뉴" ToolTip="메뉴">
             <nexa:ButtonWidget.ContextMenu>
               <ContextMenu Style="{DynamicResource Nx.ContextMenu}" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+                <MenuItem Header="프로젝트 관리" Click="ManageProjects" IsEnabled="{Binding CanChangeSelection}"/>
                 <MenuItem Header="새 프로필" Click="NewProfile" IsEnabled="{Binding CanEditProfile}"/>
                 <MenuItem Header="워크플로우 편집기" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}"/>
                 <MenuItem Header="Framework 워크플로우 내보내기" Click="ExportWorkflow" IsEnabled="{Binding CanChangeSelection}"/>
