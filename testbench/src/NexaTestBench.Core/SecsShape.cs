@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace NexaTestBench.Core;
+
+/// <summary>SECS 본문의 구조. 이름과 형식이 있는 값 하나이거나, 목록이다.</summary>
+/// <remarks>프로필에는 <c>["MODULEID:A28", "MCMD:U1"]</c>처럼 적는다. 글자는 값이고 [ ]는 목록이다.</remarks>
+public sealed partial class SecsShape
+{
+    private SecsShape(string name, string type) => (Name, Type) = (name, type);
+
+    private SecsShape(IReadOnlyList<SecsShape> items) => Items = items;
+
+    public string? Name { get; }
+
+    /// <summary>A, A28, B, BOOLEAN, U1, I4, F8처럼 적는 형식. 목록이면 null.</summary>
+    public string? Type { get; }
+
+    public IReadOnlyList<SecsShape>? Items { get; }
+
+    /// <summary>앞에서부터 적은 값.</summary>
+    public IEnumerable<SecsShape> Values => Items is null ? [this] : Items.SelectMany(item => item.Values);
+
+    /// <summary>A28처럼 정한 길이. 정하지 않았으면 null.</summary>
+    public int? Length => Type is ['A', _, ..] ? int.Parse(Type.AsSpan(1), CultureInfo.InvariantCulture) : null;
+
+    /// <summary>잘못 적었으면 null.</summary>
+    internal static SecsShape? Read(JsonElement written)
+    {
+        if (written.ValueKind == JsonValueKind.String)
+            return NamedType().Match(written.GetString()!) is { Success: true } match ? new(match.Groups[1].Value, match.Groups[2].Value) : null;
+        if (written.ValueKind != JsonValueKind.Array) return null;
+        SecsShape?[] items = [.. written.EnumerateArray().Select(Read)];
+        return items.Contains(null) ? null : new([.. items.Select(item => item!)]);
+    }
+
+    /// <summary>프로필에 적은 예시에서 실제로 보낼 값을 꺼낸다. 숫자 뒤에 괄호로 덧붙인 뜻은 뺀다. 형식에 맞지 않으면 null.</summary>
+    public string? ValueOf(string written)
+    {
+        if (Type![0] == 'A') return written.All(letter => letter is >= ' ' and <= '~') && !(written.Length > Length) ? written : null;
+        if (ValueAndMeaning().Match(written) is not { Success: true } match) return null;
+        string value = match.Groups[1].Value;
+        if (Type == "BOOLEAN") return value is "true" or "false" ? value : null;
+        if (Type[0] == 'F') return Real().IsMatch(value) ? value : null;
+        if (!Whole().IsMatch(value)) return null;
+        int bits = Type == "B" ? 8 : 8 * (Type[1] - '0');
+        BigInteger low = Type[0] == 'I' ? -(BigInteger.One << (bits - 1)) : 0, number = BigInteger.Parse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        return number >= low && number < low + (BigInteger.One << bits) ? value : null;
+    }
+
+    [GeneratedRegex(@"^(.*\S):(A(?:[1-9][0-9]{0,3})?|B|BOOLEAN|[UI][1248]|F[48])\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NamedType();
+
+    [GeneratedRegex(@"^(\S+)(?: \(.*\))?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ValueAndMeaning();
+
+    [GeneratedRegex(@"^-?[0-9]{1,20}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Whole();
+
+    [GeneratedRegex(@"^-?[0-9]+(?:\.[0-9]+)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Real();
+}

@@ -1,0 +1,35 @@
+# NexaTestBench (.NET 10)
+
+NexaOps.Simulator 제품군의 통합 테스트벤치입니다. 기존 PLC/SECS Simulator의 .NET Framework 4.8, VS2019 솔루션과 별개로 빌드합니다.
+
+- `NexaTestBench.Wpf.exe`: 네이티브 WPF 테스트벤치.
+- `NexaTestBench.Cli.exe`: 시나리오, 결과, 로그 비교·리플레이 및 C# stdio MCP.
+- 기존 WinForms는 마이그레이션 검증 및 호환용으로 소스에 유지하며 선택 배포할 수 있습니다.
+
+## Build and test
+
+.NET 10 SDK와 승인된 비공개 NexaFramework·GEM 패키지·nexalog 공유 라이브러리 접근이 필요합니다. 공개 저장소에 비공개 Framework 원본, GEM 패키지 또는 nexalog 라이브러리 원본을 공개 저장소에 포함하지 않습니다. `packages/README.md`를 참고하세요.
+
+```powershell
+git submodule update --init testbench/submodules/NexaFramework
+cd testbench
+dotnet build NexaTestBench.slnx -c Release
+dotnet test NexaTestBench.slnx -c Release --no-build
+dotnet run --project src/NexaTestBench.Wpf
+```
+
+`publish.ps1`은 기존 Simulator dist와 충돌하지 않는 고유 로컬 ZIP을 생성하며 파일 SHA-256 목록과 MCP 호환성 마커를 검증합니다. WPF와 CLI를 기본으로 패키징하고, `-IncludeLegacyWinForms`로 호환 앱을 추가할 수 있습니다. 라이선스가 적용된 바이너리 재배포에는 별도 권한이 필요합니다.
+
+## Framework workflow
+
+기존 프로필 JSON을 변경하지 않고, 현재 시나리오의 가시 단계별로 실제 NexaFramework.Workflow v2 WorkflowRunner 노드를 구성합니다. SECS/PLC 통신, 타이밍, 수동 판정, 안전 확인 및 RunRecord를 Work 실행 어댑터가 유지합니다. 기존 프로필을 선택한 뒤 Framework workflow 내보내기를 사용하거나 MCP `tb_workflow_export`를 호출하세요. Canonical JSON은 프로필 지문과 단계 식별 정보만 포함하며, 다른 프로필에 재사용하려면 정확한 매칭 검증과 Work 실행 어댑터가 필요합니다. 자동 재전송이나 자동 재개는 사용하지 않습니다.
+
+## NexaCoder MCP
+
+```powershell
+.\NexaTestBench.Cli.exe mcp --root C:\work\test-project
+```
+
+같은 폴더의 `NexaTestBench.Mcp.v1`은 MCP 버전 호환성 마커입니다. NexaCoder의 TestBench MCP 설치 경로로 CLI를 선택하면 stdio 연결이 가능하며 서버 PC, 추가 포트, Node.js가 필요하지 않습니다. 기본 조회 도구는 프로필 목록/검증, 시나리오 계획, Framework export, 결과·로그 비교·리플레이 미리보기입니다. 로컬 초안 작성과 실행은 각각 명시적 사용자 허용이 필요하며, 실행은 `--allow-local-run`을 켜고 독립적인 `127.0.0.1` TCP/HSMS/MC3E 시뮬레이터에 한정합니다. 원격 및 와일드카드 주소, replay/caution 모드 실행은 차단됩니다. 실제 설비에 연결된 로컬 프록시를 사용하지 마세요.
+
+원본 출처: NexaOps.Work main ca60881fdaaf114ea8c64ea74e8e1013b9740674. nexalog 제품과 Core/Analysis 라이브러리는 Work에 유지합니다. TestBench 로그 비교에 필요한 두 라이브러리는 승인된 비공개 빌드 입력으로 가져오며 Git에 넣지 않습니다. 기존 Simulator legacy 솔루션, vendor 바이너리 및 배포 경로는 변경하지 않습니다.

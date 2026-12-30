@@ -1,0 +1,3 @@
+[submodule "testbench/submodules/NexaFramework"]
+	path = testbench/submodules/NexaFramework
+	url = https://github.com/imagineiluv/NexaFramework.git

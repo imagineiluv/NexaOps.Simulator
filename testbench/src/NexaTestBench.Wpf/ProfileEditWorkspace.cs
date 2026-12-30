@@ -1,0 +1,79 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using NexaTestBench.Core;
+
+namespace NexaTestBench.Wpf;
+
+internal sealed class ProfileEditWorkspace
+{
+    private readonly string _bundledFolder,_draftFolder;
+    private string? _sourcePath;
+    private string _sourceWritten;
+    public ProfileEditWorkspace(string? sourcePath,string original,string bundledFolder,string draftFolder)
+    {
+        _sourcePath=sourcePath is null?null:Path.GetFullPath(sourcePath);
+        _sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
+        Draft=ProfileDraft.Read(original) ?? throw new InvalidDataException("편집할 수 없는 프로필입니다.");
+        DraftPath=Path.Combine(draftFolder,sourcePath is null?"new.json":
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_sourcePath!.ToUpperInvariant())))+".json");
+    }
+    public ProfileDraft Draft {get;private set;}
+    public string DraftPath {get;}
+    public string? SourcePath=>_sourcePath;
+    public string? SavedPath {get;private set;}
+    public bool IsBundled(string path)
+    {
+        string relative=Path.GetRelativePath(_bundledFolder,Path.GetFullPath(path));
+        return !Path.IsPathRooted(relative) && relative!=".." && !relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal) && !relative.StartsWith(".."+Path.AltDirectorySeparatorChar,StringComparison.Ordinal);
+    }
+
+    public string? Save(string path,Func<bool> overwrite)
+    {
+        try
+        {
+            path=Path.GetFullPath(path);
+            if(IsBundled(path))return "설치된 예제 프로필에는 저장할 수 없습니다. 다른 폴더에 복사해 저장하세요.";
+            if(HasReparse(path))return "바로가기 또는 재분석 지점으로 연결된 경로에는 저장할 수 없습니다.";
+            var problems=Draft.Check();
+            if(problems.Count>0)return string.Join("\n",problems.Select(problem=>problem.Text));
+            if(ProfileFile.Read(Draft.Written).Profile is null)return "프로필 검증을 통과하지 못했습니다.";
+            if(File.Exists(path) && (!StringComparer.OrdinalIgnoreCase.Equals(_sourcePath,path) || File.ReadAllText(path)!=_sourceWritten) && !overwrite())
+                return "기존 파일 덮어쓰기를 취소했습니다.";
+            if(ProfileFile.Save(path,Draft.Written) is string problem)return problem;
+            _sourceWritten=Draft.Written;_sourcePath=SavedPath=path;Draft.MarkSaved();
+            DiscardDraft();return null;
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+    }
+
+    private static bool HasReparse(string path)
+    {
+        if(File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))return true;
+        for(DirectoryInfo? directory=Directory.GetParent(path);directory is not null;directory=directory.Parent)
+            if(directory.Exists && directory.Attributes.HasFlag(FileAttributes.ReparsePoint))return true;
+        return false;
+    }
+
+    public bool RestoreDraft()
+    {
+        try
+        {
+            if(!File.Exists(DraftPath)||ProfileDraft.Read(File.ReadAllText(DraftPath)) is not { } saved)return false;
+            saved.CompareWith(Draft);Draft=saved;return true;
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}
+    }
+
+    public string? KeepDraft()
+    {
+        try{Directory.CreateDirectory(_draftFolder);return ProfileFile.Save(DraftPath,Draft.Written);}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return error.Message;}
+    }
+
+    public void DiscardDraft()
+    {
+        try { if(File.Exists(DraftPath))File.Delete(DraftPath); }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+    }
+}

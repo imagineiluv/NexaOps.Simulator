@@ -1,0 +1,38 @@
+{
+ "schema":"nexa-scenario/0.1","id":"mirror","name":"테스터끼리 시험",
+ "participants":[{"id":"a","name":"A"},{"id":"b","name":"B"}],
+ "modes":[
+  {"id":"of-a","name":"A를 시험","target":["a"],"hide":[],"caution":false},
+  {"id":"of-b","name":"B를 시험","target":["b"],"hide":[],"caution":"실제로 움직입니다."}
+ ],
+ "links":[
+  {"id":"frame","name":"명령","client":"a","server":"b","kind":"tcp","address":"127.0.0.1:1"},
+  {"id":"json","name":"작업","client":"a","server":"b","kind":"tcp","address":"127.0.0.1:2"},
+  {"id":"plc","name":"신호","client":"a","server":"b","kind":"mc3e","signals":true,"address":"127.0.0.1:3","options":[["읽는 주기","0.02","초"]]},
+  {"id":"hsms","name":"보고","client":"a","server":"b","kind":"hsms","address":"127.0.0.1:4","options":[["세션 번호","7"],["T3","3","초"],["T5","0.2","초"]]}
+ ],
+ "signals":{"Ready":"M100","Start":"M101"},
+ "messages":{
+  "RGET":{"kind":"frame","title":"꺼내기","fields":["번호","곳"],"replyFields":["번호","표시"],"vary":["번호"],"renew":["번호"]},
+  "JOB":{"kind":"json","title":"작업","vary":["id"],"renew":["id"]},
+  "S6F11":{"kind":"secs","title":"보고","body":["CEID:U4",["번호:A12","무게:F4","맞음:BOOLEAN","단계:I2"]],"vary":["번호"]},
+  "S6F12":{"kind":"secs","title":"보고 확인","body":"ACKC6:B"}
+ },
+ "scenarios":[
+  {"id":"P01","name":"처음부터 끝까지","fresh":true,"steps":[
+   {"t":0,"from":"a","to":"b","link":"frame","label":"명령 접속","see":{"open":"frame"},"text":"접속","expect":"접속함","limit":"5초"},
+   {"t":0,"from":"a","to":"b","link":"json","label":"작업 접속","see":{"open":"json"},"text":"접속","expect":"접속함","limit":"5초"},
+   {"t":0,"from":"a","to":"b","link":"hsms","both":true,"label":"보고 연결","see":{"open":"hsms"},"text":"접속","expect":"접속함","limit":"10초"},
+   {"t":0,"from":"a","to":"b","label":"신호 읽기","see":{"read":["Ready","Start"]},"text":"읽음","expect":"읽음","limit":"5초"},
+   {"t":0.1,"from":"a","to":"b","sig":"Start","on":true,"text":"신호","expect":"켬","limit":"5초"},
+   {"t":0.2,"from":"b","to":"a","sig":"Ready","on":true,"text":"신호","expect":"켬","limit":"5초"},
+   {"t":0.3,"from":"a","to":"b","link":"frame","msg":"RGET","frame":{"dir":"REQ","result":0,"body":"C-0001|P01"},"text":"명령","expect":"맞음","limit":"5초"},
+   {"t":0.4,"from":"b","to":"a","reply":true,"link":"frame","msg":"RGET","frame":{"dir":"REP","result":48,"body":"C-0001|ACK"},"text":"답","expect":"맞음","limit":"5초"},
+   {"t":0.5,"from":"a","to":"b","link":"json","msg":"JOB","json":{"id":"J-01","command":"C-0001","size":3,"list":[1,{"x":"가"}]},"text":"작업","expect":"맞음","limit":"5초"},
+   {"t":0.6,"from":"a","to":"b","link":"hsms","msg":"S6F11","items":[["CEID","7 (완료)"],["번호","C-0001"],["무게","1.5"],["맞음","true"],["단계","-3"]],"text":"보고","expect":"맞음","limit":"5초"},
+   {"t":0.7,"from":"b","to":"a","reply":true,"link":"hsms","msg":"S6F12","items":[["ACKC6","0 (수락)"]],"text":"답","expect":"맞음","limit":"5초"},
+   {"t":0.8,"from":"a","to":"b","sig":"Start","on":false,"text":"신호","expect":"끔","limit":"5초"},
+   {"t":0.9,"from":"b","to":"a","sig":"Ready","on":false,"text":"신호","expect":"끔","limit":"5초"}
+  ]}
+ ]
+}
