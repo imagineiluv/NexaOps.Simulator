@@ -176,6 +176,7 @@
                                 <Button Content="+" Click="CanvasZoomIn" AutomationProperties.Name="Workflow zoom in"/>
                                 <Button Content="맞춤" Click="CanvasFit" />
                                 <Button Content="워크플로우 편집" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}" />
+                                <Button Content="분기 / 반복" Click="OpenBoundedFlow" IsEnabled="{Binding CanEditProfile}" ToolTip="제한된 반복과 모드 분기를 별도 실행 초안으로 생성합니다. 실제 통신은 시작하지 않습니다." />
                                 <TextBlock Text="선택한 프로필의 실행 순서 · 결과는 실제 기록만 표시" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </WrapPanel>
                             <ScrollViewer x:Name="CanvasViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
