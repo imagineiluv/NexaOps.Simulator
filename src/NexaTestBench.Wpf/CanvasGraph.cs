@@ -9,7 +9,7 @@ namespace NexaTestBench.Wpf;
 
 // The desktop renderer is source linked, while this deliberately small adapter
 // carries TestBench's original index, not an independently executable graph.
-public sealed class CanvasNode(int index,string label,string type,string summary)
+public sealed class CanvasNode(int index,string label,string type,string summary,string? cardText=null)
 {
     public int OriginalIndex{get;}=index;
     public string Id=>"step:"+OriginalIndex;
@@ -22,7 +22,9 @@ public sealed class CanvasNode(int index,string label,string type,string summary
     public double X{get;set;}
     public double Y{get;set;}
     public IReadOnlyList<string> OutputPorts=>["out"];
-    public string Summary()=>SummaryText;
+    /// <summary>카드에 적는 한 줄. 전체 글(SummaryText)은 풍선 도움말과 화면 읽기 이름에 남는다.</summary>
+    public string CardText{get;internal set;}=cardText??summary;
+    public string Summary()=>CardText;
     public string GetText(string key)=>""; // no inferred countdown
 }
 public sealed record CanvasEdge(string FromNode,string ToNode,string FromPort="out");
@@ -46,8 +48,19 @@ public sealed class CanvasGraph
         r.Step.Signal is not null||r.Step.Off||r.Step.See?.Signals.Any()==true?(r.Kind==StepKind.Send?"plc.write":"plc.check"):
         r.Step.Message is string message&&plan?.Profile.Messages.TryGetValue(message,out var definition)==true
             ? (definition.Kind.Equals("secs",StringComparison.OrdinalIgnoreCase)?"secs":"message")+(r.Kind==StepKind.Send?".send":".receive")
-            :r.Kind==StepKind.Wait?"delay":"local",RowSummary(r))));
+            :r.Kind==StepKind.Wait?"delay":"local",RowSummary(r),RowCardText(r))));
     internal static string RowSummary(PlanRow row)=>$"{row.Direction} | {row.KindText}"+(row.ActualStep is null?"":" | "+row.VerdictText);
+    /// <summary>카드 폭에 한 줄로 들어가는 짧은 말. 판정하지 않는 단계는 그 사실을 꼭 적는다.</summary>
+    internal static string RowCardText(PlanRow row)=>$"{row.Direction} | "+row.Kind switch
+    {
+        StepKind.Auto=>"자동 판정",
+        StepKind.Manual=>"사람 판정",
+        StepKind.Send when row.Step.Signal is not null=>"신호 변경 · 판정 없음",
+        StepKind.Send when row.Step.Message is not null=>"전송 · 판정 없음",
+        StepKind.Send or StepKind.Self=>"처리 · 판정 없음",
+        StepKind.Wait=>"대기 · 판정 없음",
+        _=>row.ActionText.Length>0?"작업 대기 · 판정 없음":"표시만 · 판정 없음"
+    }+(row.Step.Skip?" · 계획 SKIP":"")+(row.ActualStep is null?"":" | "+row.VerdictText);
     internal static CanvasGraph ForDraft(IEnumerable<WorkflowCard> cards)
     {
         var all=cards.ToArray();
@@ -60,8 +73,7 @@ public sealed class CanvasGraph
     }
 }
 
-// Framework's bundled Design.Wpf DLL targets net48 only; the net10 client
-// uses equivalent native vector icons rather than referencing that binary.
+// The shared canvas draws these native vector icons on TestBench cards; buttons use the widget library's icons.
 internal sealed class CanvasIcon:ContentControl
 {
     private readonly System.Windows.Shapes.Path _path=new(){Stretch=Stretch.Uniform,StrokeThickness=1.8};
@@ -99,7 +111,7 @@ public sealed partial class WorkflowCanvas
         _states.Clear();_ports.Clear();_startedAt.Clear();
         foreach(var row in rows)
         {
-            if(Model?.FindNode("step:"+row.Index) is { } node)node.SummaryText=CanvasGraph.RowSummary(row);
+            if(Model?.FindNode("step:"+row.Index) is { } node){node.SummaryText=CanvasGraph.RowSummary(row);node.CardText=CanvasGraph.RowCardText(row);}
             if(row.ActualStep is { } actual)
                 _states["step:"+row.Index]=actual.Result switch
                 {

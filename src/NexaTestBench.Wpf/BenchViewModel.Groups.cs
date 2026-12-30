@@ -53,8 +53,9 @@ public sealed partial class BenchViewModel
     public IReadOnlyList<Scenario> VisibleScenarios=>Scenarios.Where(_groupFilter.Includes).ToArray();
     public IReadOnlyList<string> SkippedScenarioIds=>Scenarios.Where(scenario=>_batchSkips.Contains(scenario.Id)).Select(scenario=>scenario.Id).ToArray();
     public string SkippedIdsText=>SkippedScenarioIds.Count==0?"제외 없음":string.Join(", ",SkippedScenarioIds);
-    public string SkipSummary=>$"배치 제외: 모드 {SkippedScenarioIds.Count}개 / 표시 그룹 {VisibleScenarios.Count(scenario=>IsScenarioSkipped(scenario.Id))}개";
-    public bool CanClearScenarioSkips=>CanChangeSelection&&_batchSkips.Count>0;
+    public string SkipSummary=>$"배치 제외 {SkippedScenarioIds.Count}개 (이 그룹 {VisibleScenarios.Count(scenario=>IsScenarioSkipped(scenario.Id))}개)";
+    public bool HasScenarioSkips=>_batchSkips.Count>0;
+    public bool CanClearScenarioSkips=>CanChangeSelection&&HasScenarioSkips;
     public ScenarioBatchSummary? LastBatch=>_lastBatch;
     public bool HasBatchSummary=>LastBatch is not null;
     public string BatchSummaryText=>LastBatch is { } batch?$"{batch.Counts} · {batch.Status}":"";
@@ -80,7 +81,7 @@ public sealed partial class BenchViewModel
         NotifyMany(nameof(GroupOptions),nameof(GroupFilter),nameof(VisibleScenarios),nameof(LastBatch),nameof(BatchSummaryText),nameof(HasBatchSummary));
         NotifySkipState();
     }
-    private void NotifySkipState()=>NotifyMany(nameof(SkippedScenarioIds),nameof(SkippedIdsText),nameof(SkipSummary),nameof(CanClearScenarioSkips),
+    private void NotifySkipState()=>NotifyMany(nameof(SkippedScenarioIds),nameof(SkippedIdsText),nameof(SkipSummary),nameof(HasScenarioSkips),nameof(CanClearScenarioSkips),
         nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton));
 
     private Scenario[] RemainingScenarios()=>VisibleScenarios.SkipWhile(scenario=>scenario!=Scenario).ToArray();
@@ -113,7 +114,10 @@ public sealed partial class BenchViewModel
         var selected=Scenario;var filter=GroupFilter;long version=_batchContextVersion;_stopSeries=false;
         string text=$"{scope}\n실행 후보 {candidates.Length}개: {string.Join(", ",candidates.Select(s=>s.Id))}\n"+
             $"제외 {skipped.Length}개: {string.Join(", ",skipped)}\n"+
-            "제외 항목은 실행하거나 판정하지 않습니다. 실패·중지·미확인·잔여 신호 또는 기록 저장 실패에서 즉시 종료합니다. 각 시나리오의 기존 안전 확인 및 초기 상태 확인도 유지됩니다. fresh는 TestBench 연결만 초기화하며 클라이언트/PLC/SECS 상태 초기화를 보장하지 않습니다.";
+            "\n제외한 시나리오는 실행하거나 판정하지 않습니다.\n"+
+            "실패, 중지, 미확인, 남은 신호, 기록 저장 실패 중 하나라도 나오면 즉시 종료합니다.\n"+
+            "시나리오마다 하던 안전 확인과 초기 상태 확인은 그대로 합니다.\n"+
+            "fresh는 TestBench 연결만 초기화합니다. 클라이언트, PLC, SECS 상태의 초기화는 보장하지 않습니다.";
         if(!Confirm("배치 실행 확인",text)||_stopSeries||!CanChangeSelection||!ReferenceEquals(Profile,profile)||!ReferenceEquals(Mode,mode)||
             !ReferenceEquals(Scenario,selected)||GroupFilter!=filter||_batchContextVersion!=version||!requested.Where(s=>IsScenarioSkipped(s.Id)).Select(s=>s.Id).SequenceEqual(skipped)||
             !CanStartBatch(requested))return Task.CompletedTask;
@@ -140,7 +144,7 @@ public sealed partial class BenchViewModel
                 if(!completed||Record?.Verdict!=RunVerdict.Pass||HasResidual||_stopSeries)
                 {
                     stopped=candidate.Id;
-                    status=_stopSeries?"사용자 중지 요청":HasResidual?"잔여 신호 확인 필요":
+                    status=_stopSeries?"사용자 중지 요청":HasResidual?"남은 신호 확인 필요":
                         !completed&&Record is null?"실행 조건 불충족 또는 안전 확인 취소":
                         !completed?"실행/기록 저장 미완료":$"판정 {Record?.Verdict}에서 중단";
                     break;

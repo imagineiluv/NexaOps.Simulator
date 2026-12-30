@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" /><ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" /><ProjectReference Include="../NexaTestBench.Runs/NexaTestBench.Runs.csproj" /><ProjectReference Include="../NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
+    <Reference Include="NexaFramework.Design.Core"><HintPath>../../lib/NexaFramework/NexaFramework.Design.Core.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="NexaFramework.Design.Wpf"><HintPath>../../lib/NexaFramework/net10.0-windows/NexaFramework.Design.Wpf.dll</HintPath><Private>true</Private></Reference>
         <Compile Include="../NexaEmulator.Desktop/Controls/WorkflowCanvas.cs" Link="Shared/WorkflowCanvas.cs" />
     <Compile Include="../NexaEmulator.Core/Workflows/EdgeRoute.cs" Link="Shared/EdgeRoute.cs" />
     <Page Include="../NexaOps.Common.Wpf/Themes/Light.xaml" Link="Themes/Light.xaml" />
@@ -13,6 +15,8 @@
     <Page Include="../NexaOps.Common.Wpf/Themes/Controls.xaml" Link="Themes/Controls.xaml" />
     <Compile Include="../NexaOps.Common.Wpf/AccessibleName.cs" Link="Shared/AccessibleName.cs" />
     <Compile Include="../NexaOps.Common.Wpf/FieldError.cs" Link="Shared/FieldError.cs" />
+    <Compile Include="../NexaOps.Common.Wpf/CompactToolbar.cs" Link="Shared/CompactToolbar.cs" />
+    <Compile Include="../NexaOps.Common.Wpf/ToolRowPanel.cs" Link="Shared/ToolRowPanel.cs" />
     <Resource Include="../NexaTestBench.WinForms/app.ico" Link="Assets/TestBench.ico" />
     <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
