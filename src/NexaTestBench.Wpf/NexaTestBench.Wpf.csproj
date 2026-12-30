@@ -13,6 +13,7 @@
     <Page Include="../NexaOps.Common.Wpf/Themes/Controls.xaml" Link="Themes/Controls.xaml" />
     <Compile Include="../NexaOps.Common.Wpf/AccessibleName.cs" Link="Shared/AccessibleName.cs" />
     <Compile Include="../NexaOps.Common.Wpf/FieldError.cs" Link="Shared/FieldError.cs" />
+    <Resource Include="../NexaTestBench.WinForms/app.ico" Link="Assets/TestBench.ico" />
     <InternalsVisibleTo Include="NexaTestBench.Wpf.Tests" />
     <Content Include="../../samples/testbench/*.json" Link="profiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -43,7 +43,7 @@ internal sealed class WorkflowEditorWindow : Window
     public WorkflowEditorWindow(WorkflowDraftWorkspace workspace,string? scenarioId=null,string? modeId=null)
     {
         _workspace=workspace;
-        Title="NexaTestBench · 워크플로우 편집기";Width=1180;Height=800;MinWidth=700;MinHeight=480;
+        Title="NexaTestBench · 워크플로우 편집기";Width=1180;Height=800;MinWidth=960;MinHeight=620;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;FontFamily=new FontFamily("Malgun Gothic");FontSize=13;
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         BenchTheme.Apply(this,false);
@@ -51,55 +51,66 @@ internal sealed class WorkflowEditorWindow : Window
         _undo=Button("실행 취소 (Ctrl+Z)",()=>Undo(false));_redo=Button("다시 실행 (Ctrl+Y)",()=>Undo(true));
         _useSaved=Button("저장본 TestBench 열기",UseSaved);_useSaved.IsEnabled=false;
         _import=Button("Native workflow 가져오기",Import);_import.Visibility=Visibility.Collapsed;
-        var root=new DockPanel{Margin=new Thickness(14)};root.SetResourceReference(BackgroundProperty,"Surface");
-        var top=new StackPanel();
-        top.Children.Add(new TextBlock{Text="순차 워크플로우 설계",FontSize=23,FontWeight=FontWeights.Bold});
-        top.Children.Add(Label("프로파일 안의 실제 시나리오 단계만 편집합니다. 연결선은 실행 순서이며 분기 또는 병렬 실행을 추가하지 않습니다. 저장·실행은 별개입니다."));
-        top.Children.Add(_path);
-        var selectors=new WrapPanel{Margin=new Thickness(0,4,0,6)};
-        selectors.Children.Add(Label("시나리오"));selectors.Children.Add(_scenarios);
-        selectors.Children.Add(Label("실행 모드 미리보기"));selectors.Children.Add(_modes);
-        selectors.Children.Add(Button("시나리오 그룹 편집",EditGroup));selectors.Children.Add(_import);top.Children.Add(selectors);
-        var toolbar=new WrapPanel();
+        var root=new DockPanel();root.SetResourceReference(BackgroundProperty,"Surface");
+        var title=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)};
+        title.Children.Add(new TextBlock{Text="워크플로우 편집기",FontSize=15,FontWeight=FontWeights.SemiBold});
+        _path.TextWrapping=TextWrapping.NoWrap;_path.TextTrimming=TextTrimming.CharacterEllipsis;_path.FontSize=11;
+        _path.SetResourceReference(ForegroundProperty,"Nx.TextMuted");_path.SetBinding(ToolTipProperty,new System.Windows.Data.Binding("Text"){Source=_path});
+        title.Children.Add(_path);
+        var selectors=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        _scenarios.MaxWidth=215;_modes.MaxWidth=175;
+        selectors.Children.Add(_scenarios);selectors.Children.Add(_modes);
+        selectors.Children.Add(Button("시나리오 그룹 편집",EditGroup));selectors.Children.Add(_import);
+        var headerGrid=new DockPanel();DockPanel.SetDock(selectors,Dock.Right);headerGrid.Children.Add(selectors);headerGrid.Children.Add(title);
+        var header=new Border{Child=headerGrid};header.SetResourceReference(StyleProperty,"Nx.HeaderBar");
+        DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+        var toolbar=new WrapPanel{Margin=new Thickness(8,3,8,3)};
         toolbar.Children.Add(_template);toolbar.Children.Add(Button("단계 추가",Add));toolbar.Children.Add(Button("삭제",Remove));
         toolbar.Children.Add(Button("↑ 이동 (Ctrl+↑)",()=>Move(-1)));toolbar.Children.Add(Button("↓ 이동 (Ctrl+↓)",()=>Move(1)));
         toolbar.Children.Add(_keepSlots);toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);
         toolbar.Children.Add(Button("오프라인 리허설",RehearseDraft));
-        top.Children.Add(toolbar);DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
+        var tools=new Border{Child=toolbar,BorderThickness=new Thickness(0,0,0,1)};
+        tools.SetResourceReference(BackgroundProperty,"Nx.Surface");tools.SetResourceReference(BorderBrushProperty,"Nx.Border");
+        DockPanel.SetDock(tools,Dock.Top);root.Children.Add(tools);
         var footer=new StackPanel();
-        footer.Children.Add(_notice);
-        var validationRow=new DockPanel();
-        validationRow.Children.Add(new TextBlock{Text="검증 결과",FontWeight=FontWeights.Bold,Margin=new Thickness(0,5,0,0)});
-        footer.Children.Add(validationRow);footer.Children.Add(_problems);
-        var save=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
-        save.Children.Add(Button("검증",RefreshValidation));save.Children.Add(Button("저장 (Ctrl+S)",()=>Save(false)));
-        save.Children.Add(Button("다른 이름으로 저장",()=>Save(true)));save.Children.Add(_useSaved);save.Children.Add(Button("닫기",Close));footer.Children.Add(save);
+        _notice.Margin=new Thickness(12,2,12,2);_notice.SetResourceReference(ForegroundProperty,"Nx.Warning");
+        footer.Children.Add(_notice);footer.Children.Add(_problems);
+        var save=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(8,3,8,3)};
+        save.Children.Add(Button("검증",RefreshValidation));var saveButton=Button("저장 (Ctrl+S)",()=>Save(false));saveButton.SetResourceReference(StyleProperty,"Nx.PrimaryButton");save.Children.Add(saveButton);
+        save.Children.Add(Button("다른 이름으로 저장",()=>Save(true)));save.Children.Add(_useSaved);save.Children.Add(Button("닫기",Close));
+        var footerBar=new Border{Child=save,BorderThickness=new Thickness(0,1,0,0)};
+        footerBar.SetResourceReference(BackgroundProperty,"Nx.Surface");footerBar.SetResourceReference(BorderBrushProperty,"Nx.Border");footer.Children.Add(footerBar);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var grid=new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(180),MinWidth=125});
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(215),MinWidth=150});
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=200});
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
-        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(380),MinWidth=330});
-        var left=new DockPanel{Margin=new Thickness(0,0,3,0)};
-        var head=Label("순서 / 단계 카드 · PLC, SECS, 기타 메시지");
+        grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(340),MinWidth=300});
+        var left=new DockPanel{Margin=new Thickness(10,8,8,8)};
+        var head=Label("단계 순서");head.FontWeight=FontWeights.SemiBold;
         DockPanel.SetDock(head,Dock.Top);left.Children.Add(head);
         _cards.SetResourceReference(BackgroundProperty,"Surface");_cards.SetResourceReference(ForegroundProperty,"Text");
-        _cards.BorderThickness=new Thickness(0);AutomationProperties.SetName(_cards,"워크플로우 단계");
+        _cards.SetResourceReference(StyleProperty,"Nx.CardList");AutomationProperties.SetName(_cards,"워크플로우 단계");
         ScrollViewer.SetHorizontalScrollBarVisibility(_cards,ScrollBarVisibility.Disabled);
-        left.Children.Add(_cards);grid.Children.Add(left);
-        var splitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};splitter.SetResourceReference(BackgroundProperty,"Border");
+        left.Children.Add(_cards);var sidebar=new Border{Child=left};sidebar.SetResourceReference(StyleProperty,"Nx.SideColumn");grid.Children.Add(sidebar);
+        var splitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};splitter.SetResourceReference(StyleProperty,"Nx.ColumnSplitter");
         Grid.SetColumn(splitter,1);grid.Children.Add(splitter);
-        var canvasPanel=new DockPanel{Margin=new Thickness(4,0,4,0)};
-        var canvasToolbar=new WrapPanel();
-        canvasToolbar.Children.Add(Button("−",()=>_canvas.ZoomAround(_canvas.Zoom-.1)));
-        canvasToolbar.Children.Add(Button("+",()=>_canvas.ZoomAround(_canvas.Zoom+.1)));
-        canvasToolbar.Children.Add(Button("맞춤",()=>_canvas.FitToViewport(1.25)));
-        canvasToolbar.Children.Add(Label("위치 이동은 시각만 변경 · 위/아래로 순서 변경 · 모드 제외 단계는 연결 없음"));
-        DockPanel.SetDock(canvasToolbar,Dock.Top);canvasPanel.Children.Add(canvasToolbar);
+        var canvasPanel=new Grid();
         _canvas.Zoom=.85;
         var scroller=new ScrollViewer{Content=_canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        scroller.SizeChanged+=(_,_)=>_canvas.Viewport=new Size(Math.Max(0,scroller.ActualWidth),Math.Max(0,scroller.ActualHeight));
+        canvasPanel.Children.Add(scroller);
+        var canvasToolbar=new StackPanel{Orientation=Orientation.Horizontal};
+        var minus=Button("−",()=>_canvas.ZoomAround(_canvas.Zoom-.1));minus.ToolTip="축소";minus.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(minus);
+        var zoomText=new TextBlock{Text="85%",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,4,0),FontSize=11};
+        _canvas.ZoomChanged+=(_,_)=>zoomText.Text=$"{_canvas.Zoom:P0}";canvasToolbar.Children.Add(zoomText);
+        var plus=Button("+",()=>_canvas.ZoomAround(_canvas.Zoom+.1));plus.ToolTip="확대";plus.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(plus);
+        var fit=Button("화면 맞춤",()=>_canvas.FitToViewport(1.25));fit.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(fit);
+        var reset=Button("자동 배치",ResetDraftCanvasLayout);reset.ToolTip="시각 배치만 초기화";reset.SetResourceReference(StyleProperty,"Nx.GhostButton");canvasToolbar.Children.Add(reset);
+        var floating=new Border{Child=canvasToolbar,Padding=new Thickness(3),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,16)};
+        floating.SetResourceReference(StyleProperty,"Nx.Card");canvasPanel.Children.Add(floating);
+        scroller.SizeChanged+=(_,_)=>MainWindow.UpdateCanvasViewport(scroller,_canvas);
+        scroller.ScrollChanged+=(_,e)=>{if(e.ViewportWidthChange!=0||e.ViewportHeightChange!=0)MainWindow.UpdateCanvasViewport(scroller,_canvas);};
         AutomationProperties.SetName(_canvas,"워크플로우 캔버스");
         _canvas.SelectionChanged+=(_,id)=>
         {
@@ -107,17 +118,17 @@ internal sealed class WorkflowEditorWindow : Window
             if(id is not null&&_canvas.Model?.FindNode(id) is { } node)_cards.SelectedIndex=node.OriginalIndex;
             SyncDraftCanvasSelection();
         };
-        canvasPanel.Children.Add(scroller);Grid.SetColumn(canvasPanel,2);grid.Children.Add(canvasPanel);
+        Grid.SetColumn(canvasPanel,2);grid.Children.Add(canvasPanel);
         var secondSplitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};
-        secondSplitter.SetResourceReference(BackgroundProperty,"Border");Grid.SetColumn(secondSplitter,3);grid.Children.Add(secondSplitter);
-        var right=new DockPanel{Margin=new Thickness(10,0,0,0)};
+        secondSplitter.SetResourceReference(StyleProperty,"Nx.ColumnSplitter");Grid.SetColumn(secondSplitter,3);grid.Children.Add(secondSplitter);
+        var right=new DockPanel{Margin=new Thickness(10,8,10,8)};
         var editTop=new StackPanel();
-        editTop.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.Bold,FontSize=17});
+        editTop.Children.Add(new TextBlock{Text="선택 단계 상세",FontWeight=FontWeights.SemiBold,FontSize=14});
         editTop.Children.Add(_details);
         editTop.Children.Add(Button("편집 내용 적용",()=>ApplyInspector()));
         DockPanel.SetDock(editTop,Dock.Top);right.Children.Add(editTop);
         right.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=_fields});
-        Grid.SetColumn(right,4);grid.Children.Add(right);root.Children.Add(grid);Content=root;
+        var propertyPanel=new Border{Child=right,BorderThickness=new Thickness(1,0,0,0)};propertyPanel.SetResourceReference(BackgroundProperty,"Nx.Surface");propertyPanel.SetResourceReference(BorderBrushProperty,"Nx.Border");Grid.SetColumn(propertyPanel,4);grid.Children.Add(propertyPanel);root.Children.Add(grid);Content=root;
         _cards.SelectionChanged+=(_,_)=>SelectCard();_scenarios.SelectionChanged+=(_,_)=>SelectScenario();_modes.SelectionChanged+=(_,_)=>SelectMode();
         _problems.MouseDoubleClick+=(_,_)=>JumpProblem();
         PreviewKeyDown+=Keys;
@@ -193,6 +204,19 @@ internal sealed class WorkflowEditorWindow : Window
         else {_index=-1;_canvas.Model=CanvasGraph.ForDraft([]);}
         _refreshing=false;SyncDraftCanvasSelection();RenderInspector();RefreshValidation();
     }
+    private void ResetDraftCanvasLayout()
+    {
+        // Reset only view coordinates. Pending inspector inputs are not committed or discarded.
+        bool before=_refreshing;_refreshing=true;
+        try
+        {
+            var cards=StepCount>0?_workspace.Cards(_scenario,ModeId):[];
+            _canvas.Model=CanvasGraph.ForDraft(cards);
+            _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"Profile validation error")));
+        }
+        finally{_refreshing=before;}
+        SyncDraftCanvasSelection();
+    }
     private void SyncDraftCanvasSelection()
     {
         bool before=_refreshing;_refreshing=true;
@@ -202,22 +226,24 @@ internal sealed class WorkflowEditorWindow : Window
     }
     private ListBoxItem Card(WorkflowCard card,bool next)
     {
-        var node=new StackPanel{Margin=new Thickness(5,2,5,2)};
-        var row=new Border{CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1.5),Padding=new Thickness(11)};
-        row.SetResourceReference(BackgroundProperty,"Panel");
-        row.BorderBrush=card.Invalid?Brushes.IndianRed:card.Protocol=="PLC"?Brushes.Teal:card.Protocol=="SECS"?Brushes.SteelBlue:Brushes.Gray;
-        var body=new StackPanel();
-        var title=new DockPanel();
-        var badge=new TextBlock{Text=card.Protocol,FontWeight=FontWeights.Bold,Margin=new Thickness(7,0,0,0),Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center};
-        var tag=new Border{Background=row.BorderBrush,CornerRadius=new CornerRadius(4),Padding=new Thickness(6,2,6,2),Child=badge};DockPanel.SetDock(tag,Dock.Right);title.Children.Add(tag);
-        title.Children.Add(new TextBlock{Text=card.Caption,FontWeight=FontWeights.Bold,FontSize=15,TextWrapping=TextWrapping.Wrap});body.Children.Add(title);
-        body.Children.Add(Label($"{card.Time}s  ·  {card.Direction}  ·  {card.Kind}"+(card.Invalid?"  ·  검증 오류":"")));
-        if(card.Description.Length>0)body.Children.Add(new TextBlock{Text=card.Description,TextWrapping=TextWrapping.Wrap,MaxHeight=52,TextTrimming=TextTrimming.CharacterEllipsis});
-        if(card.Included==false)body.Children.Add(Label("선택 모드에서는 숨겨진 단계 (원본 순서에 포함)"));
-        row.Child=body;node.Children.Add(row);
-        if(next){var arrow=new TextBlock{Text="│\n▼",FontSize=13,FontWeight=FontWeights.Bold,TextAlignment=TextAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};arrow.SetResourceReference(TextBlock.ForegroundProperty,"Accent");node.Children.Add(arrow);}
-        var item=new ListBoxItem{Content=node,HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(1)};
-        AutomationProperties.SetName(item,$"단계 {card.Index+1}, {card.Protocol}, {card.Title}, {card.Time}초");return item;
+        var body=new StackPanel{ToolTip=$"{card.Caption}\n{card.Direction}\n{card.Description}"};
+        var title=new TextBlock{Text=card.Caption,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis};
+        body.Children.Add(title);
+        var row=new DockPanel{Margin=new Thickness(0,4,0,0)};
+        var badge=new TextBlock{Text=card.Protocol,FontSize=10,FontWeight=FontWeights.SemiBold};
+        string tone=card.Invalid?"Nx.Danger":card.Protocol=="PLC"?"Nx.Success":card.Protocol=="SECS"?"Nx.Purple":"Nx.TextMuted";
+        badge.SetResourceReference(ForegroundProperty,tone);DockPanel.SetDock(badge,Dock.Right);row.Children.Add(badge);
+        var timing=new TextBlock{Text=$"{card.Time}s · {card.Kind}",FontSize=10,TextTrimming=TextTrimming.CharacterEllipsis};
+        timing.SetResourceReference(ForegroundProperty,"Nx.TextMuted");row.Children.Add(timing);body.Children.Add(row);
+        if(card.Invalid||card.Included==false)
+        {
+            var hint=new TextBlock{Text=card.Invalid?"검증 오류":"현재 모드 제외",FontSize=10};
+            hint.SetResourceReference(ForegroundProperty,"Nx.Warning");body.Children.Add(hint);
+        }
+        var item=new ListBoxItem{Content=body,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        item.SetResourceReference(StyleProperty,"Nx.CardItem");
+        AutomationProperties.SetName(item,$"단계 {card.Index+1}, {card.Protocol}, {card.Title}, {card.Time}초");
+        return item;
     }
     private void RenderInspector()
     {
@@ -312,7 +338,7 @@ internal sealed class WorkflowEditorWindow : Window
     }
     private void RefreshValidation()
     {
-        var problems=_workspace.Draft.Check();_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
+        var problems=_workspace.Draft.Check();_problems.Visibility=problems.Count>0?Visibility.Visible:Visibility.Collapsed;_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
         _undo.IsEnabled=_workspace.Draft.CanUndo;_redo.IsEnabled=_workspace.Draft.CanRedo;_useSaved.IsEnabled=_workspace.SavedPath is not null;
         _path.Text=(_workspace.SourcePath??"새 초안 (미저장)")+( _workspace.Draft.IsChanged||_imported?"  ·  변경됨":"")+"   |   "+(problems.Count==0?"검증 통과":$"검증 오류 {problems.Count}개");
     }

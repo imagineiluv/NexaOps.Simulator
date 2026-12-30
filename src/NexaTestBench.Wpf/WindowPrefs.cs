@@ -13,11 +13,12 @@ internal sealed class WindowPrefs
     public double[]? Place {get;set;}
     public bool Maximized {get;set;}
     public int Tab {get;set;}=1;
-    public double LeftPane {get;set;}=220;
+    public double LeftPane {get;set;}=250;
     public double RightPane {get;set;}=300;
     public double CanvasZoom {get;set;}=.85;
     public int LowerTab {get;set;}
     public double LowerRatio {get;set;}=1d/3;
+    public bool EvidenceExpanded {get;set;}
     public int Presentation {get;set;}
 
     public static WindowPrefs Load(string path)
