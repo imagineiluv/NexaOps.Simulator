@@ -46,6 +46,42 @@ public sealed class ResultTests
         finally { Directory.Delete(folder,true); }
     });
 
+    [Fact]
+    public void An_import_tells_which_traffic_file_was_not_copied() => PreviewTests.OnSta(() =>
+    {
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")), away=Path.Combine(folder,"away");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new InvalidOperationException("import must never connect"),action=>action());
+            var other=new RunBook(away);
+            RunSession made=other.Start(model.Profile!.Profile,model.Mode!,DateTimeOffset.Now.AddDays(-1));
+            var run=new RunRecord(model.Plan!,made.CreatedAt,[]);
+            run.Add(new StepRecord(run.Plan.Visible[0],StepResult.Pass,0.1));
+            run.Close([],[]);
+            other.Add(run);
+            Assert.Null(other.Save(made));
+            string wire=other.WireOf(run)!;
+            Directory.CreateDirectory(Path.GetDirectoryName(wire)!);
+            File.WriteAllText(wire,"오간 것");
+
+            using(new FileStream(wire,FileMode.Open,FileAccess.Read,FileShare.None)) model.ImportResult(made.File!);
+            // 기록은 가져와 보여 주고, 빠진 통신 기록을 알린다.
+            RunRecord copied=Assert.Single(model.SelectedSession!.Runs);
+            Assert.Contains(Path.GetFileName(wire),model.Notice);
+            Assert.Contains("다른 프로그램이 파일 사용 중",model.Notice);
+            string records=Path.Combine(folder,"records");
+            Assert.Empty(Directory.GetFiles(records,"*.jsonl",SearchOption.AllDirectories));
+
+            model.ImportResult(made.File!);
+            Assert.Same(copied,Assert.Single(model.SelectedSession!.Runs));
+            Assert.Equal("오간 것",File.ReadAllText(Assert.Single(Directory.GetFiles(records,"*.jsonl",SearchOption.AllDirectories))));
+            Assert.Empty(model.Notice);
+            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        finally { Directory.Delete(folder,true); }
+    });
+
     private sealed class ReplyFake(Dispatcher dispatcher):IMessageLink
     {
         public int Sends {get;private set;}

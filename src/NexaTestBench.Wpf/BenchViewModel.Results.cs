@@ -79,14 +79,15 @@ public sealed partial class BenchViewModel
     {
         if(!CanChangeSelection)return;
         var result=_book.Import(path,Profiles.Select(source=>source.Profile));
-        if(result.Problem is string problem){Notice=problem;return;}
-        if(result.Session is not { } session)return;
+        if(result.Session is not { } session){Notice=result.Problem ?? "";return;}
         var source=Profiles.FirstOrDefault(p=>p.Profile.Id==session.Profile.Id);
         if(source is not null)
         {
             Profile=source;Mode=Modes.FirstOrDefault(mode=>mode.Id==session.Mode.Id);
         }
         SessionFilter="";SelectedSession=session;RefreshResults();
+        // 기록은 가져왔고 통신 기록만 빠졌을 때에도 알린다.
+        Notice=result.Problem ?? "";
     }
     public void DeleteSession()
     {

@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
         return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
     }
 
-    /// <summary>다른 PC나 명령줄에서 시험한 기록의 사본을 만들고 연다. 가져오지 못하면 까닭을 알리고 보던 것을 그대로 둔다.</summary>
+    /// <summary>다른 PC나 명령줄에서 시험한 기록의 사본을 만들고 연다. 가져오지 못하면 까닭을 알리고 보던 것을 그대로 둔다. 통신 기록만 빠졌으면 연 다음에 알린다.</summary>
     internal bool ImportRecord(string path)
     {
         if (!_open.Enabled) return false;
@@ -202,7 +202,8 @@ internal sealed partial class MainWindow
         _modePicker.SelectedValue = session.Mode.Id;
         _resultView.Open(session);
         ShowTab(ResultTab);
-        ShowSaved(had ? $"이미 있는 기록이라 그것을 엽니다. {session.Name}" : $"{session.Name} 기록의 사본을 저장했습니다. 새로 시험한 결과는 여기에 넣지 않습니다.");
+        ShowSaved(had ? $"이미 있는 기록이라 그것을 엽니다. {session.Name}" : $"{session.Name} 기록의 사본을 저장했습니다. {(problem is null ? "새로 시험한 결과는 여기에 넣지 않습니다." : "통신 기록은 일부 빠졌습니다.")}");
+        if (problem is not null) ShowNotice(problem, VisualTone.Warning);
         return true;
     }
 
