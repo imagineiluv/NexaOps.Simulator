@@ -15,14 +15,15 @@ namespace NexaTestBench.Desktop
         private readonly string _bundledFolder,_draftFolder;
         private string? _sourcePath;
         private string _sourceWritten;
-        public ProfileEditWorkspace(string? sourcePath,string original,string bundledFolder,string draftFolder)
+        public ProfileEditWorkspace(string? sourcePath,string original,string bundledFolder,string draftFolder,bool repair=false)
         {
             _sourcePath=sourcePath is null?null:Path.GetFullPath(sourcePath);
-            _sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
+            IsRepair=repair;_sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
             Draft=ProfileDraft.Read(original) ?? throw new InvalidDataException("편집할 수 없는 프로필입니다.");
             DraftPath=Path.Combine(draftFolder,sourcePath is null?"new.json":
                 Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(_sourcePath!.ToUpperInvariant())))+".json");
         }
+        public bool IsRepair {get;}
         public ProfileDraft Draft {get;private set;}
         public string DraftPath {get;}
         public string? SourcePath=>_sourcePath;

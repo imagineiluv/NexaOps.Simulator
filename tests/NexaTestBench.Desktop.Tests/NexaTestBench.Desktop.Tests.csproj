@@ -164,6 +164,14 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <Content Include="..\..\samples\scenario\MAIN_MAP.xml">
+      <Link>profiles\MAIN_MAP.xml</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\samples\EQ01_PLC_MAP.xml">
+      <Link>profiles\EQ01_PLC_MAP.xml</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\samples\testbench\client-plc-tc-demo.map.xml">
       <Link>profiles\client-plc-tc-demo.map.xml</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

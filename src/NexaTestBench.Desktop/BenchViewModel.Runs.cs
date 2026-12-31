@@ -25,6 +25,7 @@ namespace NexaTestBench.Desktop
             if(_run is not null)return "시험 중";
             if(_turningOff)return "신호 OFF 확인 중";
             if(_left.Count>0)return "남은 신호부터 끄기";
+            if(PendingRepair is not null)return "프로필 오류 수정 중";
             if(ProfileReloadPending)return ProfileReloadStatus;
             if(plan.Scenario.Replay && plan.Mode.Caution is not null)return "실제 설비에는 로그 재생 불가";
             LinkItem[] links=RunLinks(plan);
@@ -37,7 +38,7 @@ namespace NexaTestBench.Desktop
         /// <summary>잠긴 실행 단추에 보일 사유.</summary>
         public string? StartLock=>Plan is not { } plan?"시나리오 선택 필요":_series?"시험 중":LockOf(plan);
         /// <summary>시험 중에 잠기는 단추에 보일 사유.</summary>
-        public string? ChangeLock=>CanChangeSelection?null:_left.Count>0?"남은 신호부터 끄기":"시험이 끝난 뒤 사용";
+        public string? ChangeLock=>CanChangeSelection?null:PendingRepair is not null?"프로필 오류 수정 중":_left.Count>0?"남은 신호부터 끄기":"시험이 끝난 뒤 사용";
         /// <summary>잠긴 편집 단추에 보일 사유.</summary>
         public string? EditLock=>CanEditProfile?null:ChangeLock??(Profile is null?"프로필 선택 필요":"연결을 모두 끊은 뒤 사용");
         public string? TurnOffLock=>CanTurnOff?null:_run is not null?"시험이 끝난 뒤 사용":_turningOff?"신호 OFF 확인 중":"신호를 켠 PLC 연결 필요";

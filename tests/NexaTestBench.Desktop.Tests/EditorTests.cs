@@ -13,6 +13,81 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class EditorTests
     {
         [Fact]
+        public void Native_word_addresses_open_only_as_repair_draft_and_never_change_original()=>PreviewTests.OnSta(()=>
+        {
+            string root=TestBcl.TempFolder("repair-native-map-").FullName;
+            BenchViewModel? model=null;
+            try
+            {
+                var catalog=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","EQ01_PLC_MAP.xml")),null,null);
+                var word=catalog.Rows.First(row=>!row.CanImport&&row.Address.StartsWith("W",StringComparison.Ordinal));
+                var data=catalog.Rows.First(row=>!row.CanImport&&row.Address.StartsWith("D",StringComparison.Ordinal));
+                var bit=catalog.Rows.First(row=>row.CanImport&&row.Address.StartsWith("B",StringComparison.Ordinal));
+                var main=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","MAIN_MAP.xml")),null,null);
+                Assert.Contains(main.Rows,row=>row.Address=="D1000"&&!row.CanImport);
+                Assert.Contains(main.Rows,row=>row.Address=="D1023"&&!row.CanImport);
+                var draft=ProfileDraft.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json")))!;
+                draft.Root["id"]="repair-native-map";
+                draft.Root["signals"]!["WordBit"]=word.Address;
+                draft.Root["signals"]!["WordData"]=data.Address;
+                draft.Root["signals"]!["NativeBit"]=bit.Address;
+                string file=Path.Combine(root,"repair.json"), original=draft.Written;
+                File.WriteAllText(file,original);
+                var result=ProfileFile.Read(original);
+                Assert.Null(result.Profile);Assert.True(result.CanRepair);
+                model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),root,_=>throw new InvalidOperationException("must not connect"),action=>action());
+                var old=model.Profile;
+                Assert.False(model.Open(file));
+                var workspace=Assert.IsType<ProfileEditWorkspace>(model.PendingRepair);
+                Assert.True(workspace.IsRepair);Assert.Same(old,model.Profile);
+                Assert.False(model.CanStart);Assert.All(model.Links,row=>Assert.False(row.CanConnect));
+                Assert.Equal(word.Address,(string?)workspace.Draft.Root["signals"]!["WordBit"]);
+                Assert.Equal(data.Address,(string?)workspace.Draft.Root["signals"]!["WordData"]);
+                Assert.Equal(bit.Address,(string?)workspace.Draft.Root["signals"]!["NativeBit"]);
+                Assert.Contains(workspace.Draft.Check(),p=>p.List==DraftList.Signals&&p.Field=="address");
+                Assert.NotNull(workspace.Save(file,()=>true));Assert.Equal(original,File.ReadAllText(file));
+                var editor=new ProfileEditorWindow(workspace);
+                Assert.True(editor.NavigateToProblem(workspace.Draft.Check().First(p=>p.List==DraftList.Signals&&p.Field=="address")));
+                Assert.False(editor.SaveAllowed);
+                editor.Close();
+                workspace.Draft.Change(()=>{workspace.Draft.Root["signals"]!["WordBit"]="M903";workspace.Draft.Root["signals"]!["WordData"]="M904";});
+                Assert.Empty(workspace.Draft.Check());
+                var repaired=Path.Combine(root,"repaired.json");
+                Assert.Null(workspace.SaveNew(repaired));Assert.Equal(original,File.ReadAllText(file));
+                model.EndProfileRepair();
+                Assert.True(model.Open(repaired));Assert.Equal("repair-native-map",model.Profile!.Profile.Id);
+                Assert.Equal(bit.Address,model.Profile.Profile.Signals["NativeBit"]);
+                // The same entry point used by Open File and drag/drop shows the repair editor,
+                // then leaves the valid selection untouched when the repair is cancelled.
+                foreach(string bad in new[]{"{not-json","{\"schema\":\"nexa-scenario/0.1\",\"schema\":\"nexa-scenario/0.1\"}","{\"schema\":\"nexa-scenario/0.1\",\"id\":123}"})
+                {
+                    string badPath=Path.Combine(root,"bad.json");File.WriteAllText(badPath,bad);
+                    Assert.False(model.Open(badPath));Assert.Null(model.PendingRepair);
+                    Assert.False(ProfileFile.Read(bad).CanRepair);
+                }
+                string badUtf=Path.Combine(root,"utf.json");File.WriteAllBytes(badUtf,new byte[]{0xff,0xfe,0x01});
+                Assert.False(model.Open(badUtf));Assert.Null(model.PendingRepair);
+                string oversized=Path.Combine(root,"oversized.json");
+                using(var large=new FileStream(oversized,FileMode.CreateNew))large.SetLength(16*1024*1024+1);
+                Assert.False(model.Open(oversized));Assert.Null(model.PendingRepair);
+                var valid=model.Profile;
+                var mainWindow=new MainWindow(model);
+                bool presented=false;
+                try
+                {
+                    Assert.False(mainWindow.OpenProfilePath(file,showRepair:repair=>
+                    {
+                        presented=true;Assert.False(repair.SaveAllowed);Assert.NotNull(model.PendingRepair);
+                        Assert.Contains("오류 수정",repair.Title);repair.Close();return false;
+                    }));
+                    Assert.True(presented);Assert.Null(model.PendingRepair);Assert.Same(valid,model.Profile);
+                }
+                finally{mainWindow.Close();}
+
+            }
+            finally{model?.DisposeAsync().AsTask().GetAwaiter().GetResult();Directory.Delete(root,true);}
+        });
+        [Fact]
         public void Header_reload_control_exists_for_the_current_profile() => PreviewTests.OnSta(() =>
         {
             string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

@@ -117,15 +117,47 @@ namespace NexaTestBench.Desktop
         public string GoalText=>Plan?.Scenario.Goal?.For(Plan.Mode)??"";
         public string PositionText => SelectedRow is null ? "0 / 0" : $"{SelectedRow.Number} / {Rows.Count}";
         public string Notice { get => _notice; private set { _notice = value; Notify(); } }
-        public bool CanChangeSelection => _run is null && _left.Count == 0 && !_disposing && !_series && !_turningOff;
+        public bool CanChangeSelection => PendingRepair is null && _run is null && _left.Count == 0 && !_disposing && !_series && !_turningOff;
 
+        // Keep an invalid file out of Profile/Profiles, ScenarioPlan, LinkDesk and RunBook.
+        // A pending repair also locks the previously selected runtime until the modal closes.
+        internal ProfileEditWorkspace? PendingRepair { get; private set; }
+        internal void EndProfileRepair()
+        {
+            if(PendingRepair is null)return;
+            PendingRepair=null;RefreshStates();
+        }
+        private void OfferProfileRepair(string path,string original,ProfileReadResult read)
+        {
+            if(!read.CanRepair)return;
+            if(SimulatorWorkspace.LocalFile(path,null) is not null)return;
+            if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))return;
+            if(Profiles.Any(source=>source.Profile.Modes.SelectMany(mode=>_desk.ItemsOf(source.Profile,mode)).Any(item=>item.Status.IsOpen)))
+            {
+                Notice="프로필을 수정하려면 현재 열린 연결부터 종료하세요.\n"+Notice;return;
+            }
+            PendingRepair=new ProfileEditWorkspace(path,original,ProfileFolder,Path.Combine(_dataFolder,"drafts-wpf"),repair:true);
+            Notice="프로필 오류 수정이 필요합니다. 저장 전까지 연결 및 실행할 수 없습니다.\n"+Notice;
+            RefreshStates();
+        }
+        private static string BoundedProfileText(string path)
+        {
+            // Strict UTF-8; a user file cannot expand beyond the preflight limit during read.
+            using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+            const int maxBytes=16*1024*1024;
+            if(stream.Length>maxBytes)throw new InvalidDataException("프로필 크기 제한(16 MiB)을 초과했습니다.");
+            var data=new byte[checked((int)stream.Length)];stream.ReadExactly(data);
+            if(stream.ReadByte()!=-1)throw new InvalidDataException("프로필을 읽는 중 크기가 변경되었습니다.");
+            int start=data.AsSpan().StartsWith(new byte[]{0xef,0xbb,0xbf})?3:0;
+            return new System.Text.UTF8Encoding(false,true).GetString(data,start,data.Length-start);
+        }
         public bool Open(string path, bool choose = true)
         {
             if (choose && !CanChangeSelection) return false;
             try
             {
-                ProfileReadResult read = ProfileFile.Read(File.ReadAllText(path));
-                if (read.Profile is null) { Notice = string.Join("\n", read.Problems); return false; }
+                string original=BoundedProfileText(path); ProfileReadResult read = ProfileFile.Read(original);
+                if (read.Profile is null) { Notice = string.Join("\n", read.Problems); if(choose)OfferProfileRepair(path,original,read); return false; }
                 var source = new ProfileSource(Path.GetFullPath(path), read.Profile);
                 ProfileSource? previous = Profiles.FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) || p.Profile.Id==source.Profile.Id);
                 if (previous is not null && previous.Profile.Modes.SelectMany(mode => _desk.ItemsOf(previous.Profile,mode)).Any(item=>item.Status.IsOpen))
@@ -134,6 +166,14 @@ namespace NexaTestBench.Desktop
                 Notify(nameof(Profiles));
                 if (choose) Profile = source;
                 return true;
+            }
+            catch (System.Text.DecoderFallbackException)
+            {
+                Notice="프로필이 올바른 UTF-8 형식이 아닙니다.";return false;
+            }
+            catch (InvalidDataException error)
+            {
+                Notice=error.Message;return false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

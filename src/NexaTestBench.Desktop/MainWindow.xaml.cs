@@ -77,7 +77,7 @@ namespace NexaTestBench.Desktop
             _clock.Tick+=(_,_)=>{if(Model.IsRunning)Model.NotifyRunState();Model.Pulse();};
             _clock.Start();
             _profileClock.Tick+=(_,_)=>Model.PollProfileDisk(IsActive&&IsEnabled&&!_closing);
-            Loaded+=(_,_)=>_profileClock.Start();
+            Loaded+=(_,_)=>{_profileClock.Start();if(Model.PendingRepair is not null)_=Dispatcher.BeginInvoke(new Action(()=>PresentProfileRepair()));};
             Closing+=CloseWindow;
             PreviewKeyDown+=HandleKeys;
             _play.Tick += (_, _) =>
@@ -90,16 +90,41 @@ namespace NexaTestBench.Desktop
             Closed += (_, _) => { _play.Stop();_clock.Stop();_profileClock.Stop(); };
             AllowDrop = true;
             DragEnter+=(_,e)=>{e.Effects=Model.CanChangeSelection&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
-            Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
+            Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!OpenProfilePath(file,dropped:true))break; };
         }
 
         private void OpenProfile(object sender, RoutedEventArgs e)
         {
             var picker = new OpenFileDialog { Filter = "프로필 (*.json)|*.json" };
-            if (picker.ShowDialog(this) == true) Model.Open(picker.FileName);
+            if (picker.ShowDialog(this) == true) OpenProfilePath(picker.FileName);
         }
 
-        private void ReloadProfile(object sender,RoutedEventArgs e) { StopPreview();Model.ReloadProfile(); }
+        internal bool OpenProfilePath(string path,bool dropped=false,Func<ProfileEditorWindow,bool?>? showRepair=null)
+        {
+            if(dropped?Model.OpenDropped(path):Model.Open(path))return true;
+            return PresentProfileRepair(showRepair);
+        }
+        private bool PresentProfileRepair(Func<ProfileEditorWindow,bool?>? showRepair=null)
+        {
+            if(Model.PendingRepair is not { } workspace)return false;
+            StopPreview();
+            string? saved=null;
+            try
+            {
+                var editor=new ProfileEditorWindow(workspace);
+                if(IsVisible)editor.Owner=this;
+                if((showRepair is null?editor.ShowDialog():showRepair(editor))==true)saved=editor.SavedPath;
+            }
+            finally{Model.EndProfileRepair();}
+            return saved is not null&&Model.Open(saved);
+        }
+        private void ReloadProfile(object sender,RoutedEventArgs e)
+        {
+            StopPreview();
+            if(Model.ReloadProfile())return;
+            if(Model.Profile is { } current && Model.CanChangeSelection && !Model.IsRunning)
+                OpenProfilePath(current.Path);
+        }
         private void FoldWave(object sender,RoutedEventArgs e) {_waveOpen=!_waveOpen;UpdateWave();}
         private void UpdateWave()
         {
