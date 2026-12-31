@@ -324,7 +324,7 @@ namespace NexaTestBench.Desktop
                 string name=key.Split('/')[0];
                 field.ErrorText=problems.FirstOrDefault(problem=>problem.Field==name&&IsHere(problem)) is { } here?EditorText.Of(here):null;
             }
-            _save.IsEnabled=!InvalidInput&&problems.Count==0;
+            _save.IsEnabled=_saveAs.IsEnabled=!InvalidInput&&problems.Count==0;
             _undo.IsEnabled=Draft.CanUndo;_redo.IsEnabled=Draft.CanRedo;
         }
 

@@ -72,8 +72,8 @@ namespace NexaTestBench.Desktop
         internal static bool Ask(Window? owner,string title,string? detail,string accept,bool destructive=false,string cancel="취소")=>
             MessageDialog.Show(owner,new DialogQuestion(title,detail){AcceptText=accept,CancelText=cancel,IsDestructive=destructive,Tone=destructive?VisualTone.Warning:VisualTone.Info})==DialogAnswer.Accept;
 
-        internal static void Tell(Window? owner,string title,string? detail=null,VisualTone tone=VisualTone.Info)=>
-            MessageDialog.Show(owner,new DialogQuestion(title,detail){AcceptText="확인",CancelText=null,Tone=tone});
+        internal static void Tell(Window? owner,string title,string? detail=null,VisualTone tone=VisualTone.Info,Action<NoticeWindow>? show=null,Action<string>? copy=null)=>
+            Notice(owner,title,detail??string.Empty,tone,show:show,copy:copy);
 
         /// <summary>저장할 곳을 묻는 일을 시험에서 바꾼다. 스레드마다 따로다.</summary>
         [ThreadStatic] internal static Func<string,string?>? PickSave;
@@ -94,15 +94,15 @@ namespace NexaTestBench.Desktop
 
         /// <summary>오류 알림. 앱의 창을 띄우지 못하면 윈도우 기본 알림으로 보인다. 켜 둔 신호를 알리는 글이라 사라지면 안 된다.</summary>
         /// <param name="show">시험에서 창을 띄우는 일을 바꾼다.</param>
-        internal static void Notice(Window? owner,string title,string detail,VisualTone tone,Action<NoticeWindow>? show=null,Action<string>? plain=null)
+        internal static void Notice(Window? owner,string title,string detail,VisualTone tone,Action<NoticeWindow>? show=null,Action<string>? plain=null,Action<string>? copy=null)
         {
             try
             {
-                var window=new NoticeWindow(title,detail,tone);
+                var window=new NoticeWindow(title,detail,tone,copy);
                 if(owner is {IsVisible:true})window.Owner=owner;else{window.WindowStartupLocation=WindowStartupLocation.CenterScreen;window.ShowInTaskbar=true;}
                 if(show is null)window.ShowDialog();else show(window);
             }
-            catch(Exception)
+            catch(Exception) when(show is null||plain is not null)
             {
                 if(plain is null)MessageBox.Show(detail,"NexaTestBench",MessageBoxButton.OK,MessageBoxImage.Error);else plain(detail);
             }

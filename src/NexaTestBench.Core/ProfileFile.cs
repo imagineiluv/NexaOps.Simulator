@@ -11,7 +11,11 @@ using System.Threading.Tasks;
 namespace NexaTestBench.Core
 {
     /// <summary>프로필 파일을 읽은 결과. 잘못된 곳이 하나라도 있으면 <see cref="Profile"/>은 null이다.</summary>
-    public sealed record ProfileReadResult(Profile? Profile, IReadOnlyList<string> Problems);
+    public sealed record ProfileReadResult(Profile? Profile, IReadOnlyList<string> Problems)
+    {
+        // Structural/JSON failures are not repairable. This flag never exposes an invalid runtime Profile.
+        public bool CanRepair { get; init; }
+    }
 
     /// <summary>프로필 파일을 검사하고 읽는다.</summary>
     /// <remarks>
@@ -60,7 +64,7 @@ namespace NexaTestBench.Core
                 ProfileRules.Check(profile, problems);
             }
 
-            return new ProfileReadResult(problems.Count == 0 ? profile : null, problems);
+            return new ProfileReadResult(problems.Count == 0 ? profile : null, problems) { CanRepair = profile is not null && problems.Count > 0 };
         }
 
         /// <summary>프로필을 저장한다. 있던 파일은 이름 끝에 .bak을 붙여 하나 남긴다. 저장하지 못하면 까닭을 돌려주고 있던 파일은 그대로 둔다.</summary>

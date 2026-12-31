@@ -33,19 +33,28 @@ namespace NexaTestBench.Desktop
         private readonly ButtonWidget _save=BenchDialogs.Button("저장",Icons.Save,null,ButtonVariant.Primary),
             _undo=BenchDialogs.IconButton("되돌리기",BenchIcons.Undo),_redo=BenchDialogs.IconButton("다시 하기",BenchIcons.Redo);
         private readonly ButtonWidget _rename;
+        private readonly ButtonWidget _saveAs;
+        private int _repairIndex;
+        internal bool SaveAllowed=>_save.IsEnabled&&_saveAs.IsEnabled;
         private readonly WrapPanel _itemTools=new(){Margin=new Thickness(0,6,0,0)};
         public string? SavedPath=>_workspace.SavedPath;
         public ProfileEditorWindow(ProfileEditWorkspace workspace)
         {
             _workspace=workspace;Title="프로필 편집";Width=1040;Height=760;MinWidth=760;MinHeight=510;BenchDialogs.Dress(this);
+            if(workspace.IsRepair)
+            {
+                Title="프로필 오류 수정 (연결 / 실행 잠금)";
+                _notice.Text="잘못된 프로필을 수정 전용으로 열었습니다. 실제 PLC 주소와 형식을 확인하세요. WORD / WORD-BIT 주소를 임의의 비트 주소로 바꾸지 마세요. 오류를 모두 수정하기 전까지 저장, 연결, 실행이 금지됩니다.";
+            }
             var root=new DockPanel{Margin=new Thickness(12)};
             var top=new DockPanel{Margin=new Thickness(0,0,0,8),LastChildFill=false};
             foreach(var button in new[]{_undo,_redo,BenchDialogs.IconButton("전체 JSON 편집",BenchIcons.Braces,RawEditor),BenchDialogs.HelpButton(this)})top.Children.Add(button);
             _undo.Click+=(_,_)=>{if(Draft.Undo())FillItems();};_redo.Click+=(_,_)=>{if(Draft.Redo())FillItems();};
             _save.Click+=(_,_)=>Save(false);
-            foreach(var button in new[]{_save,BenchDialogs.Button("다른 이름으로 저장",null,()=>Save(true))}){DockPanel.SetDock(button,Dock.Right);top.Children.Add(button);}
+            _saveAs=BenchDialogs.Button("다른 이름으로 저장",null,()=>Save(true));
+            foreach(var button in new[]{_save,_saveAs}){DockPanel.SetDock(button,Dock.Right);top.Children.Add(button);}
             DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
-            var bottom=new StackPanel();bottom.Children.Add(_notice);bottom.Children.Add(BenchDialogs.Heading("검증 결과"));bottom.Children.Add(_problems);
+            var bottom=new StackPanel();bottom.Children.Add(_notice);bottom.Children.Add(BenchDialogs.Heading("검증 결과"));bottom.Children.Add(_problems);if(workspace.IsRepair)bottom.Children.Add(BenchDialogs.Button("다음 오류로 이동",Icons.ChevronRight,NextRepairProblem));
             DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             var body=new Grid();body.ColumnDefinitions.Add(new(){Width=new GridLength(270)});body.ColumnDefinitions.Add(new(){Width=new GridLength(5)});body.ColumnDefinitions.Add(new());root.Children.Add(body);
             var left=new DockPanel();
@@ -62,7 +71,7 @@ namespace NexaTestBench.Desktop
             _kind.SelectionChanged+=(_,_)=>FillItems();_scenarios.SelectionChanged+=(_,_)=>{if(!_filling)FillItems();};_items.SelectionChanged+=(_,_)=>{if(!_filling)RenderFields();};
             Loaded+=(_,_)=>{
                 if(File.Exists(_workspace.DraftPath)&&BenchDialogs.Ask(this,"저장하지 않은 초안 있음",null,"이어서 편집",cancel:"저장본 열기"))_workspace.RestoreDraft();
-                FillItems();
+                FillItems();if(workspace.IsRepair)NavigateFirstRepairProblem();
             };
             Closing+=(_,e)=>{
                 if(_closed||!Draft.IsChanged)return;
@@ -73,6 +82,43 @@ namespace NexaTestBench.Desktop
                 if(_workspace.KeepDraft() is string error){_notice.Text=error;e.Cancel=true;}
             };
             FillItems();
+            if(workspace.IsRepair)NavigateFirstRepairProblem();
+        }
+
+        private void NavigateFirstRepairProblem()
+        {
+            _repairIndex=0;
+            var errors=Draft.Check();
+            if(errors.Count>0)NavigateToProblem(errors[0]);
+        }
+        private void NextRepairProblem()
+        {
+            var errors=Draft.Check();
+            if(errors.Count==0)return;
+            _repairIndex=(_repairIndex+1)%errors.Count;
+            NavigateToProblem(errors[_repairIndex]);
+        }
+        internal bool NavigateToProblem(DraftProblem problem)
+        {
+            if(problem.List is not { } list){_kind.SelectedIndex=0;FillItems(0);}
+            else if(problem.Step>=0&&list==DraftList.Scenarios)
+            {
+                _kind.SelectedIndex=7;
+                _scenarios.SelectedIndex=problem.Item;
+                FillItems(problem.Step);
+            }
+            else
+            {
+                _kind.SelectedIndex=(int)list+1;
+                FillItems(problem.Item<0?0:problem.Item);
+            }
+            if(problem.Field is string field && _shown.TryGetValue(field.Split('/')[0],out var widget))
+            {
+                widget.BringIntoView();
+                if(widget.Content is FrameworkElement input){input.Focus();if(input is TextBox box)box.SelectAll();}
+                return true;
+            }
+            return false;
         }
 
         private bool General=>_kind.SelectedIndex==0;

@@ -26,6 +26,44 @@ namespace NexaTestBench.Desktop.Tests
     {
         private const string StartText="대상 127.0.0.1:57930 (이 PC)\n시험 방식 클라이언트 상대\n시나리오 H01 정상 반송, 12단계\n켜는 신호 StartRequest, SendAble";
 
+        [Fact]
+        public void Notice_copy_all_and_selected_text_use_window_commands_and_context_menu()=>PreviewTests.OnSta(()=>
+        {
+            var copied=new List<string>();
+            BenchDialogs.Tell(null,"알람","12:00:01 NG\nPLC 주소 오류",VisualTone.Danger,show:notice=>
+            {
+                notice.Detail.Select(0,8);
+                Assert.True(System.Windows.Input.ApplicationCommands.Copy.CanExecute(null,notice));
+                System.Windows.Input.ApplicationCommands.Copy.Execute(null,notice);
+                Assert.Equal("12:00:01",Assert.Single(copied));
+                notice.CopyAllButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("알람"+Environment.NewLine+"12:00:01 NG\nPLC 주소 오류",copied.Last());
+                var menu=Assert.IsType<ContextMenu>(notice.Detail.ContextMenu);
+                notice.Detail.Select(0,8);
+                var copy=menu.Items.OfType<MenuItem>().First();
+                copy.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Assert.Equal("12:00:01",copied.Last());notice.Close();
+            }
+            ,copy:copied.Add);
+        });
+        [Fact]
+        public void Connection_log_copies_selected_rows_or_all_visible_rows_with_exact_timestamp()=>PreviewTests.OnSta(()=>
+        {
+            var copied=new List<string>();var page=new LinkPage{WriteClipboard=copied.Add};
+            var table=Assert.IsType<DataGrid>(page.FindName("LogList"));
+            var at=new DateTime(2026,12,31,12,0,0,DateTimeKind.Utc);
+            var entries=new[]{
+                new NexaTestBench.Links.LinkLogEntry(at,"demo","PLC","NG: 주소 오류"),
+                new NexaTestBench.Links.LinkLogEntry(at.AddSeconds(1),"demo","SECS","S6F11"),
+                new NexaTestBench.Links.LinkLogEntry(at.AddSeconds(2),"demo","PLC","연결 실패")
+            };
+            table.ItemsSource=entries;table.SelectedItems.Add(entries[0]);table.SelectedItems.Add(entries[2]);
+            Assert.True(System.Windows.Input.ApplicationCommands.Copy.CanExecute(null,table));
+            System.Windows.Input.ApplicationCommands.Copy.Execute(null,table);
+            Assert.Contains(at.ToString("O"),Assert.Single(copied));Assert.Contains("연결 실패",copied[0]);Assert.DoesNotContain("S6F11",copied[0]);
+            var all=table.ContextMenu.Items.OfType<MenuItem>().Last();all.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.Contains("S6F11",copied.Last());Assert.Contains(at.AddSeconds(2).ToString("O"),copied.Last());
+        });
         public static TheoryData<string,int,int> Windows=>new()
         {
             {"confirm",620,300},{"start",620,560},{"batchstart",620,520},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},

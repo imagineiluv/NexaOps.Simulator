@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using NexaTestBench.Links;
 using Microsoft.Win32;
 using NexaFramework.Design;
 using NexaTestBench.Core;
@@ -15,7 +17,31 @@ namespace NexaTestBench.Desktop
 {
     public partial class LinkPage : UserControl
     {
-        public LinkPage() => InitializeComponent();
+        internal Action<string> WriteClipboard {get;set;}=Clipboard.SetText;
+        public LinkPage()
+        {
+            InitializeComponent();
+            LogList.ClipboardCopyMode=DataGridClipboardCopyMode.IncludeHeader;
+            LogList.SelectionMode=DataGridSelectionMode.Extended;
+            LogList.SelectionUnit=DataGridSelectionUnit.FullRow;
+            // Preserve the displayed log rows, full ISO timestamp and unmodified content.
+            var menu=new ContextMenu();
+            var selection=new MenuItem{Header="선택 로그 복사 (Ctrl+C)"};selection.Click+=(_,_)=>CopyLog(false);
+            var all=new MenuItem{Header="표시된 로그 전체 복사"};all.Click+=(_,_)=>CopyLog(true);
+            menu.Items.Add(selection);menu.Items.Add(all);LogList.ContextMenu=menu;
+            LogList.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy,(_,e)=>{CopyLog(false);e.Handled=true;},
+                (_,e)=>{e.CanExecute=LogList.SelectedItems.Count>0;e.Handled=true;}));
+            LogList.PreviewKeyDown+=(_,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C){CopyLog(false);e.Handled=true;}};
+        }
+        private void CopyLog(bool all)
+        {
+            var visible=LogList.Items.OfType<LinkLogEntry>();
+            var rows=(all?visible:visible.Where(row=>LogList.SelectedItems.Contains(row))).ToArray();
+            if(rows.Length==0)return;
+            string text=string.Join(Environment.NewLine,new[]{"시간\t연결\t내용"}.Concat(rows.Select(row=>$"{row.At:O}\t{row.Who}\t{row.Text}")));
+            try{WriteClipboard(text);}
+            catch(System.Runtime.InteropServices.ExternalException){BenchDialogs.ClipboardBusy(Window.GetWindow(this));}
+        }
         internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"Signals",store) };
         internal TextBox Search => LogSearch;
         private BenchViewModel Model => (BenchViewModel)DataContext;

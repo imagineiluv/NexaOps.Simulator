@@ -157,7 +157,7 @@ namespace NexaTestBench.Desktop
             NotifyRunState();
         }
 
-        internal bool CanConnectLink(LinkRow row) => !_disposing && _run is null && !_turningOff && !_series && (_left.Count==0 ? !ProfileReloadPending : row.Item.Setup.Link.Signals);
+        internal bool CanConnectLink(LinkRow row) => PendingRepair is null && !_disposing && _run is null && !_turningOff && !_series && (_left.Count==0 ? !ProfileReloadPending : row.Item.Setup.Link.Signals);
         public bool CanEdit(LinkRow row) => CanChangeSelection && Links.Contains(row) && row.Item.Setup.Role!=LinkRole.None && !row.Item.Status.IsOpen;
 
         public bool ApplySettings(LinkRow row, IReadOnlyDictionary<string,string> values)
