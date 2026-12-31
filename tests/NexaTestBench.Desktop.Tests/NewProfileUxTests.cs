@@ -81,7 +81,7 @@ namespace NexaTestBench.Desktop.Tests
                 Assert.True(model.CanCreateProfile);
             }
             finally {model.DisposeAsync().AsTask().GetAwaiter().GetResult();}
-        }
+        });
         [Fact]
         public void Ambiguous_T1_links_navigate_to_missing_selector_without_choosing_a_link()=>PreviewTests.OnSta(()=>
         {
