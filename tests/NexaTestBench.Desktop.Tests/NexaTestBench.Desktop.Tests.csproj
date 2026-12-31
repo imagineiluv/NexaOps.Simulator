@@ -153,6 +153,7 @@
     <Compile Include="ReplayTests.cs" />
     <Compile Include="ResultTests.cs" />
     <Compile Include="RunTests.cs" />
+    <Compile Include="RunMonitorTests.cs" />
     <Compile Include="SequenceChartTests.cs" />
     <Compile Include="SettingsIntegrationTests.cs" />
     <Compile Include="SharedCanvasTests.cs" />
