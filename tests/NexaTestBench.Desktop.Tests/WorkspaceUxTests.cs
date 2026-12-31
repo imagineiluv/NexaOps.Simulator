@@ -50,6 +50,8 @@ namespace NexaTestBench.Desktop.Tests
                 var target=vm.Scenarios.Last();
                 Assert.True(window.BuildPaletteEntries(true).First(x=>x.Title==target.Id+" · "+target.Name).TryInvoke());
                 Assert.Equal(target.Id,vm.Scenario!.Id);
+                Assert.Contains(window.BuildPaletteEntries(false),entry=>entry.Title=="장시간 시험 모니터");
+                Assert.True(((FrameworkElement)window.FindName("RunMonitorButton")).IsEnabled);
                 Assert.Null(vm.Record);
                 vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
             }
@@ -91,6 +93,8 @@ namespace NexaTestBench.Desktop.Tests
                         }
                     }
                 }
+                Assert.Contains(window.BuildPaletteEntries(false),entry=>entry.Title=="장시간 시험 모니터");
+                Assert.True(((FrameworkElement)window.FindName("RunMonitorButton")).IsEnabled);
                 Assert.Null(vm.Record);
                 vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
             }
@@ -103,8 +107,8 @@ namespace NexaTestBench.Desktop.Tests
             try
             {
                 Assert.Equal(BenchDensity.Standard,WindowPrefs.Load(file).Density);
-                var prefs=new WindowPrefs{Density=BenchDensity.Comfortable};
-                Assert.Null(prefs.Save(file));Assert.Equal(BenchDensity.Comfortable,WindowPrefs.Load(file).Density);
+                var prefs=new WindowPrefs{Density=BenchDensity.Comfortable,WorkflowWorkspace=BenchWorkspace.Run};
+                Assert.Null(prefs.Save(file));Assert.Equal(BenchDensity.Comfortable,WindowPrefs.Load(file).Density);Assert.Equal(BenchWorkspace.Run,WindowPrefs.Load(file).WorkflowWorkspace);
                 File.WriteAllText(file,"{\"Density\":99}");Assert.Equal(BenchDensity.Standard,WindowPrefs.Load(file).Density);
             }
             finally{if(File.Exists(file))File.Delete(file);}

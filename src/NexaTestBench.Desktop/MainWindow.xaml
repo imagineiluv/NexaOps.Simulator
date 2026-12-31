@@ -67,7 +67,8 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Ellipse Width="7" Height="7" Fill="{DynamicResource Nx.Accent}" Margin="0,0,7,0"/>
-          <TextBlock Text="{Binding ConnectionSummary}" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,10,0"/><TextBlock Text="{Binding RunStatus}" MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding RunStatus}"/>
+          <TextBlock Text="{Binding ConnectionSummary}" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,10,0"/><TextBlock Text="{Binding RunStatus}" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip="{Binding RunStatus}" VerticalAlignment="Center"/>
+          <nexa:ButtonWidget x:Name="RunMonitorButton" Content="시험 모니터" FillMode="Flat" Margin="6,0,0,0" MinHeight="24" FontSize="11" Click="ShowRunMonitor" ToolTip="장시간 시험의 실제 진행·연결·기록을 별도 관찰 창에서 확인" AutomationProperties.Name="장시간 시험 모니터"/>
         </StackPanel>
                 <DockPanel Grid.Column="1" LastChildFill="True">
           <nexa:ButtonWidget x:Name="BatchSummaryButton" DockPanel.Dock="Right" MaxWidth="320" MinHeight="24" Margin="0" FillMode="Flat" Click="ShowBatchSummary" ToolTip="{Binding BatchSummaryText}" AutomationProperties.Name="배치 결과 자세히" Visibility="{Binding HasBatchSummary,Converter={StaticResource ShowIfTrue}}">

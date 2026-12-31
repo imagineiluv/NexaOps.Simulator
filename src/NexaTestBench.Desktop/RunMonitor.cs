@@ -13,6 +13,7 @@ namespace NexaTestBench.Desktop
     public sealed record RunMonitorResources(long PrivateBytes,long WorkingSetBytes,long ManagedBytes,int Handles,int Threads)
     {
         public string Display=>$"TestBench 프로세스 · 전용 {MiB(PrivateBytes):0.0} MiB / 작업 집합 {MiB(WorkingSetBytes):0.0} MiB / 관리 메모리 {MiB(ManagedBytes):0.0} MiB · 핸들 {Handles} / 스레드 {Threads}";
+        internal string PrivateDeltaFrom(RunMonitorResources initial)=>"창 관찰 시작 대비 전용 메모리 "+(((double)PrivateBytes-initial.PrivateBytes)/(1024*1024)).ToString("+0.0;-0.0;0.0",System.Globalization.CultureInfo.InvariantCulture)+" MiB";
         private static double MiB(long bytes)=>bytes/(1024d*1024d);
         internal static RunMonitorResources? Read()
         {

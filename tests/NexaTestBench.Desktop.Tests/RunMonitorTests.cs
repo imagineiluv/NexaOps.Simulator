@@ -15,6 +15,14 @@ namespace NexaTestBench.Desktop.Tests
             Assert.NotNull(capture);
             return Assert.IsAssignableFrom<object>(capture!.Invoke(model,null));
         }
+        [Fact]
+        public void Private_memory_delta_uses_actual_first_observation_not_a_leak_claim()
+        {
+            var start=new RunMonitorResources(1024*1024*10,0,0,10,2);
+            var later=new RunMonitorResources(1024*1024*12,0,0,12,3);
+            Assert.Contains("+2.0",later.PrivateDeltaFrom(start));
+            Assert.Contains("-2.0",start.PrivateDeltaFrom(later));
+        }
         private static T Value<T>(object snapshot,string name)=>Assert.IsType<T>(snapshot.GetType().GetProperty(name)!.GetValue(snapshot));
 
         [Fact]

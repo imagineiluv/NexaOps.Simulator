@@ -13,6 +13,7 @@ namespace NexaTestBench.Desktop
     {
         public bool Dark {get;set;}
         public BenchDensity Density {get;set;}=BenchDensity.Standard;
+        public BenchWorkspace WorkflowWorkspace {get;set;}=BenchWorkspace.Edit;
         public string? Program {get;set;}
         public Dictionary<string,string> Modes {get;set;}=new();
         public Dictionary<string,string> Opened {get;set;}=new();
@@ -40,6 +41,7 @@ namespace NexaTestBench.Desktop
                 if(File.Exists(path)&&JsonSerializer.Deserialize<WindowPrefs>(File.ReadAllText(path)) is { } stored)
                 {
                     if(!Enum.IsDefined(typeof(BenchDensity),stored.Density))stored.Density=BenchDensity.Standard;
+                    if(stored.WorkflowWorkspace!=BenchWorkspace.Run)stored.WorkflowWorkspace=BenchWorkspace.Edit;
                     stored.Modes ??= new Dictionary<string, string>();stored.Opened ??= new Dictionary<string, string>();
                     if(!Bcl.IsFinite(stored.LeftPane))stored.LeftPane=220;
                     if(!Bcl.IsFinite(stored.RightPane))stored.RightPane=270;

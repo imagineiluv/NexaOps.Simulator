@@ -108,14 +108,16 @@ namespace NexaTestBench.Desktop
 
     public partial class MainWindow
     {
-        private BenchWorkspace _workspace=BenchWorkspace.Edit;
+        private BenchWorkspace _workspace=BenchWorkspace.Edit,_workflowWorkspace=BenchWorkspace.Edit;
         private bool _focusLayout,_focusEvidence,_workspaceSetup;
         private double _focusLeft=220,_focusRight=270;
         private DetachedBenchLog? _detachedLog;
+        private RunMonitorWindow? _runMonitor;
 
         private void InitializeWorkspaceUx()
         {
-            _workspace=Tabs.SelectedIndex==0?BenchWorkspace.Communications:Tabs.SelectedIndex==2?BenchWorkspace.Results:BenchWorkspace.Edit;
+            _workflowWorkspace=_memory.WorkflowWorkspace==BenchWorkspace.Run?BenchWorkspace.Run:BenchWorkspace.Edit;
+            _workspace=Tabs.SelectedIndex==0?BenchWorkspace.Communications:Tabs.SelectedIndex==2?BenchWorkspace.Results:_workflowWorkspace;
             _workspaceSetup=true;
             DensityChoice.ItemsSource=new[]{new DensityOption(BenchDensity.Standard,"기본"),new DensityOption(BenchDensity.Compact,"촘촘하게"),new DensityOption(BenchDensity.Comfortable,"크고 편하게")};
             SetVisualDensity(_memory.Density);
@@ -124,7 +126,7 @@ namespace NexaTestBench.Desktop
             {
                 if(!ReferenceEquals(e.Source,Tabs))return;
                 if(Tabs.SelectedIndex!=1){SetFocusLayout(false);_workspace=Tabs.SelectedIndex==0?BenchWorkspace.Communications:BenchWorkspace.Results;}
-                else if(_workspace!=BenchWorkspace.Run)_workspace=BenchWorkspace.Edit;
+                else _workspace=_workflowWorkspace;
                 UpdateWorkspaceButtons();
             };
             Model.PropertyChanged+=(_,e)=>
@@ -135,7 +137,7 @@ namespace NexaTestBench.Desktop
                     UpdateWorkspaceButtons();
                 }
             };
-            Closed+=(_,_)=>{if(_detachedLog?.IsVisible==true)_detachedLog.Close();};
+            Closed+=(_,_)=>{if(_detachedLog?.IsVisible==true)_detachedLog.Close();if(_runMonitor?.IsVisible==true)_runMonitor.Close();};
             UpdateWorkspaceButtons();
         }
         private void UpdateWorkspaceStripWidth(double width)
@@ -158,6 +160,7 @@ namespace NexaTestBench.Desktop
         {
             SetFocusLayout(false);
             _workspace=workspace;
+            if(workspace==BenchWorkspace.Edit||workspace==BenchWorkspace.Run)_memory.WorkflowWorkspace=_workflowWorkspace=workspace;
             switch(workspace)
             {
                 case BenchWorkspace.Communications: ShowLinks();break;
@@ -207,6 +210,7 @@ namespace NexaTestBench.Desktop
         {
             if(!Enum.IsDefined(typeof(BenchDensity),density))density=BenchDensity.Standard;
             _memory.Density=density;BenchTheme.SetDensity(this,density);
+            if(_detachedLog is { } log)BenchTheme.SetDensity(log,density);if(_runMonitor is { } monitor)BenchTheme.SetDensity(monitor,density);
             if(_workspaceSetup&&DensityChoice.ItemsSource is IEnumerable<DensityOption> options)
                 DensityChoice.SelectedItem=options.First(option=>option.Value==density);
         }
@@ -217,6 +221,20 @@ namespace NexaTestBench.Desktop
             if(_detachedLog is {IsVisible:true}){_detachedLog.Activate();return;}
             var window=new DetachedBenchLog(Model){Owner=this};_detachedLog=window;
             window.Closed+=(_,_)=>{if(ReferenceEquals(_detachedLog,window))_detachedLog=null;};window.Show();
+        }
+        private void ShowRunMonitor(object sender,RoutedEventArgs e)
+        {
+            if(_runMonitor is {IsVisible:true}){_runMonitor.Activate();return;}
+            var monitor=new RunMonitorWindow(Model,_dark){Owner=this};
+            BenchTheme.SetDensity(monitor,_memory.Density);
+            _runMonitor=monitor;
+            monitor.Closed+=(_,_)=>{if(ReferenceEquals(_runMonitor,monitor))_runMonitor=null;};
+            monitor.Show();
+        }
+        private void UpdateAuxiliaryTheme()
+        {
+            if(_detachedLog is { } log)BenchTheme.Apply(log,_dark);
+            _runMonitor?.SetDark(_dark);
         }
         private void OpenCommandPalette(object sender,RoutedEventArgs e)=>ShowPalette(false);
         private void OpenNavigationPalette(object sender,RoutedEventArgs e)=>ShowPalette(true);
@@ -248,6 +266,7 @@ namespace NexaTestBench.Desktop
                 Add("시험 실행 화면","작업 환경","run F5",View,()=>ApplyWorkspace(BenchWorkspace.Run));
                 Add("시험 기록","작업 환경","result",View,()=>ApplyWorkspace(BenchWorkspace.Results));
                 Add("분리 통신 로그","통신","log detach",View,()=>ShowDetachedLog(this,args));
+                Add("장시간 시험 모니터","시험","monitor 진행 상태",View,()=>ShowRunMonitor(this,args));
                 Add("레이아웃 초기화","작업 환경","reset",View,ResetWorkspaceLayout);
                 Add("Framework 워크플로우 내보내기","파일","export",Change,()=>ExportWorkflow(this,args));
                 Add("오프라인 리허설","검증","preview",Change,()=>OpenPlanRehearsal(this,args));

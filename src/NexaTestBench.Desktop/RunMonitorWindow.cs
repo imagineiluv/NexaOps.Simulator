@@ -21,6 +21,7 @@ namespace NexaTestBench.Desktop
         private readonly ProgressBar _progress=new(){Height=9,Minimum=0,Maximum=1,Margin=new Thickness(0,5,0,3)};
         private readonly Dictionary<string,TextBlock> _counts=new(StringComparer.Ordinal);
         private readonly DataGrid _links=GridOf("실제 연결 상태"),_recent=GridOf("최근 시도");
+        private RunMonitorResources? _initialResources;
         private IReadOnlyList<RunMonitorLink> _lastLinks=Array.Empty<RunMonitorLink>();
         private IReadOnlyList<RunMonitorAttempt> _lastRecent=Array.Empty<RunMonitorAttempt>();
 
@@ -104,7 +105,9 @@ namespace NexaTestBench.Desktop
             Count("요청",s.Total);Count("진행 중",s.Running);Count("성공",s.Succeeded);Count("실패",s.Failed);
             Count("운영자 취소",s.Cancelled);Count("중단",s.Interrupted);Count("미확인",s.Unconfirmed);Count("미실행",s.NotRun);
             _log.Text=s.LogText+($" · SKIP {s.Skipped} (미실행에 포함) · 근거 미확인 {s.EvidenceIssues}");
-            _retention.Text=s.RetentionText;_resources.Text=s.Resources?.Display??"TestBench 프로세스 자원 미계측";
+            _retention.Text=s.RetentionText;
+            if(s.Resources is { } resources){_initialResources??=resources;_resources.Text=resources.Display+" · "+resources.PrivateDeltaFrom(_initialResources);}
+            else _resources.Text="TestBench 프로세스 자원 미계측";
             _linkScope.Text=s.LinkScope+(s.OtherLinks>0?$" · 추가 {s.OtherLinks}개 생략":"");
             _recentNote.Text=$"최근 시도 {s.Recent.Count}개"+(s.OlderAttempts>0?$" · 이전 {s.OlderAttempts}개는 총계에 포함, 결과 화면에서 확인":" · 실제 판정만 표시");
             if(!_lastLinks.SequenceEqual(s.Links)){_lastLinks=s.Links;_links.ItemsSource=_lastLinks;}

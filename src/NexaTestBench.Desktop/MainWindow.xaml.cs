@@ -215,7 +215,7 @@ namespace NexaTestBench.Desktop
 
         private void ApplyTheme()
         {
-            BenchTheme.Apply(this,_dark);
+            BenchTheme.Apply(this,_dark);UpdateAuxiliaryTheme();
             ThemeButton.Icon=_dark?BenchIcons.Sun:BenchIcons.Moon;Say(ThemeButton,_dark?"밝은 화면으로":"어두운 화면으로");
             ScenarioCanvas.Redraw();
             InvalidateVisual();
