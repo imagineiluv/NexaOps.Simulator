@@ -161,6 +161,30 @@ namespace NexaSimulator.Tests
             var copies = SmdFile.Parse("<SECSMessage><M>" + head + "<DataItem><U1>1</U1></DataItem></M>\n<M>" + head + "\n <DataItem>\n<U1>1</U1>\n </DataItem></M></SECSMessage>");
             Assert.Single(SmdLint.Check(copies));
         }
+
+        [Theory]
+        [InlineData("<Header><MessageName>Other</MessageName><Stream>1</Stream><Function>1</Function></Header><DataItem/>", "Header")]
+        [InlineData("<DataItem><U1>1</U1></DataItem><DataItem><U1>2</U1></DataItem>", "DataItem")]
+        [InlineData("<DataItem><L>garbage<U1>7</U1>tail</L></DataItem>", "L")]
+        [InlineData("<DataItem>garbage<U1>7</U1></DataItem>", "DataItem")]
+        [InlineData("<DataItem><L><![CDATA[garbage]]><U1>7</U1></L></DataItem>", "L")]
+        public void Duplicate_or_mixed_content_body_containers_are_rejected(string remainder, string part)
+        {
+            const string head = "<Header><MessageName>M</MessageName><Stream>2</Stream><Function>41</Function></Header>";
+            Assert.Contains(part, Assert.Throws<SmdException>(() => SmdFile.Parse("<SECSMessage><M>" + head + remainder + "</M></SECSMessage>")).Message);
+        }
+
+        [Theory]
+        [InlineData("default")]
+        [InlineData("preserve")]
+        public void Explicit_xml_space_preserves_scalar_data_and_allows_list_indentation(string mode)
+        {
+            const string head = "<Header><MessageName>M</MessageName><Stream>2</Stream><Function>41</Function></Header>";
+            var file = SmdFile.Parse("<SECSMessage><M>" + head + "<DataItem xml:space='preserve'>\n <L>  <A xml:space='" + mode + "'>   </A>  </L>\n </DataItem></M><HeaderOnly>" + head + "</HeaderOnly></SECSMessage>");
+            Assert.Equal(Item.L(Item.A("   ")), file.Messages[0].ToSecs().Root);
+            Assert.Null(file.Messages[1].ToSecs().Root);
+            Assert.Equal(Item.L(Item.A("   ")), SmdFile.Parse(file.ToXml()).Messages[0].ToSecs().Root);
+        }
         [Fact]
         public void Check_reports_format_length_and_count()
         {

@@ -78,7 +78,7 @@ namespace NexaSimulator.Secs
         {
             foreach (var text in document.DescendantNodes().OfType<XText>().Where(t => !(t is XCData)).ToList())
             {
-                if (!text.Value.All(c => c == ' ' || c == '\t' || c == '\r' || c == '\n')) continue;
+                if (!IsXmlWhitespace(text.Value)) continue;
                 var parent = text.Parent;
                 var tag = parent?.Name.LocalName.ToUpperInvariant();
                 if ((tag == "A" || tag == "J") && parent!.Ancestors().Any(e => e.Name == "DataItem")) continue;
@@ -88,6 +88,11 @@ namespace NexaSimulator.Secs
             }
         }
 
+        private static bool IsXmlWhitespace(string value) => value.All(c => c == ' ' || c == '\t' || c == '\r' || c == '\n');
+
+        // Container text has no SECS representation. Reject it instead of silently discarding it.
+        internal static bool HasUnexpectedContainerText(XElement element) =>
+            element.Nodes().OfType<XText>().Any(text => !IsXmlWhitespace(text.Value));
         /// <summary>UTF-8로 저장한다. 다 쓴 뒤 바꿔치기해서, 쓰다가 실패해도 원래 파일이 남는다.</summary>
         public void Save(string path)
         {
@@ -155,7 +160,15 @@ namespace NexaSimulator.Secs
         internal SmdMessage(XElement element)
         {
             Element = element;
-            var roots = element.Element("DataItem")?.Elements().Take(2).ToList();
+            if (element.Elements("Header").Skip(1).Any())
+                throw new SmdException("Header: '" + Name + "' 헤더가 두 개 이상입니다.");
+            var holders = element.Elements("DataItem").Take(2).ToList();
+            if (holders.Count > 1)
+                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너가 두 개 이상입니다.");
+            var holder = holders.FirstOrDefault();
+            if (holder is not null && SmdFile.HasUnexpectedContainerText(holder))
+                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너에 직접 텍스트를 넣을 수 없습니다.");
+            var roots = holder?.Elements().Take(2).ToList();
             if (roots is not null && roots.Count > 1)
                 throw new SmdException("DataItem: '" + Name + "' 루트 항목은 최대 하나만 허용됩니다.");
             var root = roots?.FirstOrDefault();
@@ -548,6 +561,8 @@ namespace NexaSimulator.Secs
         internal void Validate()
         {
             if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그: '" + _element.Name.LocalName + "'.");
+            if (IsList && SmdFile.HasUnexpectedContainerText(_element))
+                throw new SmdException(Path + ": L 항목에 직접 텍스트를 넣을 수 없습니다.");
             if (!IsList && _element.HasElements)
                 throw new SmdException(Path + ": " + Format + " 항목에 하위 항목을 넣을 수 없습니다.");
             foreach (var child in Children) child.Validate();
