@@ -203,6 +203,12 @@ namespace NexaTestBench.Runs
                     var rows = new List<KeyValuePair<string, string>> { new("메시지", $"S{secs.Stream}F{secs.Function}") };
                     if (definition.Body is SecsShape shape)
                     {
+                        if (!shape.HasRepeats)
+                        {
+                            if (SecsBody.Read(shape, secs.Root) is { } fixedRead)
+                                rows.AddRange(fixedRead.Select(item => new KeyValuePair<string, string>(item.Shape.Name!, SecsBody.TextOf(item.Item))));
+                            return new(rows, secs.Root is null ? Array.Empty<KeyValuePair<string, string>>() : new KeyValuePair<string, string>[] { new("SECS", secs.Root.ToString()) });
+                        }
                         var examples = step.Examples(definition).ToArray();
                         SecsExpansion expanded = shape.Expand(examples);
                         if (SecsBody.Read(expanded.Body, secs.Root, shape.HasRepeats) is { } read)

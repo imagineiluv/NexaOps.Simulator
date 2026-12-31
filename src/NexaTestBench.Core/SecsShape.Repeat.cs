@@ -162,11 +162,15 @@ namespace NexaTestBench.Core
             try
             {
                 var notes = new List<string>();
-                Item root = SmlText.Read(text, notes).Item;
+                NamedItem parsed = SmlText.Read(text, notes);
+                if (LostText(parsed)) return null;
+                Item root = parsed.Item;
                 if (notes.Count != 0) return null;
                 var observed = new List<KeyValuePair<string, string>>();
                 int nodes = 0;
                 return Visit(this, root, "", 0) ? observed : null;
+
+                bool LostText(NamedItem item) => item.HasLostText || item.Children.Any(LostText);
 
                 bool Visit(SecsShape node, Item actual, string prefix, int depth)
                 {

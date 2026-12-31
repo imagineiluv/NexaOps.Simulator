@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +9,56 @@ namespace NexaTestBench.Core.Tests
 {
     public sealed class RepeatedSecsProfileTests
     {
+        private static NativeWorkflowImportResult ImportNative(string scenario, string smd = NativeSmd, NativeSecsOwner owner = NativeSecsOwner.ClientEquipment) =>
+            NativeWorkflowImporter.Import(new NativeWorkflowImportRequest
+            {
+                SecsScenario = new("repeat.scenario.yaml", scenario), SecsSmd = new("repeat.smd", smd),
+                SecsOwner = owner, SecsT3Seconds = 3
+            });
+
+        [Fact]
+        public void Native_outgoing_repeated_exemplar_is_an_exact_reviewable_fixture()
+        {
+            var result = ImportNative(NativeScenario);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => x.Code + ": " + x.Message)));
+            Assert.True(result.RequiresReview);
+            Assert.Contains(result.Diagnostics, x => x.Code == "SECS.REPEAT_FIXTURE_REVIEW");
+            var read = ProfileFile.Read(result.DraftJson!);
+            Assert.NotNull(read.Profile);
+            var p = read.Profile!;
+            var message = p.Messages["S6F11"];
+            Assert.True(message.Body!.HasRepeats);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Body), JsonNode.Parse(result.DraftJson!)!["messages"]!["S6F11"]!["body"]));
+            var step = p.Scenarios.Single().Steps.First();
+            Assert.Equal("client",step.From);
+            var rows = step.Examples(message).ToArray();
+            Assert.Equal("2",rows.Single(r=>r.Name=="REPORTS.#").Value);
+            Assert.Equal("LOT-A",rows.Single(r=>r.Name=="REPORTS[1].VALUE").Value);
+            Assert.Equal("LOT-B",rows.Single(r=>r.Name=="REPORTS[2].VALUE").Value);
+            Assert.True(p.Scenarios.Single().Steps.Last().Reply);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Native_dynamic_repeat_receive_is_not_silently_narrowed_even_when_values_true(bool values)
+        {
+            string scenario = "name: Repeat test\nstart: manual\nsteps:\n  - receive: Event\n    answer: Ack\n    values: " + (values ? "true" : "false");
+            var result = ImportNative(scenario, owner: NativeSecsOwner.TcHost);
+            Assert.False(result.IsSuccess);
+            Assert.Null(result.DraftJson);
+            Assert.Contains(result.Diagnostics,x=>x.Code=="SECS.REPEAT_DYNAMIC_UNSUPPORTED");
+        }
+
+        [Fact]
+        public void Native_repeat_name_override_is_not_guessed()
+        {
+            var result = ImportNative(NativeScenario + "\n    set: { VALUE: DIFFERENT }");
+            Assert.False(result.IsSuccess);
+            Assert.Null(result.DraftJson);
+            Assert.Contains(result.Diagnostics,x=>x.Code=="SECS.REPEAT_OVERRIDE_UNSUPPORTED");
+        }
+
         [Theory]
         [InlineData("[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"0\"]]")]
         [InlineData("[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"1\"],[\"REPORTS[1].RPTID\",\"10\"],[\"REPORTS[1].VALUE\",\"A\"]]")]

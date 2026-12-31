@@ -21,6 +21,10 @@ namespace NexaTestBench.Traces.Tests
             var bad=SecsValues.Of("<L[2] <U4[1] 1> <L[1] <L[2] <U4[1] 10> <U4[1] 99>>>>",shape);
             Assert.False(bad.Known);
             Assert.DoesNotContain(bad.Values,v=>v.Name=="REPORTS[1].VALUE");
+            // Native SML explicitly marks unrepresentable ASCII text as lost; it is not known evidence.
+            var lost=SecsValues.Of("<L[2] <U4[1] 1> <L[1] <L[2] <U4[1] 10> <A \"한글\">>>>",shape);
+            Assert.False(lost.Known);
+            Assert.DoesNotContain(lost.Values,v=>v.Name=="REPORTS[1].VALUE");
         }
     }
 }
