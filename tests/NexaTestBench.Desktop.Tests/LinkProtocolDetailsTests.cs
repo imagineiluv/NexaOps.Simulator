@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using NexaGEM.Abstractions;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
+using ConnectionState=NexaTestBench.Links.ConnectionState;
 using Xunit;
 
 namespace NexaTestBench.Desktop.Tests
