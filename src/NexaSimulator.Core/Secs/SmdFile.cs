@@ -161,16 +161,16 @@ namespace NexaSimulator.Secs
         {
             Element = element;
             if (element.Elements("Header").Skip(1).Any())
-                throw new SmdException("Header: '" + Name + "' 헤더가 두 개 이상입니다.");
+                throw new SmdException("Header: '" + Name + "' 중복 헤더, 하나만 허용.");
             var holders = element.Elements("DataItem").Take(2).ToList();
             if (holders.Count > 1)
-                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너가 두 개 이상입니다.");
+                throw new SmdException("DataItem: '" + Name + "' 중복 본문 컨테이너, 하나만 허용.");
             var holder = holders.FirstOrDefault();
             if (holder is not null && SmdFile.HasUnexpectedContainerText(holder))
-                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너에 직접 텍스트를 넣을 수 없습니다.");
+                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너에 직접 텍스트 입력 불가.");
             var roots = holder?.Elements().Take(2).ToList();
             if (roots is not null && roots.Count > 1)
-                throw new SmdException("DataItem: '" + Name + "' 루트 항목은 최대 하나만 허용됩니다.");
+                throw new SmdException("DataItem: '" + Name + "' 루트 항목은 최대 하나만 허용.");
             var root = roots?.FirstOrDefault();
             Body = root is null ? null : new SmdItem(root, null);
         }
@@ -303,8 +303,20 @@ namespace NexaSimulator.Secs
         /// <summary>적힌 값으로 보낼 메시지를 만든다.</summary>
         public SecsMessage ToSecs() => new SecsMessage(Stream, Function, Wait && IsPrimary, Body?.ToItem(sending: true), Name);
 
+        private static readonly string[] KnownHeaderFields =
+            { "MessageName", "Description", "Stream", "Function", "Direction", "Wait", "AutoReply", "NoLogging", "ReplyDelay" };
+
         internal void Validate()
         {
+            var header = Element.Element("Header")!;
+            foreach (var field in KnownHeaderFields)
+            {
+                var values = header.Elements(field).Take(2).ToList();
+                if (values.Count > 1)
+                    throw new SmdException("Header: '" + Name + "' 중복 필드 " + field + ", 하나만 허용.");
+                if (values.Count == 1 && values[0].HasElements)
+                    throw new SmdException("Header: '" + Name + "' " + field + " 필드에 하위 항목 입력 불가.");
+            }
             _ = Stream;
             _ = Function;
             Body?.Validate();
@@ -562,9 +574,9 @@ namespace NexaSimulator.Secs
         {
             if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그: '" + _element.Name.LocalName + "'.");
             if (IsList && SmdFile.HasUnexpectedContainerText(_element))
-                throw new SmdException(Path + ": L 항목에 직접 텍스트를 넣을 수 없습니다.");
+                throw new SmdException(Path + ": L 항목에 직접 텍스트 입력 불가.");
             if (!IsList && _element.HasElements)
-                throw new SmdException(Path + ": " + Format + " 항목에 하위 항목을 넣을 수 없습니다.");
+                throw new SmdException(Path + ": " + Format + " 항목에 하위 항목 입력 불가.");
             foreach (var child in Children) child.Validate();
         }
 

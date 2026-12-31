@@ -185,6 +185,49 @@ namespace NexaSimulator.Tests
             Assert.Null(file.Messages[1].ToSecs().Root);
             Assert.Equal(Item.L(Item.A("   ")), SmdFile.Parse(file.ToXml()).Messages[0].ToSecs().Root);
         }
+
+        [Theory]
+        [InlineData("<MessageName>Other</MessageName>", "MessageName")]
+        [InlineData("<Stream>1</Stream>", "Stream")]
+        [InlineData("<Function>1</Function>", "Function")]
+        [InlineData("<Description>Other</Description>", "Description")]
+        [InlineData("<Direction>H&lt;-E</Direction>", "Direction")]
+        [InlineData("<Wait>False</Wait>", "Wait")]
+        [InlineData("<AutoReply>False</AutoReply>", "AutoReply")]
+        [InlineData("<NoLogging>False</NoLogging>", "NoLogging")]
+        [InlineData("<ReplyDelay>99</ReplyDelay>", "ReplyDelay")]
+        public void Known_singleton_header_fields_cannot_be_duplicated(string extra, string field)
+        {
+            const string head = "<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><Description PairName='A'>Main</Description><Direction>H-&gt;E</Direction><Wait>True</Wait><AutoReply>True</AutoReply><NoLogging>True</NoLogging><ReplyDelay>1</ReplyDelay>";
+            Assert.Contains(field, Assert.Throws<SmdException>(() => SmdFile.Parse("<SECSMessage><M><Header>" + head + extra + "</Header></M></SECSMessage>")).Message);
+        }
+
+        [Theory]
+        [InlineData("<MessageName><V>M</V></MessageName><Stream>2</Stream><Function>41</Function>", "MessageName")]
+        [InlineData("<MessageName>M</MessageName><Stream><V>2</V></Stream><Function>41</Function>", "Stream")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function><V>41</V></Function>", "Function")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><Description><V>text</V></Description>", "Description")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><Direction><V>H-&gt;E</V></Direction>", "Direction")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><Wait><V>True</V></Wait>", "Wait")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><AutoReply><V>True</V></AutoReply>", "AutoReply")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><NoLogging><V>True</V></NoLogging>", "NoLogging")]
+        [InlineData("<MessageName>M</MessageName><Stream>2</Stream><Function>41</Function><ReplyDelay><V>2</V></ReplyDelay>", "ReplyDelay")]
+        public void Known_header_values_must_not_contain_nested_elements(string header, string field)
+        {
+            Assert.Contains(field, Assert.Throws<SmdException>(() => SmdFile.Parse("<SECSMessage><M><Header>" + header + "</Header></M></SECSMessage>")).Message);
+        }
+
+        [Fact]
+        public void Unknown_repeated_header_metadata_is_retained_and_optional_fields_may_be_absent()
+        {
+            const string unknown = "<VendorData><V>foo</V></VendorData><VendorData>bar</VendorData>";
+            var file = SmdFile.Parse("<SECSMessage><M><Header><MessageName>M</MessageName><Stream>2</Stream><Function>41</Function>" + unknown + "</Header></M></SECSMessage>");
+            Assert.False(file.Messages[0].AutoReply);
+            Assert.Equal(0, file.Messages[0].ReplyDelayMs);
+            Assert.Contains("<V>foo</V>", file.ToXml());
+            Assert.Contains("<VendorData>bar</VendorData>", file.ToXml());
+            Assert.False(SmdFile.Parse(file.ToXml()).Messages[0].AutoReply);
+        }
         [Fact]
         public void Check_reports_format_length_and_count()
         {
