@@ -101,6 +101,8 @@
     <Compile Include="ScenarioFlowDraftRunTests.cs" />
     <Compile Include="ScenarioRunTests.cs" />
     <Compile Include="RepeatedSecsRunTests.cs" />
+    <Compile Include="DynamicSecsRunTests.cs" />
+    <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="ScenarioWorkflowTests.cs" />
     <Compile Include="Stage.cs" />
     <Compile Include="StageParts.cs" />

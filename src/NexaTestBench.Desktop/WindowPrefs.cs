@@ -20,12 +20,12 @@ namespace NexaTestBench.Desktop
         public int Tab {get;set;}=1;
         /// <summary>연결 화면에서 보던 구역의 이름.</summary>
         public string? ConnectionSection {get;set;}
-        public double LeftPane {get;set;}=250;
-        public double RightPane {get;set;}=300;
-        public double CanvasZoom {get;set;}=.85;
-        public int LowerTab {get;set;}
-        public double LowerRatio {get;set;}=1d/3;
-        public bool EvidenceExpanded {get;set;}
+        public double LeftPane {get;set;}=220;
+        public double RightPane {get;set;}=270;
+        public double CanvasZoom {get;set;}=.95;
+        public int LowerTab {get;set;}=2;
+        public double LowerRatio {get;set;}=.39;
+        public bool EvidenceExpanded {get;set;}=true;
         public int Presentation {get;set;}
         /// <summary>결과 화면에서 고른 판정의 이름.</summary>
         public string? ResultFilter {get;set;}
@@ -40,9 +40,9 @@ namespace NexaTestBench.Desktop
                 {
                     stored.Modes ??= new Dictionary<string, string>();stored.Opened ??= new Dictionary<string, string>();
                     if(!Bcl.IsFinite(stored.LeftPane))stored.LeftPane=220;
-                    if(!Bcl.IsFinite(stored.RightPane))stored.RightPane=300;
-                    if(!Bcl.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
-                    if(!Bcl.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
+                    if(!Bcl.IsFinite(stored.RightPane))stored.RightPane=270;
+                    if(!Bcl.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.95;
+                    if(!Bcl.IsFinite(stored.LowerRatio))stored.LowerRatio=.39;
                     if(stored.Place is not {Length:4} place || place.Any(value=>!Bcl.IsFinite(value)))stored.Place=null;
                     return stored;
                 }

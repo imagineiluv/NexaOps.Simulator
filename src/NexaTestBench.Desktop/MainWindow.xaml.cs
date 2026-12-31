@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using NexaFramework.Design;
+using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 using NexaTestBench.Runs;
@@ -162,10 +163,17 @@ namespace NexaTestBench.Desktop
             catch(System.Runtime.InteropServices.ExternalException){Model.ShowNotice("클립보드가 사용 중입니다. 다시 시도하세요.");}
         }
         private void EditProfile(object sender,RoutedEventArgs e)=>Edit(false);
-        private void NewProfile(object sender,RoutedEventArgs e)=>Edit(true);
-        private void Edit(bool fresh)
+        private void NewProfile(object sender,RoutedEventArgs e)
         {
-            if(Model.Editor(fresh) is not { } workspace)return;
+            if(!Model.CanCreateProfile)return;
+            var choice=MessageDialog.Show(this,new DialogQuestion("새 프로필 시작","빈 프로필은 참여자, 연결, 시험 방식, 시나리오를 직접 구성합니다. 예제는 TCP/PLC 및 T1/T2가 포함됩니다. 어느 쪽도 연결하거나 실행하지 않습니다.")
+                {AcceptText="빈 프로필",AlternativeText="예제로 시작",CancelText="취소",Tone=VisualTone.Info});
+            if(choice==DialogAnswer.Accept)Edit(true,blank:true);
+            else if(choice==DialogAnswer.Alternative)Edit(true);
+        }
+        private void Edit(bool fresh,bool blank=false)
+        {
+            if(Model.Editor(fresh,blank) is not { } workspace)return;
             StopPreview();
             var editor=new ProfileEditorWindow(workspace){Owner=this};
             if(editor.ShowDialog()==true && editor.SavedPath is string file)Model.Open(file);
@@ -212,7 +220,20 @@ namespace NexaTestBench.Desktop
             InvalidateVisual();
             ScenarioSequence.InvalidateVisual();ScenarioSignals.InvalidateVisual();
         }
-        private async void StartRun(object sender,RoutedEventArgs e) { StopPreview(); await Model.StartAsync(); }
+        private async void StartRun(object sender,RoutedEventArgs e)=>await StartSelectedAsync();
+        // The single-run button and F5 share this UI guard. Group/batch execution has a distinct, explicit range.
+        internal async Task<bool> StartSelectedAsync()
+        {
+            if(!IsSelectedScenarioVisible)
+            {
+                Model.ShowNotice(Model.Scenario is { } scenario
+                    ?$"현재 선택 {scenario.Id}이(가) 검색 또는 그룹 목록에 없습니다. 검색을 지우거나 표시된 시나리오를 선택한 뒤 실행하세요."
+                    :"실행할 시나리오를 선택하세요.");
+                return false;
+            }
+            if(!Model.CanStartButton)return false;
+            StopPreview();await Model.StartAsync();return true;
+        }
         private async void RepeatRun(object sender,RoutedEventArgs e)
         {
             var dialog=new RepeatDialog(_dark){Owner=this};
@@ -292,8 +313,8 @@ namespace NexaTestBench.Desktop
             {search.Focus();search.SelectAll();e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)
             {Model.Stop();e.Handled=true;return;}
-            if(e.Key==Key.F5 && Tabs.SelectedIndex==1 && Model.CanStartButton)
-            {StopPreview();e.Handled=true;await Model.StartAsync();return;}
+            if(e.Key==Key.F5 && Tabs.SelectedIndex==1 && (Model.CanStartButton||!IsSelectedScenarioVisible))
+            {e.Handled=true;await StartSelectedAsync();return;}
             if(Keyboard.FocusedElement is TextBox or PasswordBox or ComboBox)return;
             if(Model.IsAnswering && Keyboard.Modifiers==ModifierKeys.None && e.Key is Key.D1 or Key.D2 or Key.D3)
             {Answer(e.Key==Key.D1?StepResult.Pass:e.Key==Key.D2?StepResult.Fail:StepResult.Unchecked);e.Handled=true;return;}

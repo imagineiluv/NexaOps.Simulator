@@ -81,6 +81,9 @@
     <Compile Include="FileTroubleTests.cs" />
     <Compile Include="ProfileFileTests.cs" />
     <Compile Include="RepeatedSecsProfileTests.cs" />
+    <Compile Include="DynamicSecsContractTests.cs" />
+    <Compile Include="DynamicSecsProfileTests.cs" />
+    <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="PlcItemProfileTests.cs" />
     <Compile Include="NativeMapBindingTests.cs" />
     <Compile Include="CanonicalMapProfileAcceptanceTests.cs" />

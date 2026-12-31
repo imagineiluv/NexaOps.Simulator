@@ -94,6 +94,7 @@ namespace NexaTestBench.Core.Tests
                 }
                 Assert.True(File.GetAttributes(local).HasFlag(FileAttributes.ReparsePoint));
                 Assert.False(ProfileFile.IsSourceCurrent(current,path));
+                Assert.Equal(NativeMapSourceState.UnsafeLocation,ProfileFile.InspectNativeMap(current,path).State);
                 Assert.Null(ProfileFile.ReadAtPath(Raw,path).Profile);
             }
             finally

@@ -24,7 +24,7 @@ namespace NexaTestBench.Core
         private static readonly Regex Duration = new(@"^([0-9]+(?:\.[0-9]{1,3})?)(ms|s)$", RegexOptions.CultureInvariant);
 
         private sealed record SecsField(string Name, string Type, string Value, int Count);
-        private sealed record SmdMessage(string Name, string Code, byte Stream, byte Function, string Direction, bool Wait, JsonNode? Shape, IReadOnlyList<SecsField> Fields, IReadOnlyList<Example>? RepeatRows = null);
+        private sealed record SmdMessage(string Name, string Code, byte Stream, byte Function, string Direction, bool Wait, JsonNode? Shape, IReadOnlyList<SecsField> Fields, IReadOnlyList<Example>? RepeatRows = null, NativeSecsShapeContract? Dynamic = null);
 
         private static void ReadSecs(DraftState state)
         {
@@ -52,13 +52,11 @@ namespace NexaTestBench.Core
                 string counterpart = owner == "tc" ? "client" : "tc";
                 if (start == "connected") AddConnected(state, "start", 30);
                 state.Warn("SECS.HSMS_READY_REVIEW", source, "link", "TestBench HSMS establishes its own communication-ready session; native transport-only handshake/automatic reply settings are not inferred from a scenario file.");
-                int i = 0;
-                foreach (YamlNode node in steps.Children)
+                foreach (var (node, loc, repeated) in ExpandNativeSecsSteps(state, source, steps))
                 {
-                    string loc = $"steps[{i++}]";
                     if (node is not YamlMappingNode step) { state.Error("SECS.STEP", source, loc, "Expected a native step mapping."); continue; }
                     if (new[] { "repeat", "if", "else", "steps", "delay", "while", "link", "ackCode" }.Any(k => YGet(step, k) is not null))
-                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Repeat/branch/delay/multiple-link or explicit ACK-code semantics are not flattened; edit in the native tool or author an explicit TestBench scenario."); continue; }
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Nested repeat/branch/delay/multiple-link or explicit ACK-code semantics are not flattened; edit in the native tool or author an explicit TestBench scenario."); continue; }
                     YKeys(state, source, loc, step, new[] { "send", "reply", "receive", "answer", "set", "values", "within", "wait" });
                     if (new[] { "send", "receive", "reply", "answer", "values", "within", "wait" }.Any(k => YGet(step, k) is YamlNode raw && raw is not YamlScalarNode))
                     { state.Error("SECS.STEP", source, loc, "Native operation fields must be explicit scalars."); continue; }
@@ -76,18 +74,22 @@ namespace NexaTestBench.Core
                         continue;
                     }
                     bool sends = send is not null;
+                    if (repeated && (!values || YText(step, sends ? "reply" : "answer") is null))
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeat children require explicit values:true and a paired reply or answer."); continue; }
                     if (sends && YGet(step, "within") is not null) { state.Error("SECS.WITHIN", source, loc, "A native send uses link T3, not a receive within deadline."); continue; }
                     if (sends && YGet(step, "answer") is not null || !sends && YGet(step, "reply") is not null)
                     { state.Error("SECS.STEP", source, loc, "Reply and answer must belong to their respective send/receive action."); continue; }
                     string reference = send ?? receive!;
-                    SmdMessage? primary = Smd(state, smd, reference, loc);
+                    SmdMessage? primary = Smd(state, smd, reference, loc, nativeEmits: sends, values);
                     if (primary is null) continue;
                     string sender = sends ? owner : counterpart;
                     if (!DirectionAllows(primary.Direction, sender)) { state.Error("SECS.DIRECTION", source, loc, "SMD message direction conflicts with the explicitly selected source owner."); continue; }
                     string? responseRef = YText(step, sends ? "reply" : "answer");
-                    SmdMessage? secondary = responseRef is null ? null : Smd(state, smd, responseRef, loc + ".response");
+                    SmdMessage? secondary = responseRef is null ? null : Smd(state, smd, responseRef, loc + ".response", nativeEmits: !sends, values);
                     if (responseRef is not null && secondary is null) continue;
                     if (primary.Function % 2 == 0) { state.Error("SECS.PRIMARY", source, loc, "A native primary must use an odd function; an unpaired secondary cannot be imported."); continue; }
+                    if (repeated && (!primary.Wait || secondary is null || primary.Dynamic is not null || secondary.Dynamic is not null))
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeat requires a closed, literal W transaction; dynamic receive contracts remain supported only outside this static subset."); continue; }
                     if (primary.Wait != (secondary is not null))
                     { state.Error("SECS.REPLY_REQUIRED", source, loc, "An explicit matching reply/answer is required for W primaries; automatic or unspecified reply semantics are not inferred."); continue; }
                     if (secondary is not null && (secondary.Stream != primary.Stream || secondary.Function != primary.Function + 1 || secondary.Wait || !DirectionAllows(secondary.Direction, sender == "tc" ? "client" : "tc")))
@@ -98,6 +100,8 @@ namespace NexaTestBench.Core
                     if (overrides is null) continue;
                     double? deadline = null;
                     if (!sends && !TryWithin(state, source, loc, YText(step, "within"), 3, out deadline)) continue;
+                    if (repeated && !sends && deadline is null)
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeated receive requires a positive observation deadline."); continue; }
                     // Native receive and reply can match the provided SMD exemplar exactly (values:true),
                     // or just its shape. TestBench captures/renews incoming fields for shape-only matching.
                     if (!sends && sender == "tc" && YGet(step, "within") is not null)
@@ -119,6 +123,42 @@ namespace NexaTestBench.Core
             catch (SmdException) { state.Error("SECS.SMD_FORMAT", state.Request.SecsSmd!.Name, "root", "Selected SMD definition is rejected by the native SMD schema."); }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or OverflowException)
             { state.Error("SECS.FORMAT", source, "root", "Native scenario or SMD contains unsupported structure."); }
+        }
+
+        // The native repeat loop executes its body in order. Only statically bounded, literal
+        // transaction pairs can be translated without inventing round state or retry semantics.
+        private static IEnumerable<(YamlNode Node, string Location, bool Repeated)> ExpandNativeSecsSteps(
+            DraftState state, string source, YamlSequenceNode steps)
+        {
+            const int maxRepeat = 8;
+            for (int i = 0; i < steps.Children.Count; i++)
+            {
+                YamlNode node = steps.Children[i];
+                string loc = $"steps[{i}]";
+                if (node is not YamlMappingNode group || YGet(group, "repeat") is null)
+                { yield return (node, loc, false); continue; }
+
+                if (group.Children.Count != 2 || YGet(group, "steps") is not YamlSequenceNode body ||
+                    !int.TryParse(YText(group, "repeat"), NumberStyles.None, CultureInfo.InvariantCulture, out int count) ||
+                    count < 1 || count > maxRepeat || body.Children.Count == 0 ||
+                    body.Children.Any(child => child is not YamlMappingNode step ||
+                        new[] { "repeat", "if", "else", "steps", "delay", "while", "link", "ackCode", "wait" }.Any(k => YGet(step, k) is not null)))
+                {
+                    state.Error("SECS.ADVANCED_STEP", source, loc, "Only an explicit finite repeat count of 1-8 with nonempty flat send/reply or receive/answer children is supported.");
+                    continue;
+                }
+
+                if ((long)count * body.Children.Count * 2 + state.Steps.Count > MaxSteps)
+                {
+                    state.Error("IMPORT.STEP_LIMIT", source, loc, "Expanded draft exceeds 128 steps.");
+                    continue;
+                }
+
+                state.Warn("SECS.FINITE_REPEAT_REVIEW", source, loc, $"Expanded {count} explicitly declared iterations into uniquely located literal transaction pairs; this is not an automatic retry.");
+                for (int round = 0; round < count; round++)
+                    for (int child = 0; child < body.Children.Count; child++)
+                        yield return (body.Children[child], $"{loc}.repeat[{round}].steps[{child}]", true);
+            }
         }
 
         private static void AddConnected(DraftState state, string loc, double? within)
@@ -153,6 +193,15 @@ namespace NexaTestBench.Core
             bool loose, double? within, string loc, bool secondary, bool nativeEmits)
         {
             string source = state.Request.SecsScenario!.Name;
+            if (message.Dynamic is not null)
+            {
+                if(sender!="client" || nativeEmits || (message.Code is "S1F1" or "S1F13"))
+                {
+                    state.Error("SECS.REPEAT_DYNAMIC_UNSUPPORTED",source,loc,"A native repeating receive requires TestBench to observe the actual incoming message, not a transport handshake or manufactured surrogate send.");
+                    return;
+                }
+                state.Warn("SECS.REPEAT_DYNAMIC_REVIEW",source,loc,"Imported native repeating receive uses actual received count (0..64) and native template structure; values:true checks only explicit outside-repeat literals. Repeated values are observed, never automatically reused.");
+            }
             if (message.RepeatRows is not null)
             {
                 // Native SmdCheck matches repeating lists by shape and does not check repeated values,
@@ -165,8 +214,8 @@ namespace NexaTestBench.Core
                 }
                 state.Warn("SECS.REPEAT_FIXTURE_REVIEW", source, loc, "Imported native outgoing repeated List as the exact supplied count and literal indexed values; this is a concrete test fixture, not a native dynamic receive contract. TestBench bounds each repetition at 64.");
             }
-            if (!message.Wait && !secondary && sender == "client") state.Warn("SECS.W_BIT_REVIEW", source, loc, "Incoming one-way W=false must be confirmed from wire evidence; the generated TestBench row does not assert W=false.");
-            if (loose)
+            if (message.Dynamic is null && !message.Wait && !secondary && sender == "client") state.Warn("SECS.W_BIT_REVIEW", source, loc, "Incoming one-way W=false must be confirmed from wire evidence; the generated TestBench row does not assert W=false.");
+            if (loose && message.Dynamic is null)
                 state.Warn("SECS.MATCH_REVIEW", source, loc, sender == "client" ? "Native shape-only receive/reply is represented by SMD shape with fresh captured values (no exact exemplar comparison)." : "Native shape-only receive would accept other values; this imported surrogate stimulus uses only the supplied SMD exemplar. Review its value selection.");
             if (loose && sender == "client" && message.Fields.Any(f => f.Type == "A" && f.Count > 0))
             {
@@ -175,7 +224,7 @@ namespace NexaTestBench.Core
             }
             if (sender == "client" && message.Fields.Any(f => f.Type == "A"))
                 state.Warn("SECS.ASCII_REVIEW", source, loc, "TestBench ASCII comparison trims trailing padding; strict byte-for-byte trailing whitespace behavior is not asserted by this draft.");
-            string[] varying = loose && sender == "client" ? message.Fields.Select(f => f.Name).ToArray() : Array.Empty<string>();
+            string[] varying = loose && sender == "client" && message.Dynamic is null ? message.Fields.Select(f => f.Name).ToArray() : Array.Empty<string>();
             var shapeText = message.Shape?.ToJsonString();
             var title = message.Name;
             if (state.Messages[message.Code] is JsonObject existing)
@@ -210,13 +259,20 @@ namespace NexaTestBench.Core
             }
             var step = new JsonObject { ["from"] = sender, ["to"] = sender == "tc" ? "client" : "tc", ["link"] = "tc", ["msg"] = message.Code,
                 ["text"] = $"Imported {sender} {message.Name}", ["expect"] = $"{message.Code} matches imported SMD contract" };
-            if (message.Shape is not null) step["items"] = items;
+            if(message.Dynamic is NativeSecsShapeContract nativeContract)
+            {
+                step["secsMatch"]="nativeShape";
+                step["secsValues"]=nativeContract.Values;
+                step["secsNative"]=nativeContract.ToJson();
+                step["expect"]=$"{message.Code} matches native SMD receive shape and explicit literal assertions";
+            }
+            else if (message.Shape is not null) step["items"] = items;
             if (secondary) step["reply"] = true;
             if (within is double seconds) step["limit"] = Limit(seconds);
             state.Step(SecsKind, loc, sender, step);
         }
 
-        private static SmdMessage? Smd(DraftState state, XDocument smd, string reference, string loc)
+        private static SmdMessage? Smd(DraftState state, XDocument smd, string reference, string loc, bool nativeEmits, bool values)
         {
             string source = state.Request.SecsSmd!.Name;
             if (!PlainName(reference, 160)) { state.Error("SECS.SMD_REF", source, loc, "Invalid SMD reference."); return null; }
@@ -236,11 +292,23 @@ namespace NexaTestBench.Core
             // The enclosing XML has already been parsed using SafeXml (no DTD or external resolution).
             // Validate the explicitly selected message using the actual native SMD model; keep the
             // stricter TestBench subset checks below rather than flattening native dynamic semantics.
-            var native = SmdFile.Parse(new XElement("SECSMessage", new XElement(element)).ToString(SaveOptions.DisableFormatting)).Messages.Single();
+            string selected = new XElement("SECSMessage", new XElement(element)).ToString(SaveOptions.DisableFormatting);
+            var native = SmdFile.Parse(selected).Messages.Single();
             var fields = new List<SecsField>();
             JsonNode? shape = null;
             if (native.Body is SmdItem repeated && ContainsRepeat(repeated))
             {
+                if(!nativeEmits)
+                {
+                    // Receive/reply comparison semantics are native, not a literal outgoing exemplar.
+                    string sourceHash=state.Sources.Single(s=>s.Kind=="secs-smd").Sha256;
+                    if(!NativeSecsShapeContract.TryCreate(selected,sourceHash,native.Name,values,out var nativeContract,out _) || nativeContract is null)
+                    {
+                        state.Error("SECS.SMD_BODY_UNSUPPORTED",source,loc,"Native repeating receive requires one bounded unambiguous selected SMD shape and explicit fixed outside-repeat literals when values:true.");
+                        return null;
+                    }
+                    return new(native.Name,native.SxFy,native.Stream,native.Function,native.Direction,native.Wait,nativeContract.Descriptor,fields,Dynamic:nativeContract);
+                }
                 // Keep the selected native SMD authoritative. No unrecognized item attributes,
                 // ambiguous named templates, placeholders or inferred values are accepted.
                 if (data.Elements().SingleOrDefault() is not XElement raw ||

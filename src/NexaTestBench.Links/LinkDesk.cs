@@ -201,7 +201,7 @@ namespace NexaTestBench.Links
                     bool awaited = IsAwaited?.Invoke(owner, message) == true;
                     HsmsMessage? answer = awaited ? null : AnswerTo(owner.Setup.Profile, message);
                     string unanswered = answer is not null || !message.NeedsAnswer ? string.Empty
-                        : Happened is null ? " (시험 중이 아니어서 답하지 않았습니다)"
+                        : IsAwaited is null ? " (시험 중이 아니어서 답하지 않았습니다)"
                         : message is HsmsMessage && IsAwaited is not null && !awaited ? " (시나리오에 없는 요청이라 답하지 않았습니다)" : string.Empty;
                     Note(owner, $"받음: {Short(message)}{unanswered}");
                     Happened?.Invoke(new MessageCame(owner, stamp, message));
@@ -223,7 +223,7 @@ namespace NexaTestBench.Links
                     }
 
                     if (Passed is not null)
-                        foreach ((string signal, bool on) in levels.Where(level => before is not null && before[level.Key] != level.Value)) Passed(new SignalTurned(owner, stamp, signal, on));
+                        foreach ((string signal, bool on) in levels.Where(level => before is not null && before.TryGetValue(level.Key, out bool prior) && prior != level.Value)) Passed(new SignalTurned(owner, stamp, signal, on));
                     Happened?.Invoke(new LevelsCame(owner, stamp, before, levels));
                     Changed?.Invoke();
                 });

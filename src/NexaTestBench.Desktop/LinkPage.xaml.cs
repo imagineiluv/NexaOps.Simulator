@@ -42,7 +42,7 @@ namespace NexaTestBench.Desktop
             try{WriteClipboard(text);}
             catch(System.Runtime.InteropServices.ExternalException){BenchDialogs.ClipboardBusy(Window.GetWindow(this));}
         }
-        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LinkTable,"Links",store,keepsSort:false), TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"Signals",store) };
+        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LinkTable,"Links",store,keepsSort:false), TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"SelectedPlcDetails",store), TableMemory.Keep(SecsMessageList,"SelectedSecsDetails",store,keepsSort:false) };
         internal TextBox Search => LogSearch;
         private BenchViewModel Model => (BenchViewModel)DataContext;
 
@@ -53,7 +53,7 @@ namespace NexaTestBench.Desktop
         {
             string? name=LinkTable.SelectedItem is LinkRow row?SimulatorOf(row.Item.Setup.Link.Kind):null;
             SimulatorButton.Visibility=name is null?Visibility.Collapsed:Visibility.Visible;
-            SimulatorButton.ToolTip=$"{name} 설정 보기. 이 연결의 주소와 상태는 바뀌지 않음";
+            SimulatorButton.ToolTip=$"{name} 설정 창 열기. 상대 프로그램을 시작하거나 연결하지 않습니다.";
         }
         private void OpenSimulator(object sender,RoutedEventArgs e) { if(LinkTable.SelectedItem is LinkRow { Item: { Setup: { Link: { Kind: { } kind } } } }) SimulatorRequested?.Invoke(kind); }
         private void Connect(object sender,RoutedEventArgs e) { if(Model.SelectedLink is { } row) Model.Connect(row); }

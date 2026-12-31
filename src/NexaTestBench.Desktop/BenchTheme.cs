@@ -52,6 +52,11 @@ namespace NexaTestBench.Desktop
                 var evidenceGrid=Themed(typeof(System.Windows.Controls.DataGrid));
                 evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.IsReadOnlyProperty,true));
                 evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.AutoGenerateColumnsProperty,false));
+                // Readable evidence rows at the app's body font; auto height allows wrapped content.
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.Control.FontSizeProperty,13d));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.MinRowHeightProperty,30d));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.RowHeightProperty,double.NaN));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.ColumnHeaderHeightProperty,32d));
                 w.Resources[typeof(System.Windows.Controls.DataGrid)]=evidenceGrid;
                 var widget=new Style(typeof(ButtonWidget));
                 widget.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(3)));

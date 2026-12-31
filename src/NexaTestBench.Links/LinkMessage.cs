@@ -42,6 +42,8 @@ namespace NexaTestBench.Links
         public Guid? SessionEpoch { get; init; }
         /// <summary>Request identity echoed only by the response of that native GEM SendAsync operation.</summary>
         public Guid? OperationId { get; init; }
+        /// <summary>Explicit local SECS role of the actual opened session for incoming wire messages only; not TCP dial/listen and not mutable editor settings.</summary>
+        public string? LocalSecsRole { get; init; }
         public override string Summary => Message.Root is null ? Message.ToSxFy() : $"{Message.ToSxFy()} {Message.Root}";
         public override bool NeedsAnswer => Message.IsPrimary && Message.ReplyExpected;
     }

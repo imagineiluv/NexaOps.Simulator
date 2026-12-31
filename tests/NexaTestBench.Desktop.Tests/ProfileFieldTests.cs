@@ -123,6 +123,34 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void DynamicSecs_editor_saves_reviewed_snapshot_unchanged_without_generated_items()=>PreviewTests.OnSta(()=>
+        {
+            JsonNode doc=NexaTestBench.Shared.DynamicSecsFixture.DynamicDocument(true);
+            string folder=TestBcl.TempFolder("nexa-dynamic-fields-").FullName;
+            try
+            {
+                string source=Path.Combine(folder,"native.json");File.WriteAllText(source,doc.ToJsonString());
+                var workspace=new ProfileEditWorkspace(source,doc.ToJsonString(),Path.Combine(AppContext.BaseDirectory,"profiles"),Path.Combine(folder,"drafts"));
+                var window=new ProfileEditorWindow(workspace);var root=(FrameworkElement)window.Content;
+                Layout(root);
+                var page=All<ComboBox>(root).Single(box=>box.Items.Count==8);
+                page.SelectedIndex=7;Layout(root);
+                All<ListBox>(root).First().SelectedIndex=0;Layout(root);
+                Assert.Contains(All<TextBox>(root),box=>box.Text=="nativeShape");
+                Assert.True(window.SaveAllowed);
+                string saved=Path.Combine(folder,"saved.json");
+                Assert.Null(workspace.SaveNew(saved));
+                var actual=JsonNode.Parse(File.ReadAllText(saved))!["scenarios"]![0]!["steps"]![0]!;
+                var expected=doc["scenarios"]![0]!["steps"]![0]!;
+                Assert.Null(actual["items"]);
+                Assert.True(JsonNode.DeepEquals(expected["secsNative"],actual["secsNative"]));
+                Assert.NotNull(ProfileFile.Read(File.ReadAllText(saved)).Profile);
+                window.Close();
+            }
+            finally{Directory.Delete(folder,true);}
+        });
+
+        [Fact]
         public void RepeatedSecs_editor_shows_unflattened_body_and_indexed_items_and_saves_unchanged_snapshot()=>PreviewTests.OnSta(()=>
         {
             const string items="[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"2\"],[\"REPORTS[1].RPTID\",\"10\"],[\"REPORTS[1].VALUE\",\"LOT-A\"],[\"REPORTS[2].RPTID\",\"20\"],[\"REPORTS[2].VALUE\",\"LOT-B\"]]";

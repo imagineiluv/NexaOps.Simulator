@@ -31,6 +31,13 @@ namespace NexaTestBench.Desktop
             if(_index<0||_index>=StepCount){_details.Text="단계가 없습니다.";return;}
             var step=_workspace.Draft.StepsOf(_scenario)[_index];string kind=StepDetail.KindOf(step);
             _details.Text=$"단계 {_index+1} · {kind}. 수정 후 적용. 비워 둔 선택 필드는 삭제됩니다.";
+            if(ProfileDraft.TextOf(step,"secsMatch")=="nativeShape")
+            {
+                bool values=step["secsValues"]?.GetValueKind()==JsonValueKind.True;
+                _details.Text+="\nNative SMD 수신 검사: 실제 반복 개수 0~64, 구조 확인. "+
+                    (values?"반복 외 명시된 고정값만 검사합니다.":"수신된 실제 값은 기록만 합니다.")+
+                    " 반복값은 재사용하지 않습니다.";
+            }
             var basic=new StackPanel();var advanced=new StackPanel();var others=new StackPanel();
             foreach(var field in StepDetail.Fields)
             {

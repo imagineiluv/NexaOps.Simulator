@@ -131,12 +131,14 @@
     <Compile Include="DialogWidgetTests.cs" />
     <Compile Include="EditorTests.cs" />
     <Compile Include="CanonicalMapAdmissionAcceptanceTests.cs" />
+    <Compile Include="LinkProtocolDetailsTests.cs" />
     <Compile Include="EmulatorShellTests.cs" />
     <Compile Include="FindAndSortTests.cs" />
     <Compile Include="TableMemoryTests.cs" />
     <Compile Include="HelpTests.cs" />
     <Compile Include="LinkTests.cs" />
     <Compile Include="MainScreenTests.cs" />
+    <Compile Include="NewProfileUxTests.cs" />
     <Compile Include="NativeCompatibilityUiTests.cs" />
     <Compile Include="NativeImportAdapterTests.cs" />
     <Compile Include="NativeImportFileReaderTests.cs" />
@@ -166,6 +168,7 @@
     <Compile Include="WorkflowGroupTests.cs" />
     <Compile Include="WorkflowVisualTests.cs" />
     <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>
+    <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\TestBcl.cs">
       <Link>Shared\TestBcl.cs</Link>
     </Compile>

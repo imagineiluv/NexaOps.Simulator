@@ -187,11 +187,11 @@ namespace NexaTestBench.Desktop.Tests
             string[] Shown()=>list.Items.Cast<Scenario>().Select(scenario=>scenario.Id).ToArray();
             var before=model.Scenario;string[] all=Shown();Assert.Equal(5,all.Length);Assert.Equal(Visibility.Collapsed,count.Visibility);
             box.Text="manual b";
-            Assert.Equal(new[] { "B1" },Shown());Assert.Equal("5개 중 1개 표시 · 그룹 시험 범위는 그대로",count.Text);Assert.Equal(Visibility.Visible,count.Visibility);
+            Assert.Equal(new[] { "B1" },Shown());Assert.Equal($"5개 중 1개 표시 / 현재 선택 {before!.Id} (목록에 없음) · 선택 실행 불가 · 그룹 시험 범위는 그대로",count.Text);Assert.Equal(Visibility.Visible,count.Visibility);
             // 거르기만으로 고른 시나리오나 그룹 시험의 범위가 바뀌면 다른 시험을 시작하게 된다.
             Assert.Same(before,model.Scenario);Assert.Equal(all,model.VisibleScenarios.Select(scenario=>scenario.Id));Assert.Null(list.SelectedItem);
             Layout(panel);Capture(panel,"main-search-light");
-            box.Text="zzz";Assert.Empty(Shown());Assert.Equal("일치하는 시나리오 없음",count.Text);Assert.Same(before,model.Scenario);
+            box.Text="zzz";Assert.Empty(Shown());Assert.Equal($"검색 결과 없음 / 현재 선택 {before!.Id} (목록에 없음) · 선택 실행 불가 · 그룹 시험 범위는 그대로",count.Text);Assert.Same(before,model.Scenario);
             box.Text="";Assert.Equal(all,Shown());Assert.Equal(Visibility.Collapsed,count.Visibility);Assert.Same(before,list.SelectedItem);
             window.Close();
         });

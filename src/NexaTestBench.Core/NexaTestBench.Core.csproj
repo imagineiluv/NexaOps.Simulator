@@ -86,6 +86,7 @@
     <Compile Include="MessageContent.cs" />
     <Compile Include="NativeSimulatorConfigInspector.cs" />
     <Compile Include="NativeSecsRepeatShape.cs" />
+    <Compile Include="NativeSecsShapeContract.cs" />
     <Compile Include="NativeWorkflowImporter.cs" />
     <Compile Include="NativeWorkflowImporter.Plc.cs" />
     <Compile Include="NativeWorkflowImporter.Secs.cs" />

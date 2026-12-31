@@ -16,12 +16,12 @@ namespace NexaTestBench.Desktop
         private string? _sourcePath;
         private string _sourceWritten;
         private readonly Profile? _bound;
-        public ProfileEditWorkspace(string? sourcePath,string original,string bundledFolder,string draftFolder,bool repair=false,Profile? bound=null)
+        public ProfileEditWorkspace(string? sourcePath,string original,string bundledFolder,string draftFolder,bool repair=false,Profile? bound=null,bool blankDraft=false)
         {
             _sourcePath=sourcePath is null?null:Path.GetFullPath(sourcePath);
-            _bound=bound?.NativeMapBindings is not null?bound:null;IsRepair=repair;_sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
+            _bound=bound?.NativeMapBindings is not null?bound:null;IsRepair=repair;IsBlankDraft=blankDraft;_sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
             Draft=ProfileDraft.Read(original) ?? throw new InvalidDataException("편집할 수 없는 프로필입니다.");
-            DraftPath=Path.Combine(draftFolder,sourcePath is null?"new.json":
+            DraftPath=Path.Combine(draftFolder,sourcePath is null?(blankDraft?"blank-new.json":"new.json"):
                 Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(_sourcePath!.ToUpperInvariant())))+".json");
         }
         internal NativeMapBindingSnapshot? NativeMapBindings=>_bound?.NativeMapBindings;
@@ -37,6 +37,7 @@ namespace NexaTestBench.Desktop
             string.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(_sourcePath),StringComparison.OrdinalIgnoreCase)&&
             ProfileFile.IsNativeMapCurrent(_bound,_sourcePath);
         public bool IsRepair {get;}
+        internal bool IsBlankDraft {get;}
         public ProfileDraft Draft {get;private set;}
         public string DraftPath {get;}
         public string? SourcePath=>_sourcePath;

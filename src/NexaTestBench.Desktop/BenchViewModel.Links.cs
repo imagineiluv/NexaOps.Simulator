@@ -13,12 +13,19 @@ using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
 {
-    public sealed record SignalValue(string Name, string Address, string Value, bool Unsafe=false)
+    public sealed record SignalValue(string Name, string Address, string Value, bool Unsafe=false, bool IsTyped=false, string DataType="BIT · 1", DateTimeOffset? ObservedAt=null, bool IsStale=false)
     {
         /// <summary>연결 전이거나 끊긴 뒤에는 값을 모른다. OFF와 헷갈리지 않도록 다른 말로 적는다.</summary>
-        public string Text => Unsafe ? "비정상 OFF" : Value=="?" ? "읽지 않음" : Value;
-        /// <summary>ON이라야 안전한 신호가 OFF일 때만 보이는 설명.</summary>
-        public string? Tip => Unsafe ? "정상은 ON. 설비 확인 필요" : null;
+        public string Text => IsTyped ? ObservedAt is null ? "미관측" : (IsStale?"(이전) ":"")+(Value.Length==0?"(빈 문자열)":Value) : Unsafe ? "비정상 OFF" : Value=="?" ? "읽지 않음" : Value;
+        public string? BadgeValue=>IsTyped?null:Value;
+        public string Observation=>IsTyped ? ObservedAt is null?"미관측":IsStale?"이전 관측":"마지막 관측" : Value=="?"?"미확인":"읽은 상태";
+        public string? Tip => IsTyped?ObservedAt is null?"상대의 실제 변경 관측 전입니다. 추가 읽기/쓰기를 하지 않습니다.":
+            $"{Observation}: {ObservedAt.Value:HH:mm:ss.fff} (실시간 조회가 아닙니다.)":Unsafe ? "정상은 ON. 설비 확인 필요" : null;
+    }
+
+    public sealed record SecsTrafficRow(DateTimeOffset At,bool IsAttempt,string Code,string W,string SystemBytes)
+    {
+        public string Direction=>IsAttempt?"TX 시도":"RX 수신";
     }
 
     public sealed class LinkRow : INotifyPropertyChanged
@@ -76,6 +83,21 @@ namespace NexaTestBench.Desktop
         private bool _logDirty;
         private long _lastFlush;
         private LinkLogFile _logFile = null!;
+        private sealed class LinkObservation
+        {
+            internal readonly Dictionary<string,(string Value,DateTimeOffset At)> Typed=new(StringComparer.Ordinal);
+            internal readonly List<SecsTrafficRow> Traffic=new();
+        }
+        private readonly Dictionary<LinkItem,LinkObservation> _observations=new();
+        private bool _detailDirty;
+        private const int MaxObservedLinks=32,MaxObservedFields=512,MaxRecentSecs=64;
+        private LinkObservation Observations(LinkItem item)
+        {
+            if(_observations.TryGetValue(item,out var known))return known;
+            if(_observations.Count>=MaxObservedLinks)_observations.Remove(_observations.Keys.First());
+            return _observations[item]=new LinkObservation();
+        }
+
 
         public Func<string,string,bool> Confirm { get; set; } = (_,_) => false;
         /// <summary>시험을 시작하기 전에 묻는 창. 정하지 않으면 같은 내용을 글로 만들어 <see cref="Confirm"/>에 묻는다.</summary>
@@ -83,7 +105,75 @@ namespace NexaTestBench.Desktop
         private bool AskStart(StartQuestion question)=>ConfirmStart?.Invoke(question)??Confirm(question.Title,question.Text);
         public IReadOnlyList<LinkRow> Links => _links;
         public string ConnectionSummary=>$"연결 {Links.Count(row=>row.State=="연결됨")}/{Links.Count(row=>row.State!="필요 없음")}";
-        public LinkRow? SelectedLink { get => _selectedLink; set { _selectedLink=value; Notify(); } }
+        public LinkRow? SelectedLink
+        {
+            get=>_selectedLink;
+            set {if(ReferenceEquals(_selectedLink,value))return;_selectedLink=value;Notify();NotifyLinkDetails();}
+        }
+        public string SelectedProtocol=>SelectedLink is { } row?row.Item.Setup.Link.Kind??"other":"none";
+        public string SelectedLinkTitle=>SelectedProtocol switch
+        {
+            "mc3e"=>"PLC 신호 및 데이터", "hsms"=>"SECS / HSMS 통신 상태","none"=>"연결 상세",_=>"연결 상세"
+        };
+        public string SelectedLinkSummary
+        {
+            get
+            {
+                if(SelectedLink is not { } row)return "위 연결 목록에서 확인할 대상을 선택하세요.";
+                var setup=row.Item.Setup;
+                if(setup.Role==LinkRole.None)return $"{row.Name} · 이 모드에서 사용하지 않는 연결";
+                if(SelectedProtocol!="hsms")return $"{row.Name} · {row.Address} · {row.Role} · {row.State}";
+                string role=setup.ValueOf(LinkOptionNames.SecsRole) switch{"host"=>"Host","equipment"=>"Equipment",_=>"미설정"};
+                string communication=setup.Role==LinkRole.Listen?"Passive":"Active";
+                return $"{row.Name} · {row.Address} | SECS 역할: {role} | HSMS: {communication} | {row.State}";
+            }
+        }
+        public string SelectedLinkSettings
+        {
+            get
+            {
+                if(SelectedLink is not { } row||row.Item.Setup.Role==LinkRole.None||SelectedProtocol!="hsms")return "";
+                var setup=row.Item.Setup;
+                string Value(string name,string fallback)=>string.IsNullOrEmpty(setup.ValueOf(name))?fallback+" (기본)":setup.ValueOf(name);
+                return $"설정 Session / Device ID: {Value(LinkOptionNames.Session,"0")}  ·  T3: {Value("T3","45")}s  ·  T5: {Value("T5","10")}s  ·  T6: {Value("T6","5")}s  ·  T7: {Value("T7","10")}s  ·  T8: {Value("T8","5")}s"
+                    +"\n연결됨은 HSMS Select 및 S1F13/F14 통신 수립 상태입니다. GEM Online/Local/Remote는 여기서 추정하지 않습니다.";
+            }
+        }
+        public IReadOnlyList<SignalValue> SelectedSignals
+        {
+            get
+            {
+                if(SelectedLink is not { } row||row.Item.Setup.Link.Kind!="mc3e"||!row.Item.Setup.Link.Signals)return Array.Empty<SignalValue>();
+                var item=row.Item;var profile=item.Setup.Profile;
+                bool connected=item.Status.State==ConnectionState.Connected&&item.Setup.Role!=LinkRole.None;
+                _observations.TryGetValue(item,out var history);
+                // Unlike the global safety view, every bool comes from the selected LinkItem only.
+                var boolean=profile.Signals.Select(pair=>
+                {
+                    bool? level=connected&&item.Signals is { } values&&values.TryGetValue(pair.Key,out bool found)?found:null;
+                    return new SignalValue(pair.Key,pair.Value,level is bool b?b?"ON":"OFF":"?",level==false&&profile.SafetyOn.Contains(pair.Key));
+                });
+                var typed=profile.PlcItems.Select(pair=>
+                {
+                    var definition=pair.Value;
+                    bool observed=history is not null&&history.Typed.ContainsKey(pair.Key);
+                    var prior=observed?history!.Typed[pair.Key]:default;
+                    string width=definition.RepresentationName=="BIT"?$"{definition.Points} bit":$"{definition.WordCount} word";
+                    return new SignalValue(pair.Key,definition.Address,observed?prior.Value:"?",false,true,
+                        $"{definition.RepresentationName} · {width}{(definition.ReadOnly?" · RO":"")}",observed?prior.At:(DateTimeOffset?)null,observed&&!connected);
+                });
+                return boolean.Concat(typed).ToArray();
+            }
+        }
+        public string SelectedPlcHint=>SelectedLink?.Item.Setup.Role==LinkRole.None?"이 모드에서는 선택한 PLC 연결을 사용하지 않습니다. 값은 미확인 상태입니다.":SelectedLink is not { } row||!row.Item.Setup.Link.Signals||row.Item.Setup.Profile.Signals.Count+row.Item.Setup.Profile.PlcItems.Count==0?"이 PLC 연결에 지정된 신호/데이터가 없습니다. MAP 또는 프로필 연결 설정을 확인하세요.":
+            "Boolean은 읽은 상태, typed 데이터는 상대의 마지막 변경 관측값입니다. 미관측은 OFF가 아니며 추가 읽기/쓰기를 하지 않습니다.";
+        public IReadOnlyList<SecsTrafficRow> SelectedSecsTraffic=>SelectedLink is { } row&&SelectedProtocol=="hsms"&&_observations.TryGetValue(row.Item,out var observed)?
+            observed.Traffic.ToArray():Array.Empty<SecsTrafficRow>();
+        public string SelectedSecsHint=>SelectedLink?.Item.Setup.Role==LinkRole.None?"이 모드에서는 선택한 SECS 연결을 사용하지 않습니다.":SelectedLink is not { } row||!_observations.TryGetValue(row.Item,out var seen)||seen.Traffic.Count==0?"아직 관측된 SECS-II 메시지가 없습니다. 상대와 연결 후 실제 메시지가 들어오면 표시됩니다.":
+            (row.Item.Status.State==ConnectionState.Connected?"":"현재는 연결되지 않았습니다. 이전 관측 기록입니다. ")+ "최근 64개 메타데이터 · RX는 관측된 수신, TX는 송신 시도이며 성공/ACK를 뜻하지 않습니다. 새 연결 수립 시 이전 기록은 비웁니다.";
+        private void NotifyLinkDetails()=>NotifyMany(nameof(SelectedProtocol),nameof(SelectedLinkTitle),nameof(SelectedLinkSummary),nameof(SelectedLinkSettings),
+            nameof(SelectedSignals),nameof(SelectedPlcHint),nameof(SelectedSecsTraffic),nameof(SelectedSecsHint));
+
         public IReadOnlyList<SignalValue> Signals => Profile is null ? Array.Empty<SignalValue>() : Profile.Profile.Signals.Select(pair =>
         {
             var found=Links.Select(row=>row.Item).Where(item=>item.Setup.Link.Signals && item.Status.State==ConnectionState.Connected)
@@ -118,6 +208,34 @@ namespace NexaTestBench.Desktop
             _logFile.DropOld(_desk.Time.GetLocalNow().Date);
             _desk.Changed+=RefreshStates;
             _desk.Logged+=Logged;
+            _desk.Happened+=DetailHappened;
+            _desk.Passed+=DetailPassed;
+        }
+
+        private bool IsCurrentLink(LinkItem item)=>Links.Any(row=>ReferenceEquals(row.Item,item));
+        private void DetailHappened(LinkHappening happening)
+        {
+            if(happening is not (StatusHappened or PlcFieldCame)||!IsCurrentLink(happening.Item))return;
+            if(happening is StatusHappened status&&status.Before.State!=ConnectionState.Connected&&status.Now.State==ConnectionState.Connected)
+            {
+                _observations.Remove(status.Item);_detailDirty=true;return;
+            }
+            if(happening is not PlcFieldCame field||field.Item.Setup.Link.Kind!="mc3e"||!field.Item.Setup.Link.Signals||
+                field.Item.Status.State!=ConnectionState.Connected||!field.Item.Setup.Profile.PlcItems.ContainsKey(field.Field))return;
+            var seen=Observations(field.Item).Typed;
+            if(!seen.ContainsKey(field.Field)&&seen.Count>=MaxObservedFields)seen.Remove(seen.Keys.First());
+            string safe=field.Value.Length>128?field.Value[..128]+"…":field.Value;
+            seen[field.Field]=(safe,_desk.Time.GetLocalNow());_detailDirty=true;
+        }
+        private void DetailPassed(LinkTraffic traffic)
+        {
+            if(traffic is not MessagePassed {Message:HsmsMessage hsms} passed||!IsCurrentLink(passed.Item)||passed.Item.Setup.Link.Kind!="hsms")return;
+            var message=hsms.Message;
+            string number=passed.Sent?message.SystemBytes==0?"미확정":$"요청값 0x{message.SystemBytes:X8}":$"0x{message.SystemBytes:X8}";
+            var rows=Observations(passed.Item).Traffic;
+            rows.Insert(0,new(_desk.Time.GetLocalNow(),passed.Sent,$"S{message.Stream}F{message.Function}",message.ReplyExpected?"1":"0",number));
+            if(rows.Count>MaxRecentSecs)rows.RemoveAt(rows.Count-1);
+            _detailDirty=true;
         }
 
         private void Logged(LinkLogEntry entry)
@@ -129,6 +247,7 @@ namespace NexaTestBench.Desktop
         internal void Pulse()
         {
             if(_logDirty){_logDirty=false;Notify(nameof(Log));}
+            if(_detailDirty){_detailDirty=false;NotifyLinkDetails();}
             long now=_desk.Time.GetTimestamp();
             if(_desk.Time.GetElapsedTime(_lastFlush,now)>=TimeSpan.FromSeconds(1))
             {
@@ -144,6 +263,7 @@ namespace NexaTestBench.Desktop
             {
                 var key=SelectedLink?.Item.Setup.Key;
                 _links=current.Select(item=>new LinkRow(this,item)).ToArray();
+                foreach(var item in _observations.Keys.Where(item=>!current.Contains(item)).ToArray())_observations.Remove(item);
                 var selected=_links.FirstOrDefault(row=>row.Item.Setup.Key==key) ?? _links.FirstOrDefault();
                 Notify(nameof(Links));
                 SelectedLink=selected;
@@ -154,7 +274,8 @@ namespace NexaTestBench.Desktop
         private void RefreshStates()
         {
             foreach (LinkRow row in Links) row.Refresh();
-            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(SafetyAlarm),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(ChangeLock),nameof(EditLock));
+            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(SafetyAlarm),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanCreateProfile),nameof(CanReplay),nameof(ChangeLock),nameof(EditLock));
+            NotifyLinkDetails();
             NotifyRunState();
         }
 
@@ -250,6 +371,9 @@ namespace NexaTestBench.Desktop
             _disposing=true;
             await _desk.DisposeAsync();
             _desk.Logged-=Logged;
+            _desk.Happened-=DetailHappened;
+            _desk.Passed-=DetailPassed;
+            _observations.Clear();
             _desk.Changed-=RefreshStates;
             if (_logFile.Flush() is string problem) Notice=problem;
         }

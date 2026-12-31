@@ -60,7 +60,7 @@ namespace NexaTestBench.Links
             if (!ReferenceEquals(_open, current))
                 throw new InvalidOperationException("The HSMS connection changed during the transaction; no automatic resend.");
             if (answer is not null)
-                Received?.Invoke(new HsmsMessage(answer) { SessionEpoch = current.Epoch, OperationId = hsms.OperationId });
+                Received?.Invoke(new HsmsMessage(answer) { SessionEpoch = current.Epoch, OperationId = hsms.OperationId, LocalSecsRole = OpenedSecsRole });
         }
 
         protected override async Task RunAsync(CancellationToken stop)
@@ -204,9 +204,18 @@ namespace NexaTestBench.Links
                     await connection.SendAsync(automatic, lost).ConfigureAwait(false);
                     if (message.Function == 13) established.TrySetResult(true);
                 }
-                else if (!lost.IsCancellationRequested) Received?.Invoke(new HsmsMessage(message) { SessionEpoch = epoch });
+                else if (!lost.IsCancellationRequested) Received?.Invoke(new HsmsMessage(message) { SessionEpoch = epoch, LocalSecsRole = OpenedSecsRole });
             }
         }
+
+        // LinkConnection captures its options at construction. Do not use mutable LinkItem.Setup,
+        // nor infer native SECS direction from TCP active/passive role for dynamic receive evidence.
+        private string? OpenedSecsRole => Option(LinkOptionNames.SecsRole) switch
+        {
+            "host" => "host",
+            "equipment" => "equipment",
+            _ => null
+        };
 
         /// <summary>S1F13과 S1F14에 적을 이름. 상위(접속하는 쪽)는 빈 목록을 보내는 것이 규격이다.</summary>
         private EquipmentRole IdentityRole => Option(LinkOptionNames.SecsRole) switch

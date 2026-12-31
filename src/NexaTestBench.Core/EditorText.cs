@@ -15,6 +15,7 @@ namespace NexaTestBench.Core
         private static readonly Dictionary<string, string> Names = new()
         {
             ["nativePlcBindings"] = "PLC MAP 단일 참조",
+            ["secsMatch"] = "SECS 수신 검사 방식", ["secsValues"] = "반복 외 고정값 검사", ["secsNative"] = "선택 SMD 검증 정의",
             ["plcItems"] = "PLC 데이터 항목", ["plcItem"] = "PLC 데이터 항목", ["plcValue"] = "PLC 데이터 값",
             ["id"] = "id", ["name"] = "이름", ["target"] = "시험 대상", ["hide"] = "숨길 참여자", ["caution"] = "확인 창의 제목",
             ["client"] = "접속하는 쪽", ["server"] = "접속을 받는 쪽", ["via"] = "중계 서버의 이름", ["topic"] = "토픽", ["address"] = "주소", ["options"] = "통신 설정",

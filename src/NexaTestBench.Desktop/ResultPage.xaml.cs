@@ -17,6 +17,14 @@ namespace NexaTestBench.Desktop
     public partial class ResultPage : UserControl
     {
         public ResultPage()=>InitializeComponent();
+        private void RevealSelection(object sender,SelectionChangedEventArgs e)
+        {
+            if(sender is not DataGrid grid || !ReferenceEquals(e.OriginalSource,grid) || grid.SelectedItem is not { } selected)return;
+            _=grid.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>
+            {
+                if(grid.IsLoaded && ReferenceEquals(grid.SelectedItem,selected))grid.ScrollIntoView(selected);
+            }));
+        }
         internal IEnumerable<GridLayout> Remember(LayoutStore store)=>new[]{TableMemory.Keep(ResultList,"Results",store),TableMemory.Keep(StepList,"ResultSteps",store),TableMemory.Keep(TimeList,"ResultTimes",store)};
         internal TextBox Search=>SessionSearch;
         private BenchViewModel Model=>(BenchViewModel)DataContext;

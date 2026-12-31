@@ -17,12 +17,13 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class WindowWidgetTests
     {
         [Fact]
-        public void Workflow_tab_buttons_are_widgets_except_the_connection_cards()=>WithWindow((window,_,root)=>
+        public void Workflow_tab_buttons_are_widgets_except_connection_cards_and_the_table_select_all_template()=>WithWindow((window,_,root)=>
         {
             window.SelectTab(1);EmulatorShellTests.Arrange(root,1280,800);
             var buttons=OnScreen(root).OfType<Button>().ToArray();
             Assert.True(buttons.OfType<ButtonWidget>().Count()>=12);
-            var plain=buttons.Where(b=>b is not ButtonWidget).ToArray();
+            // An expanded result grid can include its framework-owned Select All corner.
+            var plain=buttons.Where(b=>b is not ButtonWidget&& !(b.TemplatedParent is ScrollViewer && ReferenceEquals(b.Command,DataGrid.SelectAllCommand))).ToArray();
             Assert.All(plain,b=>Assert.Equal("연결 상세 열기",b.ToolTip));
             Assert.Equal(Assert.IsAssignableFrom<BenchViewModel>(window.DataContext).Links.Count(),plain.Length);
         });

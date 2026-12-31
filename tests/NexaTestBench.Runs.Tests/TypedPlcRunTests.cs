@@ -12,8 +12,10 @@ namespace NexaTestBench.Runs.Tests
     {
         private readonly Xunit.Abstractions.ITestOutputHelper _output;
         public TypedPlcRunTests(Xunit.Abstractions.ITestOutputHelper output)=>_output=output;
-        [Fact]
-        public void Imported_HCM_golden_sequence_preserves_typed_PLC_then_correlated_SECS_then_PLC_done()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Imported_HCM_golden_sequence_preserves_typed_PLC_then_correlated_SECS_then_PLC_done(bool repeated)
         {
             const string map=@"<PLCDriver><BlockMap>
 <Block Name=""LOT_START_REQ"" DeviceCode=""D"" HeadDevice=""2000"" Points=""12""><Item Name=""LOT_ID"" Offset=""1"" Points=""10"" Representation=""A""/></Block>
@@ -24,7 +26,7 @@ namespace NexaTestBench.Runs.Tests
 {""id"":""ready"",""typeId"":""plc.write"",""properties"":{""writes"":""EQ_SIGNAL.READY = 1""},""ports"":[{""id"":""in"",""direction"":""input""},{""id"":""out"",""direction"":""output""}]},
 {""id"":""done"",""typeId"":""plc.write"",""properties"":{""tag"":""LOT_START_REPLY"",""item"":""RESULT"",""value"":""7""},""ports"":[{""id"":""in"",""direction"":""input""},{""id"":""out"",""direction"":""output""}]}
 ],""edges"":[{""id"":""r-d"",""from"":{""nodeId"":""ready"",""portId"":""out""},""to"":{""nodeId"":""done"",""portId"":""in""}}]}}";
-            const string secs=@"name: HCM golden
+            string secs=repeated?"name: HCM golden\nstart: manual\nsteps:\n  - repeat: 2\n    steps:\n      - send: S6F11_LotStarted\n        reply: S6F12_EventAck\n        values: true":@"name: HCM golden
 start: manual
 steps:
   - send: S6F11_LotStarted
@@ -33,18 +35,21 @@ steps:
             const string smd=@"<SECSMessage>
 <S6F11_LotStarted><Header><MessageName>S6F11_LotStarted</MessageName><Stream>6</Stream><Function>11</Function><Direction>H&lt;-E</Direction><Wait>True</Wait></Header><DataItem><L ItemName="""" Count=""1"" Fixed=""True""><A ItemName=""LOT_ID"" Count=""20"" Fixed=""False"">LOT001</A></L></DataItem></S6F11_LotStarted>
 <S6F12_EventAck><Header><MessageName>S6F12_EventAck</MessageName><Stream>6</Stream><Function>12</Function><Direction>H-&gt;E</Direction><Wait>False</Wait></Header><DataItem><B ItemName=""ACKC6"" Count=""1"" Fixed=""True"">0x00</B></DataItem></S6F12_EventAck></SECSMessage>";
-            string[] order={"plc-workflow:metadata.extensions.nexa.plcemu.trigger","plc-workflow:node:ready","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary","plc-workflow:node:done"};
+            string[] occurrences=repeated?new[]{"steps[0].repeat[0].steps[0]","steps[0].repeat[1].steps[0]"}:new[]{"steps[0]"};
+            string[] order=new[]{"plc-workflow:metadata.extensions.nexa.plcemu.trigger","plc-workflow:node:ready"}
+                .Concat(occurrences.SelectMany(x=>new[]{"secs-scenario:"+x+".primary","secs-scenario:"+x+".secondary"})).Append("plc-workflow:node:done").ToArray();
+            int finalIndex=order.Length-1;
             var imported=NativeWorkflowImporter.Import(new NativeWorkflowImportRequest
             {
                 PlcWorkflow=new("golden.workflow",plc),PlcMap=new("golden-map.xml",map),SecsScenario=new("golden.yaml",secs),SecsSmd=new("golden.smd",smd),
                 SecsOwner=NativeSecsOwner.ClientEquipment,SecsT3Seconds=3,ExplicitStepOrder=order
             });
             Assert.True(imported.IsSuccess,string.Join("\n",imported.Diagnostics.Select(x=>x.Code+" "+x.Message)));
-            Assert.Equal(new[]{"metadata.extensions.nexa.plcemu.trigger","node:ready","steps[0].primary","steps[0].secondary","node:done"},imported.Steps.Select(x=>x.Location));
+            Assert.Equal(order.Select(x=>x.Substring(x.IndexOf(':' )+1)),imported.Steps.Select(x=>x.Location));
             var json=System.Text.Json.Nodes.JsonNode.Parse(imported.DraftJson!)!;
             json["modes"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject{["id"]="surrogates",["name"]="Synthetic PLC and TC target",["target"]=new System.Text.Json.Nodes.JsonArray("plc","tc"),["hide"]=new System.Text.Json.Nodes.JsonArray(),["caution"]=false});
             // The importer targets only HCM. The test-only reverse mode receives the final word, so give that synthetic peer an explicit deadline.
-            json["scenarios"]![0]!["steps"]![4]!["limit"] = "5초";
+            json["scenarios"]![0]!["steps"]![finalIndex]!["limit"] = "5초";
             var read=ProfileFile.Read(json.ToJsonString());
             Assert.True(read.Profile is not null,string.Join("\n",read.Problems));
             var profile=read.Profile!;
@@ -67,33 +72,40 @@ steps:
                 Assert.All(records,record=>{
                     Assert.True(record.Verdict==RunVerdict.Pass,string.Join("\n",record.Steps.Select(x=>$"{x.Index} {x.Result} {x.Why}")));
                     Assert.Equal("LOT001",Assert.Single(record.Of(0)!.Checks).Actual);
-                    Assert.Equal("7",Assert.Single(record.Of(4)!.Checks).Actual);
+                    Assert.Equal("7",Assert.Single(record.Of(finalIndex)!.Checks).Actual);
                     Assert.Equal(ValueState.Same,Assert.Single(record.Of(0)!.Checks).State);
-                    Assert.Equal(ValueState.Same,Assert.Single(record.Of(4)!.Checks).State);
-                    Assert.Equal(new[]{0,1,2,3,4},record.Steps.Select(x=>x.Index));
+                    Assert.Equal(ValueState.Same,Assert.Single(record.Of(finalIndex)!.Checks).State);
+                    Assert.Equal(Enumerable.Range(0,order.Length),record.Steps.Select(x=>x.Index));
                 });
-                uint? receivedPrimary=null, receivedSecondary=null;
+                var receivedPrimaries=new System.Collections.Generic.List<uint>();
+                var receivedSecondaries=new System.Collections.Generic.List<uint>();
                 foreach(var path in new[]{hcmWire,peerWire})
                 {
                     var rows=File.ReadAllLines(path).Select(line=>System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(line)).ToArray();
-                    var primary=Assert.Single(rows,r=>r.TryGetProperty("code",out var code)&&code.GetString()=="S6F11");
-                    var secondary=Assert.Single(rows,r=>r.TryGetProperty("code",out var code)&&code.GetString()=="S6F12");
-                    Assert.True(primary.GetProperty("wait").GetBoolean());
-                    Assert.False(secondary.GetProperty("wait").GetBoolean());
-                    // TX log is a local attempt before HSMS allocates SystemBytes; use actual RX on each independent peer.
-                    if(!primary.GetProperty("sent").GetBoolean())receivedPrimary=primary.GetProperty("number").GetUInt32();
-                    if(!secondary.GetProperty("sent").GetBoolean())receivedSecondary=secondary.GetProperty("number").GetUInt32();
-                    Assert.NotEqual(primary.GetProperty("sent").GetBoolean(),secondary.GetProperty("sent").GetBoolean());
-                    Assert.Contains("LOT001",primary.GetProperty("body").GetString());
+                    var primaries=rows.Where(r=>r.TryGetProperty("code",out var code)&&code.GetString()=="S6F11").ToArray();
+                    var secondaries=rows.Where(r=>r.TryGetProperty("code",out var code)&&code.GetString()=="S6F12").ToArray();
+                    Assert.Equal(occurrences.Length,primaries.Length);
+                    Assert.Equal(occurrences.Length,secondaries.Length);
                     int readyIndex=Array.FindIndex(rows,r=>r.TryGetProperty("signal",out var signal)&&signal.GetString()=="EQ_SIGNAL.READY"&&r.GetProperty("on").GetBoolean());
-                    Assert.True(readyIndex>=0 && readyIndex<Array.IndexOf(rows,primary),"PLC ready must precede the SECS primary on both peers.");
-                    Assert.True(Array.IndexOf(rows,primary)<Array.IndexOf(rows,secondary));
+                    for(int occurrence=0;occurrence<occurrences.Length;occurrence++)
+                    {
+                        var primary=primaries[occurrence];var secondary=secondaries[occurrence];
+                        Assert.True(primary.GetProperty("wait").GetBoolean());
+                        Assert.False(secondary.GetProperty("wait").GetBoolean());
+                        if(!primary.GetProperty("sent").GetBoolean())receivedPrimaries.Add(primary.GetProperty("number").GetUInt32());
+                        if(!secondary.GetProperty("sent").GetBoolean())receivedSecondaries.Add(secondary.GetProperty("number").GetUInt32());
+                        Assert.NotEqual(primary.GetProperty("sent").GetBoolean(),secondary.GetProperty("sent").GetBoolean());
+                        Assert.Contains("LOT001",primary.GetProperty("body").GetString());
+                        Assert.True(readyIndex>=0&&readyIndex<Array.IndexOf(rows,primary));
+                        Assert.True(Array.IndexOf(rows,primary)<Array.IndexOf(rows,secondary));
+                        if(occurrence>0)Assert.True(Array.IndexOf(rows,secondaries[occurrence-1])<Array.IndexOf(rows,primary));
+                    }
                 }
-                Assert.NotNull(receivedPrimary);
-                Assert.NotNull(receivedSecondary);
-                Assert.Equal(receivedPrimary,receivedSecondary);
-                Assert.NotEqual(0u,receivedPrimary.Value);
-                _output.WriteLine("Actual RX S6F11 and S6F12 correlated SystemBytes: {0}; both typed peers PASS, D2001=LOT001 / D2101=7.",receivedPrimary.Value);
+                Assert.Equal(occurrences.Length,receivedPrimaries.Count);
+                Assert.Equal(receivedPrimaries,receivedSecondaries);
+                Assert.Equal(occurrences.Length,receivedPrimaries.Distinct().Count());
+                Assert.DoesNotContain(0u,receivedPrimaries);
+                _output.WriteLine("Actual RX correlated SystemBytes: {0}; both typed peers PASS, D2001=LOT001 / D2101=7.",string.Join(",",receivedPrimaries));
                 foreach(var source in imported.Sources)_output.WriteLine("{0}: {1}",source.Kind,source.Sha256);
             }
             finally{fixture.Delete(true);}

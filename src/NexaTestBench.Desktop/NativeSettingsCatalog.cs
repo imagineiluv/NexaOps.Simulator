@@ -152,6 +152,7 @@ namespace NexaTestBench.Desktop
         internal static ProfileDraft Build(Profile profile,TestMode mode,NativeSettingsSelection chosen)
         {
             if(profile.FlowLocalOnly)throw new InvalidDataException("분기/반복 또는 재생용 프로필은 원본 일반 프로필에서 먼저 설정하세요.");
+            if(profile.NativeMapBindings is not null)throw new InvalidDataException("MAP 단일 참조 프로필에는 기존 MAP/SMD 복사 미리보기를 사용할 수 없습니다. PLC는 MAP 단일 참조 미리보기에서 원본과 리비전을 먼저 확인하세요. 기존 참조를 복사형으로 바꾸지 않습니다.");
             var setup=LinkSetup.For(profile,mode).SingleOrDefault(s=>s.Link.Id==chosen.LinkId&&s.Link.Kind==(chosen.Plc?"mc3e":"hsms")&&s.Role!=LinkRole.None);
             if(setup is null)throw new InvalidDataException("현재 시험 방식에서 사용할 연결을 선택하세요.");
             if(chosen.Rows.Count>5000||chosen.Rows.Any(r=>!r.CanImport))throw new InvalidDataException("지원하는 항목만 5,000개까지 선택하세요.");

@@ -202,7 +202,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             {
                 html.Append("<table class=\"cmp\"><thead><tr><th>항목</th><th>기대</th><th>실제</th></tr></thead><tbody>\n");
                 foreach (ValueCheck check in bad.Record.Checks)
-                    html.Append($"<tr><td>{E(check.Name)}</td><td><code>{E(check.Expected)}</code></td><td{(check.State == ValueState.Different ? " class=\"fail\"" : string.Empty)}><code>{E(check.Actual)}</code></td></tr>\n");
+                    html.Append($"<tr><td>{E(check.Name)}</td><td><code>{E(ResultTable.ValueOf(check.Expected))}</code></td><td{(check.State == ValueState.Different ? " class=\"fail\"" : string.Empty)}><code>{E(ResultTable.ValueOf(check.Actual))}</code></td></tr>\n");
                 html.Append("</tbody></table>\n");
             }
 

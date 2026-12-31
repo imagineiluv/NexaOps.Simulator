@@ -364,6 +364,31 @@ steps:
     values: true
     set: { RCMD: START }";
         [Fact]
+        public async Task DynamicSecs_native_import_MCP_preview_preserves_shape_without_inventing_or_exporting_repeated_values()
+        {
+            const string scenario="name: Repeat receive\nstart: manual\nsteps:\n  - receive: Event\n    answer: Ack\n    values: true";
+            File.WriteAllText(Path.Combine(_root,"repeat.scenario.yaml"),scenario);
+            File.WriteAllText(Path.Combine(_root,"repeat.smd"),NexaTestBench.Shared.RepeatedSecsFixture.NativeSmd);
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var args=new JsonObject { ["secsScenario"]="repeat.scenario.yaml",["secsSmd"]="repeat.smd",["secsOwner"]="tcHost",["secsT3Seconds"]=3 };
+            JsonNode converted=await session.Call("tb_import_native",args);
+            Assert.True((bool)converted["valid"]!,converted.ToJsonString());
+            Assert.True((bool)converted["workflowValid"]!);
+            Assert.True((bool)converted["requiresReview"]!);
+            Assert.False((bool)converted["saved"]!);
+            Assert.False((bool)converted["executed"]!);
+            string draft=(string)converted["draftJson"]!;
+            Assert.NotNull(ProfileFile.Read(draft).Profile);
+            JsonNode observed=JsonNode.Parse(draft)!["scenarios"]![0]!["steps"]![0]!;
+            Assert.Equal("nativeShape",(string?)observed["secsMatch"]);
+            Assert.Null(observed["items"]);
+            Assert.DoesNotContain("LOT-A",converted.ToJsonString());
+            Assert.DoesNotContain("LOT-B",converted.ToJsonString());
+            Assert.Equal(2,Directory.EnumerateFileSystemEntries(_root).Count());
+        }
+
+        [Fact]
         public async Task RepeatedSecs_native_import_MCP_is_validated_preview_only_with_indexed_values()
         {
             const string scenario = NexaTestBench.Shared.RepeatedSecsFixture.NativeScenario;

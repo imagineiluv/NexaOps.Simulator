@@ -12,7 +12,7 @@
     <DockPanel Margin="0,0,0,8">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <TextBlock Text="{Binding SelectedLink.Name}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="표에서 고른 연결"/>
-        <nexa:ButtonWidget x:Name="SimulatorButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Content="시뮬레이터" Margin="0" Click="OpenSimulator" Visibility="Collapsed"/>
+        <nexa:ButtonWidget x:Name="SimulatorButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Content="시뮬레이터 설정" Margin="0" Click="OpenSimulator" Visibility="Collapsed"/>
         <nexa:ButtonWidget x:Name="EditLinkButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Settings}" Content="설정" Margin="0" Click="Edit" IsEnabled="{Binding SelectedLink.CanEdit}" ToolTip="고른 연결의 주소와 옵션"/>
         <nexa:ButtonWidget x:Name="ConnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Link}" Content="연결" Margin="0" Click="Connect" IsEnabled="{Binding SelectedLink.CanConnect}" ToolTip="고른 연결만 연결"/>
         <nexa:ButtonWidget x:Name="DisconnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Unlink}" Content="끊기" Margin="0" Click="Disconnect" IsEnabled="{Binding SelectedLink.CanDisconnect}" ToolTip="고른 연결만 끊기"/>
@@ -35,11 +35,11 @@
     </DataGrid>
     <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Height="5"/>
     <Grid Grid.Row="3">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,8">
           <nexa:ButtonWidget DockPanel.Dock="Right" Icon="{x:Static nexa:Icons.Save}" Content="CSV" Margin="8,0,0,0" Click="SaveLog" AutomationProperties.Name="연결 기록을 CSV로 저장" ToolTip="보이는 연결 기록을 CSV로 저장"/>
-          <TextBlock DockPanel.Dock="Left" Text="연결 기록" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+          <TextBlock DockPanel.Dock="Left" Text="전체 연결 기록 · 현재 프로필" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
           <TextBox x:Name="LogSearch" nexa:Appearance.Placeholder="연결 이름이나 내용" Text="{Binding LogFilter,UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" AutomationProperties.Name="기록 검색" />
         </DockPanel>
         <DataGrid x:Name="LogList" ItemsSource="{Binding Log}" AutomationProperties.Name="연결 기록" EnableRowVirtualization="True">
@@ -52,22 +52,51 @@
       </DockPanel>
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="5"/>
       <DockPanel Grid.Column="2" Margin="8,0,0,0">
-        <TextBlock DockPanel.Dock="Top" Text="PLC 현재 신호" FontWeight="Bold" Margin="0,13"/>
-        <DataGrid x:Name="SignalList" ItemsSource="{Binding Signals}" AutomationProperties.Name="PLC 현재 신호" EnableRowVirtualization="True">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="신호" Binding="{Binding Name}" Width="*" MinWidth="140"/>
-            <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="90"/>
-            <DataGridTemplateColumn Header="값" SortMemberPath="Text" Width="120">
+        <StackPanel DockPanel.Dock="Top" Margin="0,7,0,6">
+          <TextBlock Text="{Binding SelectedLinkTitle}" FontWeight="Bold" FontSize="15"/>
+          <TextBlock Text="{Binding SelectedLinkSummary}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource Nx.TextMuted}" AutomationProperties.Name="선택 연결 요약"/>
+        </StackPanel>
+        <Grid>
+          <DockPanel x:Name="PlcDetails">
+            <DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedProtocol}" Value="mc3e"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedPlcHint}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource Nx.TextMuted}"/>
+            <DataGrid x:Name="SignalList" ItemsSource="{Binding SelectedSignals}" AutomationProperties.Name="선택 PLC 신호 및 데이터" EnableRowVirtualization="True" IsReadOnly="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="신호 / 항목" Binding="{Binding Name}" Width="*" MinWidth="100"/>
+                <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="88"/>
+                <DataGridTextColumn Header="타입 / 폭" Binding="{Binding DataType}" Width="95"/>
+            <DataGridTemplateColumn Header="값" SortMemberPath="Text" Width="110">
               <DataGridTemplateColumn.CellTemplate><DataTemplate>
                 <!-- 읽지 않은 값은 경고도 OFF도 아니므로 바탕 없이 글만 흐리게 적는다. -->
                 <Border x:Name="SignalPill" ToolTip="{Binding Tip}" CornerRadius="4" Margin="4,2" Padding="8,2" HorizontalAlignment="Left">
-                  <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="Transparent"/><Style.Triggers><DataTrigger Binding="{Binding Value}" Value="ON"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessSoft}}"/></DataTrigger><DataTrigger Binding="{Binding Value}" Value="OFF"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.NeutralSoft}}"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerSoft}}"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                  <TextBlock Text="{Binding Text}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding Value}" Value="ON"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessText}}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Value}" Value="OFF"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerText}}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="Transparent"/><Style.Triggers><DataTrigger Binding="{Binding BadgeValue}" Value="ON"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessSoft}}"/></DataTrigger><DataTrigger Binding="{Binding BadgeValue}" Value="OFF"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.NeutralSoft}}"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerSoft}}"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                  <TextBlock Text="{Binding Text}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding BadgeValue}" Value="ON"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessText}}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding BadgeValue}" Value="OFF"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerText}}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                 </Border>
               </DataTemplate></DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-          </DataGrid.Columns>
-        </DataGrid>
+                <DataGridTextColumn Header="관측" Binding="{Binding Observation}" Width="90"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+          <DockPanel x:Name="SecsDetails">
+            <DockPanel.Style><Style TargetType="DockPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedProtocol}" Value="hsms"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedLinkSettings}" TextWrapping="Wrap" Margin="0,0,0,5" AutomationProperties.Name="SECS 설정 및 상태"/>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSecsHint}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource Nx.TextMuted}"/>
+            <DataGrid x:Name="SecsMessageList" ItemsSource="{Binding SelectedSecsTraffic}" AutomationProperties.Name="선택 SECS 최근 메시지" EnableRowVirtualization="True" IsReadOnly="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="관측 시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="103"/>
+                <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="72"/>
+                <DataGridTextColumn Header="SxFy" Binding="{Binding Code}" Width="64"/>
+                <DataGridTextColumn Header="W" Binding="{Binding W}" Width="40"/>
+                <DataGridTextColumn Header="System Bytes" Binding="{Binding SystemBytes}" Width="*" MinWidth="115"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+          <StackPanel x:Name="OtherDetails">
+            <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding SelectedProtocol}" Value="mc3e"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding SelectedProtocol}" Value="hsms"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding SelectedProtocol}" Value="none"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+            <TextBlock Text="이 프로토콜의 연결 상태와 주소는 위에서 확인하세요. 전체 연결의 송수신 기록은 왼쪽 기록에 표시됩니다." TextWrapping="Wrap" Foreground="{DynamicResource Nx.TextMuted}"/>
+          </StackPanel>
+        </Grid>
       </DockPanel>
     </Grid>
   </Grid>

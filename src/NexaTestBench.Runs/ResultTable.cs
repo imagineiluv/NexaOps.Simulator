@@ -34,7 +34,7 @@ namespace NexaTestBench.Runs
         public StepLimit? Limit => Plan.LimitOf(Index);
 
         /// <summary>확인할 것. 판정하는 단계에만 있다.</summary>
-        public string Want => ResultTable.WantOf(Step, Kind);
+        public string Want => ResultTable.WantOf(Step, Kind, Record);
 
         /// <summary>실제로 받거나 본 것.</summary>
         public string Got => ResultTable.GotOf(Step, Kind, Record);
@@ -268,19 +268,41 @@ namespace NexaTestBench.Runs
 
         public static string Plain(double number) => number.ToString("0.###", CultureInfo.InvariantCulture);
 
-        public static string WantOf(Step step, StepKind kind) => kind switch
+        public static string ValueOf(string? value) => value is null ? "값 기록 없음" : value.Length == 0 ? "빈 값 (\"\")" : value;
+
+        public static string CheckStateOf(ValueState state) => state switch
         {
-            StepKind.Auto => step.Expect ?? string.Empty,
-            StepKind.Manual => step.Ask ?? step.Expect ?? string.Empty,
-            _ => string.Empty,
+            ValueState.Same => "일치",
+            ValueState.Different => "다름",
+            ValueState.Taken => "받은 값 사용 (고정값 비교 안 함)",
+            _ => "확인 못 함",
         };
 
-        public static string GotOf(Step step, StepKind kind, StepRecord record) =>
-            record.Result == StepResult.Pass ? kind == StepKind.Manual || step.At is not null ? "맞음" : "받음"
-            : record.Late ? record.Why!.TrimEnd('.')
-            : record.Checks.FirstOrDefault(check => check.State == ValueState.Different) is ValueCheck bad ? $"{bad.Name} {bad.Actual}"
-            : record.Note ?? record.Mark ?? ResultTextOf(record.Result, kind);
+        public static string WantOf(Step step, StepKind kind, StepRecord? record = null) =>
+            kind == StepKind.Send ? string.Empty : record != null && record.Checks.Count > 0
+                ? string.Join(" · ", record.Checks.Select(check => $"{check.Name} {ValueOf(check.Expected)}{(check.State == ValueState.Taken ? " (고정값 비교 안 함)" : string.Empty)}"))
+                : kind switch
+                {
+                    StepKind.Auto => step.Expect ?? string.Empty,
+                    StepKind.Manual => step.Ask ?? step.Expect ?? string.Empty,
+                    _ => string.Empty,
+                };
 
+        public static string GotOf(Step step, StepKind kind, StepRecord record)
+        {
+            if (record.Checks.Count > 0)
+            {
+                string actual = string.Join(" · ", record.Checks.Select(check => $"{check.Name} {ValueOf(check.Actual)}"));
+                if (record.Result == StepResult.Done && kind == StepKind.Send) return "쓰기 후 읽어 확인한 값: " + actual;
+                return record.Late || record.Missed
+                    ? actual + " · " + (record.Why ?? record.Mark ?? "시간 내 확인 못 함").TrimEnd('.')
+                    : actual;
+            }
+            if (record.Late) return (record.Why ?? record.Mark ?? "늦게 옴").TrimEnd('.');
+            if (record.Result == StepResult.Pass)
+                return kind == StepKind.Manual || step.At is not null ? "확인 · 실제 값 기록 없음" : "수신/상태 확인 · 비교 값 기록 없음";
+            return record.Note ?? record.Mark ?? (record.Result == StepResult.Done ? "판정 안 함 · 실제 값 기록 없음" : ResultTextOf(record.Result, kind));
+        }
         /// <summary>단계 결과를 CSV와 보고서에 적는 말.</summary>
         public static string ResultTextOf(StepResult result, StepKind kind) => result switch
         {
@@ -345,7 +367,7 @@ namespace NexaTestBench.Runs
             StepRecord? record = run.Of(index);
             string number(double? value) => value is double known ? Plain(known) : string.Empty;
             return
-            head.Concat(new string?[] { (round + 1).ToString(CultureInfo.InvariantCulture), position.ToString(CultureInfo.InvariantCulture), StepText.NameOf(step, run.Plan.Profile), WantOf(step, kind), record is { Result: not StepResult.Done } ? GotOf(step, kind, record) : string.Empty, StepText.KindOf(step, kind, run.Plan.Mode), record is null ? "미실행" : ResultTextOf(record.Result, kind), number(record?.Time), number(record?.Used), number(run.Plan.LimitOf(index)?.Seconds), record?.Why }).ToArray();
+            head.Concat(new string?[] { (round + 1).ToString(CultureInfo.InvariantCulture), position.ToString(CultureInfo.InvariantCulture), StepText.NameOf(step, run.Plan.Profile), WantOf(step, kind, record), record is not null ? GotOf(step, kind, record) : string.Empty, StepText.KindOf(step, kind, run.Plan.Mode), record is null ? "미실행" : ResultTextOf(record.Result, kind), number(record?.Time), number(record?.Used), number(run.Plan.LimitOf(index)?.Seconds), record?.Why }).ToArray();
         }
 
         /// <summary>보고서와 CSV의 파일 이름. 거른 것이면 거른 기준을 넣는다.</summary>

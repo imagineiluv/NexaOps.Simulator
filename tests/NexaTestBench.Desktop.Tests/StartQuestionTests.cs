@@ -26,8 +26,10 @@ namespace NexaTestBench.Desktop.Tests
             var question=model.QuestionFor(plan);
             Assert.Equal(plan.Mode.Caution,question.Danger);
             // 예제의 192.0.2.20은 이 PC가 아니다.
-            var target=question.Groups.Single(group=>group.Label=="연결 대상").Items.Single(item=>item.Detail=="192.0.2.20:7000");
+            var target=question.Groups.Single(group=>group.Label=="연결 대상").Items.Single(item=>item.Detail?.StartsWith("192.0.2.20:7000",StringComparison.Ordinal)==true);
             Assert.Equal(("다른 PC",VisualTone.Warning),(target.Mark,target.Tone));
+            Assert.Contains("현재 연결 안 됨",target.Detail);
+            Assert.Contains("시작 후",target.Detail);
             var sent=question.Groups.Single(group=>group.Label=="보내는 순서").Items;
             Assert.Equal(plan.Visible.Select(index=>plan.Scenario.Steps[index]).Where(step=>ScenarioPlan.Sends(step,plan.Mode))
                 .SelectMany(step=>new[]{step.Message,step.Signal}).OfType<string>(),sent.Select(item=>item.Text));
@@ -59,6 +61,7 @@ namespace NexaTestBench.Desktop.Tests
             StartQuestion? asked=null;model.ConnectAll();model.Confirm=(_,_)=>throw new InvalidOperationException("the start window asks");
             model.ConfirmStart=question=>{asked=question;return false;};
             model.StartAsync().GetAwaiter().GetResult();Assert.NotNull(asked);Assert.Null(model.Record);
+            Assert.All(asked!.Groups.Single(group=>group.Label=="연결 대상").Items,item=>Assert.Contains("현재 연결됨",item.Detail));
             var dialog=new ConfirmDialog(asked!);var root=(FrameworkElement)dialog.Content;EmulatorShellTests.Arrange(root,620,680);
             string shown=string.Join("\n",Visuals(root).OfType<TextBlock>().Select(block=>block.Text));
             Assert.All(asked!.Warnings.Append(asked.Heading).Append(asked.Danger!),line=>Assert.Contains(line,shown));
