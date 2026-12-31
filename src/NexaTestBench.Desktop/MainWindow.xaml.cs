@@ -124,8 +124,9 @@ namespace NexaTestBench.Desktop
         {
             StopPreview();
             if(Model.ReloadProfile())return;
-            if(Model.Profile is { } current && Model.CanChangeSelection && !Model.IsRunning)
-                OpenProfilePath(current.Path);
+            // False also means a rejected valid revision or a declined safety review.
+            // Only a repair explicitly queued by the reload model may open its dialog.
+            PresentProfileRepair();
         }
         private void FoldWave(object sender,RoutedEventArgs e) {_waveOpen=!_waveOpen;UpdateWave();}
         private void UpdateWave()

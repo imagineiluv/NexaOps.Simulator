@@ -13,6 +13,72 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class EditorTests
     {
         [Fact]
+        public void D018608_repair_save_open_clears_only_owned_load_notice()=>WithReload((model,path,original)=>
+        {
+            var draft=ProfileDraft.Read(original)!;
+            draft.Root["signals"]!["Data.LOT"]="D018608";
+            string bad=Path.Combine(Path.GetDirectoryName(path)!,"legacy.json");
+            string map=Path.Combine(Path.GetDirectoryName(path)!,"legacy.xml");
+            string saved=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(path)!)!,"fixed.json");
+            File.WriteAllText(bad,draft.Written);
+            File.WriteAllText(map,@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""10""><Item Name=""LOT"" Offset=""0"" Points=""10"" Representation=""A""/></Block></BlockMap></PLCDriver>");
+            var old=model.Profile;
+            Assert.False(model.Open(bad));Assert.Same(old,model.Profile);
+            Assert.Contains("D018608",model.Notice);
+            var repair=Assert.IsType<ProfileEditWorkspace>(model.PendingRepair);
+            Assert.Null(LegacyMapRepair.Preview(repair.Draft,map).Apply(repair.Draft,true,new Dictionary<string,string>()));
+            Assert.Null(repair.SaveNew(saved));model.EndProfileRepair();
+            Assert.True(model.Open(saved));Assert.DoesNotContain("D018608",model.Notice);
+            Assert.Equal(18608,model.Profile!.Profile.PlcItems["Data.LOT"].Start);
+            Assert.Equal(draft.Written,File.ReadAllText(bad));
+            model.ShowNotice("unrelated active notice");
+            Assert.True(model.Open(saved));Assert.Equal("unrelated active notice",model.Notice);
+            Assert.All(model.Links,row=>Assert.False(row.Item.Status.IsOpen));
+        });
+
+        [Fact]
+        public void Explicit_reload_repair_only_and_cancel_keeps_prior_snapshot()=>WithReload((model,path,original)=>
+        {
+            var old=model.Profile;var draft=ProfileDraft.Read(original)!;draft.Root["signals"]!["Data.LOT"]="D018608";
+            File.WriteAllText(path,draft.Written);model.ObserveProfileDisk(true);model.ObserveProfileDisk(true);
+            Assert.Null(model.PendingRepair);Assert.True(model.ProfileReloadPending);Assert.Same(old,model.Profile);
+            Assert.False(model.ReloadProfile());Assert.NotNull(model.PendingRepair);Assert.False(model.CanStart);
+            model.EndProfileRepair();Assert.Same(old,model.Profile);Assert.True(model.ProfileReloadPending);
+            Assert.Contains("D018608",model.Notice);
+            File.WriteAllText(path,original);model.ObserveProfileDisk(true);
+            Assert.False(model.ProfileReloadPending);Assert.DoesNotContain("D018608",model.Notice);
+        });
+
+        [Fact]
+        public void Header_reload_declined_review_does_not_bypass_confirmation()=>WithReload((model,path,original)=>
+        {
+            var old=model.Profile;var window=new MainWindow(model);
+            try
+            {
+                model.Confirm=(_,_)=>false;
+                File.WriteAllText(path,original.Replace("192.0.2.20:7000","192.0.2.21:7000"));
+                var button=Assert.IsType<NexaFramework.Design.Wpf.ButtonWidget>(window.FindName("ReloadProfileButton"));
+                button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Same(old,model.Profile);Assert.True(model.ProfileReloadPending);Assert.Null(model.PendingRepair);
+            }
+            finally {window.Close();}
+        });
+
+        [Fact]
+        public void Typed_plc_mapping_change_requires_explicit_reload_review()=>WithReload((model,path,original)=>
+        {
+            string map=Path.Combine(Path.GetDirectoryName(path)!,"native.xml");
+            var draft=ProfileDraft.Read(original)!;draft.Root["signals"]!["Data.LOT"]="D018608";
+            File.WriteAllText(map,@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""10""><Item Name=""LOT"" Offset=""0"" Points=""10"" Representation=""A""/></Block></BlockMap></PLCDriver>");
+            Assert.Null(LegacyMapRepair.Preview(draft,map).Apply(draft,true,new Dictionary<string,string>()));
+            File.WriteAllText(path,draft.Written);var old=model.Profile;
+            model.ObserveProfileDisk(true);model.ObserveProfileDisk(true);
+            Assert.Same(old,model.Profile);Assert.True(model.ProfileReloadPending);
+            model.Confirm=(_,_)=>false;Assert.False(model.ReloadProfile());Assert.Same(old,model.Profile);
+            model.Confirm=(_,_)=>true;Assert.True(model.ReloadProfile());
+            Assert.Equal(18608,model.Profile!.Profile.PlcItems["Data.LOT"].Start);
+        });
+        [Fact]
         public void Legacy_MAP_repair_requires_exact_explicit_values_and_preserves_original()
         {
             string root=TestBcl.TempFolder("legacy-map-repair-").FullName;
