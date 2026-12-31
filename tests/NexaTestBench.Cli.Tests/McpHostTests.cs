@@ -613,6 +613,8 @@ public sealed class McpHostTests : IDisposable
                 await Task.Delay(50, timeout.Token);
                 status = await session.Call("tb_run_status", new() { ["runId"]=priorId });
             } while ((string?)status["state"] == "running");
+            Assert.Equal(new[]{0,1},status["coveragePlan"]!["indices"]!.AsArray().Select(n => (int)n!));
+            Assert.False((bool)status["coveragePlan"]!["modified"]!);
             Assert.NotNull(status["failure"]?["index"]);
             Assert.NotNull(status["failure"]?["checks"]);
             Assert.Null(status["failure"]?["content"]);

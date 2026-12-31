@@ -178,6 +178,7 @@ internal static class McpHost
             public Dictionary<string,DebugEdit> Requests { get; } = [];
             public DebugEdit? Pending { get; set; }
             public object? LastEdit { get; set; }
+            public bool Edited { get; set; }
             public TaskCompletionSource EditReady { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public HashSet<string> DataPoints { get; set; } = [];
@@ -1054,6 +1055,7 @@ internal static class McpHost
             {
                 run.Watch = new Dictionary<string,decimal>(run.Watch!) { [edit.Target] = edit.Value };
                 run.Versions[edit.Target]++;
+                run.Edited = true;
                 run.Track(run.Current,edit.Target,"debugger",edit.Before,edit.Value);
             }
             run.LastEdit = new { edit.RequestId, edit.Target, edit.Before, after = applied ? edit.Value : run.Watch?.GetValueOrDefault(edit.Target),
@@ -1170,6 +1172,7 @@ internal static class McpHost
                 if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
                 return new { runId = run.Id, profileRevision = run.Revision,
+                    coveragePlan = run.State == "running" ? null : new { indices = run.Visible, modified = run.Edited || run.Moves > 0 },
                     failure = run.State == "fail" ? run.Failure : null, history = run.History.ToArray(), moves = run.Moves, cleanupComplete = run.Task?.IsCompleted == true,
                     currentStepIndex = run.State == "running" ? run.Current : null,
                     writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
