@@ -152,6 +152,7 @@
     <Compile Include="MainWindow.Groups.cs" />
     <Compile Include="MainWindow.Rehearsal.cs" />
     <Compile Include="MainWindow.Shell.cs" />
+    <Compile Include="MainWindow.Workspaces.cs" />
     <Compile Include="MainWindow.Workflow.cs" />
     <Compile Include="MainWindow.WorkflowImport.cs" />
     <Compile Include="MainWindow.xaml.cs">

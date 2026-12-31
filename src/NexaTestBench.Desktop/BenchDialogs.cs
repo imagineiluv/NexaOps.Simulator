@@ -27,7 +27,7 @@ namespace NexaTestBench.Desktop
             window.WindowStartupLocation=WindowStartupLocation.CenterOwner;
             BenchTheme.Apply(window,false);
             window.SetResourceReference(Control.BackgroundProperty,"Surface");window.SetResourceReference(Control.ForegroundProperty,"Text");
-            window.SourceInitialized+=(_,_)=>{if(window.Owner is { } owner)BenchTheme.Apply(window,BenchTheme.IsDark(owner));};
+            window.SourceInitialized+=(_,_)=>{if(window.Owner is { } owner){BenchTheme.Apply(window,BenchTheme.IsDark(owner));if(owner.TryFindResource("Bench.Density") is BenchDensity density)BenchTheme.SetDensity(window,density);}};
             WindowPlaces.Follow(window);
         }
 

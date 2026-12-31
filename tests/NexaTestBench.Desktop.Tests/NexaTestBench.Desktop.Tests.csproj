@@ -163,6 +163,7 @@
     <Compile Include="UnifiedEvidenceTests.cs" />
     <Compile Include="WindowPlacesTests.cs" />
     <Compile Include="WindowPrefsTests.cs" />
+    <Compile Include="WorkspaceUxTests.cs" />
     <Compile Include="WindowWidgetTests.cs" />
     <Compile Include="WorkflowExportTests.cs" />
     <Compile Include="WorkflowGroupTests.cs" />

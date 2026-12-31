@@ -17,8 +17,24 @@ namespace NexaTestBench.Desktop
         /// <summary>창이 어두운 화면을 쓰는지. 이 테마를 입히지 않은 창은 밝은 화면으로 본다.</summary>
         internal static bool IsDark(Window w)=>w.Resources.MergedDictionaries.OfType<NexaTheme>().FirstOrDefault()?.Mode==NexaThemeMode.Dark;
 
+        internal static void SetDensity(Window window,BenchDensity density)
+        {
+            var (font,row,header)=density switch
+            {
+                BenchDensity.Compact=>(12d,27d,29d),
+                BenchDensity.Comfortable=>(15d,36d,38d),
+                _=>(13d,30d,32d)
+            };
+            window.Resources["Bench.Density"]=density;
+            window.Resources["Bench.BodySize"]=font;
+            window.Resources["Bench.RowHeight"]=row;
+            window.Resources["Bench.HeaderHeight"]=header;
+            window.FontSize=font;
+        }
+
         internal static void Apply(Window w,bool dark)
         {
+            if(!w.Resources.Contains("Bench.Density"))SetDensity(w,BenchDensity.Standard);
             if(!WindowTheme.GetIsEnabled(w))
             {
                 // 제목 표시줄도 테마를 따른다. 함께 바뀌는 글꼴과 바탕은 이 앱의 것으로 되돌린다.
@@ -53,10 +69,10 @@ namespace NexaTestBench.Desktop
                 evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.IsReadOnlyProperty,true));
                 evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.AutoGenerateColumnsProperty,false));
                 // Readable evidence rows at the app's body font; auto height allows wrapped content.
-                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.Control.FontSizeProperty,13d));
-                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.MinRowHeightProperty,30d));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.Control.FontSizeProperty,new DynamicResourceExtension("Bench.BodySize")));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.MinRowHeightProperty,new DynamicResourceExtension("Bench.RowHeight")));
                 evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.RowHeightProperty,double.NaN));
-                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.ColumnHeaderHeightProperty,32d));
+                evidenceGrid.Setters.Add(new Setter(System.Windows.Controls.DataGrid.ColumnHeaderHeightProperty,new DynamicResourceExtension("Bench.HeaderHeight")));
                 w.Resources[typeof(System.Windows.Controls.DataGrid)]=evidenceGrid;
                 var widget=new Style(typeof(ButtonWidget));
                 widget.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(3)));

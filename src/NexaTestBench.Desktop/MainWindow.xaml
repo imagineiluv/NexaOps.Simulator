@@ -78,18 +78,19 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="시험 중지는 설비의 물리적 정지가 아닙니다" Foreground="{DynamicResource Nx.Warning}" FontSize="11"/></StackPanel>
       </Grid>
     </Border>
+    <Grid>
     <TabControl Style="{DynamicResource Nx.Tabs}" x:Name="Tabs" SelectedIndex="1">
       <TabItem Header="연결"><ContentControl x:Name="ConnectionHost" Focusable="False"/></TabItem>
       <TabItem Header="워크플로우">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="ScenarioLeftColumn" Width="220" MinWidth="195"/>
-            <ColumnDefinition Width="8"/>
+            <ColumnDefinition x:Name="LeftDividerColumn" Width="8"/>
             <ColumnDefinition Width="*" MinWidth="240"/>
-            <ColumnDefinition Width="8"/>
+            <ColumnDefinition x:Name="RightDividerColumn" Width="8"/>
             <ColumnDefinition x:Name="ScenarioRightColumn" Width="270" MinWidth="250"/>
           </Grid.ColumnDefinitions>
-          <Border Style="{DynamicResource Nx.SideColumn}" Padding="13,10,11,8">
+          <Border x:Name="ScenarioLeftPanel" Style="{DynamicResource Nx.SideColumn}" Padding="13,10,11,8">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top">
                 <TextBlock Text="시험 방식" FontWeight="SemiBold" Margin="1,0,0,4"/>
@@ -317,7 +318,7 @@
           </Grid>
           <Border Grid.Column="3" Width="2" HorizontalAlignment="Center" Background="{DynamicResource Nx.BorderStrong}" IsHitTestVisible="False"/>
           <GridSplitter Grid.Column="3" Width="8" Style="{DynamicResource Nx.ColumnSplitter}" HorizontalAlignment="Stretch"/>
-          <Border Grid.Column="4" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1,0,0,0">
+          <Border x:Name="ScenarioRightPanel" Grid.Column="4" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="1,0,0,0">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="12,10,12,6">
                 <DockPanel MinHeight="22">
@@ -382,5 +383,24 @@
       </TabItem>
       <TabItem Header="결과"><local:ResultPage x:Name="ResultView"/></TabItem>
     </TabControl>
+    <Border x:Name="WorkspaceStrip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="218,0,4,0" MaxHeight="39" Panel.ZIndex="1" Background="{DynamicResource Nx.Surface}" BorderBrush="{DynamicResource Nx.Border}" BorderThickness="0" Padding="4,0">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <nexa:ButtonWidget x:Name="CommandPaletteButton" FillMode="Flat" Content="명령" Icon="{x:Static nexa:Icons.Search}" Margin="2" Click="OpenCommandPalette" IsEnabled="{Binding CanChangeSelection}" ToolTip="명령 팔레트 (Ctrl+Shift+P)" AutomationProperties.Name="명령 팔레트"/>
+          <nexa:ButtonWidget FillMode="Flat" Content="이동" Margin="2" Click="OpenNavigationPalette" IsEnabled="{Binding CanChangeSelection}" ToolTip="빠른 이동 (Ctrl+P)" AutomationProperties.Name="빠른 이동"/>
+          <nexa:ButtonWidget FillMode="Flat" Content="로그 분리" Margin="2" Click="ShowDetachedLog" ToolTip="관찰 전용 통신 로그를 별도 창으로 표시" AutomationProperties.Name="로그 분리"/>
+          <nexa:ButtonWidget x:Name="FocusLayoutButton" FillMode="Flat" Content="집중" Margin="2" Click="ToggleFocusLayout" ToolTip="실행 전 워크플로우 캔버스 집중 모드" AutomationProperties.Name="집중 모드"/>
+          <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Refresh}" Margin="2" Click="ResetWorkspaceClick" ToolTip="레이아웃 초기화" AutomationProperties.Name="레이아웃 초기화"/>
+          <ComboBox x:Name="DensityChoice" DisplayMemberPath="Name" Width="100" Margin="6,0,0,0" SelectionChanged="ChooseDensity" ToolTip="글자 크기 / 화면 밀도" AutomationProperties.Name="화면 밀도"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <nexa:ButtonWidget x:Name="WorkspaceEdit" Icon="{x:Static nexa:Icons.Edit}" Content="편집" Margin="2" Click="EditWorkspaceClick" ToolTip="캔버스 중심" AutomationProperties.Name="편집 작업 환경"/>
+          <nexa:ButtonWidget x:Name="WorkspaceCommunication" Content="통신" Margin="2" Click="CommunicationWorkspaceClick" ToolTip="연결·PLC·SECS 관찰" AutomationProperties.Name="통신 작업 환경"/>
+          <nexa:ButtonWidget x:Name="WorkspaceRun" Icon="{x:Static nexa:Icons.Play}" Content="시험" Margin="2" Click="RunWorkspaceClick" ToolTip="실행 결과 중심 · 실행하지 않음" AutomationProperties.Name="시험 작업 환경"/>
+          <nexa:ButtonWidget x:Name="WorkspaceResult" Icon="{x:Static local:BenchIcons.Checklist}" Content="결과" Margin="2" Click="ResultWorkspaceClick" ToolTip="기록·판정 비교" AutomationProperties.Name="결과 작업 환경"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    </Grid>
   </DockPanel>
 </Window>
