@@ -171,6 +171,8 @@
     <Compile Include="PlanRehearsal.cs" />
     <Compile Include="PlanRehearsalWindow.cs" />
     <Compile Include="ProfileEditorWindow.cs" />
+    <Compile Include="LegacyMapRepair.cs" />
+    <Compile Include="LegacyMapRepairWindow.cs" />
     <Compile Include="ProfileEditorWindow.Fields.cs" />
     <Compile Include="ProfileEditWorkspace.cs" />
     <Compile Include="Program.cs" />

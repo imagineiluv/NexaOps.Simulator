@@ -49,6 +49,7 @@ namespace NexaTestBench.Desktop
             var root=new DockPanel{Margin=new Thickness(12)};
             var top=new DockPanel{Margin=new Thickness(0,0,0,8),LastChildFill=false};
             foreach(var button in new[]{_undo,_redo,BenchDialogs.IconButton("전체 JSON 편집",BenchIcons.Braces,RawEditor),BenchDialogs.HelpButton(this)})top.Children.Add(button);
+            if(workspace.IsRepair)top.Children.Add(BenchDialogs.Button("MAP 기준 자료형 변환",null,BrowseLegacyMap,ButtonVariant.Primary));
             _undo.Click+=(_,_)=>{if(Draft.Undo())FillItems();};_redo.Click+=(_,_)=>{if(Draft.Redo())FillItems();};
             _save.Click+=(_,_)=>Save(false);
             _saveAs=BenchDialogs.Button("다른 이름으로 저장",null,()=>Save(true));
@@ -201,13 +202,13 @@ namespace NexaTestBench.Desktop
         {
             if(InvalidInput||Draft.Check().Count>0){Validate();return;}
             string? path=_workspace.SourcePath;
-            if(path is null||asCopy||_workspace.IsBundled(path))
+            if(path is null||asCopy||_workspace.IsRepair||_workspace.IsBundled(path))
             {
-                var picker=new SaveFileDialog {Filter="시나리오 프로필 (*.json)|*.json",FileName=path is null?"profile.json":Path.GetFileName(path)};
+                var picker=new SaveFileDialog {Filter="시나리오 프로필 (*.json)|*.json",FileName=path is null?"profile.json":_workspace.IsRepair?Path.GetFileNameWithoutExtension(path)+"-repaired.json":Path.GetFileName(path)};
                 if(picker.ShowDialog(this)!=true)return;
                 path=picker.FileName;
             }
-            string? error=_workspace.Save(path,()=>BenchDialogs.Ask(this,"덮어쓰기 확인",$"이미 있거나 다른 곳에서 바뀐 파일\n{path}","덮어쓰기",destructive:true));
+            string? error=_workspace.IsRepair?_workspace.SaveNew(path):_workspace.Save(path,()=>BenchDialogs.Ask(this,"덮어쓰기 확인",$"이미 있거나 다른 곳에서 바뀐 파일\n{path}","덮어쓰기",destructive:true));
             if(error is not null){_notice.Text=error;return;}
             _closed=true;DialogResult=true;
         }
