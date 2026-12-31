@@ -20,7 +20,7 @@ namespace NexaTestBench.Desktop
             StopPreview();
             try
             {
-                var workspace=new WorkflowDraftWorkspace(source.Path,source.Profile.Written,Model.ProfileFolder);
+                var workspace=new WorkflowDraftWorkspace(source.Path,source.Profile.Written,Model.ProfileFolder,source.Profile);
                 var editor=new WorkflowEditorWindow(workspace,Model.Scenario?.Id,Model.Mode?.Id){Owner=this};
                 editor.MatchTheme(this);
                 ConfigureWorkflowEditor(editor);

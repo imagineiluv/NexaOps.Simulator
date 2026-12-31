@@ -78,6 +78,8 @@ namespace NexaTestBench.Core
         {
             try
             {
+                // Fail before profile byte I/O if the companion or profile path itself has become linked, remote, or stale.
+                if(profile.NativeMapBindings is not null&&!IsNativeMapCurrent(profile,profilePath))return false;
                 using var input=new FileStream(profilePath,FileMode.Open,FileAccess.Read,FileShare.Read);
                 const int maximum=16*1024*1024;
                 if(input.Length<1||input.Length>maximum)return false;

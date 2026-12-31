@@ -59,8 +59,8 @@ namespace NexaTestBench.Desktop
                         "at" or "from" or "to"=>Choices(DraftList.Participants).Select(choice=>choice.Id),
                         "link"=>Choices(DraftList.Links).Select(choice=>choice.Id),
                         "msg"=>Choices(DraftList.Messages).Select(choice=>choice.Id),
-                        "sig"=>Choices(DraftList.Signals).Select(choice=>choice.Id),
-                        "plcItem"=>(_workspace.Draft.Root["plcItems"] as JsonObject)?.Select(pair=>pair.Key)??Array.Empty<string>(),
+                        "sig"=>_workspace.NativeAliases(NativeMapBindingKind.Signal),
+                        "plcItem"=>_workspace.NativeAliases(NativeMapBindingKind.Typed),
                         _=>null,
                     });
                     break;

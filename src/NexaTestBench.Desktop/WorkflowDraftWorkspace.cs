@@ -22,8 +22,10 @@ namespace NexaTestBench.Desktop
         private static readonly UTF8Encoding Utf8=new(false,true);
         private byte[]? _sourceBytes;
         private bool _sourceMatches;
-        public WorkflowDraftWorkspace(string? sourcePath,string original,string bundledFolder)
+        private readonly Profile? _bound;
+        public WorkflowDraftWorkspace(string? sourcePath,string original,string bundledFolder,Profile? bound=null)
         {
+            _bound=bound?.NativeMapBindings is not null?bound:null;
             SourcePath=sourcePath is null?null:Path.GetFullPath(sourcePath);
             BundledFolder=Path.GetFullPath(bundledFolder);
             Draft=ProfileDraft.Read(original)??throw new InvalidDataException("프로필 JSON을 편집할 수 없습니다.");
@@ -35,6 +37,17 @@ namespace NexaTestBench.Desktop
         }
         public ProfileDraft Draft {get;}
         public string BundledFolder {get;}
+        internal IReadOnlyList<DraftProblem> Check()=>Draft.Check(ReadDraft);
+        internal ProfileReadResult ReadDraft(string written)=>_bound?.NativeMapBindings is { } native?
+            ProfileFile.ReadHistoricalMap(written,native.Evidence()):ProfileFile.Read(written);
+        internal IEnumerable<string> NativeAliases(NativeMapBindingKind kind)=>
+            _bound?.NativeMapBindings is { } binding?binding.Fields.Where(f=>f.Kind==kind).Select(f=>f.Alias):
+            kind==NativeMapBindingKind.Signal?Draft.ItemsOf(DraftList.Signals).Select(i=>i.Id):
+            (Draft.Root["plcItems"] as JsonObject)?.Select(p=>p.Key)??Array.Empty<string>();
+        private bool BoundSaveCurrent(string path)=>_bound is null||SourcePath is not null&&
+            string.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(SourcePath),StringComparison.OrdinalIgnoreCase)&&
+            ProfileFile.IsNativeMapCurrent(_bound,SourcePath);
+
         public string? SourcePath {get;private set;}
         public string? SavedPath {get;private set;}
         public bool IsBundled(string path)
@@ -45,8 +58,8 @@ namespace NexaTestBench.Desktop
 
         public IReadOnlyList<WorkflowCard> Cards(int scenario,string? modeId)
         {
-            var problems=Draft.Check();
-            var profile=problems.Count==0?ProfileFile.Read(Draft.Written).Profile:null;
+            var problems=Check();
+            var profile=problems.Count==0?ReadDraft(Draft.Written).Profile:null;
             ScenarioPlan? plan=null;
             if(profile is not null&&scenario>=0&&scenario<profile.Scenarios.Count&&profile.Modes.FirstOrDefault(mode=>mode.Id==modeId) is { } mode)
             {
@@ -107,10 +120,10 @@ namespace NexaTestBench.Desktop
                 string? other=Draft.ItemsOf(DraftList.Participants).Select(item=>item.Id).FirstOrDefault(id=>id!=target);
                 step.Remove("at");step.Remove("ask");step.Remove("label");
                 step["from"]=other??"";step["to"]=target??"";
-                if(template=="PLC"){step["sig"]=Draft.ItemsOf(DraftList.Signals).FirstOrDefault().Id??"";step["on"]=false;}
+                if(template=="PLC"){step["sig"]=NativeAliases(NativeMapBindingKind.Signal).FirstOrDefault()??"";step["on"]=false;}
                 else if(template=="PLCData")
                 {
-                    step["plcItem"]=(Draft.Root["plcItems"] as JsonObject)?.FirstOrDefault().Key??"";
+                    step["plcItem"]=NativeAliases(NativeMapBindingKind.Typed).FirstOrDefault()??"";
                     step["limit"]="5초";
                     // A value is never inferred from a native address or initial device memory.
                     // The operator must explicitly choose a value before saving the profile.
@@ -148,9 +161,10 @@ namespace NexaTestBench.Desktop
                 if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))return "프로필은 JSON 파일이어야 합니다.";
                 if(IsBundled(path))return "설치된 기본 프로필은 수정할 수 없습니다. 다른 이름으로 저장하세요.";
                 if(UnsafePath(path)||UnsafePath(path+".bak"))return "링크 또는 바로가기 경로에는 저장할 수 없습니다.";
-                var problems=Draft.Check();
+                var problems=Check();
                 if(problems.Count>0)return string.Join("\n",problems.Select(problem=>problem.Text));
-                if(ProfileFile.Read(Draft.Written).Profile is null)return "프로필 검증 실패.";
+                if(ReadDraft(Draft.Written).Profile is null)return "프로필 검증 실패.";
+                if(!BoundSaveCurrent(path))return "Canonical MAP changed or destination is not beside original MAP. Reload or use the original directory.";
                 bool same=StringComparer.OrdinalIgnoreCase.Equals(SourcePath,path);
                 byte[]? before=File.Exists(path)?File.ReadAllBytes(path):null;
                 if(same&&(!_sourceMatches||!Equal(_sourceBytes,before)))return "원본 파일이 다른 곳에서 변경되었습니다. 다른 이름으로 저장하거나 다시 여세요.";
@@ -160,7 +174,7 @@ namespace NexaTestBench.Desktop
                 byte[] content=Utf8.GetBytes(Draft.Written);
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 {stream.Write(content,0,content.Length);stream.Flush(true);}
-                if(ProfileFile.Open(temp).Profile is null)return "저장할 프로필의 재검증 실패.";
+                if(ProfileFile.Open(temp).Profile is not Profile saved||_bound is not null&&saved.EffectiveBindingRevision!=_bound.EffectiveBindingRevision||!BoundSaveCurrent(path))return "저장할 프로필의 재검증 실패.";
                 if(UnsafePath(path)||UnsafePath(path+".bak")||!Equal(before,File.Exists(path)?File.ReadAllBytes(path):null))
                     return "저장 중 대상 파일이 변경되었습니다. 다시 시도하세요.";
                 if(before is null)File.Move(temp,path);

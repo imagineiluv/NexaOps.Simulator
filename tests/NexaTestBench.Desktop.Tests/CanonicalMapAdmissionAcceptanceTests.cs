@@ -50,6 +50,49 @@ namespace NexaTestBench.Desktop.Tests
             finally{window.Close();}
         });
         [Fact]
+        public void Workflow_inspector_selects_native_typed_alias_and_saves_a_valid_reference_only_copy()=>WithProfile((model,path,map,fake)=>
+        {
+            var raw=System.Text.Json.Nodes.JsonNode.Parse(Raw)!.AsObject();
+            raw["id"]="typed-workflow";
+            raw["nativePlcBindings"]!["references"]=System.Text.Json.Nodes.JsonNode.Parse(@"[
+                {""alias"":""Main.Quantity"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Main"",""item"":""Quantity"",""kind"":""typed""},
+                {""alias"":""Main.Other"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Main"",""item"":""Other"",""kind"":""typed""}]");
+            var step=raw["scenarios"]![0]!["steps"]![0]!.AsObject();
+            step.Remove("sig");step.Remove("on");step["plcItem"]="Main.Quantity";step["plcValue"]="10";
+            string xml=@"<PLCDriver><BlockMap><Block Name=""Main"" DeviceCode=""D"" HeadDevice=""18608"" Points=""2""><Item Name=""Quantity"" Offset=""0"" Points=""1"" Representation=""I""/><Item Name=""Other"" Offset=""1"" Points=""1"" Representation=""I""/></Block></BlockMap></PLCDriver>";
+            string original=Path.Combine(Path.GetDirectoryName(path)!,"typed-workflow.json");
+            File.WriteAllText(original,raw.ToJsonString());File.WriteAllText(map,xml);
+            Assert.True(model.Open(original));
+            var source=model.Profile!;
+            string before=File.ReadAllText(original);
+            var workspace=new WorkflowDraftWorkspace(original,before,model.ProfileFolder,source.Profile);
+            Assert.Empty(workspace.Check());
+            Assert.Equal(new[]{"Main.Other","Main.Quantity"},workspace.NativeAliases(NativeMapBindingKind.Typed));
+            var editor=new WorkflowEditorWindow(workspace,"T","target");
+            try
+            {
+                var all=EmulatorShellTests.Descendants((System.Windows.DependencyObject)editor.Content).ToArray();
+                var combo=all.OfType<System.Windows.Controls.ComboBox>().Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==StepDetail.Fields.Single(f=>f.Key=="plcItem").Label);
+                Assert.Contains("Main.Other",combo.Items.Cast<object>().Select(x=>x.ToString()));
+                combo.Text="Main.Other";
+                var value=all.OfType<System.Windows.Controls.TextBox>().Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==StepDetail.Fields.Single(f=>f.Key=="plcValue").Label);
+                value.Text="42";
+                var apply=typeof(WorkflowEditorWindow).GetMethod("ApplyInspector",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
+                Assert.True((bool)apply.Invoke(editor,null)!);
+                Assert.Empty(workspace.Check());
+                string saved=Path.Combine(Path.GetDirectoryName(path)!,"workflow-copy.json");
+                Assert.NotNull(workspace.Save(Path.Combine(model.ProfileFolder,"wrong-dir.json"),false));
+                File.WriteAllText(map,xml.Replace("18608","18609"));Assert.NotNull(workspace.Save(saved,false));Assert.False(File.Exists(saved));
+                File.WriteAllText(map,xml);Assert.Null(workspace.Save(saved,false));
+                Assert.Equal(before,File.ReadAllText(original));Assert.Equal(xml,File.ReadAllText(map));
+                Assert.DoesNotContain("D18609",File.ReadAllText(saved));
+                Assert.True(model.Open(saved));Assert.Equal("D18609",model.Profile!.Profile.PlcItems["Main.Other"].Address);
+                Assert.Equal("Main.Other",model.Profile.Profile.Scenarios[0].Steps[0].PlcItem);Assert.Equal("42",model.Profile.Profile.Scenarios[0].Steps[0].PlcValue);
+                Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+            }
+            finally{editor.Close();}
+        });
+        [Fact]
         public void Map_changed_same_path_after_profile_open_blocks_connect_before_factory()=>WithProfile((model,path,map,fake)=>
         {
             Assert.Equal("M100",model.Profile!.Profile.Signals["Ready.RUN"]);

@@ -70,6 +70,40 @@ namespace NexaTestBench.Core.Tests
         }
 
         [Fact]
+        public void Replaced_profile_directory_junction_with_identical_bytes_is_not_a_current_source()
+        {
+            string root=Path.Combine(Path.GetTempPath(),"nexa-native-binding-"+Guid.NewGuid().ToString("N"));
+            string local=Path.Combine(root,"local"),moved=Path.Combine(root,"moved");
+            Directory.CreateDirectory(local);
+            string path=Path.Combine(local,"fixture.json"),map=Path.Combine(local,"native.xml");
+            File.WriteAllText(path,Raw);
+            File.WriteAllText(map,@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""10""><Item Name=""LOT"" Offset=""0"" Points=""10"" Representation=""A""/></Block></BlockMap></PLCDriver>");
+            try
+            {
+                var current=Assert.IsType<Profile>(ProfileFile.ReadAtPath(Raw,path).Profile);
+                Assert.True(ProfileFile.IsSourceCurrent(current,path));
+                Directory.Move(local,moved);
+                // Windows junction creation needs no elevated symbolic-link privilege. Both paths
+                // are unique, synthetic test-owned directories on the same local fixed disk.
+                using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "cmd.exe","/d /c mklink /J \""+local+"\" \""+moved+"\"")
+                    {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true})!)
+                {
+                    Assert.True(process.WaitForExit(10000),"Local junction creation timed out.");
+                    Assert.True(process.ExitCode==0,process.StandardError.ReadToEnd());
+                }
+                Assert.True(File.GetAttributes(local).HasFlag(FileAttributes.ReparsePoint));
+                Assert.False(ProfileFile.IsSourceCurrent(current,path));
+                Assert.Null(ProfileFile.ReadAtPath(Raw,path).Profile);
+            }
+            finally
+            {
+                if(Directory.Exists(local)&&File.GetAttributes(local).HasFlag(FileAttributes.ReparsePoint))
+                    Directory.Delete(local,false); // delete only the synthetic junction, never its target
+                if(Directory.Exists(root))Directory.Delete(root,true);
+            }
+        }
+        [Fact]
         public void Legacy_profile_still_loads_with_no_native_snapshot()
         {
             string legacy=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json"));
