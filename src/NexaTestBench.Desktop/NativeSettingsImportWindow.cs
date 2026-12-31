@@ -116,7 +116,7 @@ namespace NexaTestBench.Desktop
                 ClearCatalog();
             }
             finally{_filling=false;}
-            if(_yamlPath.Text.Length>0)ReadYaml();else _status.Text="YAML 또는 MAP/SMD 파일을 선택하세요.";
+            if(_yamlPath.Text.Length>0)ReadYaml();else LoadDefaultCatalog();
         }
         private string? Pick(string title,string filter,string prior)
         {
@@ -176,7 +176,7 @@ namespace NexaTestBench.Desktop
                 else throw new InvalidDataException("해당 연결을 읽을 수 없습니다.");
                 SuggestRelationship();
                 _status.Text="정의 파일 위치를 확인한 후 정의 읽기를 누르세요. 자동 응답과 설비 실행 설정은 가져오지 않습니다.";
-                if(_definitionPath.Text.Length>0)ReadCatalog();
+                if(_definitionPath.Text.Length>0)ReadCatalog();else LoadDefaultCatalog();
             }
             catch(Exception ex) when(Expected(ex)){_status.Text=Safe(ex);}
         }
@@ -186,6 +186,17 @@ namespace NexaTestBench.Desktop
             LinkRole native=Plc?_settings.Plc?.Role??LinkRole.None:_settings.Hsms?.Role??LinkRole.None;
             _relationship.SelectedIndex=link.Item.Setup.Role==native?0:1;
             if(_relationship.SelectedIndex==1&&link.Item.Setup.Role==LinkRole.Dial&&_host.Text=="0.0.0.0")_host.Text=LinkSetup.ThisComputer;
+        }
+        private void LoadDefaultCatalog()
+        {
+            try
+            {
+                if(_link.SelectedItem is not LinkRow row)return;
+                var definition=_model.NativeDefinitions(row).Ensure();
+                _definitionPath.Text=definition.Path;ReadCatalog();
+                if(definition.Generated&&_catalog is not null)_status.Text="기본 합성 예제입니다. 실제 설비 주소로 자동 적용되지 않습니다. "+_status.Text;
+            }
+            catch(Exception error) when(Expected(error)){_catalog=null;_status.Text="MAP/SMD 오류: "+Safe(error);}
         }
         private void ReadCatalog()
         {

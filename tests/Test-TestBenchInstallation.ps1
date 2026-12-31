@@ -6,7 +6,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('nexa-install-verification-'+[Guid]:
 [void][IO.Directory]::CreateDirectory($root)
 $folder=Join-Path $root 'package'
 [void][IO.Directory]::CreateDirectory((Join-Path $folder 'profiles'))
-$files=@('NexaTestBench.exe','NexaTestBench.Console.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
+$files=@('NexaTestBench.exe','NexaTestBench.Console.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.map.xml','profiles/client-plc-tc-demo.smd','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
 foreach($file in $files){
     $path=Join-Path $folder $file
     [IO.File]::WriteAllText($path, $(if($file.EndsWith('.v1')){'NexaTestBench.Mcp.v1'}else{'synthetic test fixture'}))
@@ -42,6 +42,12 @@ try {
     Write-Manifest @($inventory | Where-Object {$_.path -ne 'profiles/client-plc-tc-extended-demo.md'})
     Reject {& $verifier -PackageFolder $folder} 'extended profile guide missing'
     [IO.File]::WriteAllText($extended,'synthetic test fixture')
+    Write-Manifest $inventory
+    $nativeMap=Join-Path $folder 'profiles/client-plc-tc-demo.map.xml'
+    [IO.File]::Delete($nativeMap)
+    Write-Manifest @($inventory | Where-Object {$_.path -ne 'profiles/client-plc-tc-demo.map.xml'})
+    Reject {& $verifier -PackageFolder $folder} 'native sample MAP missing'
+    [IO.File]::WriteAllText($nativeMap,'synthetic test fixture')
     Write-Manifest $inventory
     Reject {& $verifier -PackageFolder $folder -RunCliSmoke} 'untrusted execution request'
     [IO.File]::Delete((Join-Path $folder 'NexaTestBench.Mcp.v1'))

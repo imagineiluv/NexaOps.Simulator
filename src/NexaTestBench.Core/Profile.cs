@@ -105,6 +105,7 @@ namespace NexaTestBench.Core
         public string? Note { get; init; }
         public bool Signals { get; init; }
         public string? Ready { get; init; }
+        public string? NativeDefinition { get; init; }
 
         internal JsonElement? RawKind { get; init; }
         internal ByMode<JsonElement[]>? RawOptions { get; init; }

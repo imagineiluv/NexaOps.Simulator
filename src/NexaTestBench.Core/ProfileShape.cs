@@ -39,7 +39,7 @@ namespace NexaTestBench.Core
             ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
             ParticipantFields = Fields("id:T! name:T! sub:T"),
             ModeFields = Fields("id:T! name:T! target:S! hide:S! note:T caution:?"),
-            LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T"),
+            LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T nativeDefinition:T"),
             MessageFields = Fields("kind:T! title:T! fields:S replyFields:S topic:T vary:S body:? renew:S key:S answer:L"),
             FlowOccurrenceFields = Fields("sourceIndex:N! occurrence:N! outputIndex:N occurrenceId:T! disposition:T! outputRevision:T"),
             ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
@@ -263,7 +263,7 @@ namespace NexaTestBench.Core
                 {
                     Id = Text(item, "id")!, Name = Text(item, "name")!, Client = Text(item, "client")!, Server = Text(item, "server")!,
                     KindName = Text(item, "kindName"), Via = Text(item, "via"), Topic = Text(item, "topic"), Address = TextByMode(item, "address"),
-                    Note = Text(item, "note"), Signals = Flag(item, "signals"), Ready = Text(item, "ready"),
+                    Note = Text(item, "note"), Signals = Flag(item, "signals"), Ready = Text(item, "ready"), NativeDefinition = Text(item, "nativeDefinition"),
                     RawKind = Get(item, "kind"), RawOptions = ListByMode(item, "options"), RawMatch = ListByMode(item, "match"),
                 }).ToArray(),
                 Scenarios = List(root, "scenarios").Select(item => new Scenario

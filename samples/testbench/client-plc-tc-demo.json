@@ -40,6 +40,7 @@
       "client": "client",
       "server": "plc",
       "kind": "mc3e",
+      "nativeDefinition": "client-plc-tc-demo.map.xml",
       "signals": true,
       "address": "127.0.0.1:57930",
       "options": [
@@ -56,6 +57,7 @@
       "client": "tc",
       "server": "client",
       "kind": "hsms",
+      "nativeDefinition": "client-plc-tc-demo.smd",
       "address": "127.0.0.1:57931",
       "options": [
         [

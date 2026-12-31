@@ -34,7 +34,7 @@ namespace NexaTestBench.Core
             ["profile/flowSourceRevision"] = "변환 원본의 버전", ["profile/flowSourceStepCount"] = "변환 원본의 단계 수", ["profile/flowOccurrences"] = "변환 원본과 단계의 짝",
             ["participants/sub"] = "이름 아래에 보일 말", ["modes/note"] = "설명",
             ["links/kind"] = "통신 종류", ["links/kindName"] = "화면에 보일 통신 이름", ["links/note"] = "설명", ["links/signals"] = "신호를 주고받는 연결", ["links/ready"] = "연결됐을 때 보일 말",
-            ["links/address"] = "주소와 포트", ["signals/address"] = "PLC 주소",
+            ["links/nativeDefinition"] = "MAP/SMD 파일 이름 (프로필과 같은 폴더)", ["links/address"] = "주소와 포트", ["signals/address"] = "PLC 주소",
             ["messages/kind"] = "메시지 형식", ["messages/vary"] = "시험마다 값이 바뀌는 칸", ["messages/renew"] = "보낼 때마다 새 번호를 붙일 칸",
             ["messages/key"] = "다른 메시지와 구별할 칸", ["messages/body"] = "본문의 구조", ["messages/answer"] = "저절로 답할 값",
             ["scenarios/group"] = "묶음", ["scenarios/fresh"] = "시작할 때 연결을 끊고 새로 연결", ["scenarios/replay"] = "로그 재생",

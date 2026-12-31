@@ -164,6 +164,14 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <Content Include="..\..\samples\testbench\client-plc-tc-demo.map.xml">
+      <Link>profiles\client-plc-tc-demo.map.xml</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\samples\testbench\client-plc-tc-demo.smd">
+      <Link>profiles\client-plc-tc-demo.smd</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\samples\testbench\client-plc-tc-demo.json">
       <Link>profiles\client-plc-tc-demo.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

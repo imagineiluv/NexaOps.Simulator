@@ -21,3 +21,9 @@
 
 - [워크플로우 그룹과 시나리오 제외](docs/testbench/workflow-groups-wpf.md)
 - [단계 스킵과 미확인 판정](docs/testbench/safe-step-skip-wpf.md)
+
+### Quick PLC / SECS connection
+
+Select a profile, choose the link in Connection Status, and check address and port in Settings. The profile sets the Active/Passive transport role; SECS Host/Equipment remains independently selectable. Connect does not require selecting a native MAP/SMD. If neither a profile-relative file nor a local selection exists, the desktop creates a synthetic default template in its own data folder; no actual equipment address or scenario is changed. Advanced Settings allows selecting a local file, reloading it, or explicitly returning to the default. An unreadable or invalid selected definition blocks normal connection; it never silently falls back. Recovery of already-ON residual signals is not held up by optional catalog validation.
+
+The bundled client-plc-tc-demo.json references client-plc-tc-demo.map.xml and client-plc-tc-demo.smd by filename (same folder). Keep these three files together when moving that example. The MAP contains the demo M100-M106 bits; the SMD contains its four SECS message shapes. They are synthetic authoring catalogs, while the runtime executes definitions already in the profile. No connection starts on loading or generating these files. Use only an explicitly approved loopback peer for the demo.
