@@ -152,6 +152,35 @@ namespace NexaTestBench.Desktop.Tests
             }
             finally{Directory.Delete(folder,true);}
         });
+        [Fact]
+        public void Large_viewport_realizes_bounded_children_and_scrolls_to_last_node()=>PreviewTests.OnSta(()=>
+        {
+            // Guard the RED test from constructing the former unbounded all-node Dijkstra renderer.
+            Assert.NotNull(typeof(WorkflowCanvas).GetProperty("UsesViewportVirtualization"));
+            var graph=CanvasGraph.ForDraft(Enumerable.Range(0,10000).Select(i=>new WorkflowCard(i,"Node "+i,"LOCAL","equipment","0","None","",true,false)));
+            var canvas=new WorkflowCanvas{Viewport=new Size(670,440),Model=graph};
+            bool Has(int index)=>canvas.Children.OfType<FrameworkElement>().Any(child=>System.Windows.Automation.AutomationProperties.GetAutomationId(child)=="node:step:"+index);
+            Assert.Equal(10000,canvas.Model!.Nodes.Count);Assert.Equal(9999,canvas.Model.Edges.Count);
+            Assert.True(canvas.Height>700000);Assert.True(Has(0));Assert.False(Has(9999));Assert.InRange(canvas.Children.Count,1,150);
+            var scroll=new ScrollViewer{Content=canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            EmulatorShellTests.Arrange(scroll,670,440);canvas.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            canvas.Select("step:9999");canvas.SetNodeState("step:9999",NodeVisualState.Running);
+            canvas.ScrollToNode("step:9999");
+            RunTests.Wait(()=>{scroll.UpdateLayout();return Has(9999);});
+            Assert.True(scroll.VerticalOffset>100000);Assert.False(Has(0));Assert.InRange(canvas.Children.Count,1,150);
+            Assert.Equal("step:9999",canvas.SelectedNodeId);Assert.Equal(NodeVisualState.Running,canvas.ObservedState("step:9999"));
+            canvas.ZoomAround(.4);scroll.UpdateLayout();
+            Assert.InRange(canvas.Children.Count,1,300);
+            // An edge crossing the viewport must be rendered even if both endpoint cards are offscreen.
+            canvas.Zoom=1;graph.Nodes[0].X=30;graph.Nodes[0].Y=35;
+            graph.Nodes[1].X=300;graph.Nodes[1].Y=30000;
+            canvas.Redraw();scroll.ScrollToVerticalOffset(15000);scroll.UpdateLayout();
+            RunTests.Wait(()=>{scroll.UpdateLayout();return Math.Abs(scroll.VerticalOffset-15000)<2;});
+            Assert.False(Has(0));Assert.False(Has(1));
+            Assert.Contains(canvas.Children.OfType<System.Windows.Shapes.Path>(),path=>path.Tag as string=="edge:step:0:step:1");
+            Assert.InRange(canvas.Children.Count,1,150);
+            canvas.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        });
         private static void Capture(FrameworkElement panel,string name,int width,int height)
         {
             string? folder=Environment.GetEnvironmentVariable("NEXA_SHARED_CANVAS_CAPTURE");
