@@ -16,7 +16,7 @@ namespace NexaTestBench.Desktop
     public sealed record SignalValue(string Name, string Address, string Value, bool Unsafe=false, bool IsTyped=false, string DataType="BIT · 1", DateTimeOffset? ObservedAt=null, bool IsStale=false)
     {
         /// <summary>연결 전이거나 끊긴 뒤에는 값을 모른다. OFF와 헷갈리지 않도록 다른 말로 적는다.</summary>
-        public string Text => IsTyped ? ObservedAt is null ? "미관측" : Value.Length==0?"(빈 문자열)":Value : Unsafe ? "비정상 OFF" : Value=="?" ? "읽지 않음" : Value;
+        public string Text => IsTyped ? ObservedAt is null ? "미관측" : (IsStale?"(이전) ":"")+(Value.Length==0?"(빈 문자열)":Value) : Unsafe ? "비정상 OFF" : Value=="?" ? "읽지 않음" : Value;
         public string? BadgeValue=>IsTyped?null:Value;
         public string Observation=>IsTyped ? ObservedAt is null?"미관측":IsStale?"이전 관측":"마지막 관측" : Value=="?"?"미확인":"읽은 상태";
         public string? Tip => IsTyped?ObservedAt is null?"상대의 실제 변경 관측 전입니다. 추가 읽기/쓰기를 하지 않습니다.":
@@ -165,12 +165,12 @@ namespace NexaTestBench.Desktop
                 return boolean.Concat(typed).ToArray();
             }
         }
-        public string SelectedPlcHint=>SelectedLink is not { } row||!row.Item.Setup.Link.Signals||row.Item.Setup.Profile.Signals.Count+row.Item.Setup.Profile.PlcItems.Count==0?"이 PLC 연결에 지정된 신호/데이터가 없습니다. MAP 또는 프로필 연결 설정을 확인하세요.":
+        public string SelectedPlcHint=>SelectedLink?.Item.Setup.Role==LinkRole.None?"이 모드에서는 선택한 PLC 연결을 사용하지 않습니다. 값은 미확인 상태입니다.":SelectedLink is not { } row||!row.Item.Setup.Link.Signals||row.Item.Setup.Profile.Signals.Count+row.Item.Setup.Profile.PlcItems.Count==0?"이 PLC 연결에 지정된 신호/데이터가 없습니다. MAP 또는 프로필 연결 설정을 확인하세요.":
             "Boolean은 읽은 상태, typed 데이터는 상대의 마지막 변경 관측값입니다. 미관측은 OFF가 아니며 추가 읽기/쓰기를 하지 않습니다.";
         public IReadOnlyList<SecsTrafficRow> SelectedSecsTraffic=>SelectedLink is { } row&&SelectedProtocol=="hsms"&&_observations.TryGetValue(row.Item,out var observed)?
             observed.Traffic.ToArray():Array.Empty<SecsTrafficRow>();
-        public string SelectedSecsHint=>SelectedLink is not { } row||!_observations.TryGetValue(row.Item,out var seen)||seen.Traffic.Count==0?"아직 관측된 SECS-II 메시지가 없습니다. 상대와 연결 후 실제 메시지가 들어오면 표시됩니다.":
-            "최근 64개 메타데이터 · RX는 관측된 수신, TX는 송신 시도이며 성공/ACK를 뜻하지 않습니다. 새 연결 수립 시 이전 기록은 비웁니다.";
+        public string SelectedSecsHint=>SelectedLink?.Item.Setup.Role==LinkRole.None?"이 모드에서는 선택한 SECS 연결을 사용하지 않습니다.":SelectedLink is not { } row||!_observations.TryGetValue(row.Item,out var seen)||seen.Traffic.Count==0?"아직 관측된 SECS-II 메시지가 없습니다. 상대와 연결 후 실제 메시지가 들어오면 표시됩니다.":
+            (row.Item.Status.State==ConnectionState.Connected?"":"현재는 연결되지 않았습니다. 이전 관측 기록입니다. ")+ "최근 64개 메타데이터 · RX는 관측된 수신, TX는 송신 시도이며 성공/ACK를 뜻하지 않습니다. 새 연결 수립 시 이전 기록은 비웁니다.";
         private void NotifyLinkDetails()=>NotifyMany(nameof(SelectedProtocol),nameof(SelectedLinkTitle),nameof(SelectedLinkSummary),nameof(SelectedLinkSettings),
             nameof(SelectedSignals),nameof(SelectedPlcHint),nameof(SelectedSecsTraffic),nameof(SelectedSecsHint));
 

@@ -84,7 +84,7 @@
             <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedSecsHint}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource Nx.TextMuted}"/>
             <DataGrid x:Name="SecsMessageList" ItemsSource="{Binding SelectedSecsTraffic}" AutomationProperties.Name="선택 SECS 최근 메시지" EnableRowVirtualization="True" IsReadOnly="True">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="시간" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="103"/>
+                <DataGridTextColumn Header="관측 시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="103"/>
                 <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="72"/>
                 <DataGridTextColumn Header="SxFy" Binding="{Binding Code}" Width="64"/>
                 <DataGridTextColumn Header="W" Binding="{Binding W}" Width="40"/>
