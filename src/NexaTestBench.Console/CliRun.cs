@@ -173,6 +173,7 @@ namespace NexaTestBench.ConsoleHost
             var run = new ScenarioRun(desk, plan) { Alone = wait };
             using var wire = new WireRecord(Path.Combine(folder, WireRecord.NameOf(plan.Scenario)), desk, run);
             int told = 0;
+            bool late = false;
             string? todo = null, broken = null;
             run.Changed += Tell;
             using (_stop.Register(() => thread.Post(_ => run.Stop(), null)))
@@ -201,6 +202,13 @@ namespace NexaTestBench.ConsoleHost
                     if (step.Result is not (StepResult.Fail or StepResult.Stopped)) continue;
                     _output.WriteLine($"      {step.Mark}{(step.Why is null ? string.Empty : $": {step.Why}")}");
                     foreach (ValueCheck check in step.Checks.Where(check => check.State == ValueState.Different)) _output.WriteLine($"      {check.Name}: 기대 {check.Expected}, 실제 {check.Actual}");
+                }
+
+                // NG는 제한 시간이 지나면 바로 적었다. 그 뒤에 왔으면 온 때를 덧붙인다.
+                if (!late && run.Record.Steps.LastOrDefault(step => step.Late) is StepRecord came)
+                {
+                    late = true;
+                    _output.WriteLine($"      {came.Mark}: {came.Why}");
                 }
 
                 if (run.Todo != todo && run.Todo is not null) _output.WriteLine($"  할 일: {run.Todo.ReplaceLineEndings(" / ")}");

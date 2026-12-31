@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -27,7 +28,7 @@ namespace NexaTestBench.Runs
             {
                 if (IsLost(item)) throw Broken(item);
                 string? others = Others();
-                Outcome missed = Missed(deadline, CannotOpen(item) ? $"접속하지 않았습니다.{WhyNot(item)}" : _unanswered.GetValueOrDefault(item) ?? $"{WithinOf(index)} 오지 않았습니다.{others}");
+                Outcome missed = Missed(deadline, CannotOpen(item) ? $"접속하지 않았습니다.{WhyNot(item)}" : _unanswered.GetValueOrDefault(item) ?? $"{WithinOf(index)} 오지 않았습니다.{others}", WhenLate);
                 // 구별할 값만 다른 메시지가 왔으면 무엇이 달랐는지 보인다.
                 return _inbox.LastOrDefault(arrival => !arrival.Taken && arrival.Item == item && _messages.IsSameKind(step, arrival.Message)) is Arrival near
                     ? missed with { Checks = _messages.Compare(step, near.Message, mustAskAnswer: false), Content = _messages.ContentOf(step, near.Message) } : missed;
@@ -44,7 +45,15 @@ namespace NexaTestBench.Runs
                 ? outcome with { Result = StepResult.Fail, Mark = "내용 다름", Why = "받은 내용이 기대한 값과 다릅니다." }
                 : outcome;
 
-            Arrival? Find() => _inbox.FirstOrDefault(arrival => !arrival.Taken && arrival.Item == item && !(arrival.Stamp > deadline) && _messages.IsExpected(step, arrival.Message));
+            Arrival? Find(bool late = false) => _inbox.FirstOrDefault(arrival => !arrival.Taken && arrival.Item == item && (late || !(arrival.Stamp > deadline)) && _messages.IsExpected(step, arrival.Message));
+
+            Outcome? WhenLate()
+            {
+                if (Find(late: true) is not Arrival came) return null;
+                came.Taken = true;
+                Outcome late = LateOf(index, came.Stamp, "늦게 옴", "옴") with { Checks = _messages.Compare(step, came.Message, mustAskAnswer: false), Content = _messages.ContentOf(step, came.Message) };
+                return late.Checks.Any(check => check.State == ValueState.Different) ? late with { Why = $"{late.Why} 내용도 다름." } : late;
+            }
 
             string? Others() => _inbox.Where(arrival => !arrival.Taken && arrival.Item == item).Select(arrival => arrival.Message.Summary).ToArray() is { Length: > 0 } came
                 ? $" 대신 온 메시지: {string.Join(", ", came)}" : null;
@@ -65,7 +74,7 @@ namespace NexaTestBench.Runs
                 if (Already()) return new(StepResult.Pass, BaseOf(index));
                 if (IsLost(plc)) throw Broken(plc);
                 return Missed(deadline, CannotOpen(plc) ? $"접속하지 않았습니다.{WhyNot(plc)}"
-                    : $"{WithinOf(index)} 오지 않았습니다.{(plc.Signals?[signal] == on ? $" 앞에서부터 {(on ? "ON" : "OFF")}이라 바뀌는 것을 보지 못했습니다." : string.Empty)}");
+                    : $"{WithinOf(index)} 오지 않았습니다.{(plc.Signals?[signal] == on ? $" 앞에서부터 {(on ? "ON" : "OFF")}이라 바뀌는 것을 보지 못했습니다." : string.Empty)}", () => Find(late: true) is Edge came ? LateOf(index, came.Stamp, "늦게 옴", "옴") : null);
             }
 
             foreach (Edge edge in _edges.TakeWhile(edge => edge != found).Where(edge => edge.Signal == signal)) edge.Taken = true;
@@ -75,7 +84,7 @@ namespace NexaTestBench.Runs
             _floor = (Math.Max(_floor.Stamp, found.Stamp), plc, StepText.NameOf(step, Plan.Profile));
             return outcome;
 
-            Edge? Find() => _edges.FirstOrDefault(edge => !edge.Taken && edge.Signal == signal && edge.On == on && !(edge.Stamp > deadline));
+            Edge? Find(bool late = false) => _edges.FirstOrDefault(edge => !edge.Taken && edge.Signal == signal && edge.On == on && (late || !(edge.Stamp > deadline)));
         }
 
         /// <summary>연결, 신호, 받은 횟수처럼 메시지 하나로 알 수 없는 것을 본다.</summary>
@@ -99,19 +108,16 @@ namespace NexaTestBench.Runs
             bool met = await WaitOrMissAsync(() => IsMet() || (open is not null && CannotOpen(open)) || (cut = plc is not null && (IsLost(plc) || CannotOpen(plc))), deadline) && IsMet();
             if (!met && cut && plc != open) throw Broken(plc!);
 
-            // 언제 맞았는지는 마지막으로 맞은 일의 시각으로 정한다.
-            long[] stamps =
-            new long[] { from, open is null ? from : _connected.GetValueOrDefault(open, from), closed is null ? from : _lost.GetValueOrDefault(closed, from) }.Concat(see.On.Concat(see.Off).Select(signal => _changes.GetValueOrDefault(signal, from))).Concat(see.Read.Select(signal => _reads.GetValueOrDefault(signal, from))).ToArray();
-            long stamp = stamps.Max();
-            ValueCheck[] checks = see.On.Concat(see.Off).Select(Level).Concat(see.Read.Select(Reading)).ToArray();
+            long stamp = LastStamp();
+            ValueCheck[] checks = Checks();
             if (!met || stamp > deadline)
             {
                 string within = WithinOf(index);
                 Outcome missed = !IsOpen() || open is not null && stamp > deadline
-                    ? Missed(deadline, open is not null && CannotOpen(open) ? $"접속하지 않았습니다.{WhyNot(open)}" : $"{within} 접속하지 않았습니다.")
-                    : !IsClosed() ? Missed(deadline, $"{within} 연결을 끊지 않았습니다.") with { Mark = "끊기지 않음" }
-                    : see.On.Concat(see.Off).Any(signal => Level(signal).State == ValueState.Different) ? Missed(deadline, $"{within} 신호가 기대한 값이 되지 않았습니다.") with { Mark = "신호 다름" }
-                    : Missed(deadline, $"{within} 신호를 읽지 않았습니다.") with { Mark = "읽지 않음" };
+                    ? Missed(deadline, open is not null && CannotOpen(open) ? $"접속하지 않았습니다.{WhyNot(open)}" : $"{within} 접속하지 않았습니다.", WhenLate("늦게 접속", "접속"))
+                    : !IsClosed() ? Missed(deadline, $"{within} 연결을 끊지 않았습니다.", WhenLate("늦게 끊김", "연결 끊김")) with { Mark = "끊기지 않음" }
+                    : see.On.Concat(see.Off).Any(signal => Level(signal).State == ValueState.Different) ? Missed(deadline, $"{within} 신호가 기대한 값이 되지 않았습니다.", WhenLate("늦게 바뀜", "기대한 값이 됨")) with { Mark = "신호 다름" }
+                    : Missed(deadline, $"{within} 신호를 읽지 않았습니다.", WhenLate("늦게 읽음", "읽음")) with { Mark = "읽지 않음" };
                 return missed with { Checks = checks };
             }
 
@@ -127,6 +133,18 @@ namespace NexaTestBench.Runs
             Outcome outcome = new(StepResult.Pass, over ? _time.GetTimestamp() : end) { Checks = checks.Concat(counts).ToArray() };
             return counts.All(count => count.State == ValueState.Same) ? outcome
                 : outcome with { Result = StepResult.Fail, Mark = "횟수 다름", Why = over ? "정해진 횟수보다 많이 받았습니다." : $"{watch:0.###}초 동안 지켜봤지만 받은 횟수가 다릅니다." };
+
+            // 언제 맞았는지는 마지막으로 맞은 일의 시각으로 정한다.
+            long LastStamp() => new[]
+            {
+                from,
+                open is null ? from : _connected.GetValueOrDefault(open, from),
+                closed is null ? from : _lost.GetValueOrDefault(closed, from),
+            }.Concat(see.On.Concat(see.Off).Select(signal => _changes.GetValueOrDefault(signal, from))).Concat(see.Read.Select(signal => _reads.GetValueOrDefault(signal, from))).Max();
+
+            ValueCheck[] Checks() => see.On.Concat(see.Off).Select(Level).Concat(see.Read.Select(Reading)).ToArray();
+
+            Func<Outcome?> WhenLate(string mark, string what) => () => IsMet() ? LateOf(index, LastStamp(), mark, what) with { Checks = Checks() } : null;
 
             ValueCheck Level(string signal)
             {
@@ -147,13 +165,14 @@ namespace NexaTestBench.Runs
             string[] signals = SignalsOnBefore(index).ToArray();
             LinkItem plc = SignalLink!;
             long? deadline = DeadlineOf(index, from);
-            bool off = await WaitOrMissAsync(() => IsLost(plc) || (plc.Signals is { } levels && signals.All(signal => !levels[signal])), deadline);
+            bool off = await WaitOrMissAsync(() => IsLost(plc) || AreOff(), deadline);
             if (IsLost(plc)) throw Broken(plc);
-            Outcome outcome = new(StepResult.Pass, Math.Max(from, signals.Select(signal => _changes.GetValueOrDefault(signal, from)).DefaultIfEmpty(from).Max()))
-            {
-                From = from, Checks = signals.Select(signal => new ValueCheck(NameOf(signal), "OFF", plc.Signals![signal] ? "ON" : "OFF", plc.Signals[signal] ? ValueState.Different : ValueState.Same)).ToArray(),
-            };
-            return off ? outcome : Missed(deadline, $"{WithinOf(index)} 모두 꺼지지 않았습니다.") with { Mark = "신호 다름", Checks = outcome.Checks };
+            return off ? new(StepResult.Pass, LastStamp()) { From = from, Checks = Checks() }
+                : Missed(deadline, $"{WithinOf(index)} 모두 꺼지지 않았습니다.", () => AreOff() ? LateOf(index, LastStamp(), "늦게 꺼짐", "모두 OFF", from) with { Checks = Checks() } : null) with { Mark = "신호 다름", Checks = Checks() };
+
+            bool AreOff() => plc.Signals is { } levels && signals.All(signal => !levels[signal]);
+            long LastStamp() => Math.Max(from, signals.Select(signal => _changes.GetValueOrDefault(signal, from)).DefaultIfEmpty(from).Max());
+            ValueCheck[] Checks() => signals.Select(signal => new ValueCheck(NameOf(signal), "OFF", plc.Signals![signal] ? "ON" : "OFF", plc.Signals[signal] ? ValueState.Different : ValueState.Same)).ToArray();
         }
 
         // ---- 사람에게 묻는다 ----
@@ -439,10 +458,22 @@ namespace NexaTestBench.Runs
             return came;
         }
 
-        private Outcome Missed(long? deadline, string why) => new(StepResult.Fail, deadline ?? _time.GetTimestamp())
+        /// <param name="whenLate">제한 시간이 지난 뒤에라도 왔는지 본다. 접속하지 못한 것처럼 시간이 남았는데 그만둔 단계에는 쓰지 않는다.</param>
+        private Outcome Missed(long? deadline, string why, Func<Outcome?>? whenLate = null) => new(StepResult.Fail, deadline ?? _time.GetTimestamp())
         {
             Missed = true, Mark = "오지 않음", Why = _given is RunPrompt.Miss ? "사람이 오지 않음으로 기록했습니다." : why,
+            WhenLate = _time.GetTimestamp() >= deadline ? whenLate : null,
         };
+
+        /// <summary>제한 시간을 넘겨 온 것. NG는 그대로이고, 온 때와 제한 시간을 적는다.</summary>
+        /// <param name="from">제한 시간을 다른 때부터 쟀으면 그때.</param>
+        private Outcome LateOf(int index, long stamp, string mark, string what, long? from = null)
+        {
+            (double used, double limit) = (Seconds(from ?? BaseOf(index), stamp), Plan.LimitOf(index)!.Seconds);
+            // 조금 늦은 것을 한 자리로 줄이면 제한 시간 안에 온 것처럼 보인다.
+            string time = used.ToString(Math.Round(used, 1) > limit ? "0.0" : Math.Round(used, 2) > limit ? "0.00" : "0.000", CultureInfo.InvariantCulture);
+            return new(StepResult.Fail, stamp) { Late = true, From = from, Mark = mark, Why = $"{time}초에 {what}. 제한 {limit.ToString("0.###", CultureInfo.InvariantCulture)}초 넘김." };
+        }
 
         private string WithinOf(int index) => Plan.LimitOf(index) is StepLimit limit ? $"{limit.Seconds:0.###}초 안에" : "시험하는 동안";
 

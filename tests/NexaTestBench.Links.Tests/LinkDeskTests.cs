@@ -68,6 +68,33 @@ namespace NexaTestBench.Links.Tests
         }
 
         [Fact]
+        public async Task What_the_equipment_turns_is_written_down_once()
+        {
+            await using LinkDesk desk = Desk();
+            LinkItem plc = ItemOf(desk, Lab.Indexer, "all", "plc");
+            string[] Turns() => desk.LogOf(Lab.Indexer).Select(entry => entry.Text).Where(text => text.Contains("Alive", StringComparison.Ordinal)).Reverse().ToArray();
+            desk.Connect(plc);
+            _made[0].Report(ConnectionState.Connected);
+            // 처음 읽은 값은 바뀐 것이 아니다.
+            _made[0].Signal("Alive", false);
+            Assert.Empty(Turns());
+            _made[0].Signal("Alive", true);
+            _made[0].Signal("Alive", true);
+            Assert.Equal(new[] { "받음: Alive ON" }, Turns());
+            // 테스터가 쓴 것이 바뀌어 돌아오면 다시 적지 않는다.
+            await desk.SetAsync(plc, "Alive", false);
+            _made[0].Signal("Alive", false);
+            Assert.Equal(new[] { "받음: Alive ON", "보냄: Alive OFF" }, Turns());
+            _made[0].Signal("Alive", true);
+            Assert.Equal("받음: Alive ON", Turns().Last());
+            // 이미 그 값이면 바뀌지 않으므로, 그 뒤에 설비가 바꾼 것을 놓치지 않는다.
+            await desk.SetAsync(plc, "Alive", true);
+            _made[0].Signal("Alive", false);
+            _made[0].Signal("Alive", true);
+            Assert.Equal(new[] { "보냄: Alive ON", "받음: Alive OFF", "받음: Alive ON" }, Turns().Skip(Turns().Length - 3));
+        }
+
+        [Fact]
         public async Task What_the_tester_sends_is_written_down()
         {
             await using LinkDesk desk = Desk();

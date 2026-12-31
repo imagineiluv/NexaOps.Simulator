@@ -43,6 +43,9 @@ namespace NexaTestBench.Runs
         /// <summary>시작하기 전에 중계 서버와 연결되기를 기다리는 시간. 접속은 5초 안에 끝난다.</summary>
         private static readonly TimeSpan Hearing = TimeSpan.FromSeconds(6);
 
+        /// <summary>제한 시간을 넘겨 NG로 판정한 뒤, 늦게라도 오는지 더 듣는 시간.</summary>
+        public static readonly TimeSpan Overtime = TimeSpan.FromSeconds(5);
+
         private const string NotCounted = "시험 대상의 NG로 세지 않습니다.";
 
         private readonly LinkDesk _desk;
@@ -111,6 +114,9 @@ namespace NexaTestBench.Runs
         public int? Position { get; private set; }
 
         public RunPrompt Prompt { get; private set; }
+
+        /// <summary>NG로 판정한 단계에서 기다리던 것이 늦게라도 오는지 듣고 있다. 판정은 바뀌지 않는다.</summary>
+        public bool IsListeningOn { get; private set; }
 
         /// <summary>사람이 지금 할 일. 앞 단계에 적은 일이 남아 있으면 그것도 넣는다.</summary>
         public string? Todo { get; private set; }
@@ -234,6 +240,7 @@ namespace NexaTestBench.Runs
                         if (cancellationToken.IsCancellationRequested) _run.Stop();
                         Outcome outcome = await _run.TryStepAsync(originalStepIndex);
                         _run.Keep(originalStepIndex, outcome);
+                        if (outcome.WhenLate is not null) await _run.ListenOnAsync(originalStepIndex, outcome);
                         result = outcome.Result;
                     }
                     catch (Exception error)
@@ -340,6 +347,25 @@ namespace NexaTestBench.Runs
             }
         }
 
+        /// <summary>이미 NG로 적은 단계를 조금 더 듣는다. 늦게 오면 판정은 그대로 두고 온 때를 적는다.</summary>
+        private async Task ListenOnAsync(int index, Outcome missed)
+        {
+            Outcome? late = null;
+            IsListeningOn = true;
+            Changed?.Invoke();
+            try
+            {
+                await UntilAsync(() => (late = missed.WhenLate!()) is not null, After(missed.Stamp, Overtime));
+            }
+            catch (Exception)
+            {
+                // 사람이 중지했거나 더 들을 수 없다. NG는 앞에서 정해졌으므로 그대로 끝낸다.
+            }
+
+            IsListeningOn = false;
+            if (late is not null) Keep(index, late);
+        }
+
         /// <summary>단계의 결과를 적고, 바로 앞의 기다린 시간을 채운다.</summary>
         private void Keep(int index, Outcome outcome)
         {
@@ -349,7 +375,7 @@ namespace NexaTestBench.Runs
             Record.Add(new StepRecord(index, outcome.Result, Seconds(_start, outcome.Stamp))
             {
                 Used = !measured ? null : outcome.Missed ? limit!.Seconds : Seconds(outcome.From ?? BaseOf(index), outcome.Stamp),
-                Mark = outcome.Mark, Why = outcome.Why, Note = outcome.Note, Missed = outcome.Missed, Checks = outcome.Checks, Content = outcome.Content,
+                Mark = outcome.Mark, Why = outcome.Why, Note = outcome.Note, Missed = outcome.Missed, Late = outcome.Late, Checks = outcome.Checks, Content = outcome.Content,
             });
 
             if (PreviousOf(index) is int before && Plan.KindOf(before) == StepKind.Wait && Record.Of(before) is StepRecord wait)
@@ -573,6 +599,12 @@ namespace NexaTestBench.Runs
         {
             /// <summary>기다리던 것이 오지 않았다. 걸린 시간을 제한 시간으로 적는다.</summary>
             public bool Missed { get; init; }
+
+            /// <summary>제한 시간을 넘긴 뒤에 왔다. 걸린 시간을 온 때까지로 적는다.</summary>
+            public bool Late { get; init; }
+
+            /// <summary>제한 시간이 지나 NG가 된 뒤, 기다리던 것이 왔으면 그 결과를 돌려준다. 더 기다릴 사유가 없으면 null.</summary>
+            public Func<Outcome?>? WhenLate { get; init; }
 
             /// <summary>제한 시간을 다른 때부터 쟀으면 그때.</summary>
             public long? From { get; init; }

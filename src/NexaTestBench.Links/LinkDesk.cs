@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -25,6 +26,10 @@ namespace NexaTestBench.Links
         public IReadOnlyList<string> LeftOn { get; internal set; } = Array.Empty<string>();
 
         internal ILinkConnection? Connection { get; set; }
+
+        /// <summary>테스터가 쓰고 아직 바뀐 것을 보지 못한 신호. 시험 대상이 바꾼 신호와 가린다.</summary>
+        internal ConcurrentDictionary<string, bool> Written { get; } = new();
+
         /// <summary>Endpoint captured when the current connection was created; edits do not rewrite it.</summary>
         public string? OpenedAddress { get; internal set; }
         internal Task Closing { get; set; } = Task.CompletedTask;
@@ -200,6 +205,13 @@ namespace NexaTestBench.Links
                 {
                     IReadOnlyDictionary<string, bool>? before = owner.Signals;
                     owner.Signals = levels;
+                    foreach ((string signal, bool on) in levels)
+                    {
+                        if (before is null || !before.TryGetValue(signal, out bool was) || was == on) continue;
+                        // 테스터가 쓴 것은 보낼 때 적었다.
+                        if (!owner.Written.TryRemove(signal, out bool written) || written != on) Note(owner, $"받음: {signal} {(on ? "ON" : "OFF")}");
+                    }
+
                     if (Passed is not null)
                         foreach ((string signal, bool on) in levels.Where(level => before is not null && before[level.Key] != level.Value)) Passed(new SignalTurned(owner, stamp, signal, on));
                     Happened?.Invoke(new LevelsCame(owner, stamp, before, levels));
@@ -248,7 +260,21 @@ namespace NexaTestBench.Links
         {
             if (item.Connection is not ISignalLink link) throw new InvalidOperationException("연결되어 있지 않습니다.");
             Note(item, $"보냄: {signal} {(on ? "ON" : "OFF")}");
-            return link.SetAsync(signal, on, cancellationToken);
+            if (item.Signals is null || !item.Signals.TryGetValue(signal, out bool now) || now != on) item.Written[signal] = on;
+            return WriteAsync();
+
+            async Task WriteAsync()
+            {
+                try
+                {
+                    await link.SetAsync(signal, on, cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    item.Written.TryRemove(signal, out _);
+                    throw;
+                }
+            }
         }
 
         public Task<bool> ReadAsync(LinkItem item, string signal, CancellationToken cancellationToken = default) =>
@@ -287,6 +313,7 @@ namespace NexaTestBench.Links
             item.Connection = null;
             item.OpenedAddress = null;
             item.Signals = null;
+            item.Written.Clear();
             if (connection is not null) item.Closing = connection.DisposeAsync().AsTask();
         }
 

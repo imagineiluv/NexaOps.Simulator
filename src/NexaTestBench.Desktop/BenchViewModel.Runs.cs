@@ -31,7 +31,7 @@ namespace NexaTestBench.Desktop
         private LinkItem? SignalItem=>_desk.LeftOn;
         private LinkItem[] RunLinks(ScenarioPlan plan)=>_desk.ItemsOf(plan.Profile,plan.Mode).Where(item=>plan.Links.Contains(item.Setup.Link)).ToArray();
         public string RunStatus => _turningOff ? "신호 OFF 확인 중" : HasResidual ? $"남은 신호: {ResidualText}. 먼저 OFF를 확인하세요."
-            : _run is { } run ? $"{(_series?$"회차 {_round} · ":"")}{run.Todo ?? "시험 중"} · {(run.Position is int index ? run.ElapsedOf(index):0):0.0}s"
+            : _run is { } run ? $"{(_series?$"회차 {_round} · ":"")}{(run.IsListeningOn ? "NG · 늦게 오는지 확인 중" : $"{run.Todo ?? "시험 중"} · {(run.Position is int index ? run.ElapsedOf(index):0):0.0}초")}"
             : Record is not null ? StepText.Of(Record.Verdict) : CanStart ? "시험 준비" : "연결과 설정을 확인하세요.";
 
         public Task StartAsync() => !_series ? SetOperation(RunOneAsync()) : Task.CompletedTask;
