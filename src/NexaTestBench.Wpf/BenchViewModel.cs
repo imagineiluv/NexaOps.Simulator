@@ -1,178 +1,184 @@
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 using NexaFramework.Design;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
 using NexaTestBench.Runs;
-using System.Windows.Threading;
 
-namespace NexaTestBench.Wpf;
-
-public sealed record ProfileSource(string Path, Profile Profile)
+namespace NexaTestBench.Wpf
 {
-    public string Name => Profile.Name;
-    public string DisplayPath => System.IO.Path.GetFileName(Path);
-}
-
-public sealed record PlanRow(int Index, int Number, Step Step, StepKind Kind, string Description,
-    string Direction, string Limit, double Time, string Verdict = "", string Actual = "", StepRecord? ActualStep = null, string ActionText = "", string KindText = "")
-{
-    public string Caption => $"{Number}. {Description}";
-    public string VerdictText=>ActualStep is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ActualStep is { } record?ResultTable.ResultTextOf(record.Result,Kind):"";
-    public VisualTone Tone=>ActualStep is { } record?StateMark.ToneOf(record.Result):VisualTone.Neutral;
-    public StateMark? Mark=>ActualStep is null?null:new(VerdictText,Tone);
-    public string Details => $"{Direction} · {KindText}\n{Description}\n{Step.Text}\n{Step.Note}\n기대: {Step.Expect}\n제한 시간: {Limit}\n{ActionText}\n{Actual}";
-}
-
-public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDisposable
-{
-    private ProfileSource? _profile;
-    private TestMode? _mode;
-    private Scenario? _scenario;
-    private PlanRow? _row;
-    private string _notice = string.Empty;
-    private IReadOnlyList<ProfileSource> _profiles = [];
-
-    public BenchViewModel(string profileFolder, string? dataFolder = null, Func<LinkSetup, ILinkConnection>? open = null, Action<Action>? post = null, TimeProvider? time = null)
+    public sealed record ProfileSource(string Path, Profile Profile)
     {
-        ProfileFolder = profileFolder;
-        InitializeLinks(dataFolder ?? TesterFolder.Current, open, post, time);
-        if (Directory.Exists(profileFolder))
-            foreach (string file in ProfileFile.BundledPaths(profileFolder))
-                Open(file, choose: false);
-        Profile = Profiles.FirstOrDefault();
-        var problems=_book.Load(Profiles.Select(source=>source.Profile));
-        if(problems.Count>0) Notice=string.Join("\n",problems);
-        RefreshResults();
+        public string Name => Profile.Name;
+        public string DisplayPath => System.IO.Path.GetFileName(Path);
     }
 
-    public string ProfileFolder { get; }
-    public IReadOnlyList<ProfileSource> Profiles => _profiles;
-    public ProfileSource? Profile
+    public sealed record PlanRow(int Index, int Number, Step Step, StepKind Kind, string Description,
+        string Direction, string Limit, double Time, string Verdict = "", string Actual = "", StepRecord? ActualStep = null, string ActionText = "", string KindText = "")
     {
-        get => _profile;
-        set
+        public string Caption => $"{Number}. {Description}";
+        public string VerdictText=>ActualStep is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ActualStep is { } record?ResultTable.ResultTextOf(record.Result,Kind):"";
+        public VisualTone Tone=>ActualStep is { } record?StateMark.ToneOf(record.Result):VisualTone.Neutral;
+        public StateMark? Mark=>ActualStep is null?null:new(VerdictText,Tone);
+        public string Details => $"{Direction} · {KindText}\n{Description}\n{Step.Text}\n{Step.Note}\n기대: {Step.Expect}\n제한 시간: {Limit}\n{ActionText}\n{Actual}";
+    }
+
+    public sealed partial class BenchViewModel : INotifyPropertyChanged, IAsyncDisposable
+    {
+        private ProfileSource? _profile;
+        private TestMode? _mode;
+        private Scenario? _scenario;
+        private PlanRow? _row;
+        private string _notice = string.Empty;
+        private IReadOnlyList<ProfileSource> _profiles = Array.Empty<ProfileSource>();
+
+        public BenchViewModel(string profileFolder, string? dataFolder = null, Func<LinkSetup, ILinkConnection>? open = null, Action<Action>? post = null, TimeProvider? time = null)
         {
-            if (_profile == value || !CanChangeSelection) return;
-            _profile = value;
-            _mode = value?.Profile.Modes.FirstOrDefault();
-            ResetGroupContext();
-            _scenario = Scenarios.FirstOrDefault();
-            ChangePlan();
-            NotifyMany(nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario));
-            NotifyGroupContext();
+            ProfileFolder = profileFolder;
+            InitializeLinks(dataFolder ?? TesterFolder.Current, open, post, time);
+            if (Directory.Exists(profileFolder))
+                foreach (string file in ProfileFile.BundledPaths(profileFolder))
+                    Open(file, choose: false);
+            Profile = Profiles.FirstOrDefault();
+            var problems=_book.Load(Profiles.Select(source=>source.Profile));
+            if(problems.Count>0) Notice=string.Join("\n",problems);
+            RefreshResults();
         }
-    }
 
-    public IReadOnlyList<TestMode> Modes => Profile?.Profile.Modes ?? [];
-    public TestMode? Mode
-    {
-        get => _mode;
-        set
+        public string ProfileFolder { get; }
+        public IReadOnlyList<ProfileSource> Profiles => _profiles;
+        public ProfileSource? Profile
         {
-            if (_mode == value || !CanChangeSelection) return;
-            // 프로필이 바뀌어 목록이 새로 채워지면 화면이 잠깐 빈 값을 보낸다. 고를 수 있는 방식이 있으면 받지 않는다.
-            if (value is null && Modes.Count > 0) return;
-            _mode = value;
-            ResetGroupContext();
-            _scenario = Scenarios.FirstOrDefault();
-            ChangePlan();
-            NotifyMany(nameof(Mode), nameof(Scenarios), nameof(Scenario));
-            NotifyGroupContext();
+            get => _profile;
+            set
+            {
+                if (_profile == value || !CanChangeSelection) return;
+                _profile = value;
+                _mode = value?.Profile.Modes.FirstOrDefault();
+                ResetGroupContext();
+                _scenario = Scenarios.FirstOrDefault();
+                ChangePlan();
+                NotifyMany(nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario));
+                NotifyGroupContext();
+            }
         }
-    }
 
-    public IReadOnlyList<Scenario> Scenarios => Profile is null || Mode is null ? [] : Profile.Profile.ScenariosOf(Mode).ToArray();
-    public Scenario? Scenario
-    {
-        get => _scenario;
-        set
+        public IReadOnlyList<TestMode> Modes => Profile?.Profile.Modes ?? Array.Empty<TestMode>();
+        public TestMode? Mode
         {
-            if (_scenario == value || !CanChangeSelection) return;
-            if(value is null&&VisibleScenarios.Count>0)return;
-            if(value is not null&&!Scenarios.Contains(value))return;
-            if(value is not null&&!_groupFilter.Includes(value))
-            {_groupFilter=ScenarioGroupChoice.All;NotifyMany(nameof(GroupFilter),nameof(VisibleScenarios),nameof(SkipSummary));}
-            _scenario = value;_batchContextVersion++;
-            ChangePlan();
-            Notify();NotifyMany(nameof(CanStartRemaining),nameof(CanRepeatButton));
+            get => _mode;
+            set
+            {
+                if (_mode == value || !CanChangeSelection) return;
+                // 프로필이 바뀌어 목록이 새로 채워지면 화면이 잠깐 빈 값을 보낸다. 고를 수 있는 방식이 있으면 받지 않는다.
+                if (value is null && Modes.Count > 0) return;
+                _mode = value;
+                ResetGroupContext();
+                _scenario = Scenarios.FirstOrDefault();
+                ChangePlan();
+                NotifyMany(nameof(Mode), nameof(Scenarios), nameof(Scenario));
+                NotifyGroupContext();
+            }
         }
-    }
 
-    public ScenarioPlan? Plan { get; private set; }
-    public IReadOnlyList<PlanRow> Rows { get; private set; } = [];
-    public PlanRow? SelectedRow
-    {
-        get => _row;
-        set { if (_row != value) { _row = value; NotifyMany(nameof(SelectedRow), nameof(PositionText)); } }
-    }
-
-    public string GoalText=>Plan?.Scenario.Goal?.For(Plan.Mode)??"";
-    public string PositionText => SelectedRow is null ? "0 / 0" : $"{SelectedRow.Number} / {Rows.Count}";
-    public string Notice { get => _notice; private set { _notice = value; Notify(); } }
-    public bool CanChangeSelection => _run is null && _left.Count == 0 && !_disposing && !_series && !_turningOff;
-
-    public bool Open(string path, bool choose = true)
-    {
-        if (choose && !CanChangeSelection) return false;
-        try
+        public IReadOnlyList<Scenario> Scenarios => Profile is null || Mode is null ? Array.Empty<Scenario>() : Profile.Profile.ScenariosOf(Mode).ToArray();
+        public Scenario? Scenario
         {
-            ProfileReadResult read = ProfileFile.Read(File.ReadAllText(path));
-            if (read.Profile is null) { Notice = string.Join("\n", read.Problems); return false; }
-            var source = new ProfileSource(Path.GetFullPath(path), read.Profile);
-            ProfileSource? previous = Profiles.FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) || p.Profile.Id==source.Profile.Id);
-            if (previous is not null && previous.Profile.Modes.SelectMany(mode => _desk.ItemsOf(previous.Profile,mode)).Any(item=>item.Status.IsOpen))
-            { Notice = "연결을 먼저 끊어 주세요."; return false; }
-            _profiles = [.. Profiles.Where(p => !StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) && p.Profile.Id!=source.Profile.Id), source];
-            Notify(nameof(Profiles));
-            if (choose) Profile = source;
-            return true;
+            get => _scenario;
+            set
+            {
+                if (_scenario == value || !CanChangeSelection) return;
+                if(value is null&&VisibleScenarios.Count>0)return;
+                if(value is not null&&!Scenarios.Contains(value))return;
+                if(value is not null&&!_groupFilter.Includes(value))
+                {_groupFilter=ScenarioGroupChoice.All;NotifyMany(nameof(GroupFilter),nameof(VisibleScenarios),nameof(SkipSummary));}
+                _scenario = value;_batchContextVersion++;
+                ChangePlan();
+                Notify();NotifyMany(nameof(CanStartRemaining),nameof(CanRepeatButton));
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        public ScenarioPlan? Plan { get; private set; }
+        public IReadOnlyList<PlanRow> Rows { get; private set; } = Array.Empty<PlanRow>();
+        public PlanRow? SelectedRow
         {
-            Notice = ex.Message;
-            return false;
+            get => _row;
+            set { if (_row != value) { _row = value; NotifyMany(nameof(SelectedRow), nameof(PositionText)); } }
         }
-    }
 
-    private void ChangePlan()
-    {
-        Record = null;
-        if(_replayProfileId!=Profile?.Profile.Id || _replayScenarioId!=Scenario?.Id) { ReplayStatePath=null; NotifyMany(nameof(ReplayStatePath),nameof(HasReplayState)); }
-        Plan = Profile is not null && Mode is not null && Scenario is not null ? new(Profile.Profile, Mode, Scenario) : null;
-        Rows = BuildRows(Plan);
-        NotifyMany(nameof(Plan), nameof(Rows),nameof(Record),nameof(GoalText));
-        SelectedRow = Rows.FirstOrDefault();
-        RefreshLinks();
-        RefreshResults();
-    }
+        public string GoalText=>Plan?.Scenario.Goal?.For(Plan.Mode)??"";
+        public string PositionText => SelectedRow is null ? "0 / 0" : $"{SelectedRow.Number} / {Rows.Count}";
+        public string Notice { get => _notice; private set { _notice = value; Notify(); } }
+        public bool CanChangeSelection => _run is null && _left.Count == 0 && !_disposing && !_series && !_turningOff;
 
-    internal static IReadOnlyList<PlanRow> BuildRows(ScenarioPlan? plan, RunRecord? record = null)
-    {
-        if (plan is null) return [];
-        return plan.Visible.Select((index, position) =>
+        public bool Open(string path, bool choose = true)
         {
-            Step step = plan.Scenario.Steps[index];
-            StepRecord? actual = record?.Of(index);
-            string direction = step.At is string at ? plan.Profile.NameOf(at) :
-                $"{plan.Profile.NameOf(step.From!)} {(step.Both ? "↔" : "→")} {plan.Profile.NameOf(step.To!)}";
-            return new PlanRow(index, position + 1, step, plan.KindOf(index), StepText.NameOf(step, plan.Profile)+(step.Skip?" [계획 SKIP]":""), direction,
-                plan.LimitOf(index) is StepLimit limit ? $"{limit.Name} {limit.Seconds:g} s" : "",
-                actual?.Time ?? step.Time, actual?.Result.ToString() ?? "",
-                actual is null ? "" : $"{actual.Why}\n{actual.Note}\n{string.Join("\n", actual.Checks.Select(check => $"{check.Name}: {check.Expected} → {check.Actual} ({check.State})"))}",
-                actual,step.Do?.For(plan.Mode)??"",StepText.KindOf(step,plan.KindOf(index),plan.Mode)+(step.Skip?" · 계획 SKIP":""));
-        }).ToArray();
-    }
+            if (choose && !CanChangeSelection) return false;
+            try
+            {
+                ProfileReadResult read = ProfileFile.Read(File.ReadAllText(path));
+                if (read.Profile is null) { Notice = string.Join("\n", read.Problems); return false; }
+                var source = new ProfileSource(Path.GetFullPath(path), read.Profile);
+                ProfileSource? previous = Profiles.FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) || p.Profile.Id==source.Profile.Id);
+                if (previous is not null && previous.Profile.Modes.SelectMany(mode => _desk.ItemsOf(previous.Profile,mode)).Any(item=>item.Status.IsOpen))
+                { Notice = "연결을 먼저 끊어 주세요."; return false; }
+                _profiles = Profiles.Where(p => !StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) && p.Profile.Id!=source.Profile.Id).Concat(new[] { source }).ToArray();
+                Notify(nameof(Profiles));
+                if (choose) Profile = source;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Notice = ex.Message;
+                return false;
+            }
+        }
 
-    public void Move(int offset)
-    {
-        if (Rows.Count == 0 || IsRunning) return;
-        int index = (int)Math.Clamp((long)(SelectedRow?.Number ?? 1) - 1 + offset, 0, Rows.Count - 1);
-        SelectedRow = Rows[index];
-    }
+        private void ChangePlan()
+        {
+            Record = null;
+            if(_replayProfileId!=Profile?.Profile.Id || _replayScenarioId!=Scenario?.Id) { ReplayStatePath=null; NotifyMany(nameof(ReplayStatePath),nameof(HasReplayState)); }
+            Plan = Profile is not null && Mode is not null && Scenario is not null ? new(Profile.Profile, Mode, Scenario) : null;
+            Rows = BuildRows(Plan);
+            NotifyMany(nameof(Plan), nameof(Rows),nameof(Record),nameof(GoalText));
+            SelectedRow = Rows.FirstOrDefault();
+            RefreshLinks();
+            RefreshResults();
+        }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-    private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
-    private void NotifyMany(params string[] names) { foreach (string name in names) Notify(name); }
+        internal static IReadOnlyList<PlanRow> BuildRows(ScenarioPlan? plan, RunRecord? record = null)
+        {
+            if (plan is null) return Array.Empty<PlanRow>();
+            return plan.Visible.Select((index, position) =>
+            {
+                Step step = plan.Scenario.Steps[index];
+                StepRecord? actual = record?.Of(index);
+                string direction = step.At is string at ? plan.Profile.NameOf(at) :
+                    $"{plan.Profile.NameOf(step.From!)} {(step.Both ? "↔" : "→")} {plan.Profile.NameOf(step.To!)}";
+                return new PlanRow(index, position + 1, step, plan.KindOf(index), StepText.NameOf(step, plan.Profile)+(step.Skip?" [계획 SKIP]":""), direction,
+                    plan.LimitOf(index) is StepLimit limit ? $"{limit.Name} {limit.Seconds:g} s" : "",
+                    actual?.Time ?? step.Time, actual?.Result.ToString() ?? "",
+                    actual is null ? "" : $"{actual.Why}\n{actual.Note}\n{string.Join("\n", actual.Checks.Select(check => $"{check.Name}: {check.Expected} → {check.Actual} ({check.State})"))}",
+                    actual,step.Do?.For(plan.Mode)??"",StepText.KindOf(step,plan.KindOf(index),plan.Mode)+(step.Skip?" · 계획 SKIP":""));
+            }).ToArray();
+        }
+
+        public void Move(int offset)
+        {
+            if (Rows.Count == 0 || IsRunning) return;
+            int index = (int)Math.Clamp((long)(SelectedRow?.Number ?? 1) - 1 + offset, 0, Rows.Count - 1);
+            SelectedRow = Rows[index];
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
+        private void NotifyMany(params string[] names) { foreach (string name in names) Notify(name); }
+    }
 }

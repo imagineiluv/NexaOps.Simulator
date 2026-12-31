@@ -1,14 +1,20 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
-namespace NexaTestBench.Wpf;
-
-public partial class MainWindow
+namespace NexaTestBench.Wpf
 {
-    private void OpenPlanRehearsal(object sender,RoutedEventArgs e)
+    public partial class MainWindow
     {
-        if(!Model.CanChangeSelection||Model.Plan is not { } plan)return;
-        StopPreview();
-        var rehearsal=new PlanRehearsalWindow(plan){Owner=this};
-        rehearsal.ShowDialog();
+        private void OpenPlanRehearsal(object sender,RoutedEventArgs e)
+        {
+            if(!Model.CanChangeSelection||Model.Plan is not { } plan)return;
+            StopPreview();
+            var rehearsal=new PlanRehearsalWindow(plan){Owner=this};
+            rehearsal.ShowDialog();
+        }
     }
 }

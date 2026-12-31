@@ -13,7 +13,4 @@
     <ProjectReference Include="../../src/NexaTestBench.Traces/NexaTestBench.Traces.csproj" />
     <Content Include="../../samples/testbench/indexer.json" Link="indexer.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup>
-    <Using Include="Xunit" />
-  </ItemGroup>
 </Project>
