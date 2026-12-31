@@ -41,6 +41,8 @@
           <TextBlock Text="{Binding Profile.DisplayPath}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11"/>
         </Border>
         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+          <!-- 모든 탭에서 보이고, 나타나도 다른 단추를 밀지 않는 자리. -->
+          <local:StateBadge x:Name="SafetyAlarm" Mark="{Binding SafetyAlarm}" MaxWidth="280" Margin="0,0,8,0" VerticalAlignment="Center"/>
           <nexa:ButtonWidget x:Name="ThemeButton" FillMode="Flat" Margin="0" Click="ToggleTheme"/>
           <nexa:ButtonWidget x:Name="AppMenuButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.More}" Margin="0" Click="OpenCommandMenu" AutomationProperties.Name="메뉴" ToolTip="메뉴">
             <nexa:ButtonWidget.ContextMenu>
