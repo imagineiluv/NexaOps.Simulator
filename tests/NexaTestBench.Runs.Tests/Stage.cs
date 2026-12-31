@@ -100,6 +100,8 @@ namespace NexaTestBench.Runs.Tests
         public RunRecord End()
         {
             Drain();
+            // NG가 정해진 뒤에도 늦게 오는지 잠깐 더 듣는다.
+            if (Run.IsListeningOn) Pass(ScenarioRun.Overtime.TotalSeconds);
             Assert.True(Running.IsCompleted, $"아직 {Run.Position + 1}단계입니다.");
             SetSynchronizationContext(_before);
             return Running.GetAwaiter().GetResult();

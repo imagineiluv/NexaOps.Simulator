@@ -819,6 +819,78 @@ namespace NexaTestBench.Runs.Tests
             stage.End();
         }
 
+        // ---- 제한 시간 뒤에 온 것 ----
+
+        [Fact]
+        public void Equipment_that_becomes_ready_too_late_is_told_when_and_still_gets_nothing()
+        {
+            Stage stage = new Stage(Indexer, "vendor", Get).Connected(("Emergency", true)).Start();
+            stage.Pass(4);
+            stage.Plc.Turn(("TransferPermit", true));
+            RunRecord record = stage.End();
+            Assert.Equal((RunVerdict.Fail, "늦게 바뀜", "4.0초에 기대한 값이 됨. 제한 3초 넘김."), (record.Verdict, stage.Of(1)!.Mark, stage.Of(1)!.Why));
+            Assert.All(stage.Of(1)!.Checks, check => Assert.Equal(ValueState.Same, check.State));
+            Assert.Empty(stage.Eqp.Sent);
+            // 설비가 바꾼 신호는 연결 기록에 남는다.
+            Assert.Contains(stage.Desk.LogOf(stage.Profile), entry => entry.Text == "받음: TransferPermit ON");
+        }
+
+        [Fact]
+        public void An_answer_that_comes_too_late_stays_ng_and_tells_when_it_came()
+        {
+            Stage stage = Equipment(Get);
+            stage.Pass(0.2);
+            stage.Pass(3.15);
+            // NG는 제한 시간이 지나면 바로 적고, 그 뒤에 온 것은 때만 적는다.
+            Assert.Equal((StepResult.Fail, "오지 않음", true), (stage.Of(4)!.Result, stage.Of(4)!.Mark, stage.Run.IsListeningOn));
+            stage.Pass(0.45);
+            stage.Eqp.Frame("REP", "RGET", $"{stage.Eqp.LastBody[..8]}|ACK", 48);
+            RunRecord record = stage.End();
+            StepRecord step = stage.Of(4)!;
+            Assert.Equal((StepResult.Fail, "늦게 옴", "3.6초에 옴. 제한 3초 넘김.", 3.6), (step.Result, step.Mark, step.Why, Math.Round(step.Used!.Value, 2)));
+            Assert.Equal((true, false, RunVerdict.Fail), (step.Late, step.Missed, record.Verdict));
+            Assert.All(step.Checks, check => Assert.NotEqual(ValueState.Different, check.State));
+            Assert.Empty(record.Others);
+            Assert.EndsWith("늦게 받음 RGET (3.6초에 옴. 제한 3초 넘김)", ResultTable.TalkOf(record).Last(), StringComparison.Ordinal);
+            Assert.False(stage.Run.IsListeningOn);
+
+            // 기록 파일과 결과 표에도 늦은 것으로 남는다.
+            var session = new RunSession(stage.Profile, stage.Mode, DateTimeOffset.Now);
+            session.Add(record);
+            Assert.Equal("3단계 RGET 꺼내기 · 수락 · 늦게 옴", ResultTable.RowsOf(session, ResultFilter.Fail)[0].Trouble);
+            string file = Path.Combine(Path.GetTempPath(), $"late-{Guid.NewGuid():N}.json");
+            try
+            {
+                RecordFile.Write(session, file);
+                StepRecord read = RecordFile.Read(file, _ => stage.Profile).Session!.Runs[0].Of(3)!;
+                Assert.Equal((true, step.Used, step.Why), (read.Late, read.Used, read.Why));
+            }
+            finally { File.Delete(file); }
+        }
+
+        [Fact]
+        public void A_little_too_late_does_not_look_like_in_time()
+        {
+            Stage stage = Equipment(Get);
+            stage.Pass(3.23);
+            stage.Eqp.Frame("REP", "RGET", "CMD-0000|ACK", 48);
+            stage.Pass(0.1);
+            stage.End();
+            Assert.Equal("3.03초에 옴. 제한 3초 넘김. 내용도 다름.", stage.Of(4)!.Why);
+        }
+
+        [Fact]
+        public void A_person_who_stops_while_listening_for_late_ones_keeps_the_ng()
+        {
+            Stage stage = Equipment(Get);
+            stage.Pass(3.4);
+            Assert.True(stage.Run.IsListeningOn);
+            stage.Run.Stop();
+            stage.Drain();
+            Assert.True(stage.Running.IsCompleted);
+            Assert.Equal((RunVerdict.Fail, "오지 않음"), (stage.End().Verdict, stage.Of(4)!.Mark));
+        }
+
         // ---- 켜 둔 신호 ----
 
         [Fact]

@@ -63,6 +63,9 @@ namespace NexaTestBench.Core
         /// <summary>기다리던 것이 끝내 오지 않았다. 왔지만 내용이나 순서가 다른 것과 구별한다.</summary>
         public bool Missed { get; init; }
 
+        /// <summary>제한 시간을 넘긴 뒤에 왔다. NG이고, 걸린 시간은 실제로 온 때까지다.</summary>
+        public bool Late { get; init; }
+
         /// <summary>기다리는 단계가 제한 시간을 넘겼다. 판정에는 넣지 않는다.</summary>
         public bool Slow { get; init; }
 

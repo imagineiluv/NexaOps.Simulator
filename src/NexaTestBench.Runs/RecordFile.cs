@@ -36,7 +36,7 @@ namespace NexaTestBench.Runs
                 session.Runs.Select(run => new RunData(run.Plan.Scenario.Id, run.StartedAt, run.Links.ToList(), run.IsOver, run.Others.ToList(), run.LeftOn.ToList(),
                     run.Steps.Select(step => new StepData(step.Index, step.Result, step.Time, step.Used, step.Mark, step.Why, step.Note, step.Missed, step.Slow,
                         step.Checks.Count == 0 ? null : step.Checks.ToList(),
-                        step.Content is { } content ? new ContentData(content.Rows.Select(Pair).ToList(), content.Raw.Select(Pair).ToList()) : null)).ToList(), run.Version)).ToList(), session.Imported ? true : null);
+                        step.Content is { } content ? new ContentData(content.Rows.Select(Pair).ToList(), content.Raw.Select(Pair).ToList()) : null, step.Late ? true : null)).ToList(), run.Version)).ToList(), session.Imported ? true : null);
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(data, Options), Utf8);
             try
@@ -106,7 +106,7 @@ namespace NexaTestBench.Runs
                     if (!plan.Visible.Contains(step.Index)) return (null, $"{run.Scenario}에 {step.Index + 1}번째 단계가 없습니다.");
                     record.Add(new StepRecord(step.Index, step.Result, step.Time)
                     {
-                        Used = step.Used, Mark = step.Mark, Why = step.Why, Note = step.Note, Missed = step.Missed, Slow = step.Slow,
+                        Used = step.Used, Mark = step.Mark, Why = step.Why, Note = step.Note, Missed = step.Missed, Late = step.Late == true, Slow = step.Slow,
                         Checks = step.Checks ?? new List<ValueCheck>(),
                         Content = step.Content is { } content ? new MessageContent(content.Rows.Select(Pair).ToArray(), content.Raw.Select(Pair).ToArray()) : null,
                     });
@@ -131,7 +131,7 @@ namespace NexaTestBench.Runs
         private sealed record RunData(string Scenario, DateTimeOffset StartedAt, List<string> Links, bool Over, List<string> Others, List<string> LeftOn, List<StepData> Steps, string? Version = null);
 
         private sealed record StepData(int Index, StepResult Result, double Time, double? Used, string? Mark, string? Why, string? Note, bool Missed, bool Slow,
-            List<ValueCheck>? Checks, ContentData? Content);
+            List<ValueCheck>? Checks, ContentData? Content, bool? Late = null);
 
         private sealed record ContentData(List<string[]> Rows, List<string[]> Raw);
     }

@@ -75,7 +75,8 @@ namespace NexaTestBench.Runs
 
         /// <summary>OK가 아닌 시나리오를 접었을 때 보일 첫 문제. 없으면 null.</summary>
         public string? Trouble => Verdict is RunVerdict verdict and not RunVerdict.Pass && Judged.FirstOrDefault(item => ResultTable.VerdictOf(item.Result) == verdict) is ResultItem first
-            ? $"{first.Position}단계 · {(verdict == RunVerdict.Unchecked ? $"확인 못 함: {first.Want}" : first.Got)}" : null;
+            ? first.Record.Missed || first.Record.Late ? $"{first.Position}단계 {StepText.NameOf(first.Step, first.Plan.Profile)} · {first.Record.Mark}"
+            : $"{first.Position}단계 · {(verdict == RunVerdict.Unchecked ? $"확인 못 함: {first.Want}" : first.Got)}" : null;
     }
 
     /// <summary>같은 시나리오를 여러 번 시험했을 때 단계 하나에 걸린 시간. 오지 않아 재지 못한 것은 시간에 넣지 않는다.</summary>
@@ -274,6 +275,7 @@ namespace NexaTestBench.Runs
 
         public static string GotOf(Step step, StepKind kind, StepRecord record) =>
             record.Result == StepResult.Pass ? kind == StepKind.Manual || step.At is not null ? "맞음" : "받음"
+            : record.Late ? record.Why!.TrimEnd('.')
             : record.Checks.FirstOrDefault(check => check.State == ValueState.Different) is ValueCheck bad ? $"{bad.Name} {bad.Actual}"
             : record.Note ?? record.Mark ?? ResultTextOf(record.Result, kind);
 
@@ -303,6 +305,7 @@ namespace NexaTestBench.Runs
             string? mark = record.Mark == "중지함" ? "시험 중지" : record.Mark;
             if (record.Result == StepResult.Stopped) return $"{(kind == StepKind.Auto ? "받지 못함" : "보내는 중에 멈춤")} {what} ({mark})";
             if (record.Missed) return $"받지 못함 {what} ({mark})";
+            if (record.Late) return $"늦게 받음 {what} ({record.Why?.TrimEnd('.')})";
             string size = record.Content?.Rows is { } rows && rows.FirstOrDefault(row => row.Key == "구분").Value is string direction && rows.FirstOrDefault(row => row.Key == "전체 길이").Value is string length
                 ? $" {direction} {length}" : string.Empty;
             return $"{(kind == StepKind.Auto ? "받음" : "보냄")} {what}{size}";

@@ -189,7 +189,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
                 }
             }
 
-            html.Append("</tbody></table>\n<p class=\"part\">이 기록의 모든 회차를 모았습니다. 제한 시간 안에 오지 않은 것은 시간에 넣지 않고 NG로만 셉니다.</p>\n");
+            html.Append("</tbody></table>\n<p class=\"part\">이 기록의 모든 회차 집계. 오지 않은 것은 시간에서 제외하고 NG로만 집계. 늦게 온 것은 온 때까지의 시간으로 집계.</p>\n");
         }
 
         /// <summary>멈춘 시나리오는 무엇을 주고받다가 멈췄는지 순서대로 적는다.</summary>
