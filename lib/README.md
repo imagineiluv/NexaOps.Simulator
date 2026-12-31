@@ -10,6 +10,8 @@
 | `NexaFramework/NexaFramework.Design.Wpf.dll` | NexaFramework `src/NexaFramework.Design.Wpf` (net48) | 위와 같다 | `36d5453491ef27e813b72229206d44d597ceaefa80c15fc0a1321b8ad3340687` |
 | `NexaGEM/NexaGEM.Abstractions.dll` | NexaGEM `src/NexaGEM.Abstractions` (netstandard2.0) | 0.1.0, 커밋 `995181f111060cef06b53e68654c7874ce4ef395`(PR #18) | `687d38b524e92129ef2ede1b70a87d1462a3ef58f706d2a6ca03ad1697c5db4b` |
 | `NexaGEM/NexaGEM.SecsCore.dll` | NexaGEM `src/NexaGEM.SecsCore` (netstandard2.0) | 위와 같다 | `edf42819315f655ed1bf8241ef7c28ba8791afcfa71cfbf518704d8371daab21` |
+| `NexaOps.Logs/NexaOps.Logs.Core.dll` | NexaOps.Work `src/NexaOps.Logs.Core`의 일부 (net48) | 0.1.0, 커밋 `ca60881fdaaf114ea8c64ea74e8e1013b9740674` | `181fa43a66515653fe903a108843be18ee71b96b7d6404e036a812c119eb173f` |
+| `NexaOps.Logs/NexaOps.Logs.Analysis.dll` | NexaOps.Work `src/NexaOps.Logs.Analysis`의 일부 (net48) | 위와 같다 | `b44e3febf46b49af576f6e1901caf8117d5c2d7d9723f685a589eb8126039bf1` |
 
 `ProjectFileTests.Lib_dlls_match_the_hashes_in_their_readme`가 이 표의 해시와 파일을 비교한다. DLL을 바꾸면 이 표도 같이 고친다.
 
@@ -61,6 +63,11 @@ DLL은 모두 디버그 정보 없이 빌드한다(`-p:DebugType=None -p:DebugSy
   ```
 
   `<폴더>`에서 `NexaFramework.Design.Wpf.dll`과 `NexaFramework.Design.Core.dll`만 꺼낸다. 두 DLL은 같은 커밋으로 맞춘다.
+
+## NexaOps.Logs.Core, NexaOps.Logs.Analysis
+
+- NexaTestBench의 기록 비교(`NexaTestBench.Traces`)가 쓴다: 로그 파일을 항목으로 나누기, 시각·심각도 읽기, SECS 본문(SML) 읽기.
+- 원본은 비공개 저장소에 있고 .NET 10용이다. 여기 있는 것은 위 기능에 필요한 파일만 골라 .NET Framework 4.8에 맞춰 빌드한 것이며, nexalog 제품의 나머지는 들어 있지 않다.
 
 ## NexaGEM.SecsCore, NexaGEM.Abstractions
 
