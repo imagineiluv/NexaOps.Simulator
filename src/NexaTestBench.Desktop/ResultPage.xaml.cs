@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using NexaFramework.Design;
+using NexaOps.Common.Wpf;
 using NexaTestBench.Core;
 using NexaTestBench.Runs;
 
@@ -16,6 +17,8 @@ namespace NexaTestBench.Desktop
     public partial class ResultPage : UserControl
     {
         public ResultPage()=>InitializeComponent();
+        internal IEnumerable<GridLayout> Remember(LayoutStore store)=>new[]{TableMemory.Keep(ResultList,"Results",store),TableMemory.Keep(StepList,"ResultSteps",store),TableMemory.Keep(TimeList,"ResultTimes",store)};
+        internal TextBox Search=>SessionSearch;
         private BenchViewModel Model=>(BenchViewModel)DataContext;
         private Window Owner=>Window.GetWindow(this);
         private void NewSession(object sender,RoutedEventArgs e)=>Model.NewSession();

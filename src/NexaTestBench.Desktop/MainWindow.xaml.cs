@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using NexaOps.Common.Wpf;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -25,6 +26,8 @@ namespace NexaTestBench.Desktop
         private WindowState _lastVisibleState=WindowState.Normal;
         private readonly WindowPrefs _memory;
         private readonly string _memoryPath;
+        private readonly LayoutStore _tables;
+        private readonly GridLayout[] _tableLayouts;
         private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
         private double _speed = 1;
         private readonly ConnectionPage _connections;
@@ -48,6 +51,8 @@ namespace NexaTestBench.Desktop
             // 예전 판의 네 번째 탭은 시뮬레이터 설정이었다. 지금은 연결 화면 안에 있다.
             _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
             Tabs.SelectedIndex=_memory.Tab==3?0:Bcl.Clamp(_memory.Tab,0,2);
+            _tables=LayoutStore.Parse(_memory.Tables);
+            _tableLayouts=_connections.Links.Remember(_tables).Concat(ResultView.Remember(_tables)).ToArray();
             Tabs.SelectionChanged+=(_,_)=>ShowStop();
             Model.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(BenchViewModel.IsRunning))ShowStop();};
             ShowStop();
@@ -236,6 +241,8 @@ namespace NexaTestBench.Desktop
             {if(e.Key==Key.D1)ShowLinks();else if(e.Key==Key.D4)ShowSimulatorSettings();else Tabs.SelectedIndex=e.Key==Key.D2?1:2;e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
             {OpenProfile(sender,e);e.Handled=true;return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.F && SearchNow() is { IsEnabled:true } search)
+            {search.Focus();search.SelectAll();e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)
             {Model.Stop();e.Handled=true;return;}
             if(e.Key==Key.F5 && Tabs.SelectedIndex==1 && Model.CanStartButton)
@@ -273,6 +280,8 @@ namespace NexaTestBench.Desktop
             _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.ConnectionSection=_connections.Current;_memory.Maximized=WindowState==WindowState.Maximized;
             Rect area=WindowState==WindowState.Normal?new Rect(Bcl.IsFinite(Left)?Left:0,Bcl.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
             if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(Bcl.IsFinite))_memory.Place=new[]{area.X,area.Y,area.Width,area.Height};
+            foreach(var table in _tableLayouts)table.Save(_tables);
+            _memory.Tables=$"{_tables}";
             if(_memory.Save(_memoryPath) is string error)Model.ShowNotice(error);
         }
 
@@ -287,6 +296,13 @@ namespace NexaTestBench.Desktop
             ShowHelp(this,TopicNow(),TroubleNow());
         }
         /// <summary>보고 있는 탭의 도움말.</summary>
+        /// <summary>보고 있는 화면의 찾기 칸. 찾기가 없는 화면이면 null.</summary>
+        internal TextBox? SearchNow()=>Tabs.SelectedIndex switch
+        {
+            0=>TopicNow()==HelpTopic.Links?_connections.Links.Search:null,
+            1=>ScenarioSearch,
+            _=>ResultView.Search,
+        };
         internal HelpTopic TopicNow()=>Tabs.SelectedIndex switch{1=>HelpTopic.Workflow,2=>HelpTopic.Results,_=>_connections.Current==ConnectionPage.LinkState?HelpTopic.Links:HelpTopic.Settings};
         /// <summary>화면에 보이는 시험이 OK로 끝나지 않았으면 그 원인과 할 일.</summary>
         internal Trouble? TroubleNow()=>Tabs.SelectedIndex switch{1=>Model.IsRunning?null:TroubleHelp.Of(Model.Record),2=>Model.SelectedTrouble,_=>null};

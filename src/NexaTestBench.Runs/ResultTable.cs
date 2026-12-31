@@ -257,7 +257,9 @@ namespace NexaTestBench.Runs
         }
 
         /// <summary>시험이 걸린 시간: 마지막으로 시험한 단계의 시각.</summary>
-        public static string SpanOf(RunRecord run) => Seconds(run.Steps.Select(step => step.Time).DefaultIfEmpty(0).Max());
+        public static string SpanOf(RunRecord run) => Seconds(LengthOf(run));
+
+        public static double LengthOf(RunRecord run) => run.Steps.Select(step => step.Time).DefaultIfEmpty(0).Max();
 
         public static string Seconds(double time) => time.ToString("F1", CultureInfo.InvariantCulture) + "초";
 

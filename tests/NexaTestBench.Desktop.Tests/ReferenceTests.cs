@@ -13,7 +13,7 @@ namespace NexaTestBench.Desktop.Tests
         [Fact]
         public void The_window_uses_only_the_projects_it_may()
         {
-            string[] allowed = new[] { "NexaTestBench.Core", "NexaTestBench.Links", "NexaTestBench.Runs", "NexaTestBench.Traces" };
+            string[] allowed = new[] { "NexaTestBench.Core", "NexaTestBench.Links", "NexaTestBench.Runs", "NexaTestBench.Traces", "NexaOps.Common.Wpf" };
             string[] used = typeof(MainWindow).Assembly.GetReferencedAssemblies().Select(name => name.Name!)
                 .Where(name => name.StartsWith("NexaTestBench.", StringComparison.Ordinal) || name.StartsWith("NexaOps.", StringComparison.Ordinal)).ToArray();
             Assert.Empty(used.Except(allowed));

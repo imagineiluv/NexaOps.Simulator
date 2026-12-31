@@ -18,6 +18,7 @@ namespace NexaTestBench.Desktop
 
         internal void RestoreChoices(WindowPrefs memory)
         {
+            if(ResultFilters.FirstOrDefault(choice=>$"{choice.Filter}"==memory.ResultFilter) is { } filter)ResultFilter=filter;
             foreach(var pair in memory.Opened)
             {
                 if(File.Exists(pair.Value))Open(pair.Value,choose:false);
@@ -28,6 +29,7 @@ namespace NexaTestBench.Desktop
         }
         internal void RememberChoices(WindowPrefs memory)
         {
+            memory.ResultFilter=$"{ResultFilter.Filter}";
             if(Profile is null||Mode is null)return;
             memory.Program=Profile.Profile.Id;
             memory.Modes[Profile.Profile.Id]=Mode.Id;

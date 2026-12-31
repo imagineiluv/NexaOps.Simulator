@@ -18,6 +18,8 @@ namespace NexaTestBench.Desktop
         public VisualTone Tone=>StateMark.ToneOf(Row.Verdict);
         public string Time=>Row.Last is { } run?ResultTable.SpanOf(run):"";
         public string Reason=>Row.Trouble ?? Row.More;
+        public string Order=>TableMemory.OrderOf(Id);
+        public double? Seconds=>Row.Last is { } run?ResultTable.LengthOf(run):null;
     }
     public sealed record ResultChoice(ResultFilter Filter) { public string Name=>ResultTable.NameOf(Filter); }
     public sealed record ResultStepDisplay(ResultItem Item)

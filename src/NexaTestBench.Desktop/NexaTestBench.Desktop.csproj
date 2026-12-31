@@ -132,6 +132,7 @@
     <Compile Include="CsvText.cs" />
     <Compile Include="DetailField.cs" />
     <Compile Include="ErrorLog.cs" />
+    <Compile Include="TableMemory.cs" />
     <Compile Include="GroupDialog.cs" />
     <Compile Include="HelpTopic.cs" />
     <Compile Include="HelpWindow.cs" />

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using NexaOps.Common.Wpf;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -15,6 +16,8 @@ namespace NexaTestBench.Desktop
     public partial class LinkPage : UserControl
     {
         public LinkPage() => InitializeComponent();
+        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"Signals",store) };
+        internal TextBox Search => LogSearch;
         private BenchViewModel Model => (BenchViewModel)DataContext;
 
         /// <summary>통신 종류에 맞는 시뮬레이터 설정의 이름. 그런 설정이 없는 종류면 null.</summary>
