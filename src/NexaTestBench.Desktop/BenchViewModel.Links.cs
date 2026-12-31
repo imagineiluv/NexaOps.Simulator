@@ -13,10 +13,12 @@ using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
 {
-    public sealed record SignalValue(string Name, string Address, string Value)
+    public sealed record SignalValue(string Name, string Address, string Value, bool Unsafe=false)
     {
         /// <summary>연결 전이거나 끊긴 뒤에는 값을 모른다. OFF와 헷갈리지 않도록 다른 말로 적는다.</summary>
-        public string Text => Value=="?" ? "읽지 않음" : Value;
+        public string Text => Unsafe ? "비정상 OFF" : Value=="?" ? "읽지 않음" : Value;
+        /// <summary>ON이라야 안전한 신호가 OFF일 때만 보이는 설명.</summary>
+        public string? Tip => Unsafe ? "정상은 ON. 설비 확인 필요" : null;
     }
 
     public sealed class LinkRow : INotifyPropertyChanged
@@ -86,8 +88,18 @@ namespace NexaTestBench.Desktop
         {
             var found=Links.Select(row=>row.Item).Where(item=>item.Setup.Link.Signals && item.Status.State==ConnectionState.Connected)
                 .Select(item=>item.Signals is { } levels&&levels.TryGetValue(pair.Key,out bool level) ? (bool?)level : null).FirstOrDefault(value=>value.HasValue);
-            return new SignalValue(pair.Key,pair.Value,found is bool value ? value ? "ON":"OFF" : "?");
+            return new SignalValue(pair.Key,pair.Value,found is bool value ? value ? "ON":"OFF" : "?",found==false && Profile.Profile.SafetyOn.Contains(pair.Key));
         }).ToArray();
+        /// <summary>프로필의 safetyOn에 적은 신호 가운데 OFF로 읽힌 것. 읽지 못한 것은 OFF라고 하지 않는다.</summary>
+        public StateMark? SafetyAlarm
+        {
+            get
+            {
+                var off=Signals.Where(signal=>signal.Unsafe).ToArray();
+                return off.Length==0 ? null : new($"안전 신호 OFF: {string.Join(", ",off.Select(signal=>signal.Name))}",VisualTone.Danger,
+                    $"{string.Join(", ",off.Select(signal=>$"{signal.Name} {signal.Address}"))}\n정상은 ON. 설비 확인 필요");
+            }
+        }
         public string LogFilter { get=>_logFilter; set { _logFilter=value; NotifyMany(nameof(LogFilter),nameof(Log)); } }
         public IReadOnlyList<LinkLogEntry> Log => Profile is null ? Array.Empty<LinkLogEntry>() : _desk.LogOf(Profile.Profile).Where(entry =>
             string.IsNullOrWhiteSpace(LogFilter) || entry.Who.Contains(LogFilter,StringComparison.OrdinalIgnoreCase) ||
@@ -141,7 +153,7 @@ namespace NexaTestBench.Desktop
         private void RefreshStates()
         {
             foreach (LinkRow row in Links) row.Refresh();
-            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
+            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(SafetyAlarm),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
             NotifyRunState();
         }
 
