@@ -211,6 +211,8 @@ namespace NexaEmulator.Mcp
                         P("watches","string","Comma-separated Block.Item signals (up to 16)."),P("filename","string","Root workflow file name."),P("revision","string","Root file SHA256."),
                         P("target","string","Displayed $variable or watched Block.Item."),P("value","string","New simulated value."),
                         P("runTo","string","One-shot workflow/node on start or runTo. Any pause consumes it."),
+                        P("candidate","string","In-memory root workflow for noDebug retest with filename and revision."),
+                        P("verifyNode","string","Prior failing workflow/node required to complete."),
                         P("noDebug","boolean","Start without pauses or breakpoint handling."),
                         P("stopOnEntry","boolean","Pause on entry."),P("breakpoints","string","One workflowId/nodeId per line, optionally followed by if $var == value or if Block.Item != value.")),false,DebugAsync),
                 new McpTool("emu_api", "원격 제어 API",

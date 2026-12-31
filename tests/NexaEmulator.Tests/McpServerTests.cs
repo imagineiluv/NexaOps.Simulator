@@ -174,6 +174,30 @@ namespace NexaEmulator.Tests
             Assert.Equal("sample",(string?)error["variables"]!["mode"]);
             Assert.NotNull(error["tags"]!["EQ_STATUS.ALARM_CODE"]);
             Assert.Equal("bad/init",(string?)error["recent"]![0]);
+            var source=Path.Combine(dir,"bad.workflow");
+            var original=File.ReadAllText(source);
+            using var sha=System.Security.Cryptography.SHA256.Create();
+            var revision=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(source))).Replace("-","");
+            var check=new JsonObject { ["action"]="start",["workflow"]="bad",["filename"]="bad.workflow",
+                ["revision"]=revision,["noDebug"]=true,["confirm"]=true,["verifyNode"]="bad/badRange",
+                ["candidate"]=original.Replace("\"min\":5","\"min\":1") };
+            async Task Retest(string expected,bool reached)
+            {
+                var reply=await mcp.CallAsync("emu_debug",check.DeepClone().AsObject());
+                Assert.False(reply.IsError,reply.Text);
+                session=(string?)JsonNode.Parse(reply.Text)!["session"];
+                await Wait(expected);
+                Assert.Equal(reached,(bool)(await Send("status"))["verifiedNode"]!);
+                Assert.Equal(original,File.ReadAllText(source));
+            }
+            await Retest("Succeeded",true);
+            check["verifyNode"]="bad/missing";
+            await Retest("Succeeded",false);
+            check["verifyNode"]="bad/badRange";
+            check["candidate"]=original;
+            await Retest("Faulted",false);
+            check["revision"]="stale";
+            Assert.True((await mcp.CallAsync("emu_debug",check)).IsError);
             await Send("start","subdbg/last");
             Assert.Null((await Send("status"))["firstError"]);
             await Wait("paused","call");

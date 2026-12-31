@@ -24,6 +24,8 @@ namespace NexaEmulator.Workflows
         private string action = "into";
         private string? destination;
         private bool noDebug;
+        private string? verifyNode;
+        private bool verifiedNode;
 
         private void Move(JsonObject args)
         {
@@ -88,6 +90,7 @@ namespace NexaEmulator.Workflows
 
             lock (gate)
             {
+                if (verifyNode==context.WorkflowId+"/"+node) verifiedNode=true;
                 var outputs = context.Depth==0 ? rootPorts : children.GetValue(context,CreateChild)["ports"]!.AsObject();
                 if (outputs[node] is not JsonObject ports)
                 {
@@ -155,6 +158,20 @@ namespace NexaEmulator.Workflows
                 throw new ArgumentException("Watch up to 16 Block.Item signals.");
             ReadWatches();
             noDebug=(bool?)args["noDebug"]==true;
+            if (args["candidate"] is JsonValue proposed)
+            {
+                if (!noDebug || file==null || args["revision"]==null)
+                    throw new ArgumentException("Candidate retest needs noDebug and a pinned source file.");
+                var text=proposed.GetValue<string>();
+                if (text.Length>1000000) throw new ArgumentException("Candidate too large.");
+                var draft=WorkflowModel.ParseText(text,name!);
+                if (draft.Id!=entry.Id) throw new ArgumentException("Candidate workflow ID changed.");
+                var compiled=draft.Compile();
+                if (compiled.Workflow==null) throw new ArgumentException(string.Join(" / ",compiled.Errors));
+                verifyNode=(string?)args["verifyNode"];
+                if (string.IsNullOrWhiteSpace(verifyNode)) throw new ArgumentException("Specify the prior failing node.");
+                entry=new WorkflowEntry(entry.FilePath,draft,compiled.Workflow,compiled.Errors,Array.Empty<string>());
+            }
             if (noDebug) action="continue";
             else
             {
@@ -335,7 +352,7 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
-                    ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
+                    ["verifyNode"]=verifyNode, ["verifiedNode"]=verifiedNode, ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
                     ["firstError"]=firstError?.DeepClone(), ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
             }
