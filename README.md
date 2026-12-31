@@ -130,7 +130,7 @@ cd dist
 
 ## 빌드(Visual Studio 2019, 폐쇄망)
 
-이 레포만 받아서 빌드한다. 하위 모듈은 없다. NexaLogic·NexaFramework·NexaGEM은 빌드한 DLL을 `lib\`에 넣어 두었다. 출처와 해시는 [lib/README.md](lib/README.md)에 있다.
+이 레포만 받아서 빌드한다. 하위 모듈은 없다. NexaLogic·NexaFramework·NexaGEM·NexaOps.Logs는 빌드한 DLL을 `lib\`에 넣어 두었다. 출처와 해시는 [lib/README.md](lib/README.md)에 있다.
 
 **필요한 것:**
 
@@ -142,12 +142,13 @@ cd dist
   | NexaEmulator.Core | YamlDotNet 18.1.2, System.Text.Json, Microsoft.Bcl.AsyncInterfaces, System.Collections.Immutable, System.Diagnostics.DiagnosticSource, System.Runtime.CompilerServices.Unsafe, System.Threading.Channels, System.Threading.Tasks.Dataflow, System.Threading.Tasks.Extensions(버전은 프로젝트 파일) |
   | NexaSimulator.Core | 위에서 System.Collections.Immutable과 System.Threading.Tasks.Dataflow를 빼고, Microsoft.Extensions.Options와 Microsoft.Extensions.Logging.Abstractions를 더한 것(Microsoft.Extensions.DependencyInjection.Abstractions와 Microsoft.Extensions.Primitives가 함께 온다). 같은 패키지는 두 제품이 같은 버전을 쓴다 |
   | NexaOps.Common | YamlDotNet, System.Text.Json |
-  | 시험 프로젝트 둘 | xunit 2.4.2, xunit.runner.visualstudio 2.4.5, Microsoft.NET.Test.Sdk 16.11.0 |
+  | NexaTestBench.* | 위의 것 전부와 MQTTnet 4.3.7.1207 |
+  | 시험 프로젝트 | xunit 2.4.2, xunit.runner.visualstudio 2.4.5, Microsoft.NET.Test.Sdk 16.11.0 |
   | `-Vs2019Check`일 때만 | Microsoft.Net.Compilers.Toolset 3.11.0 |
 
 **빌드하는 방법:**
 
-- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터)이다.
+- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터), `NexaTestBench.Wpf`(시험 도구)이다.
 - 또는 PowerShell에서:
 
   ```powershell
