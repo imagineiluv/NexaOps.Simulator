@@ -43,7 +43,7 @@
         <TextBox Text="{Binding SelectedSession.Memo}" Width="200" Margin="6,0,12,0"/>
         <nexa:ButtonWidget x:Name="SaveSessionButton" Icon="{x:Static nexa:Icons.Save}" Content="저장" Margin="0" Click="SaveMetadata" ToolTip="설비 번호, 시험자, 메모 저장"/>
       </WrapPanel></Border>
-      <DataGrid x:Name="ResultList" Grid.Row="2" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="시나리오 결과">
+      <DataGrid x:Name="ResultList" SelectionChanged="RevealSelection" Grid.Row="2" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="시나리오 결과">
         <DataGrid.Columns>
           <DataGridTextColumn Header="번호" Binding="{Binding Id}" SortMemberPath="Order" Width="70"/>
           <DataGridTextColumn Header="시나리오" Binding="{Binding Name}" Width="260"/>
@@ -55,7 +55,7 @@
       <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch"/>
       <TabControl Grid.Row="4" Background="{DynamicResource Panel}" Margin="0,7">
         <TabItem Header="단계 결과">
-          <DataGrid x:Name="StepList" ItemsSource="{Binding ResultSteps}" SelectedItem="{Binding SelectedResultStep}" AutomationProperties.Name="단계 결과">
+          <DataGrid x:Name="StepList" SelectionChanged="RevealSelection" ItemsSource="{Binding ResultSteps}" SelectedItem="{Binding SelectedResultStep}" AutomationProperties.Name="단계 결과">
             <DataGrid.Columns>
               <DataGridTextColumn Header="회차" Binding="{Binding Round}" SortMemberPath="Item.Round" Width="60"/>
               <DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="60"/>
@@ -83,7 +83,7 @@
       </TabControl>
       <DockPanel Grid.Row="5">
         <Border DockPanel.Dock="Right" IsEnabled="{Binding CanChangeSelection}"><nexa:ButtonWidget x:Name="ShowRunButton" VerticalAlignment="Top" DisabledReason="{Binding ShowRunLock}" Icon="{x:Static local:BenchIcons.Layout}" Content="워크플로우에서 보기" Margin="0" Click="Chart" IsEnabled="{Binding HasSelectedRun}" ToolTip="고른 시험의 판정을 워크플로우 화면에 표시"/></Border>
-        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" Margin="0,2,12,0"><TextBlock x:Name="StepDetail" Text="{Binding SelectedResultStep.Detail}" TextWrapping="Wrap"/></ScrollViewer>
+        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" Margin="0,2,12,0"><TextBlock x:Name="StepDetail" Text="{Binding ResultDetail}" TextWrapping="Wrap"/></ScrollViewer>
       </DockPanel>
     </Grid>
   </Grid>

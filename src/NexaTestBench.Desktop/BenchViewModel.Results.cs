@@ -34,7 +34,7 @@ namespace NexaTestBench.Desktop
         public string Limit=>Item.Used;
         /// <summary>표에 다 보이지 않는 것. 사유, 다른 값, 확인할 것, 적은 메모.</summary>
         public string Detail=>string.Join("\n",new[]{Item.Record.Why}
-            .Concat(Item.Record.Checks.Where(check=>check.State==ValueState.Different).Select(check=>$"{check.Name}: 기대 {check.Expected}, 실제 {check.Actual}"))
+            .Concat(Item.Record.Checks.Select(check=>$"{check.Name}: 기대 {ResultTable.ValueOf(check.Expected)}, 실제 {ResultTable.ValueOf(check.Actual)} · {ResultTable.CheckStateOf(check.State)}"))
             .Concat(new[]{TroubleHelp.Of(Item.Record.Mark) is { } trouble?$"확인할 것: {trouble.Action}":null,Item.Record.Note is { Length:>0 } note?$"메모: {note}":null})
             .Where(line=>!string.IsNullOrEmpty(line)));
     }
@@ -45,20 +45,61 @@ namespace NexaTestBench.Desktop
         private ResultDisplay? _selectedResult;
         private ResultStepDisplay? _selectedResultStep;
         private string _sessionFilter="";
+        private IReadOnlyList<ResultDisplay> _results=Array.Empty<ResultDisplay>();
+        private IReadOnlyList<ResultStepDisplay> _resultSteps=Array.Empty<ResultStepDisplay>();
+        private bool _refreshingResult;
         public IReadOnlyList<RunSession> Sessions=>Profile is null || Mode is null ? Array.Empty<RunSession>() : _book.Sessions
             .Where(session=>session.Profile.Id==Profile.Profile.Id && session.Mode.Id==Mode.Id && session.Matches(SessionFilter)).Reverse().ToArray();
         public RunSession? SelectedSession
         {
             get=>_selectedSession;
-            set { if(_selectedSession==value)return; _selectedSession=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView(); }
+            set { if(_refreshingResult || ReferenceEquals(_selectedSession,value))return; _selectedSession=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView(); }
         }
         public string SessionFilter {get=>_sessionFilter;set{_sessionFilter=value;RefreshResults();}}
         public IReadOnlyList<ResultChoice> ResultFilters {get;}=ResultTable.Filters.Select(filter=>new ResultChoice(filter)).ToArray();
-        public ResultChoice ResultFilter {get=>_resultFilter;set{if(value is null)return;_resultFilter=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView();}}
-        public IReadOnlyList<ResultDisplay> Results=>SelectedSession is { } session?ResultTable.RowsOf(session,ResultFilter.Filter).Select(row=>new ResultDisplay(row)).ToArray():Array.Empty<ResultDisplay>();
-        public ResultDisplay? SelectedResult {get=>_selectedResult;set{_selectedResult=value;_selectedResultStep=null;NotifyMany(nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk),nameof(HasSelectedRun),nameof(ShowRunLock));}}
-        public IReadOnlyList<ResultStepDisplay> ResultSteps=>SelectedResult?.Row.Items.Select(item=>new ResultStepDisplay(item)).ToArray() ?? Array.Empty<ResultStepDisplay>();
-        public ResultStepDisplay? SelectedResultStep {get=>_selectedResultStep;set{_selectedResultStep=value;Notify();}}
+        public ResultChoice ResultFilter {get=>_resultFilter;set{if(_refreshingResult || value is null || value==_resultFilter)return;_resultFilter=value;RefreshResultView();}}
+        public IReadOnlyList<ResultDisplay> Results=>_results;
+        public ResultDisplay? SelectedResult
+        {
+            get=>_selectedResult;
+            set
+            {
+                if(_refreshingResult || ReferenceEquals(_selectedResult,value))return;
+                if(value is not null && !_results.Contains(value))return;
+                _selectedResult=value;
+                _selectedResultStep=null;
+                RebuildResultSteps();
+                _refreshingResult=true;
+                try { NotifyMany(nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultDetail),nameof(ResultTimes),nameof(ResultTalk),nameof(HasSelectedRun),nameof(ShowRunLock)); }
+                finally { _refreshingResult=false; }
+            }
+        }
+        public IReadOnlyList<ResultStepDisplay> ResultSteps=>_resultSteps;
+        public ResultStepDisplay? SelectedResultStep
+        {
+            get=>_selectedResultStep;
+            set
+            {
+                if(_refreshingResult || ReferenceEquals(_selectedResultStep,value))return;
+                if(value is not null && !_resultSteps.Contains(value))return;
+                _selectedResultStep=value;Notify();Notify(nameof(ResultDetail));
+            }
+        }
+        public string ResultDetail=>SelectedSession is null?"시험 기록을 선택하거나 시험을 실행하세요."
+            : SelectedResult is null?"선택한 필터에 결과가 없습니다. 다른 결과 필터를 선택하세요."
+            : SelectedResult.Row.Last is null?"이 시나리오는 아직 시험하지 않았습니다."
+            : SelectedResultStep is null?"표시할 판정 단계가 없습니다. 필터를 확인하세요."
+            : !string.IsNullOrEmpty(SelectedResultStep.Detail)?SelectedResultStep.Detail
+            : SelectedResultStep.Got.Length>0?SelectedResultStep.Got:"기록된 비교 값이나 상세 사유가 없습니다.";
+
+        private void RebuildResultSteps()
+        {
+            var previous=_selectedResultStep?.Item;
+            _resultSteps=_selectedResult?.Row.Items.Select(item=>new ResultStepDisplay(item)).ToArray() ?? Array.Empty<ResultStepDisplay>();
+            _selectedResultStep=_resultSteps.FirstOrDefault(step=>previous is not null && ReferenceEquals(step.Item.Run,previous.Run) && step.Item.Index==previous.Index)
+                ?? _resultSteps.FirstOrDefault(step=>step.Item.Result==StepResult.Fail)
+                ?? _resultSteps.FirstOrDefault();
+        }
         /// <summary>고른 단계나 고른 시험이 OK로 끝나지 않았으면 그 원인과 할 일.</summary>
         internal Trouble? SelectedTrouble=>TroubleHelp.Of(SelectedResultStep?.Item.Record.Mark) ?? TroubleHelp.Of(SelectedResult?.Row.Last);
         public string? CompareLock=>CanCompareSession?null:HasSession?"다른 시험 기록 필요":"시험 기록 필요";
@@ -78,8 +119,11 @@ namespace NexaTestBench.Desktop
         {
             var sessions=Sessions;
             RunSession? selected=SelectedSession is not null && sessions.Contains(SelectedSession)?SelectedSession:sessions.FirstOrDefault();
-            NotifyMany(nameof(Sessions),nameof(SessionFilter));
+            if(!ReferenceEquals(_selectedSession,selected)){_selectedResult=null;_selectedResultStep=null;}
             _selectedSession=selected;
+            _refreshingResult=true;
+            try { NotifyMany(nameof(Sessions),nameof(SessionFilter)); }
+            finally { _refreshingResult=false; }
             RefreshResultView();
         }
         /// <summary>시나리오 ID마다 마지막 시험의 판정. 지금 결과를 쌓는 기록에서만 찾는다.</summary>
@@ -95,10 +139,21 @@ namespace NexaTestBench.Desktop
         private void RefreshResultView()
         {
             ScenarioMarks=MarksOf();
-            NotifyMany(nameof(ScenarioMarks),nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),nameof(ResultMark),nameof(HasSession),nameof(CanCompareSession),nameof(CompareLock),nameof(ShowRunLock),nameof(HasSelectedRun),
-            nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk));
-        }
-        public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";
+            string? previous=_selectedResult?.Id;
+            _results=SelectedSession is { } session?ResultTable.RowsOf(session,ResultFilter.Filter).Select(row=>new ResultDisplay(row)).ToArray():Array.Empty<ResultDisplay>();
+            _selectedResult=_results.FirstOrDefault(row=>row.Id==previous)
+                ?? _results.Where(row=>row.Row.Last is not null).OrderByDescending(row=>row.Row.Last!.StartedAt).FirstOrDefault()
+                ?? _results.FirstOrDefault();
+            if(_selectedResult?.Id!=previous)_selectedResultStep=null;
+            RebuildResultSteps();
+            _refreshingResult=true;
+            try
+            {
+                NotifyMany(nameof(ScenarioMarks),nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),nameof(ResultMark),nameof(HasSession),nameof(CanCompareSession),nameof(CompareLock),nameof(ShowRunLock),nameof(HasSelectedRun),
+                    nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultDetail),nameof(ResultTimes),nameof(ResultTalk));
+            }
+            finally { _refreshingResult=false; }
+        }        public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";
         public string ResultHtml()=>SelectedSession is { } session?ResultReport.Html(session,ResultFilter.Filter):"";
         public string? ResultFileName(string extension)=>SelectedSession is { } session?ResultTable.FileNameOf(session,ResultFilter.Filter,extension):null;
         public SessionComparison? CompareSession(RunSession other)=>SelectedSession is { } selected && other!=selected?SessionComparison.Of(selected,other):null;
