@@ -256,7 +256,7 @@ steps:
 
 
         [Fact]
-        public void Explicit_interleave_refuses_repeated_same_primary_until_occurrence_correlation_is_verified()
+        public void Explicit_interleave_preserves_repeated_same_primary_after_occurrence_correlation()
         {
             string repeated=Secs+"\n  - send: S2F41_Start\n    reply: S2F42_Ack\n    values: true\n    set: { RCMD: NEXT }";
             NativeWorkflowImportRequest Request(NativeImportOrder mode, string[]? ordered)=>new()
@@ -266,9 +266,46 @@ steps:
                 SecsOwner=NativeSecsOwner.TcHost,SecsT3Seconds=3,Order=mode,ExplicitStepOrder=ordered
             };
             Assert.True(NativeWorkflowImporter.Import(Request(NativeImportOrder.PlcThenSecs,null)).IsSuccess);
-            Reject(NativeWorkflowImporter.Import(Request(NativeImportOrder.Unspecified,new[]{
+            var result=NativeWorkflowImporter.Import(Request(NativeImportOrder.Unspecified,new[]{
                 "plc-workflow:metadata.extensions.nexa.plcemu.trigger","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary",
-                "plc-workflow:node:ready","secs-scenario:steps[1].primary","secs-scenario:steps[1].secondary"})),"IMPORT.REPEATED_PAIR_UNSUPPORTED");
+                "plc-workflow:node:ready","secs-scenario:steps[1].primary","secs-scenario:steps[1].secondary"}));
+            Assert.True(result.IsSuccess,string.Join(";",result.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            Assert.Equal(6,result.Steps.Count);
+        }
+
+        [Fact]
+        public void Finite_native_repeat_expands_only_explicit_literal_pairs_with_unique_origins()
+        {
+            string yaml="name: Repeated\nstart: manual\nsteps:\n  - repeat: 2\n    steps:\n      - send: S2F41_Start\n        reply: S2F42_Ack\n        values: true\n        set: { RCMD: START }";
+            var result=NativeWorkflowImporter.Import(SecsOnly(yaml));
+            Assert.True(result.IsSuccess,string.Join(";",result.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            Assert.Equal(new[]{"steps[0].repeat[0].steps[0].primary","steps[0].repeat[0].steps[0].secondary","steps[0].repeat[1].steps[0].primary","steps[0].repeat[1].steps[0].secondary"},result.Steps.Select(x=>x.Location));
+            Assert.All(result.Steps,step=>Assert.Equal(result.Sources.Single(s=>s.Kind=="secs-scenario").Sha256,step.SourceSha256));
+            Assert.Contains(result.Diagnostics,d=>d.Code=="SECS.FINITE_REPEAT_REVIEW");
+            var doc=JsonNode.Parse(result.DraftJson!)!;
+            Assert.Equal(new[]{"S2F41","S2F42","S2F41","S2F42"},doc["scenarios"]![0]!["steps"]!.AsArray().Select(x=>(string?)x!["msg"]));
+        }
+
+        [Theory]
+        [InlineData("0","send: S2F41_Start\n        reply: S2F42_Ack\n        values: true","SECS.ADVANCED_STEP")]
+        [InlineData("9","send: S2F41_Start\n        reply: S2F42_Ack\n        values: true","SECS.ADVANCED_STEP")]
+        [InlineData("2","repeat: 2\n        steps: []","SECS.ADVANCED_STEP")]
+        [InlineData("2","delay: 10ms","SECS.ADVANCED_STEP")]
+        [InlineData("2","send: S2F41_Start\n        values: true","SECS.ADVANCED_STEP")]
+        [InlineData("2","send: S2F41_Start\n        reply: S2F42_Ack\n        values: false","SECS.ADVANCED_STEP")]
+        [InlineData("2","send: S2F41_Start\n        reply: S2F42_Ack\n        values: true\n        set: { RCMD: '{n}' }","SECS.SMD_ITEM")]
+        public void Finite_repeat_rejects_infinite_nested_dynamic_or_nonexact_behavior(string count,string child,string diagnostic)
+        {
+            var yaml="name: Repeat\nstart: manual\nsteps:\n  - repeat: "+count+"\n    steps:\n      - "+child;
+            Reject(NativeWorkflowImporter.Import(SecsOnly(yaml)),diagnostic);
+        }
+
+        [Fact]
+        public void Expansion_budget_is_global_with_no_partial_import()
+        {
+            string child="      - send: S2F41_Start\n        reply: S2F42_Ack\n        values: true\n";
+            string yaml="name: Budget\nstart: manual\nsteps:\n  - repeat: 8\n    steps:\n"+string.Concat(Enumerable.Repeat(child,9));
+            Reject(NativeWorkflowImporter.Import(SecsOnly(yaml)),"IMPORT.STEP_LIMIT");
         }
 
         private static void Reject(NativeWorkflowImportResult result, params string[] codes)
