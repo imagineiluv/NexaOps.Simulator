@@ -111,7 +111,7 @@ public sealed partial class ScenarioRun
         return _values.TrySet(target[4..],expected,value);
     }
 
-    internal static bool SafeWatchName(string name) => name.Length is > 0 and <= 64 &&
+    public static bool SafeWatchName(string name) => name.Length is > 0 and <= 64 &&
             name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.') &&
             !new[] { "password","secret","credential","token","authorization","key","pin","passwd","비밀번호","암호" }
                 .Any(word => name.Contains(word,StringComparison.OrdinalIgnoreCase));

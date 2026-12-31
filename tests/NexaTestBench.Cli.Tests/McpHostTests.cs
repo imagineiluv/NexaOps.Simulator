@@ -278,8 +278,10 @@ public sealed class McpHostTests : IDisposable
         Assert.False((bool)end["paused"]!);
     }
 
-    [Fact]
-    public async Task Debug_write_is_versioned_idempotent_and_changes_only_the_running_snapshot()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Debug_write_is_versioned_idempotent_and_changes_only_the_running_snapshot(bool data)
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
         listener.Start();
@@ -299,7 +301,7 @@ public sealed class McpHostTests : IDisposable
         var validation = await session.Call("tb_validate_all",new() { ["json"]=sample });
         string revision = (string)validation["profileRevision"]!;
         var run = await session.Call("tb_run_start",new() { ["profile"]="debug.json", ["mode"]="test", ["scenario"]="T1",
-            ["confirm"]=true, ["profileRevision"]=revision, ["breakpoints"]=new JsonArray("1","2:var.Command == 42") });
+            ["confirm"]=true, ["profileRevision"]=revision, ["breakpoints"]=new JsonArray("1",data ? "change:var.Command" : "2:var.Command == 42") });
         string id = (string)run["runId"]!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
@@ -318,10 +320,18 @@ public sealed class McpHostTests : IDisposable
             ["pauseId"]=paused["pauseId"]!.DeepClone(), ["target"]="var.Command", ["value"]=1000,
             ["version"]=paused["versions"]!["var.Command"]!.DeepClone(), ["confirm"]=true };
         Assert.True((bool)(await session.RawCall("tb_debug_write",write))["isError"]!);
-        write["value"]=42;
+        int desired = data && (int)paused["watch"]!["var.Command"]! == 42 ? 43 : 42;
+        if (data)
+        {
+            Assert.Equal("var.Command",(string?)paused["dataPoints"]![0]);
+            Assert.Empty(paused["dataHits"]!.AsArray());
+            Assert.True((bool)(await session.RawCall("tb_debug_control",new() { ["runId"]=id, ["action"]="breakpoints",
+                ["breakpoints"]=new JsonArray("change:var.secret") }))["isError"]!);
+        }
+        write["value"]=desired;
         await session.Call("tb_debug_write",write);
         var changed = await Wait(s => s["lastEdit"] != null);
-        Assert.Equal(42,(int)changed["watch"]!["var.Command"]!);
+        Assert.Equal(desired,(int)changed["watch"]!["var.Command"]!);
         var changes = changed["changes"]!.AsArray();
         Assert.Equal(2,changes.Count);
         Assert.Equal("send",(string?)changes[0]!["origin"]);
@@ -330,16 +340,22 @@ public sealed class McpHostTests : IDisposable
         Assert.Equal(1,(int)changes[1]!["index"]!);
         Assert.Equal("var.Command",(string?)changes[1]!["target"]);
         Assert.Equal((int)changes[0]!["after"]!,(int)changes[1]!["before"]!);
-        Assert.Equal(42,(int)changes[1]!["after"]!);
+        Assert.Equal(desired,(int)changes[1]!["after"]!);
         Assert.Equal(1,(int)(await session.Call("tb_debug_write",write))["lastEdit"]!["sequence"]!);
         write["requestId"]=Guid.NewGuid().ToString("N");
         Assert.True((bool)(await session.RawCall("tb_debug_write",write))["isError"]!);
         await session.Call("tb_debug_control",new() { ["runId"]=id, ["action"]="continue", ["pauseId"]=paused["pauseId"]!.DeepClone() });
         var second = await Wait(s => (bool)s["paused"]! && (int)s["currentStepIndex"]! == 2);
-        Assert.True((bool)second["evaluation"]!["hit"]!);
+        if (data)
+        {
+            Assert.Null(second["evaluation"]);
+            Assert.Equal("var.Command",(string?)second["dataHits"]![0]!["target"]);
+            Assert.Equal(desired,(int)second["dataHits"]![0]!["after"]!);
+        }
+        else Assert.True((bool)second["evaluation"]!["hit"]!);
         var bytes = new byte[46];
         await peer.GetStream().ReadExactlyAsync(bytes,timeout.Token);
-        Assert.Equal("042",Encoding.ASCII.GetString(bytes,43,3));
+        Assert.Equal(desired.ToString("D3"),Encoding.ASCII.GetString(bytes,43,3));
         Assert.Equal(sample,File.ReadAllText(path));
         await session.Call("tb_run_cancel",new() { ["runId"]=id });
     }

@@ -180,13 +180,19 @@ internal static class McpHost
             public object? LastEdit { get; set; }
             public TaskCompletionSource EditReady { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            public HashSet<string> DataPoints { get; set; } = [];
+            public Dictionary<string,object> PendingChanges { get; } = [];
+            public object[] DataHits { get; set; } = [];
             public Queue<object> Changes { get; } = new();
             private int changeNumber;
 
             public void Track(int? index,string target,string origin,decimal? before,decimal? after)
             {
                 if (Changes.Count == 32) Changes.Dequeue();
-                Changes.Enqueue(new { sequence = ++changeNumber,index,target,origin,before,after });
+                var change = new { sequence = ++changeNumber,index,target,origin,before,after };
+                Changes.Enqueue(change);
+                if (before != null && after != null && before != after && DataPoints.Contains(target))
+                    PendingChanges.TryAdd(target,change);
             }
 
             public void Observe(IReadOnlyDictionary<string,decimal> values)
@@ -254,7 +260,7 @@ internal static class McpHost
                 Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
                     ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
                     ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
-                Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, ["runId","action"], ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
+                Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use change:var.Name or change:tag.Name to pause at the next boundary after a numeric value changes. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, ["runId","action"], ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
                 Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
             ] : items;
         }
@@ -863,10 +869,11 @@ internal static class McpHost
             foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode)) McpWorkspace.Guard(setup);
             HashSet<int>? breakpoints = null;
             Dictionary<int,DebugCondition> conditions = [];
+            HashSet<string> dataPoints = [];
             if (args.ContainsKey("breakpoints"))
             {
                 if (!args.ContainsKey("profileRevision")) throw new ArgumentException("Debugging requires profileRevision.");
-                breakpoints = ReadBreakpoints(args,plan.Visible,out conditions);
+                breakpoints = ReadBreakpoints(args,plan.Visible,out conditions,out dataPoints);
             }
             int seconds = 60;
             if (args["timeoutSeconds"] is not null && (args["timeoutSeconds"] is not JsonValue timeout || !timeout.TryGetValue<int>(out seconds) || seconds is < 1 or > 300))
@@ -900,7 +907,7 @@ internal static class McpHost
                     JsonSerializer.Serialize(stream, new { planFingerprint = boundGroup.Fingerprint, boundGroup.ProfileRevision,
                         group = boundGroup.Selector, scenario = plan.Scenario.Id, boundGroup.SelectedIds, boundGroup.SkippedIds, resetConfirmed = true }, Json);
                 }
-                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime)) { Conditions = conditions, Visible = [.. plan.Visible], Breakpoints = breakpoints, Revision = Revision(plan), PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
+                var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(lifetime)) { DataPoints = dataPoints, Conditions = conditions, Visible = [.. plan.Visible], Breakpoints = breakpoints, Revision = Revision(plan), PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
                 run.Stop.CancelAfter(TimeSpan.FromSeconds(seconds));
                 latest = run;
                 run.Task = Task.Run(() =>
@@ -962,17 +969,27 @@ internal static class McpHost
             }
         }
 
-        private static HashSet<int> ReadBreakpoints(JsonObject args, IEnumerable<int> visible, out Dictionary<int,DebugCondition> conditions)
+        private static HashSet<int> ReadBreakpoints(JsonObject args, IEnumerable<int> visible, out Dictionary<int,DebugCondition> conditions,out HashSet<string> dataPoints)
         {
-            if (args["breakpoints"] is not JsonArray points || points.Count > 2048)
+            if (args["breakpoints"] is not JsonArray points || points.Count > 2064)
                 throw new ArgumentException("Expected an array of zero-based step index strings.");
             conditions = [];
+            dataPoints = [];
             var allowed = visible.ToHashSet();
             HashSet<int> result = [];
             foreach (var point in points)
             {
                 if (point is not JsonValue value || !value.TryGetValue<string>(out var text))
                     throw new ArgumentException("Expected a breakpoint string.");
+                if (text.StartsWith("change:",StringComparison.Ordinal))
+                {
+                    string name = text[7..];
+                    if (!(name.StartsWith("var.",StringComparison.Ordinal) || name.StartsWith("tag.",StringComparison.Ordinal)) ||
+                        !ScenarioRun.SafeWatchName(name[4..]) || dataPoints.Count >= 16 || !dataPoints.Add(name))
+                        throw new ArgumentException("Expected up to 16 distinct watch targets.");
+                    continue;
+                }
+                if (result.Count >= 2048) throw new ArgumentException("Too many step breakpoints.");
                 string[] parts = text.Split(':',2);
                 if (!int.TryParse(parts[0],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var index) ||
                     !allowed.Contains(index) || !result.Add(index)) throw new ArgumentException("Duplicate or invisible breakpoint.");
@@ -1050,7 +1067,9 @@ internal static class McpHost
                     catch (KeyNotFoundException ex) { hit = false; error = ex.Message; }
                     run.Evaluation = new { sequence = ++run.EvaluationId, index, condition = condition.Text, hit, error, snapshot };
                 }
-                if (!run.PauseNext && run.RunTo != index && !hit) return;
+                if (!run.PauseNext && run.RunTo != index && !hit && run.PendingChanges.Count == 0) return;
+                run.DataHits = run.PendingChanges.Values.ToArray();
+                run.PendingChanges.Clear();
                 run.RunTo = null;
                 run.PauseNext = false;
                 run.PauseId++;
@@ -1089,7 +1108,10 @@ internal static class McpHost
                 string action = Need(args,"action");
                 if (action == "breakpoints")
                 {
-                    var replacement = ReadBreakpoints(args, run.Visible,out var conditions);
+                    var replacement = ReadBreakpoints(args, run.Visible,out var conditions,out var dataPoints);
+                    run.DataPoints = dataPoints;
+                    foreach (var key in run.PendingChanges.Keys.Where(k => !dataPoints.Contains(k)).ToArray())
+                        run.PendingChanges.Remove(key);
                     run.Conditions = conditions;
                     run.Breakpoints.Clear();
                     run.Breakpoints.UnionWith(replacement);
@@ -1141,6 +1163,7 @@ internal static class McpHost
                     writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
                     unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,
                     changes = run.Changes.ToArray(), watch = run.Watch, evaluation = run.Evaluation, conditions = run.Conditions.ToDictionary(p => p.Key,p => p.Value.Text),
+                    dataPoints = run.DataPoints.Order().ToArray(), dataHits = run.Barrier == null ? null : run.DataHits,
                     breakpoints = run.Breakpoints?.Order().ToArray(), runTo = run.RunTo,
                     pauseId = run.PauseId, paused = run.State == "running" && run.Barrier != null && !run.Stop.IsCancellationRequested,
                     steps = run.Results.Select(pair => new { index = pair.Key, result = pair.Value }).ToArray(), priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
