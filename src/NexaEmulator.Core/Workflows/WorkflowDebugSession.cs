@@ -28,15 +28,32 @@ namespace NexaEmulator.Workflows
         private readonly JsonObject rootVisits = new JsonObject();
         private readonly JsonObject rootPorts = new JsonObject();
 
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RunContext,JsonObject> children = new();
+        private JsonObject? child;
+
+        private JsonObject CreateChild(RunContext context)
+        {
+            var model = engine.Workflows.First(e=>e.Id==context.WorkflowId).Model!;
+            var nodes = new JsonArray();
+            var edges = new JsonArray();
+            foreach (var n in model.Nodes)
+                nodes.Add(new JsonObject { ["id"]=n.Id, ["type"]=n.TypeId });
+            foreach (var e in model.Edges)
+                edges.Add(new JsonObject { ["from"]=e.FromNode, ["port"]=e.FromPort, ["to"]=e.ToNode });
+            return new JsonObject { ["workflow"]=context.WorkflowId, ["run"]=context.RunId,
+                ["nodes"]=nodes, ["edges"]=edges, ["visits"]=new JsonObject(), ["ports"]=new JsonObject() };
+        }
+
         public void RecordOutput(RunContext context, string node, string port)
         {
-            if (context.Depth != 0) return;
+
             lock (gate)
             {
-                if (rootPorts[node] is not JsonObject ports)
+                var outputs = context.Depth==0 ? rootPorts : children.GetValue(context,CreateChild)["ports"]!.AsObject();
+                if (outputs[node] is not JsonObject ports)
                 {
                     ports = new JsonObject();
-                    rootPorts[node] = ports;
+                    outputs[node] = ports;
                 }
                 ports[port] = true;
             }
@@ -131,7 +148,9 @@ namespace NexaEmulator.Workflows
                             ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":action,
                             ["stack"]=new JsonArray(stack.Select(f=>(JsonNode)JsonValue.Create(f.WorkflowId)!).ToArray()) };
                         visits++;
-                        if (context.Depth == 0) rootVisits[node] = visits;
+                        child = context.Depth==0 ? null : children.GetValue(context,CreateChild);
+                        if (child==null) rootVisits[node] = visits;
+                        else child["visits"]![node] = visits;
                         if (recent.Count == 64) recent.Dequeue();
                         recent.Enqueue(context.WorkflowId + "/" + node);
                         if (!halt) return;
@@ -178,7 +197,7 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
-                    ["visits"]=visits, ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
+                    ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
                     ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
             }

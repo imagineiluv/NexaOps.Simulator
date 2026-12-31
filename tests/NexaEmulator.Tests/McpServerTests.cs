@@ -71,11 +71,18 @@ namespace NexaEmulator.Tests
             await Wait("paused","call");
             await Send("into");
             await Wait("paused","first");
+            var firstChild=(await Send("status"))["child"]!;
+            Assert.Equal("subdbg",(string?)firstChild["workflow"]);
+            Assert.Equal(2,firstChild["nodes"]!.AsArray().Count);
+            Assert.Equal("last",(string?)firstChild["edges"]![0]!["to"]);
+            Assert.Equal(2,(int)firstChild["visits"]!["first"]!);
+            Assert.Empty(firstChild["ports"]!.AsObject());
             Assert.Equal(1,(int)(await Send("status"))["location"]!["depth"]!);
             Assert.NotNull((await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
             Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="continue",["session"]=session,["pauseId"]=pause-1})).IsError);
             await Send("out");
             await Wait("paused","finish");
+            Assert.Null((await Send("status"))["child"]);
             Assert.Equal(4,(int)(await Send("status"))["visits"]!);
             Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
             Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
@@ -89,6 +96,7 @@ namespace NexaEmulator.Tests
             await Wait("paused","call");
             await Send("over");
             await Wait("paused","finish");
+            Assert.Null((await Send("status"))["child"]);
             Assert.Equal(4,(int)(await Send("status"))["visits"]!);
             Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
             Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
@@ -104,6 +112,9 @@ namespace NexaEmulator.Tests
             await Wait("paused","call");
             await Send("continue");
             await Wait("paused","last");
+            var nextChild=(await Send("status"))["child"]!;
+            Assert.NotEqual((int)firstChild["run"]!,(int)nextChild["run"]!);
+            Assert.True((bool)nextChild["ports"]!["first"]!["out"]!);
             await Send("stop");
             await Wait("Canceled");
         }
