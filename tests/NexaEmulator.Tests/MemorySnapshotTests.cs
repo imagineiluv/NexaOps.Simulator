@@ -93,6 +93,23 @@ namespace NexaEmulator.Tests
             Assert.Equal("3", device.ReadItem("EQ_STATUS", "MODE"));
         }
 
+        [Fact]
+        public async Task Mixed_raw_representations_are_rejected_by_preview_and_restore()
+        {
+            await using var device = new PlcDevice("EQ01_PLC", IPAddress.Loopback, 0, SampleCatalog());
+            var block = device.Catalog.FindBlock("EQ_STATUS")!;
+            device.WriteItem("EQ_STATUS", "MODE", "3");
+            var before = device.ReadBlock(block);
+            var words = string.Join(" ", Enumerable.Repeat("0000", block.Points));
+            var snapshot = MemorySnapshot.Parse("{\"blocks\":[{\"name\":\"EQ_STATUS\",\"words\":\"" + words + "\",\"bits\":\"1\"}]}");
+
+            var problems = snapshot.Check(device.Catalog);
+            var report = snapshot.Apply(device);
+            Assert.Single(problems);
+            Assert.Equal(problems, report.Problems);
+            Assert.Empty(report.Written);
+            Assert.Equal(before, device.ReadBlock(block));
+        }
         [Theory]
         [InlineData("[]", "{ }로 감싼 JSON")]
         [InlineData("{ }", "blocks 목록 없음")]

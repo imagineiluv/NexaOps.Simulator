@@ -50,17 +50,19 @@ namespace NexaSimulator.Secs
         {
             // 인코딩은 XML 선언과 BOM을 보고 정한다. 글로 먼저 읽으면 UTF-8이 아닌 파일의 한글이 깨진다.
             using var stream = File.OpenRead(path);
-            return Read(() => XDocument.Load(stream));
+            return Read(() => XDocument.Load(stream, LoadOptions.PreserveWhitespace));
         }
 
         /// <summary>XML 글에서 읽는다.</summary>
-        public static SmdFile Parse(string xml) => Read(() => XDocument.Parse(xml));
+        public static SmdFile Parse(string xml) => Read(() => XDocument.Parse(xml, LoadOptions.PreserveWhitespace));
 
         private static SmdFile Read(Func<XDocument> load)
         {
             try
             {
-                var file = new SmdFile(load());
+                var document = load();
+                RemoveFormattingWhitespace(document);
+                var file = new SmdFile(document);
                 foreach (var message in file.Messages) message.Validate();
                 return file;
             }
@@ -70,6 +72,27 @@ namespace NexaSimulator.Secs
             }
         }
 
+        // XDocument normally drops whitespace-only text. Keep literal A/J values,
+        // while retaining the previous normalization of structural indentation.
+        private static void RemoveFormattingWhitespace(XDocument document)
+        {
+            foreach (var text in document.DescendantNodes().OfType<XText>().Where(t => !(t is XCData)).ToList())
+            {
+                if (!IsXmlWhitespace(text.Value)) continue;
+                var parent = text.Parent;
+                var tag = parent?.Name.LocalName.ToUpperInvariant();
+                if ((tag == "A" || tag == "J") && parent!.Ancestors().Any(e => e.Name == "DataItem")) continue;
+                var space = parent?.AncestorsAndSelf().Select(e => e.Attribute(XNamespace.Xml + "space")).FirstOrDefault(a => a is not null);
+                if (space?.Value == "preserve") continue;
+                text.Remove();
+            }
+        }
+
+        private static bool IsXmlWhitespace(string value) => value.All(c => c == ' ' || c == '\t' || c == '\r' || c == '\n');
+
+        // Container text has no SECS representation. Reject it instead of silently discarding it.
+        internal static bool HasUnexpectedContainerText(XElement element) =>
+            element.Nodes().OfType<XText>().Any(text => !IsXmlWhitespace(text.Value));
         /// <summary>UTF-8로 저장한다. 다 쓴 뒤 바꿔치기해서, 쓰다가 실패해도 원래 파일이 남는다.</summary>
         public void Save(string path)
         {
@@ -137,7 +160,18 @@ namespace NexaSimulator.Secs
         internal SmdMessage(XElement element)
         {
             Element = element;
-            var root = element.Element("DataItem")?.Elements().FirstOrDefault();
+            if (element.Elements("Header").Skip(1).Any())
+                throw new SmdException("Header: '" + Name + "' 중복 헤더, 하나만 허용.");
+            var holders = element.Elements("DataItem").Take(2).ToList();
+            if (holders.Count > 1)
+                throw new SmdException("DataItem: '" + Name + "' 중복 본문 컨테이너, 하나만 허용.");
+            var holder = holders.FirstOrDefault();
+            if (holder is not null && SmdFile.HasUnexpectedContainerText(holder))
+                throw new SmdException("DataItem: '" + Name + "' 본문 컨테이너에 직접 텍스트 입력 불가.");
+            var roots = holder?.Elements().Take(2).ToList();
+            if (roots is not null && roots.Count > 1)
+                throw new SmdException("DataItem: '" + Name + "' 루트 항목은 최대 하나만 허용.");
+            var root = roots?.FirstOrDefault();
             Body = root is null ? null : new SmdItem(root, null);
         }
 
@@ -269,8 +303,20 @@ namespace NexaSimulator.Secs
         /// <summary>적힌 값으로 보낼 메시지를 만든다.</summary>
         public SecsMessage ToSecs() => new SecsMessage(Stream, Function, Wait && IsPrimary, Body?.ToItem(sending: true), Name);
 
+        private static readonly string[] KnownHeaderFields =
+            { "MessageName", "Description", "Stream", "Function", "Direction", "Wait", "AutoReply", "NoLogging", "ReplyDelay" };
+
         internal void Validate()
         {
+            var header = Element.Element("Header")!;
+            foreach (var field in KnownHeaderFields)
+            {
+                var values = header.Elements(field).Take(2).ToList();
+                if (values.Count > 1)
+                    throw new SmdException("Header: '" + Name + "' 중복 필드 " + field + ", 하나만 허용.");
+                if (values.Count == 1 && values[0].HasElements)
+                    throw new SmdException("Header: '" + Name + "' " + field + " 필드에 하위 항목 입력 불가.");
+            }
             _ = Stream;
             _ = Function;
             Body?.Validate();
@@ -527,6 +573,10 @@ namespace NexaSimulator.Secs
         internal void Validate()
         {
             if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그: '" + _element.Name.LocalName + "'.");
+            if (IsList && SmdFile.HasUnexpectedContainerText(_element))
+                throw new SmdException(Path + ": L 항목에 직접 텍스트 입력 불가.");
+            if (!IsList && _element.HasElements)
+                throw new SmdException(Path + ": " + Format + " 항목에 하위 항목 입력 불가.");
             foreach (var child in Children) child.Validate();
         }
 

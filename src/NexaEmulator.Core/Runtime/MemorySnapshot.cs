@@ -222,6 +222,7 @@ namespace NexaEmulator.Runtime
             items = null;
             block = catalog.Blocks.FirstOrDefault(b => string.Equals(b.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
             if (block is null) return "MAP에 이 블록 없음.";
+            if (entry.Words != null && entry.Bits != null) return "words와 bits 동시 입력 불가. 장치 유형에 맞는 하나만 입력 필요.";
             if (entry.Words != null)
             {
                 if (block.IsBitDevice) return "비트 장치 블록(" + block.Address + ")에 words 사용 불가. bits로 입력 필요.";

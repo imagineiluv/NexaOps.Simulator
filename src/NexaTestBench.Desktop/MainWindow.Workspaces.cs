@@ -53,7 +53,7 @@ namespace NexaTestBench.Desktop
             var root=new DockPanel{Margin=new Thickness(16)};
             var header=new StackPanel();
             header.Children.Add(new TextBlock{Text=Title,FontWeight=FontWeights.SemiBold,FontSize=18});
-            header.Children.Add(BenchDialogs.Muted(navigate?"현재 프로필의 실제 정의와 단계를 검색합니다. 실행하거나 값을 쓰지 않습니다.":"명령 이름을 검색하세요. 실행 명령은 해당 화면의 기존 검증 절차를 거칩니다."));
+            header.Children.Add(BenchDialogs.Muted(navigate?"현재 프로필의 메시지·항목명·신호 정의만 찾습니다. 실행·값 쓰기·수신 기록 확인은 하지 않습니다.":"명령 이름을 검색하세요. 실행 명령은 해당 화면의 기존 검증 절차를 거칩니다."));
             AutomationProperties.SetName(_query,navigate?"빠른 이동 검색":"명령 검색");header.Children.Add(_query);
             DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
             var footer=new DockPanel();var hint=BenchDialogs.Muted("↑↓ 선택  ·  Enter 이동  ·  Esc 닫기");
@@ -244,6 +244,17 @@ namespace NexaTestBench.Desktop
             var dialog=new CommandPaletteWindow(BuildPaletteEntries(navigate),navigate){Owner=this};
             if(dialog.ShowDialog()==true&&dialog.Picked is PaletteEntry picked&&!picked.TryInvoke())Model.ShowNotice("현재 사용할 수 없는 명령입니다.");
         }
+        // Search static schema names once per declared template. Never expand repeat counts or infer live step identity.
+        private static IEnumerable<string> DeclaredSecsNames(SecsShape shape)
+        {
+            if(shape.Name is string name)yield return name;
+            if(shape.RepeatName is string repeat)yield return repeat;
+            if(shape.RepeatItem is { } template)
+                foreach(var child in DeclaredSecsNames(template))yield return child;
+            if(shape.Items is { } items)
+                foreach(var item in items)
+                    foreach(var child in DeclaredSecsNames(item))yield return child;
+        }
         internal IReadOnlyList<PaletteEntry> BuildPaletteEntries(bool navigate)
         {
             var result=new List<PaletteEntry>();
@@ -295,7 +306,14 @@ namespace NexaTestBench.Desktop
                     string details=step.Text??"";
                     if(step.Signal is string signal&&source.Profile.Signals.TryGetValue(signal,out var addr))details+=" "+addr;
                     if(step.PlcItem is string item&&source.Profile.PlcItems.TryGetValue(item,out var definition))details+=" "+definition.Address;
-                    if(step.Message is string msg&&source.Profile.Messages.TryGetValue(msg,out var message))details+=" "+message.Title;
+                    if(step.Message is string msg&&source.Profile.Messages.TryGetValue(msg,out var message))
+                    {
+                        details+=" "+message.Title;
+                        if(step.Frame is { } frame&&message.Fields is { Count: > 0 } fields)
+                            details+=" "+string.Join(" ",frame.IsRequest?fields:message.ReplyFields??new[]{fields[0],"표시"});
+                        if(message.Body is { } body)
+                            details+=" "+string.Join(" ",DeclaredSecsNames(body));
+                    }
                     Add(key+" · "+scenario.Id+" / "+(idx+1),step.Message is not null?"메시지":"PLC 신호",details,Same,()=>Jump(idx));
                 }
             }
