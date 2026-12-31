@@ -38,6 +38,33 @@ namespace NexaTestBench.Core.Tests
         }
 
         [Fact]
+        public void Native_ascii_padding_is_not_silently_converted_to_empty_outgoing_value()
+        {
+            const string smd=@"<SECSMessage>
+  <Start><Header><MessageName>Start</MessageName><Stream>2</Stream><Function>41</Function><Direction>H-&gt;E</Direction><Wait>True</Wait></Header><DataItem><A ItemName=""RCMD"" Count=""3"" Fixed=""False"">   </A></DataItem></Start>
+  <Answer><Header><MessageName>Answer</MessageName><Stream>2</Stream><Function>42</Function><Direction>H&lt;-E</Direction><Wait>False</Wait></Header><DataItem><B ItemName=""HCACK"" Count=""1"" Fixed=""True"">0</B></DataItem></Answer>
+</SECSMessage>";
+            const string yaml=@"name: synthetic
+start: manual
+steps:
+  - send: Start
+    reply: Answer
+    values: true";
+            NativeWorkflowImportResult Import(string xml)=>NativeWorkflowImporter.Import(new NativeWorkflowImportRequest
+            {
+                SecsScenario=new("synthetic.scenario.yaml",yaml),
+                SecsSmd=new("synthetic.smd",xml),
+                SecsOwner=NativeSecsOwner.TcHost,
+                SecsT3Seconds=3
+            });
+            var malformed=Import(smd);
+            Assert.False(malformed.IsSuccess);
+            Assert.Contains(malformed.Diagnostics,d=>d.Code=="SECS.SMD_VALUE");
+            var valid=Import(smd.Replace(">   </A>",">ABC</A>"));
+            Assert.True(valid.IsSuccess,string.Join("; ",valid.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            Assert.Equal("ABC",(string?)JsonNode.Parse(valid.DraftJson!)!["scenarios"]![0]!["steps"]![0]!["items"]![0]![1]);
+        }
+        [Fact]
         public void Explicit_literal_override_does_not_evaluate_native_dynamic_smd_placeholder()
         {
             const string smd = @"<SECSMessage>

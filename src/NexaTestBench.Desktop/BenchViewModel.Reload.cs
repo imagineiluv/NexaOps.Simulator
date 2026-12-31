@@ -146,8 +146,21 @@ namespace NexaTestBench.Desktop
         {
             var before=JsonNode.Parse(original)!;
             var after=JsonNode.Parse(candidate)!;
-            return new[] { "id", "participants", "modes", "links", "signals", "plcItems", "nativePlcBindings", "signalsOn", "safetyOn" }
-                .Any(name=>!JsonNode.DeepEquals(before[name],after[name]));
+            if(new[] { "id", "participants", "modes", "links", "signals", "plcItems", "nativePlcBindings", "signalsOn", "safetyOn" }
+                .Any(name=>!JsonNode.DeepEquals(before[name],after[name])))return true;
+            // LinkDesk can send unsolicited replies after reconnect. A disk edit cannot
+            // silently admit a new reply, remove it, or change its on-wire type or value.
+            var oldMessages=before["messages"] as JsonObject;
+            var newMessages=after["messages"] as JsonObject;
+            var keys=(oldMessages?.Select(pair=>pair.Key)??Enumerable.Empty<string>())
+                .Union(newMessages?.Select(pair=>pair.Key)??Enumerable.Empty<string>(),StringComparer.Ordinal);
+            foreach(string key in keys)
+            {
+                var oldMessage=oldMessages?[key];var newMessage=newMessages?[key];
+                if(oldMessage?["answer"] is null&&newMessage?["answer"] is null)continue;
+                if(new[]{"kind","body","answer"}.Any(field=>!JsonNode.DeepEquals(oldMessage?[field],newMessage?[field])))return true;
+            }
+            return false;
         }
         private bool TryApplyProfileReload(ProfileSource source, string written, bool explicitlyRequested = false)
         {
@@ -170,12 +183,12 @@ namespace NexaTestBench.Desktop
             if (review)
             {
                 _rejectedRevision=written;
-                ShowReloadStatus("연결·시험 방식·신호 설정이 변경되었습니다. 확인 후 다시 읽으세요.");
+                ShowReloadStatus("연결·시험 방식·신호 또는 자동 응답 설정이 변경되었습니다. 확인 후 다시 읽으세요.");
                 if (!explicitlyRequested) return false;
             }
             if (explicitlyRequested && (review || Record is not null) &&
                 !Confirm("프로필 다시 읽기", review
-                    ? "연결 대상 또는 안전/시험 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다." +
+                    ? "연결 대상 또는 안전/시험/자동 응답 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다." +
                     ((source.Profile.NativeMapBindings is not null||read.Profile.NativeMapBindings is not null)?"\n\n"+NativeDefinitionWorkspace.RevisionDetails(ProfileFile.CompareNativeMapSnapshots(source.Profile.NativeMapBindings,read.Profile.NativeMapBindings)):"")
                     : "현재 결과 표시는 새 프로필의 계획으로 바뀝니다. 저장된 시험 기록은 유지됩니다. 계속할까요?")) return false;
             if (!ReferenceEquals(Profile,source) || !CanReloadProfile || _book.Unsaved.Count > 0 ||

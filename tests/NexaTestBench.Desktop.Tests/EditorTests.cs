@@ -50,6 +50,57 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void External_change_to_unsolicited_secs_reply_requires_explicit_reload_review()=>PreviewTests.OnSta(()=>
+        {
+            string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            string profiles=Path.Combine(root,"profiles");Directory.CreateDirectory(profiles);
+            BenchViewModel? model=null;
+            try
+            {
+                string path=Path.Combine(profiles,"test.json");
+                var original=JsonNode.Parse(NexaTestBench.Shared.RepeatedSecsFixture.Document("[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"0\"]]"))!;
+                original["messages"]!["S5F2"]=JsonNode.Parse("{\"kind\":\"secs\",\"title\":\"Alarm acknowledgement\",\"body\":\"ACKC5:B\"}");
+                File.WriteAllText(path,original.ToJsonString());
+                model=new BenchViewModel(profiles,Path.Combine(root,"data"),_=>throw new InvalidOperationException("No connection allowed"),a=>a());
+                Assert.NotNull(model.Profile);
+                var old=model.Profile;
+                Assert.Null(old!.Profile.Messages["S5F2"].Answer);
+                original["messages"]!["S5F2"]!["answer"]=JsonNode.Parse("[[\"ACKC5\",\"0\"]]");
+                string changed=original.ToJsonString();
+                Assert.NotNull(ProfileFile.Read(changed).Profile);
+                File.WriteAllText(path,changed);
+                model.ObserveProfileDisk(true);model.ObserveProfileDisk(true);
+                Assert.Same(old,model.Profile);
+                Assert.True(model.ProfileReloadPending);
+                model.Confirm=(_,_)=>false;Assert.False(model.ReloadProfile());Assert.Same(old,model.Profile);
+                model.Confirm=(_,_)=>true;Assert.True(model.ReloadProfile());
+                Assert.NotNull(model.Profile!.Profile.Messages["S5F2"].Answer);
+                var withAnswer=model.Profile;
+                original["messages"]!["S5F2"]!["body"]="ACKC5:U1";
+                string changedBody=original.ToJsonString();
+                Assert.NotNull(ProfileFile.Read(changedBody).Profile);
+                File.WriteAllText(path,changedBody);
+                model.ObserveProfileDisk(true);model.ObserveProfileDisk(true);
+                Assert.Same(withAnswer,model.Profile);
+                Assert.True(model.ProfileReloadPending);
+                Assert.True(model.ReloadProfile());
+                Assert.Equal("U1",model.Profile!.Profile.Messages["S5F2"].Body!.Type);
+                var withNewBody=model.Profile;
+                original["messages"]!["S5F2"]!.AsObject().Remove("answer");
+                File.WriteAllText(path,original.ToJsonString());
+                model.ObserveProfileDisk(true);model.ObserveProfileDisk(true);
+                Assert.Same(withNewBody,model.Profile);
+                Assert.True(model.ReloadProfile());
+                Assert.Null(model.Profile!.Profile.Messages["S5F2"].Answer);
+                Assert.All(model.Links,row=>Assert.False(row.Item.Status.IsOpen));
+            }
+            finally
+            {
+                if(model is not null)model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                Directory.Delete(root,true);
+            }
+        });
+        [Fact]
         public void Header_reload_declined_review_does_not_bypass_confirmation()=>WithReload((model,path,original)=>
         {
             var old=model.Profile;var window=new MainWindow(model);

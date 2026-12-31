@@ -101,6 +101,70 @@ namespace NexaTestBench.Desktop.Tests
             finally{Directory.Delete(folder,true);}
         });
         [Fact]
+        public void Palette_finds_declared_secs_fields_in_each_referencing_scenario_without_running()=>PreviewTests.OnSta(()=>
+        {
+            var folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            var profiles=Path.Combine(folder,"profiles");Directory.CreateDirectory(profiles);
+            BenchViewModel? vm=null;MainWindow? window=null;
+            try
+            {
+                // A zero-occurrence repeat still declares a field. Static search must not invent wire evidence.
+                var body=NexaTestBench.Shared.RepeatedSecsFixture.Body.Replace("VALUE:A","LOT_ID:A");
+                var doc=System.Text.Json.Nodes.JsonNode.Parse(NexaTestBench.Shared.RepeatedSecsFixture.Document("[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"0\"]]",body))!;
+                var second=System.Text.Json.Nodes.JsonNode.Parse(doc["scenarios"]![0]!.ToJsonString())!;
+                second["id"]="test2";second["name"]="Second";
+                doc["scenarios"]!.AsArray().Add(second);
+                var profile=doc.ToJsonString();
+                Assert.NotNull(NexaTestBench.Core.ProfileFile.Read(profile).Profile);
+                File.WriteAllText(Path.Combine(profiles,"test.json"),profile);
+                vm=new BenchViewModel(profiles,Path.Combine(folder,"data"),_=>throw new InvalidOperationException("Must not connect"),a=>a());
+                window=new MainWindow(vm);
+                var hits=PaletteEntry.Search(window.BuildPaletteEntries(true),"LOT_ID");
+                Assert.Equal(2,hits.Count);
+                foreach(var hit in hits)
+                {
+                    Assert.True(hit.TryInvoke());
+                    Assert.Contains(vm.Scenario!.Id+" / 1",hit.Title);
+                    Assert.Equal(0,vm.SelectedRow!.Index);
+                    Assert.Null(vm.Record);
+                }
+            }
+            finally
+            {
+                vm?.DisposeAsync().AsTask().GetAwaiter().GetResult();window?.Close();
+                Directory.Delete(folder,true);
+            }
+        });
+
+        [Fact]
+        public void Palette_finds_frame_request_and_reply_fields_by_definition()=>PreviewTests.OnSta(()=>
+        {
+            var folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            var profiles=Path.Combine(folder,"profiles");Directory.CreateDirectory(profiles);
+            BenchViewModel? vm=null;MainWindow? window=null;
+            try
+            {
+                var doc=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json")))!;
+                doc["messages"]!["STAT"]!["fields"]=new System.Text.Json.Nodes.JsonArray("REQ_ID","LOT_ID");
+                doc["messages"]!["STAT"]!["replyFields"]=new System.Text.Json.Nodes.JsonArray("REQ_ID","RETURN_CODE");
+                var profile=doc.ToJsonString();
+                Assert.NotNull(NexaTestBench.Core.ProfileFile.Read(profile).Profile);
+                File.WriteAllText(Path.Combine(profiles,"test.json"),profile);
+                vm=new BenchViewModel(profiles,Path.Combine(folder,"data"),_=>throw new InvalidOperationException("Must not connect"),a=>a());
+                window=new MainWindow(vm);
+                var entries=window.BuildPaletteEntries(true);
+                Assert.Contains("T1 / 1",Assert.Single(PaletteEntry.Search(entries,"LOT_ID")).Title);
+                Assert.Contains("T1 / 2",Assert.Single(PaletteEntry.Search(entries,"RETURN_CODE")).Title);
+                Assert.Empty(PaletteEntry.Search(entries,"nonexistent"));
+                Assert.Null(vm.Record);
+            }
+            finally
+            {
+                vm?.DisposeAsync().AsTask().GetAwaiter().GetResult();window?.Close();
+                Directory.Delete(folder,true);
+            }
+        });
+        [Fact]
         public void Preferences_keep_density_and_backward_compatible_defaults()
         {
             var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
