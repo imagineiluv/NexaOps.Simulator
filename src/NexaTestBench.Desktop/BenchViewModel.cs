@@ -37,6 +37,7 @@ namespace NexaTestBench.Desktop
         private Scenario? _scenario;
         private PlanRow? _row;
         private string _notice = string.Empty;
+        private bool _profileLoadNotice;
         private IReadOnlyList<ProfileSource> _profiles = Array.Empty<ProfileSource>();
 
         public BenchViewModel(string profileFolder, string? dataFolder = null, Func<LinkSetup, ILinkConnection>? open = null, Action<Action>? post = null, TimeProvider? time = null)
@@ -60,6 +61,7 @@ namespace NexaTestBench.Desktop
             set
             {
                 if (_applyingReload || _profile == value || !CanChangeSelection) return;
+                if (_profile is not null && value is not null) ClearProfileLoadNotice(value);
                 _profile = value;
                 ResetReloadObservation();
                 _mode = value?.Profile.Modes.FirstOrDefault();
@@ -116,7 +118,17 @@ namespace NexaTestBench.Desktop
 
         public string GoalText=>Plan?.Scenario.Goal?.For(Plan.Mode)??"";
         public string PositionText => SelectedRow is null ? "0 / 0" : $"{SelectedRow.Number} / {Rows.Count}";
-        public string Notice { get => _notice; private set { _notice = value; Notify(); } }
+        public string Notice { get => _notice; private set { _profileLoadNotice = false; _notice = value; Notify(); } }
+        // Only notices owned by a failed profile load/reload may be replaced by a later
+        // successful load. Connection, run, and other notices have their own lifetime.
+        private void SetProfileLoadNotice(string text)
+        {
+            _notice=text;_profileLoadNotice=true;Notify(nameof(Notice));
+        }
+        private void ClearProfileLoadNotice(ProfileSource source)
+        {
+            if(_profileLoadNotice)Notice=$"프로필 열기 완료: {source.DisplayPath} (연결 시작 안 함)";
+        }
         public bool CanChangeSelection => PendingRepair is null && _run is null && _left.Count == 0 && !_disposing && !_series && !_turningOff;
 
         // Keep an invalid file out of Profile/Profiles, ScenarioPlan, LinkDesk and RunBook.
@@ -129,15 +141,17 @@ namespace NexaTestBench.Desktop
         }
         private void OfferProfileRepair(string path,string original,ProfileReadResult read)
         {
-            if(!read.CanRepair)return;
-            if(SimulatorWorkspace.LocalFile(path,null) is not null)return;
-            if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))return;
+            string details=string.Join("\n",read.Problems);
+            string prior=Profile is null?"유효한 프로필이 없습니다.":"기존 프로필 유지: "+Profile.DisplayPath;
+            string header=$"프로필 열기 실패: {Path.GetFileName(path)} ({prior})";
+            if(!read.CanRepair)
+            {SetProfileLoadNotice(header+"\n"+details);return;}
+            if(SimulatorWorkspace.LocalFile(path,null) is not null||!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))
+            {SetProfileLoadNotice(header+"\n로컬 JSON 파일에서 오류 수정을 진행하세요.\n"+details);return;}
             if(Profiles.Any(source=>source.Profile.Modes.SelectMany(mode=>_desk.ItemsOf(source.Profile,mode)).Any(item=>item.Status.IsOpen)))
-            {
-                Notice="프로필을 수정하려면 현재 열린 연결부터 종료하세요.\n"+Notice;return;
-            }
+            {SetProfileLoadNotice(header+"\n프로필을 수정하려면 현재 열린 연결부터 종료하세요.\n"+details);return;}
             PendingRepair=new ProfileEditWorkspace(path,original,ProfileFolder,Path.Combine(_dataFolder,"drafts-wpf"),repair:true);
-            Notice="프로필 오류 수정이 필요합니다. 저장 전까지 연결 및 실행할 수 없습니다.\n"+Notice;
+            SetProfileLoadNotice(header+"\n오류를 수정한 뒤 새 이름으로 저장하세요. 원본은 변경하지 않습니다.\n"+details);
             RefreshStates();
         }
         private static string BoundedProfileText(string path)
@@ -157,27 +171,32 @@ namespace NexaTestBench.Desktop
             try
             {
                 string original=BoundedProfileText(path); ProfileReadResult read = ProfileFile.Read(original);
-                if (read.Profile is null) { Notice = string.Join("\n", read.Problems); if(choose)OfferProfileRepair(path,original,read); return false; }
+                if (read.Profile is null)
+                {
+                    if(choose)OfferProfileRepair(path,original,read);
+                    else SetProfileLoadNotice("프로필 열기 실패: "+Path.GetFileName(path)+" (수정하려면 파일을 직접 여세요.)\n"+string.Join("\n",read.Problems));
+                    return false;
+                }
                 var source = new ProfileSource(Path.GetFullPath(path), read.Profile);
                 ProfileSource? previous = Profiles.FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) || p.Profile.Id==source.Profile.Id);
                 if (previous is not null && previous.Profile.Modes.SelectMany(mode => _desk.ItemsOf(previous.Profile,mode)).Any(item=>item.Status.IsOpen))
                 { Notice = "연결을 먼저 끊어 주세요."; return false; }
                 _profiles = Profiles.Where(p => !StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) && p.Profile.Id!=source.Profile.Id).Concat(new[] { source }).ToArray();
                 Notify(nameof(Profiles));
-                if (choose) Profile = source;
+                if (choose) { Profile = source; ClearProfileLoadNotice(source); }
                 return true;
             }
             catch (System.Text.DecoderFallbackException)
             {
-                Notice="프로필이 올바른 UTF-8 형식이 아닙니다.";return false;
+                SetProfileLoadNotice("프로필이 올바른 UTF-8 형식이 아닙니다.");return false;
             }
             catch (InvalidDataException error)
             {
-                Notice=error.Message;return false;
+                SetProfileLoadNotice(error.Message);return false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Notice = $"프로필 열기 실패({Path.GetFileName(path)}): {FileTrouble.Of(ex, "다시 열기", reading: true)}";
+                SetProfileLoadNotice($"프로필 열기 실패({Path.GetFileName(path)}): {FileTrouble.Of(ex, "다시 열기", reading: true)}");
                 return false;
             }
         }
