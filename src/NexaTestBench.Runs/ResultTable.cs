@@ -279,7 +279,7 @@ namespace NexaTestBench.Runs
         };
 
         public static string WantOf(Step step, StepKind kind, StepRecord? record = null) =>
-            kind == StepKind.Send ? string.Empty : record is { Checks.Count: > 0 }
+            kind == StepKind.Send ? string.Empty : record != null && record.Checks.Count > 0
                 ? string.Join(" · ", record.Checks.Select(check => $"{check.Name} {ValueOf(check.Expected)}{(check.State == ValueState.Taken ? " (고정값 비교 안 함)" : string.Empty)}"))
                 : kind switch
                 {
