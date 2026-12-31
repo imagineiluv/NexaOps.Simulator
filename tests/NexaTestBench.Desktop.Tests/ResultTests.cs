@@ -47,6 +47,14 @@ namespace NexaTestBench.Desktop.Tests
                 Assert.Same(model.Results,model.Results);
                 Assert.Same(model.ResultSteps,model.ResultSteps);
                 Assert.NotNull(model.SelectedResultStep);
+                var page=new ResultPage { DataContext=model };
+                RunTests.Settle();
+                var results=(System.Windows.Controls.DataGrid)page.FindName("ResultList");
+                var steps=(System.Windows.Controls.DataGrid)page.FindName("StepList");
+                var detail=(System.Windows.Controls.TextBlock)page.FindName("StepDetail");
+                Assert.Same(model.SelectedResult,results.SelectedItem);
+                Assert.Same(model.SelectedResultStep,steps.SelectedItem);
+                Assert.False(string.IsNullOrEmpty(detail.Text));
                 var selected=model.SelectedResultStep;
                 model.SessionFilter="";
                 Assert.Equal("T1",model.SelectedResult!.Id);
@@ -54,6 +62,8 @@ namespace NexaTestBench.Desktop.Tests
                 model.ResultFilter=model.ResultFilters.Single(f=>f.Filter==ResultFilter.Fail);
                 Assert.Null(model.SelectedResult);
                 Assert.Null(model.SelectedResultStep);
+                RunTests.Settle();
+                Assert.Contains("결과가 없습니다",detail.Text);
                 model.ResultFilter=model.ResultFilters.Single(f=>f.Filter==ResultFilter.All);
                 Assert.Equal("T1",model.SelectedResult!.Id);
                 Assert.Contains("T1",model.ResultCsv());
