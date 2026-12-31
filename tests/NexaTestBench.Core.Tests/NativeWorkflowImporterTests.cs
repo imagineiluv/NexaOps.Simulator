@@ -182,6 +182,14 @@ steps:
             var plc = NativeWorkflowImporter.Import(PlcOnly(manualPlc, Sample("EQ01_PLC_MAP.xml")));
             Assert.True(plc.IsSuccess, string.Join("; ", plc.Diagnostics.Select(d => d.Code + " " + d.Message)));
             Assert.Equal("B1A0", ProfileFile.Read(plc.DraftJson!).Profile!.Signals["EQ_SIGNAL.READY"]);
+            string nativeTyped = Plc.Replace("\"tag\":\"REQ\"","\"tag\":\"LOT_START_REQ\"").Replace("\"item\":\"START\"","\"item\":\"LOT_ID\"").Replace("\"value\":\"1\"","\"value\":\"LOT001\"").Replace("STATUS.READY = 1","EQ_STATUS.RUN = 1");
+            var publicTyped=NativeWorkflowImporter.Import(PlcOnly(nativeTyped,Sample("EQ01_PLC_MAP.xml")));
+            Assert.True(publicTyped.IsSuccess,string.Join(";",publicTyped.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            var typedProfile=ProfileFile.Read(publicTyped.DraftJson!).Profile!;
+            Assert.Equal("D2001",typedProfile.PlcItems["LOT_START_REQ.LOT_ID"].Address);
+            Assert.Equal("A",typedProfile.PlcItems["LOT_START_REQ.LOT_ID"].RepresentationName);
+            Assert.Equal("W1000.1",typedProfile.PlcItems["EQ_STATUS.RUN"].Address);
+            Assert.Equal("LOT001",typedProfile.Scenarios[0].Steps[0].PlcValue);
             string manualSecs = @"name: Public SMD subset
 start: manual
 steps:
@@ -203,6 +211,66 @@ steps:
             Reject(NativeWorkflowImporter.Import(PlcOnly(Plc.Replace("\"source\":\"client\"", "\"source\":true"))), "PLC.TRIGGER_UNSUPPORTED");
             Reject(NativeWorkflowImporter.Import(PlcOnly(map: Map.Replace("Representation=\"BIT\"", "Representation=\"BIT\" Endian=\"reverse\""))), "PLC.MAP_PROPERTY");
         }
+        [Fact]
+        public void Typed_native_workflow_preserves_exact_ASCII_word_and_word_bit_values()
+        {
+            string map = Map.Replace("</BlockMap>", @"<Block Name=""LOT"" DeviceCode=""D"" HeadDevice=""018608"" Points=""10""><Item Name=""ID"" Offset=""0"" Points=""10"" Representation=""A""/></Block><Block Name=""WORD"" DeviceCode=""W"" HeadDevice=""1000"" Points=""1""><Item Name=""FLAG"" Offset=""0:1"" Points=""0:1"" Representation=""BIT""/></Block></BlockMap>");
+            string flow = Plc.Replace("STATUS.READY = 1", "LOT.ID = LOT-001");
+            var result=NativeWorkflowImporter.Import(PlcOnly(flow,map));
+            Assert.True(result.IsSuccess,string.Join(";",result.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            var profile=ProfileFile.Read(result.DraftJson!).Profile!;
+            Assert.Equal("D18608",profile.PlcItems["LOT.ID"].Address);
+            Assert.Equal("A",profile.PlcItems["LOT.ID"].RepresentationName);
+            Assert.Equal(10,profile.PlcItems["LOT.ID"].Points);
+            Assert.Equal("LOT-001",profile.Scenarios[0].Steps[1].PlcValue);
+            var flag=NativeWorkflowImporter.Import(PlcOnly(Plc.Replace("STATUS.READY = 1","WORD.FLAG = 1"),map));
+            Assert.True(flag.IsSuccess,string.Join(";",flag.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            Assert.Equal("W1000.1",ProfileFile.Read(flag.DraftJson!).Profile!.PlcItems["WORD.FLAG"].Address);
+            Reject(NativeWorkflowImporter.Import(PlcOnly(flow,map.Replace("Representation=\"A\"","Representation=\"A\" Multiplier=\"invalid\""))),"PLC.MAP_TYPED_UNSUPPORTED");
+            Reject(NativeWorkflowImporter.Import(PlcOnly(flow.Replace("LOT-001","ABCDEFGHIJKLMNOPQRSTU"),map)),"PLC.TYPED_VALUE");
+        }
+
+        [Fact]
+        public void Explicit_interleave_is_complete_and_preserves_native_order_and_SECS_transaction_pair()
+        {
+            string[] order={"plc-workflow:metadata.extensions.nexa.plcemu.trigger","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary","plc-workflow:node:ready"};
+            NativeWorkflowImportRequest Request(string[] steps, NativeImportOrder mode=NativeImportOrder.Unspecified)=>new()
+            {
+                PlcWorkflow=A("reply.workflow",Plc),PlcMap=A("local-map.xml",Map),
+                SecsScenario=A("start.scenario.yaml",Secs),SecsSmd=A("local.smd",Smd),
+                SecsOwner=NativeSecsOwner.TcHost,SecsT3Seconds=3,Order=mode,
+                ExplicitStepOrder=steps
+            };
+            var result=NativeWorkflowImporter.Import(Request(order));
+            Assert.True(result.IsSuccess,string.Join(";",result.Diagnostics.Select(d=>d.Code+" "+d.Message)));
+            Assert.Equal(new[]{"metadata.extensions.nexa.plcemu.trigger","steps[0].primary","steps[0].secondary","node:ready"},result.Steps.Select(x=>x.Location));
+            Assert.Equal(new[]{0,1,2,3},result.Steps.Select(x=>x.StepIndex));
+            Reject(NativeWorkflowImporter.Import(Request(order,NativeImportOrder.PlcThenSecs)),"IMPORT.ORDER");
+            var incomplete=NativeWorkflowImporter.Import(Request(order.Take(3).ToArray()));
+            Reject(incomplete,"IMPORT.EXPLICIT_ORDER");
+            Assert.Equal(new[]{order[0],order[3],order[1],order[2]},incomplete.RequiredStepOrder);
+            Reject(NativeWorkflowImporter.Import(Request(new[]{order[3],order[1],order[2],order[0]})),"IMPORT.EXPLICIT_ORDER");
+            Reject(NativeWorkflowImporter.Import(Request(new[]{order[0],order[1],order[3],order[2]})),"IMPORT.EXPLICIT_ORDER");
+            Reject(NativeWorkflowImporter.Import(Request(new[]{order[0],order[1],order[1],order[3]})),"IMPORT.EXPLICIT_ORDER");
+        }
+
+
+        [Fact]
+        public void Explicit_interleave_refuses_repeated_same_primary_until_occurrence_correlation_is_verified()
+        {
+            string repeated=Secs+"\n  - send: S2F41_Start\n    reply: S2F42_Ack\n    values: true\n    set: { RCMD: NEXT }";
+            NativeWorkflowImportRequest Request(NativeImportOrder mode, string[]? ordered)=>new()
+            {
+                PlcWorkflow=A("reply.workflow",Plc),PlcMap=A("local-map.xml",Map),
+                SecsScenario=A("repeated.yaml",repeated),SecsSmd=A("local.smd",Smd),
+                SecsOwner=NativeSecsOwner.TcHost,SecsT3Seconds=3,Order=mode,ExplicitStepOrder=ordered
+            };
+            Assert.True(NativeWorkflowImporter.Import(Request(NativeImportOrder.PlcThenSecs,null)).IsSuccess);
+            Reject(NativeWorkflowImporter.Import(Request(NativeImportOrder.Unspecified,new[]{
+                "plc-workflow:metadata.extensions.nexa.plcemu.trigger","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary",
+                "plc-workflow:node:ready","secs-scenario:steps[1].primary","secs-scenario:steps[1].secondary"})),"IMPORT.REPEATED_PAIR_UNSUPPORTED");
+        }
+
         private static void Reject(NativeWorkflowImportResult result, params string[] codes)
         {
             Assert.False(result.IsSuccess); Assert.Null(result.DraftJson); Assert.Empty(result.Steps);

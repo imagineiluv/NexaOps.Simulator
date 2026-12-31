@@ -206,8 +206,8 @@ namespace NexaTestBench.ConsoleHost
                 new[] {
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
-                    Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, Array.Empty<string>(),
-                        ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
+                    Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc OR explicitStepOrder (exact source locators, one per generated step); for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, Array.Empty<string>(),
+                        ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("explicitStepOrder", "array"), ("secsOwner", "string"),
                         ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                     Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, new[] { "json", "mode", "scenario" }, ("json", "string"), ("mode", "string"), ("scenario", "string")),
                     Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case.", true, new[] { "profile", "mode" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
@@ -286,7 +286,7 @@ namespace NexaTestBench.ConsoleHost
                 {
                     "tb_profiles" => Array.Empty<string>(),
                     "tb_validate" => new[] { "profile", "json" },
-                    "tb_import_native" => new[] { "plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName" },
+                    "tb_import_native" => new[] { "plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "explicitStepOrder", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName" },
                     "tb_validate_draft" => new[] { "json", "mode", "scenario" },
                     "tb_plan" => new[] { "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds" },
                     "tb_workflow_export" => new[] { "profile", "mode", "scenario" },
@@ -415,6 +415,14 @@ namespace NexaTestBench.ConsoleHost
                     "secsThenPlc" => NativeImportOrder.SecsThenPlc,
                     _ => throw new ArgumentException("order must be plcThenSecs or secsThenPlc.")
                 };
+                string[]? explicitOrder=null;
+                if (args.ContainsKey("explicitStepOrder"))
+                {
+                    if (args["explicitStepOrder"] is not JsonArray sequence || sequence.Count > 128 ||
+                        sequence.Any(node => node is not JsonValue value || !value.TryGetValue<string>(out string? locator) || string.IsNullOrWhiteSpace(locator) || locator!.Length > 256))
+                        throw new ArgumentException("explicitStepOrder must be an array of at most 128 source locators.");
+                    explicitOrder=sequence.Select(node => node!.GetValue<string>()).ToArray();
+                }
                 NativeSecsOwner? owner = Optional("secsOwner") switch
                 {
                     null => null,
@@ -434,7 +442,7 @@ namespace NexaTestBench.ConsoleHost
                     PlcMap = Artifact(plcMap, ".xml"),
                     SecsScenario = Artifact(secsScenario, ".yaml", ".yml"),
                     SecsSmd = Artifact(secsSmd, ".smd", ".xml"),
-                    Order = order, SecsOwner = owner, SecsT3Seconds = t3,
+                    Order = order, ExplicitStepOrder = explicitOrder, SecsOwner = owner, SecsT3Seconds = t3,
                     PlcProtocol = "mc3e", SecsProtocol = "hsms",
                     PlcAddress = Optional("plcAddress") ?? "127.0.0.1:57930",
                     SecsAddress = Optional("secsAddress") ?? "127.0.0.1:57931",
@@ -472,7 +480,7 @@ namespace NexaTestBench.ConsoleHost
                 {
                     valid = result.IsSuccess && workflowValid, workflowValid, requiresReview = result.RequiresReview,
                     diagnostics, diagnosticCount = result.Diagnostics.Count, diagnosticsTruncated = result.Diagnostics.Count > diagnostics.Length,
-                    sources, steps, draftJson = candidate, draftWithheldReason = reason,
+                    sources, steps, requiredStepOrder = result.RequiredStepOrder.Select(SafeNativeLabel).ToArray(), draftJson = candidate, draftWithheldReason = reason,
                     saved = false, executed = false, automaticRetry = false,
                     note = "Review explicit protocol roles, order, source values and deadlines before any separately approved draft save or loopback execution."
                 };
