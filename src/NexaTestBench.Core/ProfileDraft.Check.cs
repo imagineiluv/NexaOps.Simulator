@@ -94,6 +94,7 @@ namespace NexaTestBench.Core
         private static string? FieldIn(string text, string[] names)
         {
             if (names == StepNames && text.Contains("SKIP", StringComparison.Ordinal)) return "skip";
+            if (names == StepNames && text.Contains("구간에 쓸 연결이 ", StringComparison.Ordinal)) return "link";
             if (names == StepNames && text.StartsWith("신호가 ", StringComparison.Ordinal)) return "sig";
             if (names == StepNames && text.StartsWith("메시지가 ", StringComparison.Ordinal)) return "msg";
             if (names == StepNames && text.StartsWith("제한 시간을 ", StringComparison.Ordinal)) return "limit";

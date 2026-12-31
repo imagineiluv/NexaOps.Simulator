@@ -34,13 +34,19 @@ namespace NexaTestBench.Desktop
             _undo=BenchDialogs.IconButton("되돌리기",BenchIcons.Undo),_redo=BenchDialogs.IconButton("다시 하기",BenchIcons.Redo);
         private readonly ButtonWidget _rename;
         private readonly ButtonWidget _saveAs;
-        private int _repairIndex;
+        private int _repairIndex=-1;
+        private IReadOnlyList<DraftProblem> _currentProblems=Array.Empty<DraftProblem>();
         internal bool SaveAllowed=>_save.IsEnabled&&_saveAs.IsEnabled;
         private readonly WrapPanel _itemTools=new(){Margin=new Thickness(0,6,0,0)};
         public string? SavedPath=>_workspace.SavedPath;
         public ProfileEditorWindow(ProfileEditWorkspace workspace)
         {
             _workspace=workspace;Title="프로필 편집";Width=1040;Height=760;MinWidth=760;MinHeight=510;BenchDialogs.Dress(this);
+            if(workspace.IsBlankDraft)
+            {
+                Title="빈 프로필 초안 편집";
+                _notice.Text="빈 초안: 참여자 → 시험 방식 → 연결(필요한 경우) → 시나리오 → 단계 순서로 직접 추가하세요. 실제 시나리오와 판정이 완료되기 전에는 실행용 프로필 저장을 할 수 없습니다. 닫을 때 초안으로 남길 수 있습니다.";
+            }
             if(workspace.IsRepair)
             {
                 Title="프로필 오류 수정 (연결 / 실행 잠금)";
@@ -55,7 +61,13 @@ namespace NexaTestBench.Desktop
             _saveAs=BenchDialogs.Button("다른 이름으로 저장",null,()=>Save(true));
             foreach(var button in new[]{_save,_saveAs}){DockPanel.SetDock(button,Dock.Right);top.Children.Add(button);}
             DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
-            var bottom=new StackPanel();bottom.Children.Add(_notice);bottom.Children.Add(BenchDialogs.Heading("검증 결과"));bottom.Children.Add(_problems);if(workspace.IsRepair)bottom.Children.Add(BenchDialogs.Button("다음 오류로 이동",Icons.ChevronRight,NextRepairProblem));
+            var bottom=new StackPanel();bottom.Children.Add(_notice);bottom.Children.Add(BenchDialogs.Heading("검증 결과"));bottom.Children.Add(_problems);
+            var validationActions=new WrapPanel();
+            validationActions.Children.Add(BenchDialogs.Button("선택 오류로 이동",Icons.ChevronRight,SelectedProblem));
+            validationActions.Children.Add(BenchDialogs.Button("다음 오류로 이동",Icons.ChevronRight,NextRepairProblem));
+            bottom.Children.Add(validationActions);
+            _problems.ToolTip="오류 줄을 선택하거나 두 번 클릭하면 해당 편집 항목으로 이동합니다. 값은 변경하지 않습니다.";
+            _problems.MouseDoubleClick+=(_,_)=>SelectedProblem();
             DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             var body=new Grid();body.ColumnDefinitions.Add(new(){Width=new GridLength(270)});body.ColumnDefinitions.Add(new(){Width=new GridLength(5)});body.ColumnDefinitions.Add(new());root.Children.Add(body);
             var left=new DockPanel();
@@ -91,6 +103,13 @@ namespace NexaTestBench.Desktop
             _repairIndex=0;
             var errors=_workspace.Check();
             if(errors.Count>0)NavigateToProblem(errors[0]);
+        }
+        private void SelectedProblem()
+        {
+            if(_currentProblems.Count==0)return;
+            int index=_problems.Text.Take(_problems.SelectionStart).Count(c=>c=='\n');
+            if(index>=_currentProblems.Count)return;
+            _repairIndex=index;NavigateToProblem(_currentProblems[index]);
         }
         private void NextRepairProblem()
         {

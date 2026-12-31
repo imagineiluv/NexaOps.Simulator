@@ -183,7 +183,7 @@ namespace NexaTestBench.Desktop
         }
 
         internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),nameof(StartLock),nameof(ChangeLock),nameof(EditLock),nameof(TurnOffLock),
-            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReloadProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
+            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanCreateProfile),nameof(CanReloadProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
 
         public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);
         public void Finish() => _run?.Finish();

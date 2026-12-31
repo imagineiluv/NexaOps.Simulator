@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using NexaFramework.Design;
+using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 using NexaTestBench.Runs;
@@ -162,10 +163,17 @@ namespace NexaTestBench.Desktop
             catch(System.Runtime.InteropServices.ExternalException){Model.ShowNotice("클립보드가 사용 중입니다. 다시 시도하세요.");}
         }
         private void EditProfile(object sender,RoutedEventArgs e)=>Edit(false);
-        private void NewProfile(object sender,RoutedEventArgs e)=>Edit(true);
-        private void Edit(bool fresh)
+        private void NewProfile(object sender,RoutedEventArgs e)
         {
-            if(Model.Editor(fresh) is not { } workspace)return;
+            if(!Model.CanCreateProfile)return;
+            var choice=MessageDialog.Show(this,new DialogQuestion("새 프로필 시작","빈 프로필은 참여자, 연결, 시험 방식, 시나리오를 직접 구성합니다. 예제는 TCP/PLC 및 T1/T2가 포함됩니다. 어느 쪽도 연결하거나 실행하지 않습니다.")
+                {AcceptText="빈 프로필",AlternativeText="예제로 시작",CancelText="취소",Tone=VisualTone.Info});
+            if(choice==DialogAnswer.Accept)Edit(true,blank:true);
+            else if(choice==DialogAnswer.Alternative)Edit(true);
+        }
+        private void Edit(bool fresh,bool blank=false)
+        {
+            if(Model.Editor(fresh,blank) is not { } workspace)return;
             StopPreview();
             var editor=new ProfileEditorWindow(workspace){Owner=this};
             if(editor.ShowDialog()==true && editor.SavedPath is string file)Model.Open(file);

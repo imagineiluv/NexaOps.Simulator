@@ -39,10 +39,10 @@ namespace NexaTestBench.Desktop
             if(node is JsonObject item)
             {
                 var fields=ProfileDraft.FieldsOf(Page,Steps);
-                foreach(var field in fields.Where(field=>(field.Required||item.ContainsKey(field.Name))&&!Elsewhere(field.Name)))Place(item,field);
+                foreach(var field in fields.Where(field=>(field.Required||item.ContainsKey(field.Name)||AlwaysShown(field.Name))&&!Elsewhere(field.Name)))Place(item,field);
                 foreach(string name in item.Select(pair=>pair.Key).Where(name=>fields.All(field=>field.Name!=name)).ToArray())
                     Place(item,new ProfileField(name,item[name] is JsonValue text&&text.GetValueKind()==JsonValueKind.String?ProfileForm.Text:ProfileForm.CheckedLater,false,false));
-                AddMenu(item,fields.Where(field=>!field.Required&&!item.ContainsKey(field.Name)&&!Elsewhere(field.Name)).ToArray());
+                AddMenu(item,fields.Where(field=>!field.Required&&!item.ContainsKey(field.Name)&&!AlwaysShown(field.Name)&&!Elsewhere(field.Name)).ToArray());
             }
             else if(!General&&!Steps&&List==DraftList.Signals)
             {
@@ -53,6 +53,7 @@ namespace NexaTestBench.Desktop
         }
 
         /// <summary>다른 자리에서 고치거나 바꾸면 안 되는 항목.</summary>
+        private bool AlwaysShown(string name)=>Steps&&name is ("link" or "skip");
         private bool Elsewhere(string name)=>General?name is "schema" or "participants" or "modes" or "links" or "signals" or "messages" or "scenarios":
             !Steps&&(name=="id"||List==DraftList.Scenarios&&name=="steps");
 
@@ -119,7 +120,7 @@ namespace NexaTestBench.Desktop
         private Pick[]? ChoicesOf(string name)=>name switch
         {
             "from" or "to" or "at" or "client" or "server"=>Named(DraftList.Participants).ToArray(),
-            "link"=>Named(DraftList.Links).ToArray(),
+            "link"=>Draft.ItemsOf(DraftList.Links).Select(link=>new Pick(link.Id,$"{ProfileDraft.TextOf(link.Node,"name")} ({link.Id}) · {ProfileDraft.TextOf(link.Node,"kind")?.ToUpperInvariant()} · {ProfileDraft.TextOf(link.Node,"client")} → {ProfileDraft.TextOf(link.Node,"server")}")).ToArray(),
             "sig"=>_workspace.NativeMapBindings is { } map?map.Fields.Where(f=>f.Kind==NativeMapBindingKind.Signal).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address)).ToArray():Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id)).ToArray(),
             "plcItem"=>_workspace.NativeMapBindings is { } native?native.Fields.Where(f=>f.Kind==NativeMapBindingKind.Typed).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address+" / "+f.Representation)).ToArray():(Draft.Root["plcItems"] as JsonObject)?.Select(pair=>new Pick(pair.Key,pair.Key+" / "+(string?)pair.Value?["address"])).ToArray()??Array.Empty<Pick>(),
             "msg"=>Draft.ItemsOf(DraftList.Messages).Select(message=>new Pick(message.Id,$"{ProfileDraft.TextOf(message.Node,"title")} ({message.Id})")).ToArray(),
@@ -224,7 +225,7 @@ namespace NexaTestBench.Desktop
             }
             // 저장을 눌러야 적용되므로 스위치가 아니라 확인란이다. 적지 않은 것은 끈 것과 같다.
             var input=new CheckBox{Content=on?"예":"아니요",IsChecked=on,MinHeight=30,VerticalContentAlignment=VerticalAlignment.Center};
-            Add(key,input);
+            Add(key,input,key=="skip"?"SKIP은 통과가 아니라 확인 못 함입니다. 정보 단계(at, check:none) 및 안전한 로컬 조건만 허용됩니다. 검증 오류를 확인하세요.":null);
             input.Click+=(_,_)=>{input.Content=input.IsChecked==true?"예":"아니요";Edit(()=>set(input.IsChecked==true?JsonValue.Create(true):null));};
         }
 
@@ -233,7 +234,7 @@ namespace NexaTestBench.Desktop
             // 고를 수 없는 값도 그대로 보이고, 바꾸기 전에는 지우지 않는다.
             if(choices.All(choice=>choice.Value!=value))choices=choices.Concat(new Pick[]{new(value,value is null?"고르지 않음":value+NotListed)}).ToArray();
             var input=new ComboBox{ItemsSource=choices,SelectedItem=choices.First(choice=>choice.Value==value),MinHeight=30,Margin=new Thickness(0)};
-            Add(key,input);
+            Add(key,input,key=="link"?"연결 ID를 직접 선택하세요. 연결 추가·변경: 왼쪽 연결 목록. 선택하지 않으면 기존 규칙으로 검증합니다.":null);
             input.SelectionChanged+=(_,_)=>
             {
                 if(_filling||input.SelectedItem is not Pick next)return;
@@ -319,7 +320,8 @@ namespace NexaTestBench.Desktop
         private void Validate()
         {
             var problems=_workspace.Check();
-            _problems.Text=problems.Count==0?"검증 통과":string.Join("\n",problems.Select(problem=>$"{problem.Where} · {EditorText.Of(problem)}"));
+            _currentProblems=problems;
+            _problems.Text=problems.Count==0?"검증 통과":string.Join("\n",problems.Select(problem=>$"{problem.Where} · {EditorText.Of(problem).Replace("\r"," ").Replace("\n"," ")}"));
             foreach(var (key,field) in _shown)
             {
                 if(field.Content is TextBox input&&_invalidFields.Contains(input))continue;
