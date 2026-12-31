@@ -78,6 +78,7 @@
     <Compile Include="NativeWorkflowImporterTests.cs" />
     <Compile Include="PathToolsTests.cs" />
     <Compile Include="ProfileDraftTests.cs" />
+    <Compile Include="FileTroubleTests.cs" />
     <Compile Include="ProfileFileTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SafeStepSkipTests.cs" />

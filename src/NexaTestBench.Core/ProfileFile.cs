@@ -85,7 +85,7 @@ namespace NexaTestBench.Core
                     // 다음에 저장할 때 덮어쓴다.
                 }
 
-                return error.Message;
+                return FileTrouble.Of(error, "다시 저장");
             }
         }
 
@@ -102,7 +102,7 @@ namespace NexaTestBench.Core
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                return new ProfileReadResult(null, new[] { $"파일: 읽을 수 없습니다. {error.Message}" });
+                return new ProfileReadResult(null, new[] { $"파일: 읽을 수 없습니다. {FileTrouble.Of(error, "다시 열기", reading: true)}" });
             }
         }
     }

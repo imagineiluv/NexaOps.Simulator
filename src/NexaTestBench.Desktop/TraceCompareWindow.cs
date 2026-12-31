@@ -139,7 +139,7 @@ namespace NexaTestBench.Desktop
                 var dialog=new SaveFileDialog{Filter="HTML (*.html)|*.html",FileName="trace-comparison.html"};
                 if(dialog.ShowDialog(this)==true)
                     try{File.WriteAllText(dialog.FileName,TraceReport.Html(_result,profile.Name,TimeZoneInfo.Local,DateTimeOffset.Now));}
-                    catch(Exception error) when(error is IOException or UnauthorizedAccessException){_note.Text=error.Message;}
+                    catch(Exception error) when(error is IOException or UnauthorizedAccessException){_note.Text="저장 실패: "+FileTrouble.Of(error,"다시 저장",elsewhere:true);}
             };
         }
 

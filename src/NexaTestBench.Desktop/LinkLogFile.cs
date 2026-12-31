@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaTestBench.Core;
 using NexaTestBench.Links;
 
 namespace NexaTestBench.Desktop
@@ -67,7 +68,7 @@ namespace NexaTestBench.Desktop
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    return Once($"연결 기록을 파일에 적지 못했습니다. 파일을 연 프로그램이 있으면 닫으세요. {error.Message}");
+                    return Once($"연결 기록을 파일에 적지 못했습니다. {FileTrouble.Of(error, "다시 확인")}");
                 }
             }
         }

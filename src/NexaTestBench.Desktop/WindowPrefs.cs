@@ -53,7 +53,7 @@ namespace NexaTestBench.Desktop
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
                 return ProfileFile.Save(path,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}));
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return FileTrouble.Of(error,"다시 저장");}
         }
     }
 }

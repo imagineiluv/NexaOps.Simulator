@@ -49,7 +49,7 @@ namespace NexaTestBench.Desktop
             var read=ReadButton;read.IsEnabled=wire is not null;read.DisabledReason=wire is null?"저장된 통신 기록 없음":null;
             read.Click+=async(_,_)=>{read.IsLoading=true;read.IsEnabled=false;try{var loaded=await Task.Run(()=>UnifiedEvidence.Read(_run.Plan,_wire!));if(_closed)return;_events=loaded.Rows;UpdateTraffic();
                 _notice.Text=$"관측 {loaded.Rows.Count:N0}건 · 읽지 못한 항목 {loaded.Unread.Count}건"+(loaded.Unread.Count>0?"\n"+string.Join("\n",loaded.Unread.Take(5)):"");}
-                catch(Exception error){if(!_closed)_notice.Text=error.Message;}
+                catch(Exception error){if(!_closed)_notice.Text="통신 기록 읽기 실패: "+FileTrouble.Of(error,"다시 읽기",reading:true);}
                 finally{if(!_closed){read.IsLoading=false;read.IsEnabled=_wire is not null;}}};
             controls.Children.Add(read);controls.Children.Add(new TextBlock{Text="종류",Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center});controls.Children.Add(_protocol);
             System.Windows.Automation.AutomationProperties.SetName(_protocol,"통신 종류");

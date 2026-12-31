@@ -73,7 +73,7 @@ namespace NexaTestBench.Desktop
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
                 Problem=ProfileFile.Save(_path,JsonSerializer.Serialize(all,new JsonSerializerOptions{WriteIndented=true}));
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){Problem=error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){Problem=FileTrouble.Of(error,"다시 저장");}
         }
 
         /// <summary>제목 줄을 잡을 만큼 화면 안에 있는지. 모니터를 뺀 뒤에는 옛 자리가 화면 밖일 수 있다.</summary>
