@@ -255,6 +255,22 @@ steps:
         }
 
 
+        [Fact]
+        public void Explicit_interleave_refuses_repeated_same_primary_until_occurrence_correlation_is_verified()
+        {
+            string repeated=Secs+"\n  - send: S2F41_Start\n    reply: S2F42_Ack\n    values: true\n    set: { RCMD: NEXT }";
+            NativeWorkflowImportRequest Request(NativeImportOrder mode, string[]? ordered)=>new()
+            {
+                PlcWorkflow=A("reply.workflow",Plc),PlcMap=A("local-map.xml",Map),
+                SecsScenario=A("repeated.yaml",repeated),SecsSmd=A("local.smd",Smd),
+                SecsOwner=NativeSecsOwner.TcHost,SecsT3Seconds=3,Order=mode,ExplicitStepOrder=ordered
+            };
+            Assert.True(NativeWorkflowImporter.Import(Request(NativeImportOrder.PlcThenSecs,null)).IsSuccess);
+            Reject(NativeWorkflowImporter.Import(Request(NativeImportOrder.Unspecified,new[]{
+                "plc-workflow:metadata.extensions.nexa.plcemu.trigger","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary",
+                "plc-workflow:node:ready","secs-scenario:steps[1].primary","secs-scenario:steps[1].secondary"})),"IMPORT.REPEATED_PAIR_UNSUPPORTED");
+        }
+
         private static void Reject(NativeWorkflowImportResult result, params string[] codes)
         {
             Assert.False(result.IsSuccess); Assert.Null(result.DraftJson); Assert.Empty(result.Steps);

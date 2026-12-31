@@ -46,7 +46,7 @@ secs-scenario:steps[0].secondary
 plc-workflow:node:done
 ```
 
-Every generated source locator must appear exactly once, preserving the original within-source order. A native SECS primary/reply transaction stays adjacent; missing, duplicate, unknown or reversed locations fail closed. Selecting both concatenation and an explicit order also fails. The list is not inferred from filenames, arrows or missing data.
+Every generated source locator must appear exactly once, preserving the original within-source order. A native SECS primary/reply transaction stays adjacent; missing, duplicate, unknown or reversed locations fail closed. Selecting both concatenation and an explicit order also fails. The list is not inferred from filenames, arrows or missing data. New explicit interleaving refuses repeated same-direction SECS primary/reply pairs with the same SxFy (even if literals differ), until received-occurrence and SystemBytes correlation is verified; existing concatenation behavior is unchanged and is not a proof that repeated pairs are safe.
 
 ## Supported conversion subset
 
