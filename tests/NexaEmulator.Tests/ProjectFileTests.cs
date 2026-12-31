@@ -38,6 +38,20 @@ namespace NexaEmulator.Tests
         }
 
         /// <summary>
+        /// Visual Studio가 편집기용으로 돌리는 XAML 컴파일이 진짜 빌드와 같은 obj 폴더에 쓰면, 새 폴더의 첫 빌드가 가끔 CS2001이나 BG1002로 실패한다.
+        /// </summary>
+        [Fact]
+        public void The_xaml_compile_of_the_editor_has_its_own_folder()
+        {
+            var targets = XDocument.Load(Path.Combine(TestSupport.RepoRoot(), "Directory.Build.targets")).Descendants("Target").ToList();
+            var before = targets.Single(t => (string)t.Attribute("BeforeTargets") == "MarkupCompilePass1");
+            Assert.Contains("'$(BuildingProject)' != 'true'", (string)before.Attribute("Condition")); // 진짜 빌드의 폴더는 그대로 둔다
+            Assert.Equal(@"$(IntermediateOutputPath)ide\", (string)before.Descendants("IntermediateOutputPath").Single());
+            var after = targets.Single(t => (string)t.Attribute("AfterTargets") == "MarkupCompilePass1");
+            Assert.Equal("$(_NexaObj)", (string)after.Descendants("IntermediateOutputPath").Single());
+        }
+
+        /// <summary>
         /// 이 솔루션은 Visual Studio 2019로 연다. SDK 형식이나 .NET Framework 4.8이 아닌 프로젝트는 2019에서 언로드된다.
         /// 프로젝트는 NexaCoder.sln처럼 src와 tests 폴더로 나눈다.
         /// </summary>
