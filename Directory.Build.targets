@@ -53,6 +53,25 @@
   </Target>
 
   <!--
+    Visual Studio는 솔루션을 열 때와 XAML을 저장할 때 편집기용으로 MarkupCompilePass1만 따로 돌린다. 이 일이 진짜 빌드와 같은 obj 폴더에서
+    겹치면 빌드가 막 만든 .g.cs나 .baml이 없어져, 새 폴더의 첫 빌드가 가끔 CS2001이나 BG1002로 실패했다. 편집기용은 obj 아래 ide 폴더에 쓴다.
+    진짜 빌드에서는 BuildOnlySettings가 BuildingProject를 true로 바꾸므로 아래 두 타깃은 아무 일도 하지 않는다.
+  -->
+  <Target Name="NexaIdeXamlFolder" BeforeTargets="MarkupCompilePass1" Condition="'$(BuildingProject)' != 'true' and '@(Page)@(ApplicationDefinition)' != ''">
+    <PropertyGroup>
+      <_NexaObj>$(IntermediateOutputPath)</_NexaObj>
+      <IntermediateOutputPath>$(IntermediateOutputPath)ide\</IntermediateOutputPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" ContinueOnError="true" />
+  </Target>
+  <Target Name="NexaIdeXamlFolderEnd" AfterTargets="MarkupCompilePass1" Condition="'$(_NexaObj)' != ''">
+    <PropertyGroup>
+      <IntermediateOutputPath>$(_NexaObj)</IntermediateOutputPath>
+      <_NexaObj />
+    </PropertyGroup>
+  </Target>
+
+  <!--
     예전 형식 프로젝트에서는 SatelliteResourceLanguages가 듣지 않아 패키지의 언어별 리소스 폴더(cs, de, ..., ko, ...)가 복사된다.
     출력 폴더를 가볍게 하려고 뺀다.
   -->
