@@ -43,6 +43,9 @@ namespace NexaTestBench.Desktop
         internal DataGrid CatalogGrid=>_rows;
         internal TextBox Search=>_filter;
         internal ButtonWidget PreviewButton{get;}
+        internal ButtonWidget CopyCatalogButton{get;}
+        internal Action<string> WriteClipboard{get;set;}=Clipboard.SetText;
+        internal string PreviewText=>_preview.Text;
         internal ButtonWidget SaveButton=>_save;
         internal ProfileDraft? PreviewDraft=>_draft;
         internal string ImportStatus=>_status.Text;
@@ -65,7 +68,9 @@ namespace NexaTestBench.Desktop
             var transport=new WrapPanel();transport.Children.Add(Field("적용 주소",_host));transport.Children.Add(Field("포트",_port));
             transport.Children.Add(BenchDialogs.Button("정의 읽기 / 다시 읽기",Icons.Refresh,ReadCatalog));top.Children.Add(transport);
             var filterBar=new DockPanel{Margin=new Thickness(0,4,0,4)};
-            var all=BenchDialogs.Button("보이는 지원 항목 전체 선택",null,()=>{_rows.SelectedItems.Clear();foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(r=>r.CanImport).Take(5000))_rows.SelectedItems.Add(row);});
+            var all=BenchDialogs.Button("실행 가능 항목만 선택",null,()=>{_rows.SelectedItems.Clear();foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(r=>r.CanImport).Take(5000))_rows.SelectedItems.Add(row);});
+            CopyCatalogButton=BenchDialogs.Button("전체 카탈로그 복사",Icons.Copy,CopyCatalog);
+            DockPanel.SetDock(CopyCatalogButton,Dock.Right);filterBar.Children.Add(CopyCatalogButton);
             DockPanel.SetDock(all,Dock.Right);filterBar.Children.Add(all);filterBar.Children.Add(Field("태그 / 메시지 검색",_filter));top.Children.Add(filterBar);
             DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
             var bottom=new StackPanel();bottom.Children.Add(_status);bottom.Children.Add(_preview);
@@ -129,7 +134,21 @@ namespace NexaTestBench.Desktop
         private void BrowseDefinition()
         {
             if(Pick("원본 정의 선택",Plc?"MAP (*.xml)|*.xml":"SMD (*.smd;*.xml)|*.smd;*.xml",_definitionPath.Text) is string path)
-            {_definitionPath.Text=path;ClearCatalog();ReadCatalog();}
+            {ReadDefinitionFile(path);}
+        }
+        internal bool ReadDefinitionFile(string path)
+        {
+            _definitionPath.Text=path;ClearCatalog();ReadCatalog();
+            return _catalog is not null;
+        }
+        private void CopyCatalog()
+        {
+            if(_catalog is not { } catalog)return;
+            if(_definition is not { } source||!source.Current()){_status.Text="MAP/SMD 원본이 변경되었습니다. 다시 읽으세요.";return;}
+            var text=CsvText.Build(new[]{"이름","주소 / SxFy","타입 / 방향","세부 / 원본","실행 지원"},
+                catalog.Rows.Select(row=>new[]{row.Name,row.Address,row.Type,row.Detail,row.Support}));
+            try{WriteClipboard(text);_status.Text=$"원본 카탈로그 {catalog.Rows.Count}개 복사 완료 (참고 전용 항목 포함).";}
+            catch(System.Runtime.InteropServices.ExternalException){_status.Text="클립보드가 사용 중입니다. 다시 시도하세요.";}
         }
         private void BrowseIo()
         {if(Plc&&Pick("IOConfig 선택","IOConfig (*.json)|*.json",_ioPath.Text) is string path){_ioPath.Text=path;ClearCatalog();ReadCatalog();}}
@@ -207,7 +226,7 @@ namespace NexaTestBench.Desktop
                 _definition=Plc?NativeSourceSnapshot.Read(_definitionPath.Text,".xml"):NativeSourceSnapshot.Read(_definitionPath.Text,".smd",".xml");
                 if(Plc&&!string.IsNullOrWhiteSpace(_ioPath.Text))_io=NativeSourceSnapshot.Read(_ioPath.Text,".json");
                 _catalog=Plc?NativeSettingsCatalog.Plc(_definition.Content,_io?.Content,_settings?.Plc?.IoDriverName):NativeSettingsCatalog.Secs(_definition.Content);
-                Filter();_status.Text=$"전체 {_catalog.Rows.Count}개 / 가져오기 가능 {_catalog.Rows.Count(r=>r.CanImport)}개. "+(_catalog.Warnings.Count>0?$"원본 경고 {_catalog.Warnings.Count}개 (일부 손상/중복은 제외). ":"")+"필요한 항목을 선택하세요.";
+                Filter();_status.Text=$"전체 {_catalog.Rows.Count}개 / 실행 가능 {_catalog.Rows.Count(r=>r.CanImport)}개 / 참고 전용 {_catalog.Rows.Count(r=>!r.CanImport)}개. "+(_catalog.Warnings.Count>0?$"원본 경고 {_catalog.Warnings.Count}개 (일부 손상/중복은 제외). ":"")+"필요한 항목을 선택하세요.";
                 if(_catalog.Warnings.Count>0)_status.ToolTip=string.Join("\n",_catalog.Warnings.Take(20));else _status.ToolTip=null;
             }
             catch(Exception ex) when(Expected(ex)){_catalog=null;_status.Text="정의 파일 읽기 실패: "+Safe(ex);}
@@ -238,8 +257,17 @@ namespace NexaTestBench.Desktop
                 if(!Fresh())throw new InvalidDataException("프로필/파일이 변경되었거나 연결 중입니다. 종료 후 다시 읽으세요.");
                 if(_link.SelectedItem is not LinkRow link)throw new InvalidDataException("대상 프로필 연결을 선택하세요.");
                 if(_applyTransport.IsChecked==true&&_settings is null)throw new InvalidDataException("유효한 원본 YAML 장치 설정을 선택하거나 연결 설정 포함을 해제하세요.");
-                var selected=_rows.SelectedItems.OfType<NativeCatalogRow>().ToArray();
+                var chosen=_rows.SelectedItems.OfType<NativeCatalogRow>().ToArray();
+                var references=Plc?chosen.Where(row=>!row.CanImport).ToArray():Array.Empty<NativeCatalogRow>();
+                var selected=Plc?chosen.Where(row=>row.CanImport).ToArray():chosen;
                 if(_catalog is null&&_definitionPath.Text.Length>0)throw new InvalidDataException("정의 파일을 정상적으로 읽어야 합니다.");
+                if(Plc&&selected.Length==0&&_applyTransport.IsChecked!=true)
+                {
+                    if(_catalog is null)throw new InvalidDataException("MAP 파일을 먼저 정상적으로 읽으세요.");
+                    _status.Text=$"참고 전용 MAP 조회: 실행 가능 비트 0개 / 선택된 참고 전용 {references.Length}개. 원본은 열렸습니다. 현재 프로필 실행 신호에는 추가할 수 없습니다. 전체 카탈로그 복사를 사용하세요.";
+                    return;
+                }
+
                 _draft=NativeSettingsDraft.Build(_source.Profile,_mode,new(link.Item.Setup.Link.Id,Plc,_relationship.SelectedIndex==0,_host.Text.Trim(),_port.Text.Trim(),_applyTransport.IsChecked==true?_settings:null,selected));
                 // Local provenance only, no absolute paths or confidential values in metadata.
                 _draft.Change(()=>
@@ -254,7 +282,15 @@ namespace NexaTestBench.Desktop
                 string applied="실제 연결: "+effective.Address+" / "+(effective.Role==LinkRole.Listen?"Passive / Listen":"Active / Dial")+
                     (Plc?"": " / "+effective.ValueOf(LinkOptionNames.SecsRole)+" / "+string.Join(", ",effective.Options.Where(o=>o.Name!=LinkOptionNames.SecsRole).Select(o=>o.Name+" "+o.Value)));
                 _preview.Text=applied+"\n"+$"새 프로필: {_source.Profile.Name} (MAP/SMD)\n시험 방식: {_mode.Name} / 연결: {link.Name}\n"+(_applyTransport.IsChecked==true?$"주소: {_host.Text}:{_port.Text} / {_relationship.Text}\n":"기존 기본 주소 유지\n")+$"선택 정의 {selected.Length}개. 기존 시나리오·원본 보존. 기존 로컬 주소 재정의는 복사하지 않습니다. 실제 연결/실행은 별도로 수행하세요.";
-                _status.Text="미리보기 검증 완료. 복사 저장을 선택하세요.";_save.IsEnabled=true;
+                if(Plc)
+                {
+                    string excluded=string.Join("\n",references.Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type} / {row.Support}"));
+                    _preview.Text+=$"\n실행 신호로 가져오기 {selected.Length}개 / 참고 전용 제외 {references.Length}개. 참고 항목은 원본 카탈로그에 유지되며 전체 복사할 수 있습니다.";
+                    if(excluded.Length>0)_preview.Text+="\n"+excluded+(references.Length>50?"\n(추가 참고 항목은 전체 카탈로그 복사)":string.Empty);
+                    _status.Text=$"미리보기 완료: 실행 신호 {selected.Length}개, 참고 전용 {references.Length}개는 실행에 추가하지 않습니다. 원본은 유지됩니다.";
+                }
+                else _status.Text="미리보기 검증 완료. 저장 위치를 선택하세요.";
+                _save.IsEnabled=true;
             }
             catch(Exception ex) when(Expected(ex)){_status.Text=Safe(ex);}
         }
@@ -272,11 +308,40 @@ namespace NexaTestBench.Desktop
             try
             {
                 var workspace=new ProfileEditWorkspace(null,_draft.Written,_model.ProfileFolder,Path.Combine(_model.DataFolder,"native-import-drafts"));
+                path=Path.GetFullPath(path);
+                if(workspace.IsBundled(path)||SimulatorWorkspace.LocalFolder(Path.GetDirectoryName(path)!) is not null)
+                { _status.Text="새 프로필은 설치 폴더, 네트워크 경로, 연결 경로에 저장할 수 없습니다.";return false; }
+                var validated=ProfileFile.Read(_draft.Written).Profile??throw new InvalidDataException("새 프로필 검증 실패");
+                PreserveNativeReferences(validated,path);
+                if(!Fresh())throw new InvalidDataException("원본이 변경되었습니다. 다시 읽고 미리보기 하세요.");
                 if(workspace.SaveNew(path) is string error){_status.Text=error;return false;}
                 SavedPath=workspace.SavedPath;
                 return true;
             }
             catch(Exception ex) when(Expected(ex)){_status.Text=Safe(ex);return false;}
+        }
+        // The source profile and native files stay untouched. Associate their local paths with
+        // the copy's new profile ID, so Save As to another folder is not broken by relative paths.
+        private void PreserveNativeReferences(Profile profile,string destination)
+        {
+            foreach(var mode in profile.Modes)
+            {
+                var originalMode=_source.Profile.Modes.Single(m=>m.Id==mode.Id);
+                var originalSetups=LinkSetup.For(_source.Profile,originalMode);
+                foreach(var setup in LinkSetup.For(profile,mode).Where(s=>s.Role!=LinkRole.None&&(s.Link.Kind is "mc3e" or "hsms")))
+                {
+                    var target=new NativeDefinitionWorkspace(_model.DataFolder,setup,destination);
+                    if(mode.Id==_mode.Id&&_link.SelectedItem is LinkRow selected&&setup.Link.Id==selected.Item.Setup.Link.Id&&_definition is { } chosen)
+                    {
+                        target.Select(chosen.Path);
+                        continue;
+                    }
+                    var original=originalSetups.Single(s=>s.Link.Id==setup.Link.Id);
+                    var prior=new NativeDefinitionWorkspace(_model.DataFolder,original,_source.Path);
+                    string effective=prior.EffectivePath;
+                    if(!StringComparer.OrdinalIgnoreCase.Equals(effective,prior.DefaultPath))target.Select(effective);
+                }
+            }
         }
         private static bool Expected(Exception ex)=>ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Xml.XmlException or NexaSimulator.Secs.SmdException or System.Text.Json.JsonException or OverflowException;
         private static string Safe(Exception ex)=>ex is InvalidDataException?ex.Message:"파일 형식, 경로 또는 설정을 확인하세요 ("+ex.GetType().Name+").";

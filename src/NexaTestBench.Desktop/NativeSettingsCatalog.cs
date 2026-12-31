@@ -37,9 +37,9 @@ namespace NexaTestBench.Desktop
         }
     }
 
-    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null)
+    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null)
     {
-        public string Support=>CanImport?"가져오기 가능":"참고만 (현재 프로필에서 미지원)";
+        public string Support=>CanImport?"가져오기 가능":"참고 전용: "+(ReferenceReason??"현재 실행 형식 미지원");
     }
     internal sealed record NativeCatalog(IReadOnlyList<NativeCatalogRow> Rows,IReadOnlyList<string> Warnings);
     internal static class NativeSettingsCatalog
@@ -67,14 +67,19 @@ namespace NexaTestBench.Desktop
                     long number=(long)block.HeadDevice+item.Offset;
                     string address=number<=0xFFFFFF?block.ItemAddress(item):"주소 범위 초과";
                     bool supported=block.IsBitDevice&&!item.IsWordBit&&item.Representation==ItemRepresentation.BIT&&item.Points==1&&item.Multiplier==1&&item.End<=block.Points&&number<=0xFFFFFF&&Bit.IsMatch(address);
+                    string? reason=supported?null:item.IsWordBit?"워드 비트: 실행 미지원":
+                        !block.IsBitDevice?(item.Representation==ItemRepresentation.A?"문자열(A): 실행 미지원":"워드("+item.RepresentationText+"): 실행 미지원"):
+                        item.Representation!=ItemRepresentation.BIT?"비트 이외의 표현 형식":
+                        item.Points!=1?"복수 비트: 실행 미지원":
+                        item.Multiplier!=1?"배율이 있는 비트: 실행 미지원":"주소 / 범위 확인 필요";
                     rows.Add(new(block.Name+"."+item.Name,address,item.RepresentationText,
-                        "Offset "+item.OffsetText+" / Points "+item.PointsText+(aliases.Length>0?" / IO: "+aliases:""),supported));
+                        "Offset "+item.OffsetText+" / Points "+item.PointsText+" / Multiplier "+item.Multiplier.ToString("G",CultureInfo.InvariantCulture)+(aliases.Length>0?" / IO: "+aliases:""),supported,ReferenceReason:reason));
                     if(rows.Count>50000)throw new InvalidDataException("MAP 항목 50,000개 제한을 초과했습니다.");
                 }
             }
             var duplicate=rows.Where(r=>r.CanImport).GroupBy(r=>r.Address,StringComparer.Ordinal).Where(g=>g.Count()>1).Select(g=>g.Key).ToHashSet(StringComparer.Ordinal);
             // Keep ambiguous aliases visible, never select both implicitly.
-            return new(rows.Select(r=>duplicate.Contains(r.Address)?r with{CanImport=false,Detail=r.Detail+" / 중복 주소"}:r).ToArray(),catalog.Warnings);
+            return new(rows.Select(r=>duplicate.Contains(r.Address)?r with{CanImport=false,ReferenceReason="중복 주소",Detail=r.Detail+" / 중복 주소"}:r).ToArray(),catalog.Warnings);
         }
         internal static NativeCatalog Secs(string smd)
         {

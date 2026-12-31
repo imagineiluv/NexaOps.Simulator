@@ -309,6 +309,78 @@ namespace NexaTestBench.Desktop.Tests
                 Assert.Equal(original!.ToJsonString(),imported!.ToJsonString());
             }
         });
+        [Fact]
+        public void Native_EQ01_MAP_mixed_selection_previews_valid_bit_signals_and_preserves_reference()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
+            var source=model.Profile!;
+            model.SelectedLink=model.Links.Single(r=>r.Item.Setup.Link.Id=="plc");
+            string file=Path.Combine(place.Folder,"demo.map.xml");
+            File.Copy(Path.Combine(AppContext.BaseDirectory,"profiles","EQ01_PLC_MAP.xml"),file);
+            byte[] original=File.ReadAllBytes(file);
+            var native=NexaEmulator.Tags.PlcMapReader.Load(file);
+            var plc=new SimulatorWorkspace(SimulatorKind.Plc,place.Runner);plc.Configure(new(place.Folder,place.PlcPath));
+            var secs=new SimulatorWorkspace(SimulatorKind.Secs,place.Runner);
+            var dialog=new NativeSettingsImportWindow(model,source,model.Mode!,plc,secs);
+            var rows=dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().ToArray();
+            Assert.Equal(native.Blocks.Sum(b=>b.Items.Count),rows.Length);
+            Assert.Contains(rows,r=>r.Address=="W1000.0"&&!r.CanImport);
+            Assert.Contains(rows,r=>r.Address=="D2001"&&!r.CanImport);
+            Assert.Contains(rows,r=>r.Address=="B1A0"&&r.CanImport);
+            foreach(var row in rows)dialog.CatalogGrid.SelectedItems.Add(row);
+            Click(dialog.PreviewButton);
+            Assert.True(dialog.SaveButton.IsEnabled,dialog.ImportStatus);
+            Assert.Contains("참고",dialog.ImportStatus);
+            Assert.Contains("D2001",dialog.PreviewText);
+            Assert.Contains("W1000.0",dialog.PreviewText);
+            string output=Path.Combine(place.Folder,"map-imported.json");
+            Assert.True(dialog.SaveTo(output),dialog.ImportStatus);
+            Assert.True(model.Open(output),model.Notice);
+            var profile=model.Profile!.Profile;
+            Assert.Equal(source.Profile.Signals.Count+rows.Count(r=>r.CanImport),profile.Signals.Count);
+            foreach(var row in rows.Where(r=>r.CanImport))Assert.Equal(row.Address,profile.Signals[row.Name]);
+            foreach(var row in rows.Where(r=>!r.CanImport))Assert.DoesNotContain(row.Name,profile.Signals.Keys);
+            Assert.Equal(file,model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc")).Ensure().Path);
+            Assert.Equal(Path.Combine(Path.GetDirectoryName(source.Path)!,"client-plc-tc-demo.smd"),model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="tc")).Ensure().Path);
+            Assert.Equal(original,File.ReadAllBytes(file));Assert.Equal(0,place.Runner.Calls);
+            dialog.Close();
+        });
+
+        [Fact]
+        public void Native_MAIN_MAP_word_only_is_readable_and_copyable_without_executable_signal_import()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place(false);var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
+            var source=model.Profile!;
+            model.SelectedLink=model.Links.Single(r=>r.Item.Setup.Link.Id=="plc");
+            var plc=new SimulatorWorkspace(SimulatorKind.Plc,place.Runner);var secs=new SimulatorWorkspace(SimulatorKind.Secs,place.Runner);
+            var copied=new List<string>();
+            var dialog=new NativeSettingsImportWindow(model,source,model.Mode!,plc,secs){WriteClipboard=copied.Add};
+            string file=Path.Combine(place.Folder,"MAIN_MAP.xml");
+            File.Copy(Path.Combine(AppContext.BaseDirectory,"profiles","MAIN_MAP.xml"),file);
+            byte[] original=File.ReadAllBytes(file);
+            Assert.True(dialog.ReadDefinitionFile(file),dialog.ImportStatus);
+            var rows=dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().ToArray();
+            Assert.Equal(NexaEmulator.Tags.PlcMapReader.Load(file).Blocks.Sum(b=>b.Items.Count),rows.Length);
+            Assert.All(rows,row=>Assert.False(row.CanImport));
+            var lot=Assert.Single(rows.Where(r=>r.Address=="D1023"));
+            Assert.Contains("A",lot.Type);Assert.Contains("10",lot.Detail);Assert.Contains("문자열",lot.Support);
+            Assert.Contains(rows,r=>r.Address=="D1000"&&r.Type=="I");
+            foreach(var row in rows)dialog.CatalogGrid.SelectedItems.Add(row);
+            Click(dialog.CopyCatalogButton);
+            Assert.Contains("D1023",Assert.Single(copied));Assert.Contains("D1000",copied[0]);
+            Click(dialog.PreviewButton);Assert.False(dialog.SaveButton.IsEnabled);Assert.Contains("참고 전용",dialog.ImportStatus);
+            Assert.Null(dialog.PreviewDraft);Assert.Same(source,model.Profile);
+            var workspace=model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc"));
+            workspace.Select(file);Assert.Equal(file,workspace.Ensure().Path);Assert.Equal(rows.Length,workspace.Ensure().Catalog.Rows.Count);
+            Assert.Same(source,model.Profile); // reference selection alone never rewrites or executes the profile
+            string invalid=Path.Combine(place.Folder,"invalid-map.xml");File.WriteAllText(invalid,"not XML");
+            Assert.False(dialog.ReadDefinitionFile(invalid));Click(dialog.PreviewButton);
+            Assert.False(dialog.SaveButton.IsEnabled);Assert.DoesNotContain("원본은 열렸습니다",dialog.ImportStatus);
+            Assert.Equal(original,File.ReadAllBytes(file));Assert.Equal(0,place.Runner.Calls);
+            dialog.Close();
+        });
         private sealed class Runner:ISimulatorProcessRunner
         {
             public int Calls {get;private set;}
