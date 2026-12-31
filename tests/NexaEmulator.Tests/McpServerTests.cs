@@ -34,7 +34,7 @@ namespace NexaEmulator.Tests
             File.WriteAllText(Path.Combine(dir,"subdbg.workflow"),
                 "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'var.set','properties':{'name':'mode','value':'old'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
             File.WriteAllText(Path.Combine(dir,"bad.workflow"),
-                "{'id':'bad','trigger':{'on':'manual'},'nodes':[{'id':'init','type':'var.set','properties':{'name':'mode','value':'sample'}},{'id':'badRange','type':'var.random','properties':{'name':'number','min':5,'max':1}}],'edges':['init -> badRange']}".Replace((char)39,'"'));
+                "{'id':'bad','trigger':{'on':'manual'},'nodes':[{'id':'init','type':'var.set','properties':{'name':'mode','value':'sample'}},{'id':'roll','type':'var.random','properties':{'name':'pick','min':1,'max':999999}},{'id':'badRange','type':'var.random','properties':{'name':'number','min':5,'max':1}}],'edges':['init -> roll','roll -> badRange']}".Replace((char)39,'"'));
             await using var mcp=new Harness(folder.Settings);
             string? session=null;
             int pause=0;
@@ -167,11 +167,18 @@ namespace NexaEmulator.Tests
             await Send("start","dbg/call",noDebug:true);
             await Wait("Succeeded");
             Assert.Equal(0,pause);
-            await Send("start",noDebug:true,workflow:"bad");
+            await Send("start",runTo:"bad/badRange",workflow:"bad");
+            await Wait("paused","badRange");
+            var failedSession=session;
+            Assert.False((await Edit("$mode","manual",pause)).IsError);
+            await Send("status");
+            Assert.False((await Edit("EQ_STATUS.ALARM_CODE","17",pause)).IsError);
+            await Send("status");
+            await Send("continue");
             await Wait("Faulted");
             var error=(await Send("status"))["firstError"]!;
             Assert.Equal("badRange",(string?)error["node"]);
-            Assert.Equal("sample",(string?)error["variables"]!["mode"]);
+            Assert.Equal("manual",(string?)error["variables"]!["mode"]);
             Assert.NotNull(error["tags"]!["EQ_STATUS.ALARM_CODE"]);
             Assert.Equal("bad/init",(string?)error["recent"]![0]);
             var source=Path.Combine(dir,"bad.workflow");
@@ -190,7 +197,21 @@ namespace NexaEmulator.Tests
                 Assert.Equal(reached,(bool)(await Send("status"))["verifiedNode"]!);
                 Assert.Equal(original,File.ReadAllText(source));
             }
+            check["replaySession"]=failedSession;
+            check["candidate"]=original;
+            await Retest("Faulted",false);
+            var repeat=await Send("status");
+            Assert.True((bool)repeat["matchedInputs"]!);
+            Assert.Equal(2,(int)repeat["appliedEdits"]!);
+            Assert.True(JsonNode.DeepEquals(error["variables"],repeat["firstError"]!["variables"]));
+            Assert.Equal("17",(string?)repeat["firstError"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            check["candidate"]=original.Replace("\"min\":5","\"min\":1");
             await Retest("Succeeded",true);
+            Assert.True((bool)(await Send("status"))["matchedInputs"]!);
+            check["candidate"]=original.Replace("\"min\":5","\"min\":1").Replace("roll","other");
+            await Retest("Succeeded",true);
+            Assert.False((bool)(await Send("status"))["matchedInputs"]!);
+            check.Remove("replaySession");
             check["verifyNode"]="bad/missing";
             await Retest("Succeeded",false);
             check["verifyNode"]="bad/badRange";

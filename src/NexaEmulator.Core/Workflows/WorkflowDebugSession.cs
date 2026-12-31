@@ -26,6 +26,42 @@ namespace NexaEmulator.Workflows
         private bool noDebug;
         private string? verifyNode;
         private bool verifiedNode;
+        internal sealed class Replay
+        {
+            internal string Session="", Root="", Device="", Fault="";
+            internal readonly int Seed=Guid.NewGuid().GetHashCode();
+            internal readonly List<(string Node,int Draws)> Path=new();
+            internal readonly Dictionary<int,List<(string Target,string Value)>> Writes=new();
+            internal bool Moved;
+            internal string[] Watches=Array.Empty<string>();
+        }
+        internal Replay Inputs { get; } = new Replay();
+        private Replay? replay;
+        private int draws, applied;
+        private bool diverged;
+
+        private void ReplayInputs(RunContext context,string key)
+        {
+            if (firstError==null) Inputs.Path.Add((key,draws));
+            if (replay==null || visits>replay.Path.Count || diverged) return;
+            if (replay.Path[visits-1]!=(key,draws)) { diverged=true; return; }
+            if (!replay.Writes.TryGetValue(visits,out var edits)) return;
+            foreach (var edit in edits)
+            {
+                if (edit.Target.StartsWith("$",StringComparison.Ordinal))
+                {
+                    var name=RunVariables.RequireName(edit.Target,"Replay");
+                    if (!context.Variables.ContainsKey(name)) { diverged=true; return; }
+                    context.Variables[name]=edit.Value;
+                }
+                else
+                {
+                    var parts=edit.Target.Split('.');
+                    device.WriteItem(parts[0],parts[1],edit.Value);
+                }
+                applied++;
+            }
+        }
 
         private void Move(JsonObject args)
         {
@@ -53,6 +89,7 @@ namespace NexaEmulator.Workflows
             segment.Nodes.AddRange(model.Nodes.Where(n=>reachable.Contains(n.Id)));
             var compiled=segment.Compile();
             paused.NextSegment=compiled.Workflow ?? throw new ArgumentException(string.Join(" / ",compiled.Errors));
+            Inputs.Moved=true;
         }
 
         private string Destination(JsonObject args)
@@ -112,6 +149,7 @@ namespace NexaEmulator.Workflows
                     variables[pair.Key]=pair.Value.Length>128 ? pair.Value.Substring(0,128) : pair.Value;
                 var stack=new Stack<string>();
                 for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Push(frame.WorkflowId);
+                Inputs.Fault=context.WorkflowId+"/"+node;
                 firstError=new JsonObject {
                     ["workflow"]=context.WorkflowId, ["node"]=node, ["run"]=context.RunId,
                     ["message"]=message.Length>1024 ? message.Substring(0,1024) : message,
@@ -133,8 +171,19 @@ namespace NexaEmulator.Workflows
             engine = new WorkflowEngine(device,folder) { DebugSession=this, MaxRunSteps=10000 };
         }
 
-        public void Start(string workflow,JsonObject args)
+        public void Start(string workflow,JsonObject args,Replay? source=null)
         {
+            Inputs.Session=session;
+            Inputs.Root=workflow;
+            Inputs.Device=device.Name;
+            if (args["replaySession"]!=null)
+            {
+                if (source==null || source.Session!=(string?)args["replaySession"] || source.Root!=workflow ||
+                    source.Device!=device.Name || source.Fault!=(string?)args["verifyNode"] || source.Fault.Length==0 ||
+                    args["candidate"]==null || source.Moved)
+                    throw new ArgumentException("Replay requires the original failing session without position changes.");
+                replay=source;
+            }
             string? name=(string?)args["filename"];
             if (name!=null && (!string.Equals(Path.GetFileName(name),name,StringComparison.Ordinal) ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || !name.EndsWith(".workflow",StringComparison.OrdinalIgnoreCase)))
@@ -154,6 +203,8 @@ namespace NexaEmulator.Workflows
                 throw new ArgumentException("Unexpected workflow source.");
             watches=((string?)args["watches"] ?? "").Split(new[]{(char)10,(char)13,','},StringSplitOptions.RemoveEmptyEntries)
                 .Select(w=>w.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (replay!=null) watches=replay.Watches;
+            Inputs.Watches=watches;
             if (watches.Length>16 || watches.Any(w=>w.Length>128 || w.Split('.').Length!=2))
                 throw new ArgumentException("Watch up to 16 Block.Item signals.");
             ReadWatches();
@@ -183,7 +234,19 @@ namespace NexaEmulator.Workflows
                 }
             }
             if ((bool?)args["stopOnEntry"]==false) action="continue";
-            task=Task.Run(()=>engine.RunAsync(entry,"MCP debug"));
+            task=Task.Run(async ()=>{
+                var random=new Random(replay?.Seed ?? Inputs.Seed);
+                var previous=WorkflowRandom.Override;
+                WorkflowRandom.Override=(min,max)=>{
+                    lock (gate)
+                    {
+                        draws++;
+                        return (int)(min+(long)Math.Floor(random.NextDouble()*((long)max-min+1)));
+                    }
+                };
+                try { return await engine.RunAsync(entry,"MCP debug").ConfigureAwait(false); }
+                finally { WorkflowRandom.Override=previous; }
+            });
         }
 
         private JsonObject ReadWatches()
@@ -241,6 +304,12 @@ namespace NexaEmulator.Workflows
                 device.WriteItem(tag[0],tag[1],value);
                 location!["tags"]=ReadWatches();
             }
+            if (firstError==null)
+            {
+                if (!Inputs.Writes.TryGetValue(visits,out var edits))
+                    Inputs.Writes[visits]=edits=new List<(string,string)>();
+                edits.Add((key,value));
+            }
             pauseId++;
         }
 
@@ -287,6 +356,7 @@ namespace NexaEmulator.Workflows
                             ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":key==destination?"runTo":action,
                             ["stack"]=new JsonArray(stack.Select(f=>(JsonNode)JsonValue.Create(f.WorkflowId)!).ToArray()) };
                         visits++;
+                        ReplayInputs(context,key);
                         child = context.Depth==0 ? null : children.GetValue(context,CreateChild);
                         if (child==null) rootVisits[node] = visits;
                         else child["visits"]![node] = visits;
@@ -352,6 +422,8 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
+                    ["replaySession"]=replay?.Session, ["appliedEdits"]=applied,
+                    ["matchedInputs"]=replay!=null && !diverged && visits>=replay.Path.Count,
                     ["verifyNode"]=verifyNode, ["verifiedNode"]=verifiedNode, ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
                     ["firstError"]=firstError?.DeepClone(), ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();

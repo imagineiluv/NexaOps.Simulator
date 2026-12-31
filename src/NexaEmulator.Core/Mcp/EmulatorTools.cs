@@ -211,6 +211,7 @@ namespace NexaEmulator.Mcp
                         P("watches","string","Comma-separated Block.Item signals (up to 16)."),P("filename","string","Root workflow file name."),P("revision","string","Root file SHA256."),
                         P("target","string","Displayed $variable or watched Block.Item."),P("value","string","New simulated value."),
                         P("runTo","string","One-shot workflow/node on start or runTo. Any pause consumes it."),
+                        P("replaySession","string","Repeat original debug inputs for candidate verification."),
                         P("candidate","string","In-memory root workflow for noDebug retest with filename and revision."),
                         P("verifyNode","string","Prior failing workflow/node required to complete."),
                         P("noDebug","boolean","Start without pauses or breakpoint handling."),
@@ -227,6 +228,7 @@ namespace NexaEmulator.Mcp
         public IReadOnlyList<McpTool> All { get; }
 
         private WorkflowDebugSession? debug;
+        private WorkflowDebugSession.Replay? replaySource;
 
         private async Task<McpToolResult> DebugAsync(JsonObject args,CancellationToken cancel)
         {
@@ -240,6 +242,8 @@ namespace NexaEmulator.Mcp
                     if (debug!=null)
                     {
                         if (!debug.Finished) throw new ArgumentException("Stop the current debug session first.");
+                        if (args["replaySession"]==null || debug.Inputs.Session==(string?)args["replaySession"])
+                            replaySource=debug.Inputs;
                         var old=debug;
                         debug=null;
                         await old.DisposeAsync().ConfigureAwait(false);
@@ -249,7 +253,7 @@ namespace NexaEmulator.Mcp
                     var folder=WorkflowFolder(settings,device);
                     var isolated=new PlcDevice(device.Name,System.Net.IPAddress.Loopback,0,Catalog(settings,device));
                     var next=new WorkflowDebugSession(isolated,folder);
-                    try { next.Start(Need(args,"workflow","main"),args); }
+                    try { next.Start(Need(args,"workflow","main"),args,replaySource); }
                     catch { await next.DisposeAsync().ConfigureAwait(false); throw; }
                     debug=next;
                 }
