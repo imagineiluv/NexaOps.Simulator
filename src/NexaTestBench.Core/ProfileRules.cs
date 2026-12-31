@@ -189,6 +189,7 @@ namespace NexaTestBench.Core
                 Step[] uses = profile.Scenarios.SelectMany(scenario => scenario.Steps).Where(step => step.Message == name).ToArray();
                 CheckBody();
                 CheckAnswer();
+                bool repeated = message.Body?.HasRepeats == true;
                 HashSet<string?> known = message.Kind switch
                 {
                     "frame" => new HashSet<string?>((message.Fields ?? Array.Empty<string>()).Concat(message.ReplyFields ?? Array.Empty<string>())),
@@ -196,6 +197,14 @@ namespace NexaTestBench.Core
                         Cells(item) is { Length: > 0 } row && row[0].ValueKind == JsonValueKind.String ? row[0].GetString() : null)),
                     _ => new HashSet<string?>(uses.Where(step => step.Json is not null).SelectMany(step => step.Json!.Value.EnumerateObject()).Select(item => item.Name)),
                 };
+                if (repeated)
+                {
+                    foreach (string field in (message.Vary ?? Array.Empty<string>()).Concat(message.Renew ?? Array.Empty<string>()).Concat(message.Key ?? Array.Empty<string>()))
+                        if (SecsShape.IsCountField(field)) problems.Say(where, $"SECS repeat count is structural metadata, not vary/renew/key: {field}.");
+                    foreach (string key in message.Key ?? Array.Empty<string>())
+                        if (uses.Any(step => !ExamplesOf(step, message).Any(example => example.Name == key)))
+                            problems.Say(where, $"SECS repeat key must be present in every use: {key}.");
+                }
                 if (uses.Length > 0 || message.Kind == "frame")
                     foreach (string vary in message.Vary ?? Array.Empty<string>())
                         if (!known.Contains(vary)) problems.Say(where, $"vary에 적은 이름이 메시지 내용에 없습니다({vary}).");
@@ -251,7 +260,7 @@ namespace NexaTestBench.Core
                         return;
                     }
 
-                    foreach (IGrouping<string, SecsShape> same in body.Values.GroupBy(value => value.Name!).Where(group => group.Count() > 1))
+                    if (!body.HasRepeats) foreach (IGrouping<string, SecsShape> same in body.Values.GroupBy(value => value.Name!).Where(group => group.Count() > 1))
                         problems.Say(where, $"body에 같은 이름이 두 번 있습니다({same.Key}).");
                 }
             }
@@ -420,6 +429,13 @@ namespace NexaTestBench.Core
                 }
 
                 if (body is null) return;
+                if (body.HasRepeats)
+                {
+                    var rows = items.Select(item => new Example(item[0].GetString()!, item.EnumerateArray().Skip(1).Select(MessageContent.Plain).ToArray())).ToArray();
+                    try { body.Expand(rows); }
+                    catch (InvalidOperationException error) { say($"{message} {key}: {error.Message}"); }
+                    return;
+                }
                 SecsShape[] values = body.Values.ToArray();
                 if (!values.Select(value => value.Name).SequenceEqual(items.Select(item => item[0].GetString())))
                 {

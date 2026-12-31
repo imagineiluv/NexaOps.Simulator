@@ -21,10 +21,22 @@ namespace NexaTestBench.Traces
         public static (List<TraceValue> Values, bool Known) Of(string body, SecsShape? shape)
         {
             if (body.Length == 0) return (new List<TraceValue>(), shape is null);
+            if (shape?.HasRepeats == true && body.Length > 1024 * 1024) return (new List<TraceValue>(), false);
             var values = new List<TraceValue>();
             if (SecsItem.Read(body, out _) is not SecsItem root) return (new List<TraceValue>(), false);
-            bool known = shape is not null && Matches(root, shape);
+            bool known = shape is not null && !shape.HasRepeats && Matches(root, shape);
             values.Add(new TraceValue(Shape, ShapeOf(root)));
+            if (shape?.HasRepeats == true)
+            {
+                if (shape.ObserveRepeatSml(body) is { } observed)
+                {
+                    values.AddRange(observed.Select(field => new TraceValue(field.Key, field.Value)));
+                    return (values, true);
+                }
+                // Keep unverified ordinal evidence only, never name fields from an unresolved shape.
+                Numbered(root, string.Empty, values);
+                return (values, false);
+            }
             if (known) Named(root, shape!, values);
             else Numbered(root, string.Empty, values);
             return (values, known);

@@ -85,6 +85,7 @@
     <Compile Include="LinkSetup.cs" />
     <Compile Include="MessageContent.cs" />
     <Compile Include="NativeSimulatorConfigInspector.cs" />
+    <Compile Include="NativeSecsRepeatShape.cs" />
     <Compile Include="NativeWorkflowImporter.cs" />
     <Compile Include="NativeWorkflowImporter.Plc.cs" />
     <Compile Include="NativeWorkflowImporter.Secs.cs" />
@@ -106,6 +107,7 @@
     <Compile Include="ScenarioPlan.Skip.cs" />
     <Compile Include="SecsOutline.cs" />
     <Compile Include="SecsShape.cs" />
+    <Compile Include="SecsShape.Repeat.cs" />
     <Compile Include="StepText.cs" />
     <Compile Include="TesterFolder.cs" />
     <Compile Include="TesterVersion.cs" />

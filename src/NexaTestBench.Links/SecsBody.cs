@@ -17,6 +17,7 @@ namespace NexaTestBench.Links
     {
         public static Item Build(SecsShape shape, Func<SecsShape, string> valueOf)
         {
+            if (shape.RepeatItem is not null) throw new InvalidOperationException("Expand explicit SECS repeat counts before sending.");
             if (shape.Items is not null) return Item.L(shape.Items.Select(item => Build(item, valueOf)));
             string value = shape.ValueOf(valueOf(shape)) ?? throw new InvalidOperationException($"{shape.Name}의 값이 {shape.Type} 형식에 맞지 않습니다({valueOf(shape)}).");
             // Keep TestBench's strict scalar validation and fixed ASCII padding. Native SML supports
@@ -26,15 +27,15 @@ namespace NexaTestBench.Links
         }
 
         /// <summary>구조대로 값을 꺼낸다. 목록의 모양이 다르면 null.</summary>
-        public static IReadOnlyList<(SecsShape Shape, Item Item)>? Read(SecsShape shape, Item? item)
+        public static IReadOnlyList<(SecsShape Shape, Item Item)>? Read(SecsShape shape, Item? item, bool strictRepeat = false)
         {
-            if (item is null) return null;
-            if (shape.Items is null) return item.Format == SecsFormat.List ? null : new (SecsShape Shape, Item Item)[] { (shape, item) };
+            if (item is null || shape.RepeatItem is not null) return null;
+            if (shape.Items is null) return item.Format == SecsFormat.List || (strictRepeat && !shape.MatchesRepeatScalar(item)) ? null : new (SecsShape Shape, Item Item)[] { (shape, item) };
             if (item.Format != SecsFormat.List || item.Count != shape.Items.Count) return null;
             var values = new List<(SecsShape, Item)>();
             foreach ((SecsShape part, Item inner) in shape.Items.Zip(item.Items))
             {
-                if (Read(part, inner) is not { } read) return null;
+                if (Read(part, inner, strictRepeat) is not { } read) return null;
                 values.AddRange(read);
             }
 
@@ -45,6 +46,7 @@ namespace NexaTestBench.Links
         public static Item? Find(SecsShape shape, Item? item, string name)
         {
             if (item is null) return null;
+            if (shape.RepeatItem is not null) return null;
             if (shape.Items is null) return shape.Name == name && item.Format != SecsFormat.List ? item : null;
             return item.Format != SecsFormat.List ? null : shape.Items.Zip(item.Items).Select(pair => Find(pair.First, pair.Second, name)).FirstOrDefault(found => found is not null);
         }
@@ -92,6 +94,35 @@ namespace NexaTestBench.Links
 
         /// <summary>목록의 모양과 형식을 한 줄로 적는다. 예: [A, U1, [B]]</summary>
         public static string Outline(SecsShape shape) => shape.Items is null ? shape.Type! : $"[{string.Join(", ", shape.Items.Select(Outline))}]";
+
+        public static string RepeatOutline(SecsShape shape)
+        {
+            int remaining = 80;
+            return Visit(shape, 0);
+            string Visit(SecsShape node, int depth)
+            {
+                if (--remaining < 0 || depth > 16) return "…";
+                if (node.Items is null) return node.Type == "A" ? "A" : node.Type![0] == 'A' ? node.Type : node.Type + "[1]";
+                var parts = new List<string>();
+                foreach (SecsShape child in node.Items) { if (remaining <= 0) { parts.Add("…"); break; } parts.Add(Visit(child, depth + 1)); }
+                return "L[" + node.Items.Count + "](" + string.Join(", ", parts) + ")";
+            }
+        }
+
+        public static string RepeatOutline(Item? item)
+        {
+            int remaining = 80;
+            return item is null ? "본문 없음" : Visit(item, 0);
+            string Visit(Item node, int depth)
+            {
+                if (--remaining < 0 || depth > 16) return "…";
+                string type = TypeOf(node) + "[" + node.Count + "]";
+                if (node.Format != SecsFormat.List) return type;
+                var parts = new List<string>();
+                foreach (Item child in node.Items) { if (remaining <= 0) { parts.Add("…"); break; } parts.Add(Visit(child, depth + 1)); }
+                return type + "(" + string.Join(", ", parts) + ")";
+            }
+        }
 
         public static string Outline(Item? item) => item is null ? "본문 없음" : item.Format == SecsFormat.List ? $"[{string.Join(", ", item.Items.Select(Outline))}]" : TypeOf(item);
     }

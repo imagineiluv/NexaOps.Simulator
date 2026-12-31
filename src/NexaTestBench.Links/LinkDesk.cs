@@ -299,7 +299,9 @@ namespace NexaTestBench.Links
         {
             if (message is not HsmsMessage { NeedsAnswer: true, Message: SecsMessage asked }) return null;
             if (profile.Messages.GetValueOrDefault($"S{asked.Stream}F{asked.Function + 1}") is not { Kind: "secs", Answer: { } answer } definition) return null;
-            return new HsmsMessage(asked.CreateReply(definition.Body is SecsShape body ? SecsBody.Build(body, value => answer.First(example => example.Name == value.Name).Value) : null));
+            SecsExpansion? expanded = definition.Body?.Expand(answer);
+            return new HsmsMessage(asked.CreateReply(expanded is not null ? SecsBody.Build(expanded.Body,
+                value => expanded.WireExamples.First(example => example.Name == value.Name).Value) : null));
         }
 
         private async Task AnswerAsync(LinkItem item, IMessageLink link, HsmsMessage answer)

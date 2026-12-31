@@ -20,6 +20,9 @@ namespace NexaTestBench.Core
 
         private SecsShape(IReadOnlyList<SecsShape> items) => Items = items;
 
+        private SecsShape(string repeatName, int minimum, int maximum, SecsShape template) =>
+            (RepeatName, MinimumRepeat, MaximumRepeat, RepeatItem) = (repeatName, minimum, maximum, template);
+
         public string? Name { get; }
 
         /// <summary>A, A28, B, BOOLEAN, U1, I4, F8처럼 적는 형식. 목록이면 null.</summary>
@@ -27,8 +30,14 @@ namespace NexaTestBench.Core
 
         public IReadOnlyList<SecsShape>? Items { get; }
 
+        public string? RepeatName { get; }
+        public int MinimumRepeat { get; }
+        public int MaximumRepeat { get; }
+        public SecsShape? RepeatItem { get; }
+        public bool HasRepeats => RepeatItem is not null || Items?.Any(item => item.HasRepeats) == true;
+
         /// <summary>앞에서부터 적은 값.</summary>
-        public IEnumerable<SecsShape> Values => Items is null ? new[] { this } : Items.SelectMany(item => item.Values);
+        public IEnumerable<SecsShape> Values => HasRepeats ? throw new InvalidOperationException("Expand repeat counts before reading wire fields.") : Items is null ? new[] { this } : Items.SelectMany(item => item.Values);
 
         /// <summary>A28처럼 정한 길이. 정하지 않았으면 null.</summary>
         public int? Length => Type is { Length: > 1 } type && type[0] == 'A' ? int.Parse(type.Substring(1), CultureInfo.InvariantCulture) : null;
@@ -36,11 +45,31 @@ namespace NexaTestBench.Core
         /// <summary>잘못 적었으면 null.</summary>
         internal static SecsShape? Read(JsonElement written)
         {
-            if (written.ValueKind == JsonValueKind.String)
-                return NamedType().Match(written.GetString()!) is { Success: true } match ? new(match.Groups[1].Value, match.Groups[2].Value) : null;
-            if (written.ValueKind != JsonValueKind.Array) return null;
-            SecsShape?[] items = written.EnumerateArray().Select(Read).ToArray();
-            return items.Contains(null) ? null : new(items.Select(item => item!).ToArray());
+            SecsShape? shape = Node(written);
+            if (shape?.HasRepeats == true && !shape.ValidRepeatTemplate()) return null;
+            return shape;
+
+            SecsShape? Node(JsonElement node)
+            {
+                if (node.ValueKind == JsonValueKind.String)
+                    return NamedType().Match(node.GetString()!) is { Success: true } match ? new(match.Groups[1].Value, match.Groups[2].Value) : null;
+                if (node.ValueKind == JsonValueKind.Object)
+                {
+                    string[] keys = node.EnumerateObject().Select(item => item.Name).ToArray();
+                    if (keys.Length != 4 || !new HashSet<string>(keys, StringComparer.Ordinal).SetEquals(new[] { "repeat", "min", "max", "item" }) ||
+                        !node.TryGetProperty("repeat", out JsonElement repeat) || repeat.ValueKind != JsonValueKind.String ||
+                        repeat.GetString() is not string name || !Identifier.IsMatch(name) ||
+                        !node.TryGetProperty("min", out JsonElement min) || min.ValueKind != JsonValueKind.Number || !min.TryGetInt32(out int minimum) ||
+                        !node.TryGetProperty("max", out JsonElement max) || max.ValueKind != JsonValueKind.Number || !max.TryGetInt32(out int maximum) ||
+                        minimum < 0 || maximum < 1 || minimum > maximum || maximum > RepeatLimit ||
+                        !node.TryGetProperty("item", out JsonElement template) || Node(template) is not SecsShape child)
+                        return null;
+                    return new SecsShape(name, minimum, maximum, child);
+                }
+                if (node.ValueKind != JsonValueKind.Array) return null;
+                SecsShape?[] items = node.EnumerateArray().Select(Node).ToArray();
+                return items.Contains(null) ? null : new(items.Select(item => item!).ToArray());
+            }
         }
 
         /// <summary>프로필에 적은 예시에서 실제로 보낼 값을 꺼낸다. 숫자 뒤에 괄호로 덧붙인 뜻은 뺀다. 형식에 맞지 않으면 null.</summary>
