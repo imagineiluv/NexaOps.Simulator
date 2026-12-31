@@ -138,6 +138,7 @@
     <Compile Include="HelpTests.cs" />
     <Compile Include="LinkTests.cs" />
     <Compile Include="MainScreenTests.cs" />
+    <Compile Include="NewProfileUxTests.cs" />
     <Compile Include="NativeCompatibilityUiTests.cs" />
     <Compile Include="NativeImportAdapterTests.cs" />
     <Compile Include="NativeImportFileReaderTests.cs" />
