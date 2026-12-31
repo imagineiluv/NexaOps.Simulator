@@ -420,7 +420,7 @@ namespace NexaTestBench.Desktop.Tests
             dialog.CatalogGrid.SelectedItems.Add(Assert.Single(dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().Where(r=>r.Name=="Status.Alias")));
             Click(dialog.AliasButton);
             var alias=Assert.IsType<NativeCatalogRow>(Assert.Single(dialog.CatalogGrid.SelectedItems.Cast<object>()));
-            Assert.True(alias.ReadOnlyAlias);
+            Assert.True(alias.ReadOnlyAlias,dialog.ImportStatus+" / "+alias.Support);
             Assert.Contains("readOnly",alias.PlcItemJson!);
             dialog.CatalogGrid.SelectedItems.Add(Assert.Single(dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().Where(r=>r.Name=="Status.Owner")));
             Click(dialog.PreviewButton);Assert.True(dialog.SaveButton.IsEnabled,dialog.ImportStatus);

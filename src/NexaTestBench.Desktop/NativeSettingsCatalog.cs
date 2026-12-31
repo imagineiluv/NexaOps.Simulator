@@ -37,7 +37,7 @@ namespace NexaTestBench.Desktop
         }
     }
 
-    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null,bool ReadOnlyAlias=false)
+    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null,bool ReadOnlyAlias=false,bool DuplicateAddress=false)
     {
         public string Support=>ReadOnlyAlias?"읽기 전용 별칭":CanImport?(PlcItemJson is not null?"PLC 데이터 / 값":"가져오기 가능"):"참고 전용: "+(ReferenceReason??"현재 실행 기능 미지원");
     }
@@ -99,7 +99,7 @@ namespace NexaTestBench.Desktop
             }
             var duplicate=rows.Where(r=>r.CanImport).GroupBy(r=>r.Address,StringComparer.Ordinal).Where(g=>g.Count()>1).Select(g=>g.Key).ToHashSet(StringComparer.Ordinal);
             // Keep ambiguous aliases visible, never select both implicitly.
-            return new(rows.Select(r=>duplicate.Contains(r.Address)?r with{CanImport=false,ReferenceReason="중복 주소",Detail=r.Detail+" / 중복 주소"}:r).ToArray(),catalog.Warnings);
+            return new(rows.Select(r=>r.CanImport&&duplicate.Contains(r.Address)?r with{CanImport=false,DuplicateAddress=true,ReferenceReason="중복 주소",Detail=r.Detail+" / 중복 주소"}:r).ToArray(),catalog.Warnings);
         }
         internal static NativeCatalog Secs(string smd)
         {

@@ -244,9 +244,10 @@ namespace NexaTestBench.Desktop
         }
         private void ToggleAliases()
         {
-            if(!Plc||_catalog is not { } catalog||!Fresh())return;
+            if(!Plc||_catalog is not { } catalog)return;
+            if(!Fresh()){Invalidate();_status.Text="Source revision changed. Reload before marking aliases.";return;}
             var chosen=_rows.SelectedItems.OfType<NativeCatalogRow>().ToArray();
-            if(chosen.Length==0||chosen.Any(row=>!row.CanImport||row.PlcItemJson is null))
+            if(chosen.Length==0||chosen.Any(row=>(!row.CanImport&&!row.DuplicateAddress)||row.PlcItemJson is null))
             { _status.Text="읽기 전용 별칭은 선택한 PLC 데이터 항목에만 설정할 수 있습니다."; return; }
             bool readOnly=!chosen.All(row=>row.ReadOnlyAlias);
             var replacements=new Dictionary<NativeCatalogRow,NativeCatalogRow>();
@@ -256,9 +257,21 @@ namespace NexaTestBench.Desktop
                 if(readOnly)definition["readOnly"]=true;else definition.Remove("readOnly");
                 replacements[row]=row with{ReadOnlyAlias=readOnly,PlcItemJson=definition.ToJsonString()};
             }
-            _catalog=catalog with{Rows=catalog.Rows.Select(row=>replacements.TryGetValue(row,out var next)?next:row).ToArray()};
+            var rows=catalog.Rows.Select(row=>replacements.TryGetValue(row,out var next)?next:row).ToArray();
+            // Keep ambiguous writable duplicates reference-only until the user
+            // explicitly assigns every other entry as a read-only alias.
+            var owners=rows.Where(row=>row.DuplicateAddress&&!row.ReadOnlyAlias).GroupBy(row=>row.Address)
+                .ToDictionary(group=>group.Key,group=>group.Count());
+            for(int i=0;i<rows.Length;i++)
+            {
+                var row=rows[i];if(!row.DuplicateAddress)continue;
+                bool allowed=row.ReadOnlyAlias||owners.TryGetValue(row.Address,out int count)&&count==1;
+                rows[i]=row with{CanImport=allowed,ReferenceReason=allowed?null:"중복 주소: 읽기 전용 별칭 설정 필요"};
+            }
+            var selectedKeys=chosen.Select(row=>(row.Name,row.Address)).ToHashSet();
+            _catalog=catalog with{Rows=rows};
             Filter();
-            foreach(var row in replacements.Values)_rows.SelectedItems.Add(row);
+            foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(row=>selectedKeys.Contains((row.Name,row.Address))))_rows.SelectedItems.Add(row);
             _status.Text=readOnly?"읽기 전용 별칭을 명시적으로 설정했습니다. 값 쓰기는 실행 전에 차단됩니다.":"선택한 별칭의 읽기 전용 설정을 해제했습니다. 주소 중복은 미리보기에서 검사합니다.";
         }
         private bool Fresh()
