@@ -42,7 +42,8 @@ namespace NexaTestBench.Links
 
         private const string Model = "TESTER", Revision = "0.1";
 
-        private volatile SecsConnection? _open;
+        private sealed record OpenSession(SecsConnection Connection, Guid Epoch);
+        private volatile OpenSession? _open;
         private bool _connected;
 
         public event Action<LinkMessage>? Received;
@@ -52,8 +53,14 @@ namespace NexaTestBench.Links
         public async Task SendAsync(LinkMessage message, CancellationToken cancellationToken)
         {
             if (message is not HsmsMessage hsms) throw new ArgumentException("이 연결로 보낼 수 없는 형식입니다.", nameof(message));
-            SecsConnection connection = _open ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
-            if (await connection.SendAsync(hsms.Message, cancellationToken).ConfigureAwait(false) is SecsMessage answer) Received?.Invoke(new HsmsMessage(answer));
+            OpenSession current = _open ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
+            if (hsms.SessionEpoch is Guid requested && requested != current.Epoch)
+                throw new InvalidOperationException("The HSMS primary belongs to a retired connection; the secondary was not sent.");
+            SecsMessage? answer = await current.Connection.SendAsync(hsms.Message, cancellationToken).ConfigureAwait(false);
+            if (!ReferenceEquals(_open, current))
+                throw new InvalidOperationException("The HSMS connection changed during the transaction; no automatic resend.");
+            if (answer is not null)
+                Received?.Invoke(new HsmsMessage(answer) { SessionEpoch = current.Epoch, OperationId = hsms.OperationId });
         }
 
         protected override async Task RunAsync(CancellationToken stop)
@@ -140,11 +147,12 @@ namespace NexaTestBench.Links
             PeerCame();
             Report(ConnectionState.Waiting,"HSMS Select 완료. S1F13/F14 통신 수립 중.");
             var established = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task reading = ReadAsync(connection, session, established, lost.Token);
+            Guid epoch = Guid.NewGuid();
+            Task reading = ReadAsync(connection, session, epoch, established, lost.Token);
             try
             {
                 if (await EstablishAsync(connection, established.Task, lost.Token).ConfigureAwait(false) is string refused) return refused;
-                (_open, _connected) = (connection, true);
+                (_open, _connected) = (new OpenSession(connection, epoch), true);
                 Report(ConnectionState.Connected,"HSMS Selected / S1F13-F14 통신 수립 완료");
                 await reading.ConfigureAwait(false);
             }
@@ -185,7 +193,7 @@ namespace NexaTestBench.Links
             return $"{Korean.Josa(Peer, "이", "가")} 통신 수립 요청(S1F13)에 {answer?.ToSxFy() ?? "알 수 없는 메시지"}로 답했습니다. S1F14가 와야 합니다.";
         }
 
-        private async Task ReadAsync(SecsConnection connection, ushort session, TaskCompletionSource<bool> established, CancellationToken lost)
+        private async Task ReadAsync(SecsConnection connection, ushort session, Guid epoch, TaskCompletionSource<bool> established, CancellationToken lost)
         {
             await foreach (SecsMessage message in connection.ReceiveAsync(lost).ConfigureAwait(false))
             {
@@ -196,7 +204,7 @@ namespace NexaTestBench.Links
                     await connection.SendAsync(automatic, lost).ConfigureAwait(false);
                     if (message.Function == 13) established.TrySetResult(true);
                 }
-                else Received?.Invoke(new HsmsMessage(message));
+                else if (!lost.IsCancellationRequested) Received?.Invoke(new HsmsMessage(message) { SessionEpoch = epoch });
             }
         }
 

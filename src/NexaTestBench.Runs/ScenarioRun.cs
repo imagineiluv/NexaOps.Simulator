@@ -56,7 +56,7 @@ namespace NexaTestBench.Runs
         private readonly List<Edge> _edges = new();
         private readonly Dictionary<string, long> _reads = new(), _changes = new();
         private readonly Dictionary<LinkItem, long> _connected = new(), _lost = new();
-        private readonly Dictionary<LinkItem, string> _unanswered = new();
+
         private readonly HashSet<LinkItem> _met = new(), _opened = new();
         private readonly List<string> _on = new();
         private readonly Dictionary<int, long> _stamps = new();
@@ -405,9 +405,10 @@ namespace NexaTestBench.Runs
                     break;
                 case StatusHappened { Before: { State: ConnectionState.Connected } } left:
                     _lost[left.Item] = left.Stamp;
+                    SecsConnectionLeft(left.Item);
                     break;
                 case MessageCame came:
-                    _inbox.Add(new(came.Item, came.Stamp, came.Message));
+                    _inbox.Add(new(came.Item, came.Stamp, came.Message) { SecsUsable=RegisterSecsArrival(came.Item,came.Message) });
                     break;
                 case LevelsCame { Before: not null } came:
                     foreach ((string signal, bool on) in came.Now)
@@ -580,6 +581,7 @@ namespace NexaTestBench.Runs
             public LinkItem Item { get; }
             public long Stamp { get; }
             public LinkMessage Message { get; }
+            public bool SecsUsable { get; init; }=true;
             public bool Taken { get; set; }
         }
 

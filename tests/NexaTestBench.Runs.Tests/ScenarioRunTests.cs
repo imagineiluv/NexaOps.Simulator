@@ -23,7 +23,7 @@ namespace NexaTestBench.Runs.Tests
 
         private static Stage Equipment(string scenario) => new Stage(Indexer, "vendor", scenario).Connected(Ready).Start();
 
-        private static SecsMessage Completed(string work, string glass, string lot, ushort ceid = 81, bool ask = true) => new(6, 13, ask, 5,
+        private static SecsMessage Completed(string work, string glass, string lot, ushort ceid = 81, bool ask = true, uint systemBytes = 5) => new(6, 13, ask, systemBytes,
             Item.L(Item.U1(0), Item.U2(ceid), Item.L(Item.L(Item.U1(10), Item.L(Item.A(work), Item.A("GlassCompleted"), Item.A(glass), Item.A(lot))))));
 
         [Fact]
@@ -134,7 +134,7 @@ namespace NexaTestBench.Runs.Tests
                 Assert.Equal("FLD-0004|ACK", stage.Eqp.LastBody);
                 stage.Run.Answer(StepResult.Pass);
                 stage.Drain();
-                stage.Tc.Secs(Completed("FLD-0004", "GL-77", "LOT-7"));
+                stage.Tc.Secs(Completed("FLD-0004", "GL-77", "LOT-7", systemBytes: 6));
                 stage.Pass(1);
             }
 
@@ -651,7 +651,7 @@ namespace NexaTestBench.Runs.Tests
         {
             Stage stage = UntilReport(KeyedReport);
             // 하나는 구조가 같고, 하나는 다르다. 뒤의 것이 나중에 와도 답은 기다리던 보고에 한다.
-            stage.Tc.Secs(Completed("FLD-0001", "GL-01", "LOT-1", ceid: 82));
+            stage.Tc.Secs(Completed("FLD-0001", "GL-01", "LOT-1", ceid: 82, systemBytes: 6));
             stage.Tc.Secs(Completed("FLD-0009", "GL-77", "LOT-7"));
             stage.Tc.Secs(new(6, 13, true, 9, Item.L(Item.U1(0), Item.U2(90), Item.L())));
             stage.Pass(1);

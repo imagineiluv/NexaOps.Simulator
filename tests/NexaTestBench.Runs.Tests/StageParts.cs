@@ -79,6 +79,8 @@ namespace NexaTestBench.Runs.Tests
     internal sealed class StageLink : IMessageLink, ISignalLink
     {
         private readonly LinkSetup _setup;
+        private Guid? _epoch;
+        private readonly HashSet<Guid> _returnedOperations=new();
 
         public StageLink(LinkSetup setup)
         {
@@ -120,6 +122,7 @@ namespace NexaTestBench.Runs.Tests
 
         public void Report(ConnectionState state, string? reason = null)
         {
+            if(state==ConnectionState.Connected)_epoch??=Guid.NewGuid(); else _epoch=null;
             StatusChanged?.Invoke(new(state, reason));
             if (state == ConnectionState.Connected && _setup.Link.Signals) SignalsChanged?.Invoke(new Dictionary<string, bool>(_levels));
         }
@@ -142,7 +145,20 @@ namespace NexaTestBench.Runs.Tests
 
         public void Json(string text, string? topic = null) => Received?.Invoke(new JsonMessage(text, topic));
 
-        public void Secs(SecsMessage message) => Received?.Invoke(new HsmsMessage(message));
+        public Guid? TestEpoch => _epoch;
+        public void Inject(LinkMessage message)=>Received?.Invoke(message);
+
+        public void Secs(SecsMessage message)
+        {
+            Guid? operation=null;
+            if(!message.IsPrimary)
+            {
+                var request=Sent.OfType<HsmsMessage>().LastOrDefault(m=>m.NeedsAnswer&&m.OperationId is Guid id&&!_returnedOperations.Contains(id)&&m.Message.Stream==message.Stream&&(message.Function==0||m.Message.Function+1==message.Function));
+                operation=request?.OperationId;
+                if(operation is Guid returned)_returnedOperations.Add(returned);
+            }
+            Received?.Invoke(new HsmsMessage(message){SessionEpoch=_epoch,OperationId=operation});
+        }
 
         public async Task SendAsync(LinkMessage message, CancellationToken cancellationToken)
         {

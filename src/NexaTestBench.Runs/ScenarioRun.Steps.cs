@@ -20,32 +20,38 @@ namespace NexaTestBench.Runs
         private async Task<Outcome> HearMessageAsync(int index, Step step)
         {
             LinkItem item = ItemOf(step);
+            if (Plan.Profile.Messages[step.Message!].Kind == "secs") EnsureSecsCapacity();
+            SecsOperation? operation=ExpectedSecsOperation(index,step,item);
             Open(item);
             long? deadline = DeadlineOf(index);
             Arrival? found = null;
-            await WaitOrMissAsync(() => (found = Find()) is not null || _unanswered.ContainsKey(item) || IsLost(item) || CannotOpen(item), deadline);
+            await WaitOrMissAsync(() => (found = Find()) is not null || operation?.Error is not null || OperationLost(operation) || IsLost(item) || CannotOpen(item) || (Plan.Profile.Messages[step.Message!].Kind == "secs" && _secsCorrelationOverflow), deadline);
+            if (Plan.Profile.Messages[step.Message!].Kind == "secs") EnsureSecsCapacity();
+            if (OperationLost(operation)) throw new Halt("연결 끊김", "HSMS connection changed while its exact response was pending. No response confirmed or resent.");
             if (found is null)
             {
                 if (IsLost(item)) throw Broken(item);
                 string? others = Others();
-                Outcome missed = Missed(deadline, CannotOpen(item) ? $"접속하지 않았습니다.{WhyNot(item)}" : _unanswered.GetValueOrDefault(item) ?? $"{WithinOf(index)} 오지 않았습니다.{others}", WhenLate);
+                Outcome missed = Missed(deadline, CannotOpen(item) ? $"접속하지 않았습니다.{WhyNot(item)}" : operation?.Error ?? $"{WithinOf(index)} 오지 않았습니다.{others}", WhenLate);
                 // 구별할 값만 다른 메시지가 왔으면 무엇이 달랐는지 보인다.
-                return _inbox.LastOrDefault(arrival => !arrival.Taken && arrival.Item == item && _messages.IsSameKind(step, arrival.Message)) is Arrival near
+                return _inbox.LastOrDefault(arrival => !arrival.Taken && arrival.Item == item && EligibleSecsArrival(arrival,operation) && _messages.IsSameKind(step, arrival.Message)) is Arrival near
                     ? missed with { Checks = _messages.Compare(step, near.Message, mustAskAnswer: false), Content = _messages.ContentOf(step, near.Message) } : missed;
             }
 
             found.Taken = true;
+            if(operation is not null)operation.Consumed=true;
             SecsMessage? question = (found.Message as HsmsMessage)?.Message;
             bool mustAskAnswer = question?.IsPrimary == true && Plan.Visible.Any(later => later > index && IsAnswerTo(later, step));
             IReadOnlyList<ValueCheck> checks = _messages.Compare(step, found.Message, mustAskAnswer);
             Outcome outcome = new(StepResult.Pass, found.Stamp) { Checks = checks, Content = _messages.ContentOf(step, found.Message) };
             if (IsTooEarly(step, found.Stamp, item)) return OutOfOrder(outcome);
             _floor = (Math.Max(_floor.Stamp, found.Stamp), item, StepText.NameOf(step, Plan.Profile));
+            if (!checks.Any(check => check.State == ValueState.Different)) RecordAcceptedSecsPrimary(index,found);
             return checks.Any(check => check.State == ValueState.Different)
                 ? outcome with { Result = StepResult.Fail, Mark = "내용 다름", Why = "받은 내용이 기대한 값과 다릅니다." }
                 : outcome;
 
-            Arrival? Find(bool late = false) => _inbox.FirstOrDefault(arrival => !arrival.Taken && arrival.Item == item && (late || !(arrival.Stamp > deadline)) && _messages.IsExpected(step, arrival.Message));
+            Arrival? Find(bool late = false) => _inbox.FirstOrDefault(arrival => !arrival.Taken && arrival.Item == item && EligibleSecsArrival(arrival,operation) && (late || !(arrival.Stamp > deadline)) && _messages.IsExpected(step, arrival.Message));
 
             Outcome? WhenLate()
             {
@@ -246,6 +252,7 @@ namespace NexaTestBench.Runs
                 {
                     _desk.Disconnect(ItemOf(see.Closed));
                     _lost[ItemOf(see.Closed)] = stamp;
+                    SecsConnectionLeft(ItemOf(see.Closed));
                 }
 
                 if (see.Open is not null)
@@ -268,19 +275,28 @@ namespace NexaTestBench.Runs
             LinkItem item = ItemOf(step);
             await ReachAsync(item);
             SecsMessage? question = null;
+            HsmsMessage? acceptedQuestion=null;
             bool isSecs = Plan.Profile.Messages[step.Message!].Kind == "secs";
+            if(isSecs)EnsureSecsCapacity();
             if (isSecs && SecsName.Of(step.Message!).Function % 2 == 0)
             {
-                question = AnswerableBy(index, step, item) ?? throw new Halt("보내지 못함", $"답할 메시지를 받지 않아 {Korean.Josa(step.Message!, "을", "를")} 보내지 못했습니다. {NotCounted}");
+                acceptedQuestion = AcceptedQuestionFor(index, step, item) ?? throw new Halt("보내지 못함", $"답할 메시지를 받지 않아 {Korean.Josa(step.Message!, "을", "를")} 보내지 못했습니다. {NotCounted}");
+                question=acceptedQuestion.Message;
             }
 
             bool wantsAnswer = isSecs && question is null && Plan.Visible.Any(later => later > index && IsAnswerTo(later, step));
             LinkMessage message = _messages.Build(step, question, wantsAnswer);
             await MakeSureAsync(Korean.Josa(step.Message!, "을", "를"));
             long stamp = _time.GetTimestamp();
+            SecsOperation? operation=null;
+            if(message is HsmsMessage hsms)
+            {
+                if(wantsAnswer)_sentSecsOperations[index]=operation=BeginSecsOperation(item,stamp);
+                message=hsms with { SessionEpoch=acceptedQuestion?.SessionEpoch,OperationId=operation?.Id };
+            }
             Task sending = _desk.SendAsync(item, message, _over.Token);
             // 답을 요청한 SECS 메시지는 답이 올 때까지 끝나지 않는다. 답은 받은 메시지로도 오므로 여기서 기다리지 않는다.
-            if (wantsAnswer) _ = WatchAsync(sending, item);
+            if (operation is not null) _ = WatchAsync(sending, operation);
             else
             {
                 try
@@ -297,7 +313,7 @@ namespace NexaTestBench.Runs
             return new(StepResult.Done, stamp) { Content = _messages.ContentOf(step, message) };
         }
 
-        private async Task WatchAsync(Task sending, LinkItem item)
+        private async Task WatchAsync(Task sending, SecsOperation operation)
         {
             try
             {
@@ -308,22 +324,11 @@ namespace NexaTestBench.Runs
             }
             catch (Exception error)
             {
-                _unanswered[item] = error is NexaGEM.Abstractions.Exceptions.SecsTimeoutException ? "T3 시간 안에 답하지 않았습니다." : $"보낸 메시지에 답하지 않았습니다. {error.Message}";
+                operation.Error = error is NexaGEM.Abstractions.Exceptions.SecsTimeoutException ? "T3 시간 안에 답하지 않았습니다." : $"보낸 메시지에 답하지 않았습니다. {error.Message}";
                 Wake();
             }
         }
 
-        /// <summary>답할 메시지를 찾는다. 상대가 답을 못 받고 같은 메시지를 다시 보냈으면 마지막 것에 답한다.</summary>
-        private SecsMessage? AnswerableBy(int index, Step step, LinkItem item)
-        {
-            (byte stream, byte function) = SecsName.Of(step.Message!);
-            // 같은 번호의 다른 메시지에 답하지 않게, 앞에서 받기로 한 단계의 구별할 값도 본다.
-            Step? before = Plan.Visible.Where(other => other < index).Select(other => Plan.Scenario.Steps[other]).LastOrDefault(other => IsAnswerTo(step, other));
-            Arrival[] asked = _inbox.Where(arrival => arrival.Item == item && arrival.Message is HsmsMessage { NeedsAnswer: true, Message: var secs } && secs.Stream == stream && secs.Function == function - 1 &&
-                (before is null || _messages.IsExpected(before, arrival.Message))).ToArray();
-            foreach (Arrival arrival in asked) arrival.Taken = true;
-            return (asked.LastOrDefault()?.Message as HsmsMessage)?.Message;
-        }
 
         /// <summary>시나리오가 받기로 했거나 답하기로 한 메시지인지 본다. 일부러 답하지 않는 시나리오도 있어, 이런 메시지에는 저절로 답하지 않는다.</summary>
         private bool IsAwaited(LinkItem item, LinkMessage message) => Plan.Visible.Any(index =>
@@ -343,7 +348,9 @@ namespace NexaTestBench.Runs
         {
             if (step.Message is null || asked.Message is null || Plan.Profile.Messages[step.Message].Kind != "secs" || Plan.Profile.Messages[asked.Message].Kind != "secs") return false;
             (byte stream, byte function) = SecsName.Of(asked.Message);
-            return SecsName.Of(step.Message) == (stream, function + 1);
+            return step.Reply && !asked.Reply && SecsName.Of(step.Message) == (stream, function + 1) &&
+                step.From==asked.To && step.To==asked.From &&
+                ScenarioPlan.LinksOf(Plan.Profile,Plan.Mode,step).Any(link=>ScenarioPlan.LinksOf(Plan.Profile,Plan.Mode,asked).Contains(link));
         }
 
         private async Task<Outcome> PassTimeAsync(int index)

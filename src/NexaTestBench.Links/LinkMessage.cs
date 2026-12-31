@@ -38,6 +38,10 @@ namespace NexaTestBench.Links
     /// <summary>SECS-II 메시지. 받은 메시지에 답할 때는 <see cref="SecsMessage.CreateReply"/>로 만든 것을 보낸다.</summary>
     public sealed record HsmsMessage(SecsMessage Message) : LinkMessage
     {
+        /// <summary>Local identity of the actual TCP/GEM connection, never configured DeviceId or transmitted field.</summary>
+        public Guid? SessionEpoch { get; init; }
+        /// <summary>Request identity echoed only by the response of that native GEM SendAsync operation.</summary>
+        public Guid? OperationId { get; init; }
         public override string Summary => Message.Root is null ? Message.ToSxFy() : $"{Message.ToSxFy()} {Message.Root}";
         public override bool NeedsAnswer => Message.IsPrimary && Message.ReplyExpected;
     }

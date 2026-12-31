@@ -55,6 +55,8 @@ namespace NexaTestBench.Runs.Tests
             Assert.Equal(new[] { false, true }, lines.Where(line => line.GetProperty("kind").GetString() == "frame").Select(line => line.GetProperty("sent").GetBoolean()));
             JsonElement report = Assert.Single(lines, line => line.GetProperty("kind").GetString() == "secs");
             Assert.Contains(glass, report.GetProperty("body").GetString()!, StringComparison.Ordinal);
+            Assert.NotEqual(Guid.Empty,report.GetProperty("sessionEpoch").GetGuid());
+            Assert.False(report.TryGetProperty("operationId",out _)); // inbound primary has no local send operation
         }
 
         [Fact]
