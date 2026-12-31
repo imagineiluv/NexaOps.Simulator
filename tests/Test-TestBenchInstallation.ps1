@@ -6,7 +6,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('nexa-install-verification-'+[Guid]:
 [void][IO.Directory]::CreateDirectory($root)
 $folder=Join-Path $root 'package'
 [void][IO.Directory]::CreateDirectory((Join-Path $folder 'profiles'))
-$files=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
+$files=@('NexaTestBench.exe','NexaTestBench.Console.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
 foreach($file in $files){
     $path=Join-Path $folder $file
     [IO.File]::WriteAllText($path, $(if($file.EndsWith('.v1')){'NexaTestBench.Mcp.v1'}else{'synthetic test fixture'}))

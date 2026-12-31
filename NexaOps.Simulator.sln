@@ -28,9 +28,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Runs", "src\N
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Traces", "src\NexaTestBench.Traces\NexaTestBench.Traces.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F14}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Wpf", "src\NexaTestBench.Wpf\NexaTestBench.Wpf.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F15}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Desktop", "src\NexaTestBench.Desktop\NexaTestBench.Desktop.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F15}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Cli", "src\NexaTestBench.Cli\NexaTestBench.Cli.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F16}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Console", "src\NexaTestBench.Console\NexaTestBench.Console.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F16}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{5E94A3D8-07BC-4C1F-A2E6-3F8B6D1C7052}"
 EndProject
@@ -46,9 +46,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Runs.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Traces.Tests", "tests\NexaTestBench.Traces.Tests\NexaTestBench.Traces.Tests.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F24}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Wpf.Tests", "tests\NexaTestBench.Wpf.Tests\NexaTestBench.Wpf.Tests.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F25}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Desktop.Tests", "tests\NexaTestBench.Desktop.Tests\NexaTestBench.Desktop.Tests.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F25}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Cli.Tests", "tests\NexaTestBench.Cli.Tests\NexaTestBench.Cli.Tests.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F26}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexaTestBench.Console.Tests", "tests\NexaTestBench.Console.Tests\NexaTestBench.Console.Tests.csproj", "{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F26}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{E07D5B19-62F3-4A8C-9D41-C8A2F5B63E74}"
 	ProjectSection(SolutionItems) = preProject

@@ -37,7 +37,7 @@ foreach ($entry in $entries) {
     if ($relative -eq $marker -or $expected.ContainsKey($relative) -or [string]$entry.sha256 -notmatch '^[0-9a-fA-F]{64}$' -or ([string]$entry.bytes -notmatch '^\d+$') -or [long]$entry.bytes -lt 0) { throw 'Invalid or duplicate manifest entry.' }
     $expected.Add($relative,$entry)
 }
-$required=@('NexaTestBench.Wpf.exe','NexaTestBench.Cli.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
+$required=@('NexaTestBench.exe','NexaTestBench.Console.exe','NexaTestBench.Mcp.v1','README.md','profiles/client-plc-tc-demo.json','profiles/client-plc-tc-demo.md','profiles/client-plc-tc-extended-demo.json','profiles/client-plc-tc-extended-demo.md','OPERATIONS.md')
 foreach($name in $required){if(!$expected.ContainsKey($name)){throw "Required file not inventoried: $name"}}
 $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $stack=[Collections.Generic.Stack[string]]::new()
@@ -65,7 +65,7 @@ if($RunCliSmoke){
         @{File='profiles/client-plc-tc-extended-demo.json'; Cases=@(7..15)}
     )) {
         $info=[Diagnostics.ProcessStartInfo]::new()
-        $info.FileName=Join-Path $root 'NexaTestBench.Cli.exe'
+        $info.FileName=Join-Path $root 'NexaTestBench.Console.exe'
         $info.Arguments='"'+(Join-Path $root $fixture.File)+'" --list'
         $info.WorkingDirectory=$root
         $info.UseShellExecute=$false;$info.CreateNoWindow=$true

@@ -18,7 +18,7 @@ namespace NexaTestBench.Traces.Tests
         {
             using var output = new StringWriter();
             using var error = new StringWriter();
-            int code = new CompareCommand(output, error, "NexaTestBench.Cli") { Zone = TimeZoneInfo.Utc }.Run(args);
+            int code = new CompareCommand(output, error, "NexaTestBench.Console") { Zone = TimeZoneInfo.Utc }.Run(args);
             return (code, output.ToString(), error.ToString());
         }
 
@@ -118,7 +118,7 @@ namespace NexaTestBench.Traces.Tests
         private static (int Code, string Said) Run(params string[] args)
         {
             using var said = new StringWriter();
-            return (new ReplayCommand(said, said, "NexaTestBench.Cli") { Zone = TimeZoneInfo.Utc }.Run(args), said.ToString());
+            return (new ReplayCommand(said, said, "NexaTestBench.Console") { Zone = TimeZoneInfo.Utc }.Run(args), said.ToString());
         }
 
         [Fact]

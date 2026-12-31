@@ -1,0 +1,74 @@
+<UserControl x:Class="NexaTestBench.Desktop.LinkPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:NexaTestBench.Desktop"
+             xmlns:nexa="urn:nexaframework:design">
+  <UserControl.Resources>
+    <Style x:Key="WrapCell" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style x:Key="StateCell" TargetType="nexa:StatusBadgeWidget"><Setter Property="Margin" Value="6,0"/></Style>
+  </UserControl.Resources>
+  <Grid Margin="10">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*" MinHeight="120"/><RowDefinition Height="5"/><RowDefinition Height="3*" MinHeight="150"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <TextBlock Text="{Binding SelectedLink.Name}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="표에서 고른 연결"/>
+        <nexa:ButtonWidget x:Name="SimulatorButton" FillMode="Flat" Icon="{x:Static nexa:Icons.File}" Content="시뮬레이터" Margin="0" Click="OpenSimulator" Visibility="Collapsed"/>
+        <nexa:ButtonWidget x:Name="EditLinkButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Settings}" Content="설정" Margin="0" Click="Edit" IsEnabled="{Binding SelectedLink.CanEdit}" ToolTip="고른 연결의 주소와 옵션"/>
+        <nexa:ButtonWidget x:Name="ConnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Link}" Content="연결" Margin="0" Click="Connect" IsEnabled="{Binding SelectedLink.CanConnect}" ToolTip="고른 연결만 연결"/>
+        <nexa:ButtonWidget x:Name="DisconnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Unlink}" Content="끊기" Margin="0" Click="Disconnect" IsEnabled="{Binding SelectedLink.CanDisconnect}" ToolTip="고른 연결만 끊기"/>
+        <Border Width="1" Height="20" Margin="8,0,10,0" Background="{DynamicResource Nx.Border}"/>
+        <nexa:ButtonWidget x:Name="DisconnectAllButton" Icon="{x:Static local:BenchIcons.Unlink}" Content="모두 끊기" Margin="0,0,6,0" Click="DisconnectAll" IsEnabled="{Binding CanChangeSelection}"/>
+        <nexa:ButtonWidget x:Name="ConnectAllButton" Variant="Primary" Icon="{x:Static local:BenchIcons.Link}" Content="모두 연결" Margin="0" Click="ConnectAll" IsEnabled="{Binding CanChangeSelection}"/>
+      </StackPanel>
+      <TextBlock Text="연결 및 통신 상태" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+    </DockPanel>
+    <DataGrid x:Name="LinkTable" Grid.Row="1" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}" AutomationProperties.Name="연결 목록" EnableRowVirtualization="True" SelectionChanged="LinkChosen">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="연결" Binding="{Binding Name}" Width="130"/>
+        <nexa:TableStatusColumn Header="상태" Binding="{Binding State}" ToneBinding="{Binding Mark.Tone}" ElementStyle="{StaticResource StateCell}" Width="135"/>
+        <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="155"/>
+        <DataGridTextColumn Header="종류" Binding="{Binding Kind}" Width="150"/>
+        <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="155"/>
+        <DataGridTextColumn Header="역할" Binding="{Binding Role}" ElementStyle="{StaticResource WrapCell}" Width="5*" MinWidth="190"/>
+        <DataGridTextColumn Header="사유" Binding="{Binding Reason}" ElementStyle="{StaticResource WrapCell}" Width="2*" MinWidth="120"/>
+      </DataGrid.Columns>
+    </DataGrid>
+    <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Height="5"/>
+    <Grid Grid.Row="3">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,8">
+          <nexa:ButtonWidget DockPanel.Dock="Right" Icon="{x:Static nexa:Icons.Save}" Content="CSV" Margin="8,0,0,0" Click="SaveLog" AutomationProperties.Name="연결 기록을 CSV로 저장" ToolTip="보이는 연결 기록을 CSV로 저장"/>
+          <TextBlock DockPanel.Dock="Left" Text="연결 기록" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+          <TextBox x:Name="LogSearch" nexa:Appearance.Placeholder="연결 이름이나 내용" Text="{Binding LogFilter,UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" AutomationProperties.Name="기록 검색" />
+        </DockPanel>
+        <DataGrid ItemsSource="{Binding Log}" AutomationProperties.Name="연결 기록" EnableRowVirtualization="True">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="105"/>
+            <DataGridTextColumn Header="연결" Binding="{Binding Who}" Width="125"/>
+            <DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="*" MinWidth="300"/>
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="5"/>
+      <DockPanel Grid.Column="2" Margin="8,0,0,0">
+        <TextBlock DockPanel.Dock="Top" Text="PLC 현재 신호" FontWeight="Bold" Margin="0,13"/>
+        <DataGrid ItemsSource="{Binding Signals}" AutomationProperties.Name="PLC 현재 신호" EnableRowVirtualization="True">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="신호" Binding="{Binding Name}" Width="*" MinWidth="140"/>
+            <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="90"/>
+            <DataGridTemplateColumn Header="값" Width="120">
+              <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <!-- 읽지 않은 값은 경고도 OFF도 아니므로 바탕 없이 글만 흐리게 적는다. -->
+                <Border x:Name="SignalPill" ToolTip="{Binding Tip}" CornerRadius="4" Margin="4,2" Padding="8,2" HorizontalAlignment="Left">
+                  <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="Transparent"/><Style.Triggers><DataTrigger Binding="{Binding Value}" Value="ON"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessSoft}}"/></DataTrigger><DataTrigger Binding="{Binding Value}" Value="OFF"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.NeutralSoft}}"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Background" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerSoft}}"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                  <TextBlock Text="{Binding Text}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding Value}" Value="ON"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.SuccessText}}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Value}" Value="OFF"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger><DataTrigger Binding="{Binding Unsafe}" Value="True"><Setter Property="Foreground" Value="{DynamicResource {x:Static nexa:ThemeKeys.DangerText}}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                </Border>
+              </DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Grid>
+  </Grid>
+</UserControl>
