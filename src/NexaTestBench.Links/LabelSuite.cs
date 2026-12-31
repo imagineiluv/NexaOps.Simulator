@@ -50,14 +50,9 @@ public sealed class LabelSuite
         code = parsed.Code;
     }
 
-    public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
+    private LinkSetup[] TemporaryLinks()
     {
-        var test = Cases.Concat(ExtendedCases).SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown label case.");
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        var token = limit.Token;
-        token.ThrowIfCancellationRequested();
-        var setups = LinkSetup.For(profile,mode).ToArray();
+        var setups=LinkSetup.For(profile,mode).ToArray();
         var ports = new HashSet<int>();
         foreach (var setup in setups)
         {
@@ -70,6 +65,73 @@ public sealed class LabelSuite
             } while (!ports.Add(port));
             setup.Set(LinkSetup.PortField,port.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+
+        return setups;
+    }
+
+    public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value);
+
+    public async Task<object> RunLineAsync(string id,CancellationToken stop)
+    {
+        if (id is not ("line-reconnect" or "line-misread")) throw new ArgumentException("Unknown line case.");
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var token=limit.Token;
+        token.ThrowIfCancellationRequested();
+        await using var session=new LabelSession(TemporaryLinks(),trigger,null);
+        var events=new List<LineEvent>();
+        string run=Guid.NewGuid().ToString("N");
+        var replied=new HashSet<long>();
+        int good=0, rejected=0;
+        await session.StartAsync(token);
+        for (int i=1;i<=2;i++)
+        {
+            string job=run+"-"+i;
+            string product=i==1 ? code : code=="TB-SECOND" ? "TB-OTHER" : "TB-SECOND";
+            string command=zpl.Replace("^FD"+code+"^FS","^FD"+product+"^FS",StringComparison.Ordinal);
+            if (LabelStation.Parse(command).Code!=product) throw new InvalidDataException("Cannot map the barcode field.");
+            session.ReconnectAfterPrint=i==2 && id=="line-reconnect";
+            session.Misread=i==2 && id=="line-misread" ? code : null;
+            long? label=null;
+            string? response=null;
+            void Emit(string device,string state,string? value=null) =>
+                events.Add(new(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value));
+            void Observe(LabelResult result)
+            {
+                if (result.Label!=null)
+                {
+                    if (result.Label.Code!=product || (label!=null && label!=result.Label.Job))
+                        throw new InvalidDataException("Unexpected product or label identity.");
+                    label=result.Label.Job;
+                }
+                if (result.State=="판독 대기") Emit("printer",result.State,product);
+                else
+                {
+                    if (result.Raw.Length!=0) response=result.Raw.TrimEnd('\r','\n');
+                    Emit("reader",result.State,response);
+                }
+            }
+            Emit("plc-mock","request",product);
+            session.Updated+=Observe;
+            try { await session.RunAsync(command,false,token); }
+            finally { session.Updated-=Observe; }
+            token.ThrowIfCancellationRequested();
+            if (label==null || !replied.Add(label.Value) || session.Remaining!=0 || response==null)
+                throw new InvalidDataException("Duplicate or incomplete label response.");
+            bool match=response==product;
+            if (match) good++; else rejected++;
+            Emit("plc-mock",match?"OK":"NG",response);
+        }
+        return new { id,runId=run,good,rejected,pending=session.Remaining,events };
+    }
+    public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
+    {
+        var test = Cases.Concat(ExtendedCases).SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown label case.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = limit.Token;
+        token.ThrowIfCancellationRequested();
+        var setups = TemporaryLinks();
         string wrong = code == "BAD001" ? "BAD002" : "BAD001";
         await using var session = new LabelSession(setups,trigger,null)
         {

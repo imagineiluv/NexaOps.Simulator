@@ -16,7 +16,7 @@ public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, strin
     private readonly List<ILinkConnection> endpoints = [];
     private TcpClient? printer, reader;
     private readonly TaskCompletionSource disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    internal bool ReconnectAfterPrint { get; init; }
+    internal bool ReconnectAfterPrint { get; set; }
     private TaskCompletionSource<PrintedLabel>? printed;
     private volatile LabelEvent? reading;
     private TaskCompletionSource<LabelEvent>? sent;

@@ -294,6 +294,20 @@ public sealed class McpHostTests : IDisposable
         args["confirm"]=true;
         var runs = new HashSet<string>();
         Assert.Equal(3,plan["extendedCases"]!.AsArray().Count);
+        foreach (var id in new[]{"line-reconnect","line-misread","line-reconnect"})
+        {
+            args["caseId"]=id;
+            var line=await session.Call("tb_label_case",args);
+            Assert.True(runs.Add((string)line["runId"]!));
+            Assert.Equal(0,(int)line["pending"]!);
+            Assert.Equal(id=="line-reconnect"?2:1,(int)line["good"]!);
+            var events=line["events"]!.AsArray();
+            var replies=events.Where(e=>(string?)e!["state"] is "OK" or "NG").ToArray();
+            Assert.Equal(2,replies.Length);
+            foreach (var key in new[]{"job","product","label"})
+                Assert.NotEqual(replies[0]![key]!.ToString(),replies[1]![key]!.ToString());
+            Assert.Equal(id=="line-reconnect"?1:0,events.Count(e=>(string?)e!["state"]=="재접속"));
+        }
         foreach (var item in plan["cases"]!.AsArray().Concat(plan["extendedCases"]!.AsArray()))
         {
             args["caseId"]=item!["id"]!.DeepClone();
