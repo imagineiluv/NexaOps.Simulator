@@ -10,7 +10,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // The WinForms and WPF clients share settings, records and physical I/O.
+        // An installed older WinForms client shares settings, records and physical I/O.
         // Use the exact legacy mutex/event names so only one client can own them.
         using var single=new SingleInstance("NexaScenarioTester");
         if(!single.IsFirst)

@@ -4,7 +4,7 @@ NexaOps.Simulator 제품군의 통합 테스트벤치입니다. 기존 PLC/SECS 
 
 - `NexaTestBench.Wpf.exe`: 네이티브 WPF 테스트벤치.
 - `NexaTestBench.Cli.exe`: 시나리오, 결과, 로그 비교·리플레이 및 C# stdio MCP.
-- 기존 WinForms는 마이그레이션 검증 및 호환용으로 소스에 유지하며 선택 배포할 수 있습니다.
+- 예전 WinForms 창은 2026-12-31에 뺐습니다. 창은 WPF 하나입니다.
 
 ## Build and test
 
@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 .\src\NexaTestBench.Wpf\bin\Release\net10.0-windows\NexaTestBench.Wpf.exe
 ```
 
-`tools/Publish-TestBench.ps1`은 기존 Simulator dist와 충돌하지 않는 고유 로컬 ZIP을 생성하며 파일 SHA-256 목록과 MCP 호환성 마커를 검증합니다. WPF와 CLI를 기본으로 패키징하고, `-IncludeLegacyWinForms`로 호환 앱을 추가할 수 있습니다. 라이선스가 적용된 바이너리 재배포에는 별도 권한이 필요합니다.
+`tools/Publish-TestBench.ps1`은 기존 Simulator dist와 충돌하지 않는 고유 로컬 ZIP을 생성하며 파일 SHA-256 목록과 MCP 호환성 마커를 검증합니다. WPF와 CLI를 패키징합니다. 라이선스가 적용된 바이너리 재배포에는 별도 권한이 필요합니다.
 
 ## Repository layout
 
@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 | `NexaTestBench.Links` | `Core`, `SecsNative` |
 | `NexaTestBench.Runs` | `Core`, `Links` |
 | `NexaTestBench.Traces` | `Core`, `NexaOps.Logs.Core`, `NexaOps.Logs.Analysis` |
-| `NexaTestBench.Cli`, `NexaTestBench.Wpf`, `NexaTestBench.WinForms` | `Core`, `Links`, `Runs`, `Traces`. 셋은 서로 참조하지 않음 |
+| `NexaTestBench.Cli`, `NexaTestBench.Wpf` | `Core`, `Links`, `Runs`, `Traces`. 둘은 서로 참조하지 않음 |
 
 ## Framework workflow
 

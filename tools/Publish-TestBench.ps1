@@ -1,4 +1,3 @@
-param([switch]$IncludeLegacyWinForms)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $repo 'build/testbench'
@@ -19,7 +18,7 @@ $name="NexaTestBench-$version-$commit-$(Get-Date -Format yyyyMMddHHmmss)-$([Guid
 $folder=Join-Path $root $name; $zip=Join-Path $root "$name.zip"
 if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip)) { throw 'Package target already exists.' }
 New-Item -ItemType Directory -Path $folder | Out-Null
-$projects=@('Wpf','Cli'); if($IncludeLegacyWinForms){$projects+='WinForms'}
+$projects=@('Wpf','Cli')
 foreach ($project in $projects) {
     & $dotnet publish (Join-Path $repo "src/NexaTestBench.$project") -c Release -r win-x64 --self-contained true -o $folder -m:1 "-p:RestoreConfigFile=$(Join-Path $build 'nuget.config')" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -p:NuGetLockFilePath=obj\publish.lock.json "-p:InformationalVersion=$version+$commit"
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $project" }
