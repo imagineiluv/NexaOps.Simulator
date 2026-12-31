@@ -99,6 +99,58 @@ public sealed class McpHostTests : IDisposable
         Assert.Contains(broken,f=>(string?)f!["rule"]=="PLC.NO_EXIT");
         Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
     }
+    [Fact]
+    public async Task InterlocksRequireAllRoutesToPassAnExplicitGuardAndRetainTheCitation()
+    {
+        await using var session = new Session(_root,false);
+        await session.Initialize();
+        var graph = JsonNode.Parse("""
+            {"metadata":{"id":"demo"},"graph":{"nodes":[
+              {"id":"guard","typeId":"plc.check","properties":{"tag":"Gate","item":"Ready","op":"eq","value":"1"}},
+              {"id":"run","typeId":"plc.write","joinPolicy":"any","properties":{"tag":"Motor","value":"1"}}
+            ],"edges":[{"from":{"nodeId":"guard","portId":"true"},"to":{"nodeId":"run"}}]}}
+            """)!;
+        var spec = JsonNode.Parse("""
+            {"schema":"nexa-interlocks/1","workflow":"demo","rules":[{"id":"I1","signal":"Gate.Ready","value":"1","target":"run","source":"manual p.5"}]}
+            """)!;
+        JsonObject Args() => new() { ["json"]=graph.ToJsonString(),["interlocks"]=spec.ToJsonString() };
+        async Task<JsonArray> Inspect() => (await session.Call("tb_workflow_quality",Args()))["findings"]!.AsArray();
+        Assert.Empty(await Inspect());
+        var edges = graph["graph"]!["edges"]!.AsArray();
+        var nodes = graph["graph"]!["nodes"]!.AsArray();
+        nodes.Add(JsonNode.Parse("""{"id":"reset","typeId":"plc.write","properties":{"writes":"Gate.Ready = 0"}}"""));
+        edges[0]!["to"]!["nodeId"]="reset";
+        edges.Add(JsonNode.Parse("""{"from":{"nodeId":"reset","portId":"out"},"to":{"nodeId":"run"}}"""));
+        var reset = Assert.Single(await Inspect())!;
+        Assert.Contains("reset",(string?)reset["reason"]);
+        Assert.Equal(3,reset["nodes"]!.AsArray().Count);
+        nodes.RemoveAt(2);
+        edges.RemoveAt(1);
+        edges[0]!["to"]!["nodeId"]="run";
+        var bypass = edges[0]!.DeepClone();
+        bypass["from"]!["portId"]="false";
+        edges.Add(bypass);
+        var hit = Assert.Single(await Inspect())!;
+        Assert.Equal("PLC.INTERLOCK_PATH",(string?)hit["rule"]);
+        Assert.Contains("manual p.5",(string?)hit["reason"]);
+        Assert.Contains("guard.false",(string?)hit["reason"]);
+        Assert.Equal(2,hit["nodes"]!.AsArray().Count);
+        edges.RemoveAt(1);
+        var guard = graph["graph"]!["nodes"]![0]!;
+        guard["typeId"]="plc.wait";
+        edges[0]!["from"]!["portId"]="timeout";
+        Assert.Equal("PLC.INTERLOCK_PATH",(string?)Assert.Single(await Inspect())!["rule"]);
+        edges[0]!["from"]!["portId"]="matched";
+        Assert.DoesNotContain(await Inspect(),n=>(string?)n!["rule"]=="PLC.INTERLOCK_PATH");
+        guard["properties"]!["value"]="0";
+        spec["rules"]![0]!["source"]="";
+        var findings = await Inspect();
+        Assert.Contains(findings,n=>(string?)n!["rule"]=="PLC.INTERLOCK_SOURCE");
+        Assert.Contains(findings,n=>(string?)n!["rule"]=="PLC.INTERLOCK_PATH");
+        spec["workflow"]="other";
+        Assert.True((bool)(await session.RawCall("tb_workflow_quality",Args()))["isError"]!);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

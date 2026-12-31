@@ -7,7 +7,7 @@ namespace NexaTestBench.Cli;
 internal static class WorkflowQuality
 {
     internal sealed record Finding(string Rule,string Severity,string[] Nodes,string Reason);
-    public static object Check(string json,CancellationToken token)
+    public static object Check(string json,CancellationToken token,string? interlocks = null)
     {
         if (json.Length > 1024*1024) throw new ArgumentException("Workflow is too large.");
         var root = JsonNode.Parse(json)!.AsObject();
@@ -114,8 +114,81 @@ internal static class WorkflowQuality
                     Add("PLC.MUTUAL_WAIT","review",$"Each side may need the other's downstream write ({x}, {y}). Check external producers.",a,wy,b,wx);
             }
         }
-        return new { runner="plc", findings=findings.Take(200).ToArray(), truncated=findings.Count>200,
-            limits="Static canonical graph only. Dynamic tags, external producers, interlocks and subflows require review. Root nodes may execute independently.",
+        int interlockCount = 0;
+        string scope = "No interlock specification supplied.";
+        if (interlocks != null)
+        {
+            if (interlocks.Length>32768) throw new ArgumentException("Interlock specification exceeds 32 KiB.");
+            var spec = JsonNode.Parse(interlocks)!.AsObject();
+            if (Text(spec,"schema")!="nexa-interlocks/1" || spec.Count!=3 ||
+                Text(spec,"workflow").Length==0 || Text(spec,"workflow")!=Text(root["metadata"],"id") ||
+                spec["rules"] is not JsonArray rules || rules.Count is <1 or >64)
+                throw new ArgumentException("Expected nexa-interlocks/1, matching metadata.id and 1–64 rules.");
+            var ruleIds = new HashSet<string>();
+            var incoming = edges.ToLookup(e=>e.To);
+            interlockCount = rules.Count;
+            scope = $"{rules.Count} interlock requirements • explicit equality checks only. External state may change after a check.";
+            foreach (var rule in rules)
+            {
+                token.ThrowIfCancellationRequested();
+                string key = Text(rule,"id"), target = Text(rule,"target"), signal = Text(rule,"signal"),
+                    value = Text(rule,"value"), source = Text(rule,"source");
+                if (rule!.AsObject().Any(p=>p.Key is not ("id" or "target" or "signal" or "value" or "source")) ||
+                    !Regex.IsMatch(key,@"\A[\w.-]{1,64}\z") || !ruleIds.Add(key) ||
+                    !Regex.IsMatch(signal,@"\A[\w]{1,64}(?:\.[\w]{1,64})?\z") || value is not ("0" or "1") ||
+                    string.IsNullOrWhiteSpace(target) || target.Length>128 || source.Length>180 || source.Any(char.IsControl))
+                    throw new ArgumentException("Invalid or duplicate interlock rule. Expected id, target, signal, value and optional source.");
+                string evidence = $"{key} • {signal} = {value} • {source}";
+                if (string.IsNullOrWhiteSpace(source))
+                    Add("PLC.INTERLOCK_SOURCE","review",$"{key} • confirm the requirement source before relying on it.",target);
+                if (!reachable.Contains(target))
+                {
+                    Add("PLC.INTERLOCK_TARGET","warning",evidence+" • missing or unreachable target.",target);
+                    continue;
+                }
+                // Track both states at a merge. A previously checked path cannot mask a bypass.
+                var queue = new Queue<(string Node,bool Checked,string[] Path,string Reason)>();
+                var seen = new HashSet<(string,bool)>();
+                foreach (var start in starts) queue.Enqueue((start,false,[start],"no preceding check"));
+                while (queue.TryDequeue(out var state))
+                {
+                    string id = state.Node;
+                    if (!seen.Add((id,state.Checked))) continue;
+                    if (id==target && !state.Checked)
+                    {
+                        bool uncertain = state.Path.Any(n=>incoming[n].Count()>1 && Text(known[n],"joinPolicy")!="any");
+                        Add("PLC.INTERLOCK_PATH","review",evidence+" • "+state.Reason+
+                            (uncertain ? ". Confirm all-input join semantics." : ". Verify the guard before the target."),state.Path);
+                        break;
+                    }
+                    var node = known[id];
+                    string type = Text(node,"typeId");
+                    var props = node["properties"];
+                    string tag = Text(props,"tag"), item = Text(props,"item");
+                    string address = tag+(item.Length==0 ? "" : "."+item);
+                    bool same = string.Equals(signal,address,StringComparison.OrdinalIgnoreCase);
+                    bool invalidates = type is "plc.copy" or "flow.call" or "flow.repeat" ||
+                        (type=="plc.write" && (writers[id].Contains(signal) || writers[id].Contains(signal.Split('.')[0]) ||
+                         signal.StartsWith(tag+".",StringComparison.OrdinalIgnoreCase) || tag.Contains('{')));
+                    foreach (var edge in outgoing[id])
+                    {
+                        bool verified = state.Checked && !invalidates;
+                        string reason = invalidates ? $"possible change at {id} since last check" : state.Reason;
+                        if (same && type is "plc.check" or "plc.wait")
+                        {
+                            verified = Text(props,"op")=="eq" && props?["value"]?.ToString()==value &&
+                                (string.IsNullOrWhiteSpace(Text(props,"also")) || Text(props,"match")=="all") &&
+                                Text(props,"accept")!="written" && edge.Port==(type=="plc.check" ? "true" : "matched");
+                            reason = $"verify {id}.{edge.Port} and its condition";
+                        }
+                        if (!seen.Contains((edge.To,verified)))
+                            queue.Enqueue((edge.To,verified,[..state.Path,edge.To],reason));
+                    }
+                }
+            }
+        }
+        return new { runner="plc", interlockCount, findings=findings.Take(200).ToArray(), truncated=findings.Count>200,
+            limits=scope+" Static graph only. Review dynamic tags, external producers and subflows.",
             executed=false,saved=false };
     }
 }
