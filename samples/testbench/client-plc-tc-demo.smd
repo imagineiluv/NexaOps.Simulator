@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic loopback fixture only. Same message shapes as client-plc-tc-demo.json. -->
+<SECSMessage>
+  <S2F41_Command>
+    <Header><MessageName>S2F41_Command</MessageName><Stream>2</Stream><Function>41</Function><Direction>H-&gt;E</Direction><Wait>True</Wait><AutoReply>False</AutoReply><NoLogging>False</NoLogging></Header>
+    <DataItem><L ItemName="" Count="2" Fixed="True"><A ItemName="RCMD" Count="32" Fixed="False">START</A><L ItemName="" Count="0" Fixed="True"/></L></DataItem>
+  </S2F41_Command>
+  <S2F42_Ack>
+    <Header><MessageName>S2F42_Ack</MessageName><Stream>2</Stream><Function>42</Function><Direction>H&lt;-E</Direction><Wait>False</Wait><AutoReply>False</AutoReply><NoLogging>False</NoLogging></Header>
+    <DataItem><L ItemName="" Count="2" Fixed="True"><B ItemName="HCACK" Count="1" Fixed="True">0x00</B><L ItemName="" Count="0" Fixed="True"/></L></DataItem>
+  </S2F42_Ack>
+  <S6F11_Event>
+    <Header><MessageName>S6F11_Event</MessageName><Stream>6</Stream><Function>11</Function><Direction>H&lt;-E</Direction><Wait>True</Wait><AutoReply>False</AutoReply><NoLogging>False</NoLogging></Header>
+    <DataItem><L ItemName="" Count="3" Fixed="True"><U4 ItemName="DATAID" Count="1" Fixed="True">1</U4><U4 ItemName="CEID" Count="1" Fixed="True">100</U4><L ItemName="" Count="0" Fixed="True"/></L></DataItem>
+  </S6F11_Event>
+  <S6F12_Ack>
+    <Header><MessageName>S6F12_Ack</MessageName><Stream>6</Stream><Function>12</Function><Direction>H-&gt;E</Direction><Wait>False</Wait><AutoReply>False</AutoReply><NoLogging>False</NoLogging></Header>
+    <DataItem><B ItemName="ACKC6" Count="1" Fixed="True">0x00</B></DataItem>
+  </S6F12_Ack>
+</SECSMessage>

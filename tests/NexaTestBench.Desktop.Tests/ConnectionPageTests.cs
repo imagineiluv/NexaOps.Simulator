@@ -243,6 +243,72 @@ namespace NexaTestBench.Desktop.Tests
             Assert.Null(workspace.SavedPath);
         }
 
+        [Fact]
+        public void Native_default_definitions_are_created_once_and_explicit_invalid_selection_blocks()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-extended-demo");
+            foreach(var row in model.Links.Where(r=>r.Item.Setup.Role!=LinkRole.None&&r.Item.Setup.Link.Kind is "mc3e" or "hsms"))
+            {
+                var definition=new NativeDefinitionWorkspace(place.Folder,row.Item.Setup);
+                var first=definition.Ensure();
+                Assert.True(first.Generated);
+                Assert.NotEmpty(first.Catalog.Rows);
+                var original=File.ReadAllBytes(first.Path);
+                Assert.Equal(first.Path,definition.Ensure().Path);
+                var selected=Path.Combine(place.Folder,Guid.NewGuid()+Path.GetExtension(first.Path));
+                File.WriteAllBytes(selected,original);
+                definition.Select(selected);
+                Assert.False(definition.Ensure().Generated);
+                File.WriteAllText(selected,"invalid XML");
+                Assert.ThrowsAny<Exception>(()=>definition.Ensure());
+                Assert.Equal("invalid XML",File.ReadAllText(selected));
+                Assert.Equal(original,File.ReadAllBytes(first.Path));
+
+                definition.UseDefault();
+                Assert.Equal(first.Path,definition.Ensure().Path);
+                Assert.ThrowsAny<Exception>(()=>definition.Select(selected));
+                Assert.ThrowsAny<Exception>(()=>definition.Ensure());
+                definition.UseDefault();
+                File.WriteAllText(first.Path,"invalid default");
+                Assert.ThrowsAny<Exception>(()=>definition.Ensure());
+                Assert.Equal("invalid default",File.ReadAllText(first.Path));
+            }
+        });
+        [Fact]
+        public void Invalid_explicit_definition_blocks_connection_before_open()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-extended-demo");
+            var row=model.Links.First(r=>r.CanConnect&&r.Item.Setup.Link.Kind=="mc3e");
+            var workspace=new NativeDefinitionWorkspace(place.Folder,row.Item.Setup);
+            var valid=workspace.Ensure();
+            var file=Path.Combine(place.Folder,"selected.xml");
+            File.Copy(valid.Path,file);
+            workspace.Select(file);File.WriteAllText(file,"invalid");
+            model.Connect(row);
+            Assert.False(row.Item.Status.IsOpen);
+            Assert.Contains("MAP/SMD",model.Notice);
+            Assert.Equal("invalid",File.ReadAllText(file));
+        });
+        [Fact]
+        public void Shipped_native_demo_catalog_matches_profile_signals_and_secs_shapes()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
+            var profile=model.Profile!.Profile;
+            var plc=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.map.xml")),null,null);
+            var secs=NativeSettingsCatalog.Secs(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.smd")));
+            Assert.Equal(profile.Signals.Values.OrderBy(v=>v),plc.Rows.Where(r=>r.CanImport).Select(r=>r.Address).OrderBy(v=>v));
+            foreach(var entry in profile.Messages)
+            {
+                var row=Assert.Single(secs.Rows.Where(r=>r.Address==entry.Key));
+                Assert.True(row.CanImport,row.Name);
+                var original=System.Text.Json.Nodes.JsonNode.Parse(profile.Written)!["messages"]![entry.Key]!["body"];
+                var imported=System.Text.Json.Nodes.JsonNode.Parse(row.DefinitionJson!)!["body"];
+                Assert.Equal(original!.ToJsonString(),imported!.ToJsonString());
+            }
+        });
         private sealed class Runner:ISimulatorProcessRunner
         {
             public int Calls {get;private set;}

@@ -180,6 +180,20 @@ namespace NexaTestBench.Desktop
             RefreshStates();return true;
         }
 
+        internal NativeDefinitionWorkspace NativeDefinitions(LinkRow row)=>new(DataFolder,row.Item.Setup,Profile?.Path);
+        private bool PrepareNativeDefinitions(IEnumerable<LinkRow> rows)
+        {
+            try
+            {
+                foreach(var row in rows.Where(r=>r.Item.Setup.Link.Kind is "mc3e" or "hsms"))NativeDefinitions(row).Ensure();
+                return true;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Xml.XmlException or NexaSimulator.Secs.SmdException or OverflowException)
+            {
+                Notice="MAP/SMD: "+(error is InvalidDataException?error.Message:"Invalid native definition ("+error.GetType().Name+").");
+                return false;
+            }
+        }
         public void Connect(LinkRow row)
         {
             if (!Links.Contains(row) || !row.CanConnect || Profile is null || Mode is null) return;
@@ -189,6 +203,7 @@ namespace NexaTestBench.Desktop
             var away=ReplayGuard.AwayToConnect(Profile.Profile,Mode,new[] { row.Item.Setup }).ToArray();
             if (away.Length>0 && !Confirm("다른 PC 연결 확인",$"로그 재생 프로필의 대상: {string.Join(", ",away.Select(link=>link.Address))}\n실제 설비가 아닌 시험용 대상인지 확인하세요.")) return;
             if (!row.CanConnect || (_left.Count==0 && !CheckFreshProfile())) return;
+            if(_left.Count==0&&!PrepareNativeDefinitions(new[]{row}))return;
             _desk.Connect(row.Item);
         }
 
@@ -213,6 +228,7 @@ namespace NexaTestBench.Desktop
             var away=ReplayGuard.AwayToConnect(source.Profile,mode,candidates.Select(row=>row.Item.Setup)).ToArray();
             if(away.Length>0&&!Confirm("다른 PC 연결 확인","로그 재생 프로필의 대상: "+string.Join(", ",away.Select(row=>row.Address))+"\n실제 설비가 아닌 시험용 대상인지 확인하세요."))return;
             if(Profile!=source||Mode!=mode||candidates.Any(row=>!Links.Contains(row)||!row.CanConnect)||!Check()||(_left.Count==0&&!CheckFreshProfile()))return;
+            if(_left.Count==0&&!PrepareNativeDefinitions(candidates))return;
             foreach(var row in candidates)_desk.Connect(row.Item);
         }
 

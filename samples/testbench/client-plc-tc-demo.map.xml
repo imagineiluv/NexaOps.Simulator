@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic loopback fixture only; never a live equipment map. -->
+<PLCDriver>
+  <BlockMap>
+    <Block Name="Demo" DeviceCode="M" HeadDevice="100" Points="7">
+      <Item Name="StartRequest" Offset="0" Points="1" Representation="BIT"/>
+      <Item Name="Ready" Offset="1" Points="1" Representation="BIT"/>
+      <Item Name="Done" Offset="2" Points="1" Representation="BIT"/>
+      <Item Name="Fault" Offset="3" Points="1" Representation="BIT"/>
+      <Item Name="StopRequest" Offset="4" Points="1" Representation="BIT"/>
+      <Item Name="Stopped" Offset="5" Points="1" Representation="BIT"/>
+      <Item Name="ResetRequest" Offset="6" Points="1" Representation="BIT"/>
+    </Block>
+  </BlockMap>
+</PLCDriver>
