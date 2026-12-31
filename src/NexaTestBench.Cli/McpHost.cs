@@ -194,6 +194,7 @@ internal static class McpHost
             public int? Redirect { get; set; }
             public int Moves { get; set; }
             public int EventNumber { get; set; }
+            public object? Failure { get; set; }
             public Queue<object> History { get; } = new();
             public void Trace(string kind,int index,int? from = null,string? result = null)
             {
@@ -866,6 +867,17 @@ internal static class McpHost
                                     if (step != null)
                                     {
                                         run.Results[step.Index] = step.Mark == "SKIP" ? "SKIP" : step.Result.ToString();
+                                        if (step.Result == StepResult.Fail && step.Mark != "SKIP")
+                                        {
+                                            run.Failure = new
+                                            {
+                                                index = step.Index, elapsedSeconds = step.Used,
+                                                missed = step.Missed, slow = step.Slow,
+                                                checks = step.Checks.Take(64).Select(c => c.State.ToString()).ToArray(),
+                                                checkCount = step.Checks.Count,
+                                                watch = run.Watch?.Take(128).ToDictionary(p => p.Key,p => p.Value)
+                                            };
+                                        }
                                         if (run.Breakpoints != null) run.Trace("step",step.Index,result:run.Results[step.Index]);
                                     }
                                 }
@@ -1067,7 +1079,7 @@ internal static class McpHost
                 if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
                 return new { runId = run.Id, profileRevision = run.Revision,
-                    history = run.History.ToArray(), moves = run.Moves, cleanupComplete = run.Task?.IsCompleted == true,
+                    failure = run.State == "fail" ? run.Failure : null, history = run.History.ToArray(), moves = run.Moves, cleanupComplete = run.Task?.IsCompleted == true,
                     currentStepIndex = run.State == "running" ? run.Current : null,
                     writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
                     unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,
