@@ -193,8 +193,9 @@ namespace NexaTestBench.Desktop
             if (Busy || _closed) return;
             (_maker, Draft) = (null, null);
             _notice.Text = Allowed ? "" : "실제 설비에 보내는 시험 방식이라 로그 재생 불가. 다른 시험 방식을 선택하세요.";
-            _summary.Text = !Allowed ? "" : Log.Value.Places.Count == 0 ? "재생할 통신 로그 필요" :
-                Point is null ? "" : "시점을 선택한 뒤 시나리오 만들기";
+            _summary.Text = !Allowed || Point is null ? "" : "시점을 선택한 뒤 시나리오 만들기";
+            TableAppearance.SetEmptyText(Points, !Allowed ? "로그 재생 불가" :
+                Log.Value.Places.Count == 0 ? "로그를 넣으면 시작 시점 표시" : "시작 시점 없음");
             UpdateCommands();
         }
 

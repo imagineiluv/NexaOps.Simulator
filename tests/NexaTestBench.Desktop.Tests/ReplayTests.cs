@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
 using Xunit;
 
@@ -116,6 +117,23 @@ namespace NexaTestBench.Desktop.Tests
                 Assert.Contains("실제 설비", Get<string>(window, "NoticeText"));
             }
             finally { window.Close(); }
+        });
+
+        [Fact]
+        public void An_empty_table_says_what_to_do_next() => PreviewTests.OnSta(() =>
+        {
+            Profile profile = LoadProfile();
+            var window = Create(profile, profile.Modes.First(mode => mode.Caution is null));
+            string folder = Path.Combine(Path.GetTempPath(), "wpf-replay-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var points = Get<DataGrid>(window, "Points");
+                Assert.Equal("로그를 넣으면 시작 시점 표시", TableAppearance.GetEmptyText(points));
+                Pick(window, WriteLog(folder));
+                Assert.Equal("시작 시점 없음", TableAppearance.GetEmptyText(points));
+            }
+            finally { window.Close(); Directory.Delete(folder, true); }
         });
 
         private static Profile LoadProfile() => ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","indexer.json"))).Profile!;
