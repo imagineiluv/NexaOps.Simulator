@@ -441,6 +441,7 @@ namespace NexaEmulator.Workflows
             {
                 Run.Steps.Use();
                 var (port, message) = await ExecuteCoreAsync(context, cancellationToken).ConfigureAwait(false);
+                Run.DebugSession?.RecordOutput(Run, context.NodeId, port ?? "out");
                 Run.Emit(RunEventKind.NodeFinished, context.NodeId, port ?? "out", message + ShownNames(), Resolved);
                 return port is null
                     ? new WorkflowNodeResult(WorkflowNodeStatus.Succeeded)

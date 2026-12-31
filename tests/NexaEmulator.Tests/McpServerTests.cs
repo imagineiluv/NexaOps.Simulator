@@ -77,6 +77,10 @@ namespace NexaEmulator.Tests
             await Send("out");
             await Wait("paused","finish");
             Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
+            Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
+            Assert.Null((await Send("status"))["rootVisits"]!["first"]);
+            Assert.Equal(4,(int)(await Send("status"))["rootVisits"]!["finish"]!);
             Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
                 (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
             await Send("continue");
@@ -86,6 +90,10 @@ namespace NexaEmulator.Tests
             await Send("over");
             await Wait("paused","finish");
             Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
+            Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
+            Assert.Null((await Send("status"))["rootVisits"]!["first"]);
+            Assert.Equal(4,(int)(await Send("status"))["rootVisits"]!["finish"]!);
             Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
                 (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
             await Send("continue");
