@@ -39,6 +39,7 @@ namespace NexaTestBench.Desktop
             try
             {
                 path=Path.GetFullPath(path);
+                if(IsRepair)return "복구 프로필은 원본 보호를 위해 새 이름으로 저장하세요." ;
                 if(IsBundled(path))return "설치된 예제 프로필에는 저장할 수 없습니다. 다른 폴더에 복사해 저장하세요.";
                 if(HasReparse(path))return "바로가기 또는 재분석 지점으로 연결된 경로에는 저장할 수 없습니다.";
                 var problems=Draft.Check();
@@ -75,7 +76,7 @@ namespace NexaTestBench.Desktop
                 }
                 if(HasReparse(path))return "저장 경로가 변경되었습니다.";
                 File.Move(temp,path); // .NET Framework: fails if destination exists.
-                _sourceWritten=written;_sourcePath=SavedPath=path;Draft.MarkSaved();return null;
+                _sourceWritten=written;_sourcePath=SavedPath=path;Draft.MarkSaved();if(IsRepair)DiscardDraft();return null;
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
             finally

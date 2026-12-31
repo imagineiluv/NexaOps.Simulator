@@ -13,6 +13,80 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class EditorTests
     {
         [Fact]
+        public void Legacy_MAP_repair_requires_exact_explicit_values_and_preserves_original()
+        {
+            string root=TestBcl.TempFolder("legacy-map-repair-").FullName;
+            string map=Path.Combine(root,"native.xml");
+            File.WriteAllText(map,@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""10""><Item Name=""LOT"" Offset=""0"" Points=""10"" Representation=""A""/></Block></BlockMap></PLCDriver>");
+            var draft=ProfileDraft.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json")))!;
+            draft.Root["signals"]!["Data.LOT"]="D018608";
+            string original=draft.Written;string file=Path.Combine(root,"legacy.json");File.WriteAllText(file,original);
+            var workspace=new ProfileEditWorkspace(file,original,Path.Combine(AppContext.BaseDirectory,"profiles"),Path.Combine(root,"drafts"),repair:true);
+            Assert.Null(ProfileFile.Read(original).Profile);
+            var plan=LegacyMapRepair.Preview(workspace.Draft,map);
+            var row=Assert.Single(plan.Rows);Assert.Equal("D18608",row.NativeAddress);Assert.Equal("A×10",row.Representation);
+            Assert.Empty(row.Steps);Assert.True(row.CanMove);
+            Assert.NotNull(plan.Apply(workspace.Draft,false,new Dictionary<string,string>()));
+            Assert.Equal(original,workspace.Draft.Written);
+            var contents=File.ReadAllText(map);File.AppendAllText(map," ");
+            Assert.NotNull(plan.Apply(workspace.Draft,true,new Dictionary<string,string>()));
+            Assert.Equal(original,workspace.Draft.Written);
+            File.WriteAllText(map,contents);
+            plan=LegacyMapRepair.Preview(workspace.Draft,map);
+            Assert.Null(plan.Apply(workspace.Draft,true,new Dictionary<string,string>()));
+            var repaired=Assert.IsType<Profile>(ProfileFile.Read(workspace.Draft.Written).Profile);
+            Assert.Equal(18608,repaired.PlcItems["Data.LOT"].Start);
+            Assert.Equal(10,repaired.PlcItems["Data.LOT"].WordCount);
+            Assert.Equal(original,File.ReadAllText(file));
+            Assert.True(workspace.Draft.Undo());Assert.Equal(original,workspace.Draft.Written);
+        }
+        [Fact]
+        public void Legacy_MAP_repair_modal_preserves_direction_and_requires_real_value_for_referenced_word()=>PreviewTests.OnSta(()=>{
+            string root=TestBcl.TempFolder("legacy-map-step-").FullName;
+            var profile=ProfileDraft.Read(@"{""schema"":""nexa-scenario/0.1"",""id"":""legacy"",""name"":""Legacy"",
+                ""participants"":[{""id"":""hcm"",""name"":""HCM""},{""id"":""eq"",""name"":""PLC""}],
+                ""modes"":[{""id"":""read"",""name"":""Read"",""target"":[""eq""],""hide"":[],""caution"":false}],
+                ""links"":[{""id"":""plc"",""name"":""PLC"",""client"":""hcm"",""server"":""eq"",""kind"":""mc3e"",""address"":""127.0.0.1:9999"",""signals"":true}],
+                ""signals"":{""Status"":""D018608""},
+                ""scenarios"":[{""id"":""T"",""name"":""Read"",""steps"":[{""t"":0,""from"":""eq"",""to"":""hcm"",""sig"":""Status"",""on"":true,""text"":""Status"",""expect"":""Value"",""limit"":""5초""}]}]}")!;
+            string file=Path.Combine(root,"legacy.json"),map=Path.Combine(root,"native.xml");File.WriteAllText(file,profile.Written);
+            File.WriteAllText(map,@"<PLCDriver><BlockMap><Block Name=""StatusBlock"" DeviceCode=""D"" HeadDevice=""18608"" Points=""1""><Item Name=""Status"" Offset=""0"" Points=""1"" Representation=""I""/></Block></BlockMap></PLCDriver>");
+            var workspace=new ProfileEditWorkspace(file,profile.Written,Path.Combine(AppContext.BaseDirectory,"profiles"),Path.Combine(root,"drafts"),repair:true);
+            var editor=new ProfileEditorWindow(workspace);
+            var plan=LegacyMapRepair.Preview(workspace.Draft,map);
+            var row=Assert.Single(plan.Rows);Assert.True(row.CanConvertSteps);var step=Assert.Single(row.Steps);Assert.Equal("eq",step.From);Assert.Equal("hcm",step.To);
+            Assert.NotNull(plan.Apply(workspace.Draft,false,new Dictionary<string,string>()));Assert.Equal(profile.Written,workspace.Draft.Written);
+            Assert.NotNull(editor.ApplyMapRepair(plan,new Dictionary<string,string>(),false));Assert.False(editor.SaveAllowed);
+            Assert.NotNull(editor.ApplyMapRepair(plan,new Dictionary<string,string>{{step.Key,"65536"}},false));
+            Assert.Equal(profile.Written,workspace.Draft.Written);
+            Assert.Null(editor.ApplyMapRepair(plan,new Dictionary<string,string>{{step.Key,"42"}},false));Assert.True(editor.SaveAllowed);
+            var repaired=Assert.IsType<Profile>(ProfileFile.Read(workspace.Draft.Written).Profile);
+            var converted=Assert.Single(repaired.Scenarios.Single().Steps);
+            Assert.Equal("Status",converted.PlcItem);Assert.Equal("42",converted.PlcValue);Assert.Equal("eq",converted.From);Assert.Equal("hcm",converted.To);Assert.Null(converted.Signal);Assert.Null(converted.On);
+            Assert.NotNull(workspace.Save(file,()=>true));Assert.Equal(profile.Written,File.ReadAllText(file));
+            Assert.Null(workspace.SaveNew(Path.Combine(root,"repaired.json")));
+            editor.Close();
+        });
+
+        [Fact]
+        public void Legacy_MAP_repair_real_EQ01_and_ambiguous_or_complex_references_stay_explicit()
+        {
+            string root=TestBcl.TempFolder("legacy-map-real-").FullName;
+            string map=Path.Combine(root,"EQ01.xml");File.Copy(Path.Combine(AppContext.BaseDirectory,"profiles","EQ01_PLC_MAP.xml"),map);
+            var draft=ProfileDraft.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json")))!;
+            draft.Root["signals"]!["LOT_START_REQ.LOT_ID"]="D02001";
+            draft.Root["signals"]!["LoadRequest"]="W1000.1";
+            var plan=LegacyMapRepair.Preview(draft,map);
+            Assert.Contains(plan.Rows,r=>r.Name=="LOT_START_REQ.LOT_ID"&&r.NativeAddress=="D2001"&&r.CanMove);
+            var complex=plan.Rows.Single(r=>r.Name=="LoadRequest");Assert.True(complex.CanMove);Assert.False(complex.CanConvertSteps);Assert.NotEmpty(complex.OtherReferences);
+            Assert.Null(plan.Apply(draft,true,new Dictionary<string,string>(),declarationsOnly:true));
+            Assert.Null(ProfileFile.Read(draft.Written).Profile); // original wave and boolean step remain visible, still invalid
+            Assert.Equal("LoadRequest",(string?)draft.Root["scenarios"]![1]!["steps"]![0]!["sig"]);
+            Assert.True(draft.Undo());
+            draft.Root["signals"]!["Alias"]="D2001";
+            Assert.All(LegacyMapRepair.Preview(draft,map).Rows.Where(r=>r.OldAddress=="D02001"||r.OldAddress=="D2001"),r=>Assert.False(r.CanMove));
+        }
+        [Fact]
         public void Native_word_addresses_open_only_as_repair_draft_and_never_change_original()=>PreviewTests.OnSta(()=>
         {
             string root=TestBcl.TempFolder("repair-native-map-").FullName;
