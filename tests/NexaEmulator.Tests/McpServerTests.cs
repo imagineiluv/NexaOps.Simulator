@@ -76,12 +76,18 @@ namespace NexaEmulator.Tests
             Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="continue",["session"]=session,["pauseId"]=pause-1})).IsError);
             await Send("out");
             await Wait("paused","finish");
+            Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
+                (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
             await Send("continue");
             await Wait("Succeeded");
             await Send("start");
             await Wait("paused","call");
             await Send("over");
             await Wait("paused","finish");
+            Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
+                (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
             await Send("continue");
             await Wait("Succeeded");
             Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="start",["workflow"]="dbg",["confirm"]=true,

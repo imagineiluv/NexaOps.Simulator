@@ -23,6 +23,8 @@ namespace NexaEmulator.Workflows
         private string[] watches = Array.Empty<string>();
         private string action = "into";
         private int depth, pauseId;
+        private readonly Queue<string> recent = new Queue<string>();
+        private int visits;
         private JsonObject? location;
         private HashSet<string> points = new HashSet<string>(StringComparer.Ordinal);
         public CancellationToken Token => stop.Token;
@@ -112,6 +114,9 @@ namespace NexaEmulator.Workflows
                         location=new JsonObject { ["workflow"]=context.WorkflowId,["node"]=node,
                             ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":action,
                             ["stack"]=new JsonArray(stack.Select(f=>(JsonNode)JsonValue.Create(f.WorkflowId)!).ToArray()) };
+                        visits++;
+                        if (recent.Count == 64) recent.Dequeue();
+                        recent.Enqueue(context.WorkflowId + "/" + node);
                         if (!halt) return;
                         var variables=new JsonObject();
                         foreach (var pair in context.Variables.Take(64))
@@ -156,6 +161,8 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
+                    ["visits"]=visits,
+                    ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
                     ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
             }
         }
