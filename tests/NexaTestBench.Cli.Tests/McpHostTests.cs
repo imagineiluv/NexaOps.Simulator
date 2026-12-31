@@ -10,6 +10,48 @@ public sealed class McpHostTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("work-mcp-test-").FullName;
     public void Dispose() => Directory.Delete(_root, true);
 
+    [Fact]
+    public async Task SignalEvidenceMustAgreeWithMapBeforeOfflineDraftCompilation()
+    {
+        File.WriteAllText(Path.Combine(_root,"a.xml"),"""
+            <PLCDriver><BlockMap>
+            <Block Name="REQ" DeviceCode="M" HeadDevice="100" Points="1"><Item Name="START" Offset="0" Points="1" Representation="BIT"/></Block>
+            <Block Name="STATUS" DeviceCode="M" HeadDevice="200" Points="1"><Item Name="READY" Offset="0" Points="1" Representation="BIT"/></Block>
+            </BlockMap></PLCDriver>
+            """);
+        await using var session = new Session(_root,false);
+        await session.Initialize();
+        JsonObject Row(string signal,string address,string relation) => new() {
+            ["device"]="PLC1",["signal"]=signal,["address"]=address,["width"]="1",["type"]="BIT",["unit"]="bool",
+            ["protocol"]="mc3e",["role"]="listen",["port"]="5001",["relation"]=relation,["value"]="1",
+            ["source"]="signals.xlsx",["location"]="PLC!A2:K2",["raw"]=signal+" "+address };
+        var first = Row("REQ.START","M100","trigger");
+        var second = Row("STATUS.READY","M200","reply");
+        var rows = new JsonArray(first,second);
+        var doc = new JsonObject { ["schema"]="nexa-signals/1",["rows"]=rows };
+        JsonObject Args() => new() { ["json"]=doc.ToJsonString(),["map"]="a.xml" };
+        var report = await session.Call("tb_spec_preview",Args());
+        Assert.True((bool)report["workflowValid"]!,report.ToJsonString());
+        var profile = ProfileFile.Read((string)report["draft"]!).Profile!;
+        Assert.Equal(2,profile.Signals.Count);
+        Assert.Contains("STATUS.READY = 1",(string?)report["expectation"]);
+        var copy = first.DeepClone();
+        copy["source"]="manual.pdf";
+        copy["location"]="p.3";
+        rows.Add(copy);
+        Assert.Equal((string?)report["draft"],(string?)(await session.Call("tb_spec_preview",Args()))["draft"]);
+        copy["address"]="M101";
+        var conflict = await session.Call("tb_spec_preview",Args());
+        Assert.Null(conflict["draft"]);
+        Assert.Equal("[0,2]",conflict["issues"]![0]!["indices"]!.ToJsonString());
+        rows.RemoveAt(2);
+        foreach (var change in new[]{"M100","M201","M99999999"})
+        {
+            second["address"]=change;
+            Assert.Null((await session.Call("tb_spec_preview",Args()))["draft"]);
+        }
+        Assert.Single(Directory.GetFiles(_root));
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
