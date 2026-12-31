@@ -80,6 +80,7 @@ namespace NexaTestBench.Desktop
             })
                 Points.Columns.Add(new DataGridTextColumn { Header = label, Binding = new Binding(binding), Width = width });
 
+            TableMemory.Follow(this, Points, "ReplayPoints");
             var root = new DockPanel { Margin = new Thickness(14) };
             DockPanel.SetDock(Log, Dock.Top);
             root.Children.Add(Log);

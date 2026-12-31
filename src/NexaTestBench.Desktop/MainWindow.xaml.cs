@@ -28,6 +28,7 @@ namespace NexaTestBench.Desktop
         private readonly string _memoryPath;
         private readonly LayoutStore _tables;
         private readonly GridLayout[] _tableLayouts;
+        internal LayoutStore TableStore=>_tables;
         private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
         private readonly DispatcherTimer _profileClock = new() { Interval=TimeSpan.FromSeconds(2) };
         private double _speed = 1;
@@ -66,7 +67,8 @@ namespace NexaTestBench.Desktop
             _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
             Tabs.SelectedIndex=_memory.Tab==3?0:Bcl.Clamp(_memory.Tab,0,2);
             _tables=LayoutStore.Parse(_memory.Tables);
-            _tableLayouts=_connections.Links.Remember(_tables).Concat(ResultView.Remember(_tables)).ToArray();
+            _tableLayouts=_connections.Remember(_tables).Concat(ResultView.Remember(_tables))
+                .Concat(new[]{TableMemory.Keep(TrafficList,"RunLog",_tables,keepsSort:false),TableMemory.Keep(RunList,"RunSteps",_tables,keepsSort:false)}).ToArray();
             Tabs.SelectionChanged+=(_,_)=>ShowStop();
             Model.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(BenchViewModel.IsRunning))ShowStop();};
             ShowStop();

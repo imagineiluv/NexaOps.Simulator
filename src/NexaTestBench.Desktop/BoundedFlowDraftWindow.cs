@@ -129,6 +129,8 @@ namespace NexaTestBench.Desktop
             AddColumn(OccurrenceGrid, "회차", nameof(BoundedFlowOutputRow.Occurrence), 56);
             AddColumn(OccurrenceGrid, "초안 순서", nameof(BoundedFlowOutputRow.OutputNumber), 84);
             AddColumn(OccurrenceGrid, "상태", nameof(BoundedFlowOutputRow.State), 72);
+            TableMemory.Follow(this, SourceGrid, "FlowSource");
+            TableMemory.Follow(this, OccurrenceGrid, "FlowOutput");
             preview.Children.Add(OccurrenceGrid); right.Children.Add(preview);
             root.Children.Add(body); Content = root;
 

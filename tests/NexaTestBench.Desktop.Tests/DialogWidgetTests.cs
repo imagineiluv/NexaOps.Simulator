@@ -333,7 +333,7 @@ namespace NexaTestBench.Desktop.Tests
             window.Close();
         });
 
-        private static Window Create(string name,string folder)
+        internal static Window Create(string name,string folder)
         {
             string bundled=Path.Combine(AppContext.BaseDirectory,"profiles");
             var demo=ProfileFile.Open(Path.Combine(bundled,"client-plc-tc-demo.json")).Profile!;

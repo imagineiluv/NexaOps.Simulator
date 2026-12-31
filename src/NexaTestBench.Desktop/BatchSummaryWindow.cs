@@ -40,6 +40,7 @@ namespace NexaTestBench.Desktop
             Table.Columns.Add(new DataGridTextColumn{Header="시나리오",Binding=new Binding(nameof(BatchRow.Scenario)),ElementStyle=wrap,Width=new DataGridLength(3,DataGridLengthUnitType.Star),MinWidth=160});
             Table.Columns.Add(new TableStatusColumn{Header="결과",Binding=new Binding(nameof(BatchRow.Result)),ToneBinding=new Binding(nameof(BatchRow.Tone)),Width=125});
             Table.Columns.Add(new DataGridTextColumn{Header="참고",Binding=new Binding(nameof(BatchRow.Note)),ElementStyle=wrap,Width=new DataGridLength(3,DataGridLengthUnitType.Star),MinWidth=140});
+            TableMemory.Follow(this,Table,"BatchSummary");
             ButtonWidget copy=null!;
             copy=BenchDialogs.Button("글로 복사",Icons.Copy,()=>
             {

@@ -55,6 +55,7 @@ namespace NexaTestBench.Desktop
                 ("종류",nameof(Item.Kind),84d),("계획(초)",nameof(Item.PlannedTime),72d),("단계명",nameof(Item.Name),180d),("방향",nameof(Item.Direction),220d)};
             foreach(var col in cols)RowsGrid.Columns.Add(new DataGridTextColumn{Header=col.Item1,Width=col.Item3,
                 Binding=new Binding(col.Item2){StringFormat=col.Item2==nameof(Item.PlannedTime)?"0.###":null}});
+            TableMemory.Follow(this,RowsGrid,"Rehearsal",keepsSort:false);
             AutomationProperties.SetName(RowsGrid,"오프라인 계획 단계 및 중단점");
             RowsGrid.SelectionChanged+=(_,_)=>{if(!_refreshing)RenderDetail();};view.Children.Add(RowsGrid);
             var splitter=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Width=6};splitter.SetResourceReference(BackgroundProperty,"Border");Grid.SetColumn(splitter,1);view.Children.Add(splitter);
