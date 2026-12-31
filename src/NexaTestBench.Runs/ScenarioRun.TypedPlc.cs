@@ -33,7 +33,7 @@ namespace NexaTestBench.Runs
             LinkItem plc = ItemOf(step);
             string name = step.PlcItem!;
             PlcItemDefinition field = Plan.Profile.PlcItems[name];
-            string expected = field.Decode(field.Encode(step.PlcValue!));
+            string expected = field.CanonicalValue(step.PlcValue!);
             Open(plc);
             long? deadline = DeadlineOf(index);
             FieldArrival? found = null;
@@ -66,7 +66,7 @@ namespace NexaTestBench.Runs
             LinkItem plc = ItemOf(step);
             string name = step.PlcItem!;
             PlcItemDefinition field = Plan.Profile.PlcItems[name];
-            string expected = field.Decode(field.Encode(step.PlcValue!));
+            string expected = field.CanonicalValue(step.PlcValue!);
             await ReachAsync(plc);
             await MakeSureAsync(name);
             if (_stop) throw Stopped();

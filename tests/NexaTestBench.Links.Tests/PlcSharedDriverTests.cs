@@ -318,6 +318,122 @@ namespace NexaTestBench.Links.Tests
             Assert.Same(serve,await Task.WhenAny(serve,Task.Delay(3000)));
             await serve; Assert.Equal(1,writes);
         }
+        [Fact]
+        public async Task Native_bit_arrays_and_masks_read_write_and_alias_evidence_are_exact()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Array"":{""address"":""B1A0"",""representation"":""BIT"",""points"":3},""Alias"":{""address"":""B1A1"",""representation"":""BIT"",""points"":2,""readOnly"":true},""Cross"":{""address"":""W1000.F"",""representation"":""BIT"",""points"":3}}");
+            var parsed=ProfileFile.Read(json.ToJsonString());
+            Assert.True(parsed.Profile is not null,string.Join("\n",parsed.Problems));
+            Profile profile=parsed.Profile!;
+            int port=Lab.FreePort();
+            await using var observed=new Watched(Lab.Setup(profile,"wait","plc",port));
+            var server=Assert.IsType<PlcServerLink>(observed.Link);
+            var serverEvents=new System.Collections.Concurrent.ConcurrentQueue<(string,string)>();
+            server.FieldObserved+=(name,value)=>serverEvents.Enqueue((name,value));
+            server.SharedMemory.WriteWords(McDevice.W,0x1000,new ushort[]{0x1234,0x5678});
+            await using var dial=new Watched(Lab.Setup(profile,"dial","plc",port));
+            var client=Assert.IsType<PlcClientLink>(dial.Link);
+            var clientEvents=new System.Collections.Concurrent.ConcurrentQueue<(string,string)>();
+            client.FieldObserved+=(name,value)=>clientEvents.Enqueue((name,value));
+            await dial.Until(ConnectionState.Connected);
+            Assert.Equal("011",await client.WriteFieldAsync("Array","011",CancellationToken.None));
+            Assert.Equal("11",await client.ReadFieldAsync("Alias",CancellationToken.None));
+            Assert.Equal(new[]{false,true,true},server.SharedMemory.ReadBits(McDevice.B,0x1a0,3));
+            await Lab.UntilAsync(()=>serverEvents.Contains(("Array","011")) && serverEvents.Contains(("Alias","11")),"native typed bit observations");
+            await Task.Delay(300);
+            Assert.Empty(clientEvents);
+            Assert.Equal("101",await server.WriteFieldAsync("Cross","101",CancellationToken.None));
+            Assert.Equal(new ushort[]{0x9234,0x567a},server.SharedMemory.ReadWords(McDevice.W,0x1000,2));
+            Assert.Equal("101",await client.ReadFieldAsync("Cross",CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>client.WriteFieldAsync("Cross","000",CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>client.WriteFieldAsync("Alias","00",CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>server.WriteFieldAsync("Alias","00",CancellationToken.None));
+            Assert.Equal("011",await server.ReadFieldAsync("Array",CancellationToken.None));
+            Assert.Equal("100",await server.WriteFieldAsync("Array","100",CancellationToken.None));
+            await Lab.UntilAsync(()=>clientEvents.Contains(("Array","100")) && clientEvents.Contains(("Alias","00")),"native peer bit transition");
+            using TcpClient raw=await TcpLinkTests.DialAsync(port);
+            Assert.Equal((ushort)0xC061,Code(await Ask(raw,Request(0x1401,1,(byte)McDevice.B,0x1a0,3,0x21,0x10))));
+            Assert.Equal("100",await server.ReadFieldAsync("Array",CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task Typed_F_and_SB_banks_use_native_bits_without_changing_untyped_compatibility()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""FArray"":{""address"":""F100"",""representation"":""BIT"",""points"":3},""SBArray"":{""address"":""SB1A0"",""representation"":""BIT"",""points"":3}}");
+            var parsed=ProfileFile.Read(json.ToJsonString());
+            Assert.True(parsed.Profile is not null,string.Join("\n",parsed.Problems));
+            int port=Lab.FreePort();
+            await using var observed=new Watched(Lab.Setup(parsed.Profile!,"wait","plc",port));
+            var server=Assert.IsType<PlcServerLink>(observed.Link);
+            await using var dial=new Watched(Lab.Setup(parsed.Profile!,"dial","plc",port));
+            var client=Assert.IsType<PlcClientLink>(dial.Link);
+            await dial.Until(ConnectionState.Connected);
+            Assert.Equal("101",await client.WriteFieldAsync("FArray","101",CancellationToken.None));
+            Assert.Equal("011",await client.WriteFieldAsync("SBArray","011",CancellationToken.None));
+            Assert.Equal(new[]{true,false,true},server.SharedMemory.ReadBits(McDevice.F,100,3));
+            Assert.Equal(new[]{false,true,true},server.SharedMemory.ReadBits(McDevice.SB,0x1a0,3));
+        }
+
+        [Fact]
+        public void Polling_overlapping_aliases_never_mix_two_wire_snapshots()
+        {
+            var primary=new PlcItemDefinition("M100","BIT",PlcFrame.MaximumBits);
+            var alias=new PlcItemDefinition("M101","BIT",PlcFrame.MaximumBits,readOnly:true);
+            var ranges=PlcClientLink.BitBlocksOf(new[]{primary,alias}).ToArray();
+            Assert.Equal(2,ranges.Length);
+            Assert.Equal(PlcFrame.MaximumBits,ranges[0].Count);
+            Assert.Equal(PlcFrame.MaximumBits,ranges[1].Count);
+            bool[] first=Enumerable.Repeat(true,PlcFrame.MaximumBits).ToArray();
+            bool[] next=new bool[PlcFrame.MaximumBits];
+            var snapshots=new[]{(ranges[0].Start,Values:first),(ranges[1].Start,Values:next)};
+            Assert.Equal(first,PlcClientLink.WholeField(snapshots,primary,primary.Points));
+            Assert.Equal(next,PlcClientLink.WholeField(snapshots,alias,alias.Points));
+        }
+
+        [Fact]
+        public async Task Typed_bit_read_rejects_noncanonical_nibbles_without_positive_evidence()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Array"":{""address"":""B1A0"",""representation"":""BIT"",""points"":3}}");
+            Profile profile=Assert.IsType<Profile>(ProfileFile.Read(json.ToJsonString()).Profile);
+            using var listener=new TestListener(IPAddress.Loopback,0);
+            listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;
+            await using var observed=new Watched(Lab.Setup(profile,"dial","plc",port));
+            var client=Assert.IsType<PlcClientLink>(observed.Link);
+            var observations=new System.Collections.Concurrent.ConcurrentQueue<string>();
+            client.FieldObserved+=(name,value)=>observations.Enqueue(value);
+            using TcpClient raw=await listener.AcceptTcpClientAsync();
+            int corrupt=0;
+            Task serve=Task.Run(async()=>
+            {
+                var stream=raw.GetStream();
+                try
+                {
+                    while(true)
+                    {
+                        var head=new byte[9];await stream.ReadExactlyAsync(head);
+                        var body=new byte[head[7]|head[8]<<8];await stream.ReadExactlyAsync(body);
+                        byte[] request=head.Concat(body).ToArray();
+                        int count=request[19]|request[20]<<8;
+                        byte[] response=new byte[(count+1)/2];
+                        if(request[18]==(byte)McDevice.B && count==3)
+                        {
+                            response[0]=0x20;
+                            Interlocked.Increment(ref corrupt);
+                        }
+                        await stream.WriteAsync(PlcFrame.Answer(request,0,response));
+                    }
+                }
+                catch (Exception ex) when(ex is IOException || ex is SocketException || ex is ObjectDisposedException) {}
+            });
+            await Lab.UntilAsync(()=>Volatile.Read(ref corrupt)>0,"malformed typed bit read");
+            Assert.Same(serve,await Task.WhenAny(serve,Task.Delay(3000)));
+            await serve;
+            Assert.Empty(observations);
+        }
+
         private static byte[] Request(ushort cmd,ushort unit,byte device,int start,int count,params byte[] data)
             =>PlcFrame.Request(cmd,unit,new PlcAddress(device,start),count,data,TimeSpan.FromSeconds(4));
         private static ushort Code(byte[] response)=>(ushort)(response[9]|response[10]<<8);

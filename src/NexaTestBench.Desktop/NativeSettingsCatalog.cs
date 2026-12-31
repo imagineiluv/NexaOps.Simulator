@@ -37,9 +37,9 @@ namespace NexaTestBench.Desktop
         }
     }
 
-    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null)
+    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null,bool ReadOnlyAlias=false)
     {
-        public string Support=>CanImport?(PlcItemJson is not null?"PLC 데이터 / 값":"가져오기 가능"):"참고 전용: "+(ReferenceReason??"현재 실행 기능 미지원");
+        public string Support=>ReadOnlyAlias?"읽기 전용 별칭":CanImport?(PlcItemJson is not null?"PLC 데이터 / 값":"가져오기 가능"):"참고 전용: "+(ReferenceReason??"현재 실행 기능 미지원");
     }
     internal sealed record NativeCatalog(IReadOnlyList<NativeCatalogRow> Rows,IReadOnlyList<string> Warnings);
     internal static class NativeSettingsCatalog
@@ -78,9 +78,8 @@ namespace NexaTestBench.Desktop
                     if(!bit)
                     {
                         if(!inRange)reason="주소 / 블록 범위 확인 필요";
-                        else if(block.IsBitDevice)reason="단일 비트만 지원";
-                        else if(item.IsWordBit&&(item.Representation!=ItemRepresentation.BIT||item.Points!=1||item.Multiplier!=1))
-                            reason="다중 또는 비표준 워드 비트";
+                        else if((block.IsBitDevice||item.IsWordBit)&&(item.Representation!=ItemRepresentation.BIT||item.Multiplier!=1))
+                            reason="BIT representation and multiplier 1 required for a native bit field.";
                         else
                         {
                             var field=new PlcItemDefinition(address,item.Representation.ToString(),item.Points,item.Multiplier);
@@ -202,7 +201,7 @@ namespace NexaTestBench.Desktop
                                 if(!JsonNode.DeepEquals(existingItem,definition))throw new InvalidDataException("기존 PLC 데이터 정의 충돌: "+row.Name);
                                 continue;
                             }
-                            if(plcItems.Any(pair=>(string?)pair.Value?["address"]==row.Address))
+                            if((bool?)definition["readOnly"]!=true&&plcItems.Any(pair=>(string?)pair.Value?["address"]==row.Address&&(bool?)pair.Value?["readOnly"]!=true))
                                 throw new InvalidDataException("다른 PLC 데이터 항목과 주소 중복: "+row.Address);
                             plcItems[row.Name]=definition;
                         }

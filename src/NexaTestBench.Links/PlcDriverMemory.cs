@@ -22,9 +22,9 @@ namespace NexaTestBench.Links
         private readonly Dictionary<byte, McStationMemory> _compatibility = new();
         public McStationMemory Primary { get; } = new(McStationIdentity.Default, "TestBench");
 
-        public (McStationMemory Memory, McDevice Device) For(byte code)
+        public (McStationMemory Memory, McDevice Device) For(byte code, bool nativeBit = false)
         {
-            bool bit = PlcAddress.IsBit(code);
+            bool bit = nativeBit || PlcAddress.IsBit(code);
             if (McDeviceInfo.TryFromBinaryCode(code, out McDevice native) && McDeviceInfo.IsBitDevice(native) == bit)
                 return (Primary, native);
             if (!_compatibility.TryGetValue(code, out McStationMemory? bank))

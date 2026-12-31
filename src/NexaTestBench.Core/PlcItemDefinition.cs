@@ -1,87 +1,71 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using NexaEmulator.Tags;
 
 namespace NexaTestBench.Core
 {
-    /// <summary>
-    /// An explicit native MAP field, separate from effectively boolean signal declarations.
-    /// The raw declaration is retained for repair; only validated definitions reach a runnable profile.
-    /// </summary>
+    /// <summary>Explicit native MAP field with optional read-only alias semantics.</summary>
     public sealed class PlcItemDefinition : IEquatable<PlcItemDefinition>
     {
         private readonly PlcWordField? _field;
+        private readonly PlcBitField? _bits;
         private readonly ItemRepresentation _representation;
-
-        public PlcItemDefinition(string address, string representation, int points, double multiplier = 1)
+        public PlcItemDefinition(string address, string representation, int points, double multiplier = 1, bool readOnly = false)
         {
-            Address = address;
-            RepresentationName = representation;
-            Points = points;
-            Multiplier = multiplier;
+            Address = address; RepresentationName = representation; Points = points; Multiplier = multiplier; ReadOnly = readOnly;
             try
             {
                 if (!Enum.TryParse(representation, false, out _representation) ||
-                    !Enum.IsDefined(typeof(ItemRepresentation), _representation) ||
-                    _representation.ToString() != representation)
+                    !Enum.IsDefined(typeof(ItemRepresentation), _representation) || _representation.ToString() != representation)
                     throw new FormatException("Unknown native representation.");
-                string wordAddress = address;
                 if (_representation == ItemRepresentation.BIT)
                 {
-                    int dot = address.LastIndexOf('.');
-                    if (points != 1 || multiplier != 1 || dot < 1 || dot != address.Length - 2 ||
-                        !int.TryParse(address.Substring(dot + 1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int offset) || offset > 15)
-                        throw new FormatException("A typed word-bit item requires a single bit at a word address (e.g. W1000.A).");
-                    BitOffset = offset;
-                    wordAddress = address.Substring(0, dot);
+                    if (multiplier != 1) throw new FormatException("BIT multiplier must be 1.");
+                    _bits = PlcBitField.Parse(address, points);
                 }
-                _field = PlcWordField.Parse(wordAddress, IsWordBit ? ItemRepresentation.I : _representation, points, multiplier);
+                else _field = PlcWordField.Parse(address, _representation, points, multiplier);
             }
-            catch (Exception error) when (error is ArgumentException || error is FormatException)
-            {
-                ValidationError = error.Message;
-            }
+            catch (Exception error) when (error is ArgumentException || error is FormatException) { ValidationError = error.Message; }
         }
-
         public string Address { get; }
         public string RepresentationName { get; }
         public ItemRepresentation Representation => _representation;
         public int Points { get; }
         public double Multiplier { get; }
+        public bool ReadOnly { get; }
         public string? ValidationError { get; }
-        public int? BitOffset { get; }
-        public bool IsWordBit => BitOffset.HasValue;
-        private PlcWordField Field => _field ?? throw new InvalidOperationException(ValidationError ?? "Invalid PLC item.");
-        public byte DeviceCode => (byte)Field.Device;
-        public int Start => Field.Start;
-        public int WordCount => Field.WordCount;
-
-        /// <summary>For word-bit items returns the desired word, to be applied with Mask, never a whole-word write.</summary>
-        public ushort[] Encode(string value)
+        public int? BitOffset => IsWordBit ? _bits!.BitOffset : (int?)null;
+        public bool IsWordBit => _bits?.IsWordBit == true;
+        public bool IsBitDevice => _bits is not null && !_bits.IsWordBit;
+        private PlcWordField Field => _field ?? throw new InvalidOperationException(ValidationError ?? "Invalid PLC word item.");
+        public byte DeviceCode => _bits is null ? (byte)Field.Device : (byte)_bits.Device;
+        public int Start => _bits?.Start ?? Field.Start;
+        public int WordCount => _bits?.WordCount ?? Field.WordCount;
+        public int AddressCount => IsBitDevice ? Points : WordCount;
+        public long PhysicalStart => IsBitDevice ? Start : (long)Start * 16 + (BitOffset ?? 0);
+        public long PhysicalEnd => PhysicalStart + (IsWordBit || IsBitDevice ? Points : WordCount * 16);
+        public bool Overlaps(PlcItemDefinition other) =>
+            DeviceCode == other.DeviceCode && PhysicalStart < other.PhysicalEnd && other.PhysicalStart < PhysicalEnd;
+        public bool OverlapsSpan(byte device, int start, int count) =>
+            DeviceCode == device && Start < (long)start + count && start < (long)Start + AddressCount;
+        public ushort[] Encode(string value) => _bits is null ? Field.Encode(value) : _bits.EncodeWords(value);
+        public string Decode(IReadOnlyList<ushort> words) => _bits is null ? Field.Decode(words) : _bits.DecodeWords(words);
+        public bool[] EncodeBits(string value) => (_bits ?? throw new InvalidOperationException("Not a BIT field.")).EncodeBits(value);
+        public string DecodeBits(IReadOnlyList<bool> bits) => (_bits ?? throw new InvalidOperationException("Not a BIT field.")).DecodeBits(bits);
+        // Compatibility for original scalar fields; arrays require the whole mask vector.
+        public ushort Mask => IsBitDevice || IsWordBit && WordCount != 1 ? throw new InvalidOperationException("Use native bit operations or per-word masks for arrays.") : IsWordBit ? CreateMasks()[0] : ushort.MaxValue;
+        public ushort[] CreateMasks()
         {
-            if (!IsWordBit) return Field.Encode(value);
-            _ = Field;
-            if (value != "0" && value != "1") throw new FormatException("Typed word-bit value must be 0 or 1.");
-            return new[] { value == "1" ? Mask : (ushort)0 };
+            if (_bits is not null) return _bits.CreateMasks();
+            var masks = new ushort[Field.WordCount];
+            for (int i = 0; i < masks.Length; i++) masks[i] = ushort.MaxValue;
+            return masks;
         }
-
-        public ushort Mask => BitOffset is int bit ? (ushort)(1 << bit) : ushort.MaxValue;
-
-        public string Decode(IReadOnlyList<ushort> words)
-        {
-            if (!IsWordBit) return Field.Decode(words);
-            _ = Field;
-            if (words.Count != 1) throw new FormatException("Incorrect word-bit word count.");
-            return (words[0] & Mask) == 0 ? "0" : "1";
-        }
-
-        public string CanonicalValue(string value) => Decode(Encode(value));
-
+        public string CanonicalValue(string value) => IsBitDevice ? DecodeBits(EncodeBits(value)) : Decode(Encode(value));
         public bool Equals(PlcItemDefinition? other) =>
             other is not null && Address == other.Address && RepresentationName == other.RepresentationName &&
-            Points == other.Points && Multiplier.Equals(other.Multiplier);
+            Points == other.Points && Multiplier.Equals(other.Multiplier) && ReadOnly == other.ReadOnly;
         public override bool Equals(object? obj) => Equals(obj as PlcItemDefinition);
-        public override int GetHashCode() => Address.GetHashCode() ^ RepresentationName.GetHashCode() ^ Points ^ Multiplier.GetHashCode();
+        public override int GetHashCode() => Address.GetHashCode() ^ RepresentationName.GetHashCode() ^ Points ^ Multiplier.GetHashCode() ^ ReadOnly.GetHashCode();
     }
 }

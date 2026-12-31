@@ -21,11 +21,15 @@ namespace NexaTestBench.Links
         private readonly PlcDriverMemory _driver = new();
         private readonly IReadOnlyDictionary<string, PlcItemDefinition> _fields;
         internal McStationMemory SharedMemory => _driver.Primary;
+        private readonly HashSet<byte> _nativeBitDevices;
+        private bool IsBitDevice(byte code) => PlcAddress.IsBit(code) || _nativeBitDevices.Contains(code);
+        private (McStationMemory Memory, McDevice Device) For(byte code) => _driver.For(code, _nativeBitDevices.Contains(code));
         private readonly HashSet<byte> _told = new();
 
         public PlcServerLink(LinkSetup setup) : base(setup)
         {
             _fields = setup.Profile.PlcItems.ToDictionary(x => x.Key, x => x.Value);
+            _nativeBitDevices = _fields.Values.Where(field => field.IsBitDevice).Select(field => field.DeviceCode).ToHashSet();
             _signals = setup.Profile.Signals.Select(signal => (signal.Key, PlcAddress.Parse(signal.Value))).Select(item => ((string Name, PlcAddress Address))item).ToArray();
             foreach ((string name, PlcAddress address) in _signals) _driver.SetBit(address, setup.Profile.SignalsOn.Contains(name));
         }
@@ -53,10 +57,16 @@ namespace NexaTestBench.Links
             lock (_gate) return Task.FromResult(_driver.ReadBit(_signals.First(item => item.Name == signal).Address));
         }
 
-        public async Task<string> ReadFieldAsync(string name, CancellationToken token)
+        public Task<string> ReadFieldAsync(string name, CancellationToken token)
         {
-            PlcItemDefinition field = _fields[name];
-            return field.Decode(await ReadWordsAsync(new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
+            token.ThrowIfCancellationRequested();
+            lock (_gate) return Task.FromResult(ReadField(_fields[name]));
+        }
+        private string ReadField(PlcItemDefinition field)
+        {
+            var (memory, device) = For(field.DeviceCode);
+            return field.IsBitDevice ? field.DecodeBits(memory.ReadBits(device, field.Start, field.Points)) :
+                field.Decode(memory.ReadWords(device, field.Start, field.WordCount));
         }
 
         public Task<string> WriteFieldAsync(string name, string value, CancellationToken token)
@@ -64,20 +74,20 @@ namespace NexaTestBench.Links
             token.ThrowIfCancellationRequested();
             PlcItemDefinition field = _fields[name];
             var address = new PlcAddress(field.DeviceCode, field.Start);
-            ushort[] words = field.Encode(value);
-            address.ValidateWordSpan(words.Length);
+            if (field.ReadOnly) throw new InvalidOperationException("PLC read-only alias cannot be written.");
+            string canonical = field.CanonicalValue(value);
+            if (canonical != value) throw new FormatException("Expected canonical PLC value.");
             lock (_gate)
             {
-                var (memory, device) = _driver.For(address.Device);
-                ushort[] masks = field.BitOffset is int bit ? new[] { (ushort)(1 << bit) } : Enumerable.Repeat(ushort.MaxValue, words.Length).ToArray();
-                memory.WriteWordsMasked(device, address.Number, words, masks);
-                return Task.FromResult(field.Decode(memory.ReadWords(device, address.Number, field.WordCount)));
+                var (memory, device) = For(address.Device);
+                if (field.IsBitDevice) memory.WriteBits(device, address.Number, field.EncodeBits(value));
+                else memory.WriteWordsMasked(device, address.Number, field.Encode(value), field.CreateMasks());
+                return Task.FromResult(ReadField(field));
             }
         }
         private string? FieldValue(PlcItemDefinition field)
         {
-            var (memory, device) = _driver.For(field.DeviceCode);
-            try { return field.Decode(memory.ReadWords(device, field.Start, field.WordCount)); }
+            try { return ReadField(field); }
             catch (FormatException) { return null; }
         }
         internal Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
@@ -86,7 +96,7 @@ namespace NexaTestBench.Links
             address.ValidateWordSpan(count);
             lock (_gate)
             {
-                var (memory, device) = _driver.For(address.Device);
+                var (memory, device) = For(address.Device);
                 return Task.FromResult(memory.ReadWords(device, address.Number, count));
             }
         }
@@ -104,7 +114,7 @@ namespace NexaTestBench.Links
             address.ValidateWordSpan(words.Length);
             lock (_gate)
             {
-                var (memory, device) = _driver.For(address.Device);
+                var (memory, device) = For(address.Device);
                 memory.WriteWordsMasked(device, address.Number, words, masks);
                 return Task.CompletedTask;
             }
@@ -148,8 +158,8 @@ namespace NexaTestBench.Links
             int count = BinaryPrimitives.ReadUInt16LittleEndian(request[19..]);
             ReadOnlySpan<byte> sent = request[21..];
             bool bits = unit == PlcFrame.Bits;
-            if (count == 0 || count > (bits ? PlcFrame.MaximumBits : PlcFrame.MaximumWords) || (bits && !PlcAddress.IsBit(start.Device))) return (BadPoints, Array.Empty<byte>(), false);
-            int length = bits || !PlcAddress.IsBit(start.Device) ? count : count * 16;
+            if (count == 0 || count > (bits ? PlcFrame.MaximumBits : PlcFrame.MaximumWords) || (bits && !IsBitDevice(start.Device))) return (BadPoints, Array.Empty<byte>(), false);
+            int length = bits || !IsBitDevice(start.Device) ? count : count * 16;
             TellUnknown(start, length);
             if (command == PlcFrame.Read && SignalsRead is not null && _signals.Where(item => IsIn(item.Address, start, length)).Select(item => item.Name).ToArray() is { Length: > 0 } read)
                 SignalsRead(read);
@@ -159,12 +169,15 @@ namespace NexaTestBench.Links
                 bool writing = command == PlcFrame.Write;
                 int expected = bits ? (count + 1) / 2 : count * 2;
                 if (writing && sent.Length != expected) return (BadLength, Array.Empty<byte>(), false);
+                if (writing && bits && _fields.Values.Any(f => f.IsBitDevice && Overlaps(f, start, count)) &&
+                    !sent.SequenceEqual(PlcFrame.Pack(PlcFrame.Unpack(sent, count, swapped), swapped)))
+                    return (BadLength, Array.Empty<byte>(), false);
                 var affected = writing ? _signals.Where(item => IsIn(item.Address, start, length))
                     .Select(item => item.Address).Distinct().ToArray() : Array.Empty<PlcAddress>();
                 bool[] before = affected.Select(_driver.ReadBit).ToArray();
                 // Capture before/after under the native command gate. A same-value
                 // write is evidence only when the request spans the complete field.
-                var typed = writing && !bits && !PlcAddress.IsBit(start.Device)
+                var typed = writing
                     ? _fields.Where(x => Overlaps(x.Value, start, length))
                         .Select(x => (x.Key, Field: x.Value, Before: FieldValue(x.Value))).ToArray()
                     : Array.Empty<(string Key, PlcItemDefinition Field, string? Before)>();
@@ -172,7 +185,7 @@ namespace NexaTestBench.Links
                 // Keep the existing TestBench command/length/error policy; native
                 // driver executes the validated canonical command and owns all memory.
                 // Old TestBench readers ignored surplus bytes; keep that behavior.
-                var (memory, device) = _driver.For(start.Device);
+                var (memory, device) = For(start.Device);
                 byte[] body = new byte[6 + (writing ? expected : 0)];
                 request.Slice(15, 6).CopyTo(body);
                 body[3] = (byte)device;
@@ -211,7 +224,7 @@ namespace NexaTestBench.Links
                 bool changed = writing && affected.Select(_driver.ReadBit).Where((value, index) => value != before[index]).Any();
                 observed = typed.Select(x => (x.Key, x.Field, x.Before, Value: FieldValue(x.Field)))
                     .Where(x => x.Value is not null && (x.Before != x.Value ||
-                       start.Number <= x.Field.Start && start.Number + length >= x.Field.Start + x.Field.WordCount))
+                       start.Number <= x.Field.Start && start.Number + length >= x.Field.Start + x.Field.AddressCount))
                     .Select(x => (x.Key, x.Value!)).ToArray();
                 if (!writing && bits && swapped)
                     data = PlcFrame.Pack(PlcFrame.Unpack(data, count, false), true);
@@ -219,7 +232,7 @@ namespace NexaTestBench.Links
             }
         }
         private static bool Overlaps(PlcItemDefinition field, PlcAddress start, int count) =>
-            field.DeviceCode == start.Device && field.Start < start.Number + count && start.Number < field.Start + field.WordCount;
+            field.OverlapsSpan(start.Device, start.Number, count);
         private static bool IsIn(PlcAddress address, PlcAddress start, int count) =>
             address.Device == start.Device && address.Number >= start.Number && address.Number < start.Number + count;
 
