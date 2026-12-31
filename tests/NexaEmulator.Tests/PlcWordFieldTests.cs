@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using NexaEmulator.Tags;
 using NexaLogic.Plc.Simulator;
+using NexaOps.Common;
 using Xunit;
 
 namespace NexaEmulator.Tests
