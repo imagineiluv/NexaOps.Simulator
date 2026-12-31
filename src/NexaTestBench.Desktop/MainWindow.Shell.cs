@@ -102,9 +102,7 @@ namespace NexaTestBench.Desktop
         private void OpenHelp(object sender,RoutedEventArgs e)=>Help();
         private void ValidateCurrentPlan(object sender,RoutedEventArgs e)
         {
-            if(!Model.CanChangeSelection||Model.Profile is not { } profile||Model.Plan is null)return;
-            var result=ProfileFile.Read(profile.Profile.Written);
-            Model.ShowNotice(result.Profile is not null?"프로필 검사 통과. 시험과 설비 연결은 하지 않았습니다.":string.Join(" | ",result.Problems));
+            Model.ValidateCurrentPlan();
         }
         private void OpenNotice(object sender,RoutedEventArgs e)
         {

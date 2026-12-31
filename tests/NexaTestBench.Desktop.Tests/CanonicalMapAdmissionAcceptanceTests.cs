@@ -127,6 +127,97 @@ namespace NexaTestBench.Desktop.Tests
             model.Connect(Assert.Single(model.Links));Assert.Equal(0,fake.Opens);
         });
 
+        [Fact]
+        public void Bound_plan_preview_reports_current_without_network_and_reports_map_status()=>WithProfile((model,path,map,fake)=>
+        {
+            var source=model.Profile!;
+            Assert.NotNull(ProfileFile.Read(source.Profile.Written).Problems.Single()); // pre-fix bare read always fails
+            Assert.True(model.ValidateCurrentPlan());
+            Assert.Contains("프로필 검사 통과",model.Notice);
+            var current=ProfileFile.InspectNativeMap(source.Profile,path);
+            Assert.Equal(NativeMapSourceState.Current,current.State);
+            Assert.Equal(current.StoredMapSha256,current.ObservedMapSha256);
+            Assert.Equal(current.StoredBindingRevision,current.ObservedBindingRevision);
+            string original=File.ReadAllText(map);
+            File.WriteAllText(map,original+"<!-- bytes only -->");
+            var bytes=ProfileFile.InspectNativeMap(source.Profile,path);
+            Assert.Equal(NativeMapSourceState.BytesChanged,bytes.State);
+            Assert.NotEqual(bytes.StoredMapSha256,bytes.ObservedMapSha256);
+            Assert.NotEqual(bytes.StoredBindingRevision,bytes.ObservedBindingRevision);
+            Assert.Empty(bytes.Changes);
+            Assert.False(model.ValidateCurrentPlan());
+            Assert.Same(source,model.Profile);
+            File.WriteAllText(map,Map("101"));
+            var change=ProfileFile.InspectNativeMap(source.Profile,path);
+            Assert.Equal(NativeMapSourceState.BindingsChanged,change.State);
+            Assert.Contains("M100",Assert.Single(change.Changes).Before);
+            Assert.Contains("M101",Assert.Single(change.Changes).After);
+            string? review=null;model.Confirm=(_,message)=>{review=message;return false;};
+            Assert.False(model.ReloadProfile());
+            Assert.Contains("M100",review!);Assert.Contains("M101",review!);
+            Assert.Same(source,model.Profile);Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+            model.Confirm=(_,_)=>true;
+            Assert.True(model.ReloadProfile());Assert.Equal("M101",model.Profile!.Profile.Signals["Ready.RUN"]);
+            Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+            File.Delete(map);
+            Assert.Equal(NativeMapSourceState.Missing,ProfileFile.InspectNativeMap(model.Profile.Profile,path).State);
+            Assert.False(model.ValidateCurrentPlan());
+            Assert.Contains("MAP",model.Notice);Assert.Equal(0,fake.Opens);
+        });
+
+        [Fact]
+        public void D018608_actual_validation_button_uses_current_bound_source_not_bare_json()=>WithProfile((model,path,map,fake)=>
+        {
+            var raw=System.Text.Json.Nodes.JsonNode.Parse(Raw)!.AsObject();raw["id"]="d018608-preview";
+            raw["nativePlcBindings"]!["references"]=System.Text.Json.Nodes.JsonNode.Parse(@"[{""alias"":""Main.Quantity"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Main"",""item"":""Quantity"",""kind"":""typed""}]");
+            var step=raw["scenarios"]![0]!["steps"]![0]!.AsObject();step.Remove("sig");step.Remove("on");step["plcItem"]="Main.Quantity";step["plcValue"]="42";
+            string typedPath=Path.Combine(Path.GetDirectoryName(path)!,"d018608.json");
+            File.WriteAllText(typedPath,raw.ToJsonString());
+            const string xml=@"<PLCDriver><BlockMap><Block Name=""Main"" DeviceCode=""D"" HeadDevice=""018608"" Points=""1""><Item Name=""Quantity"" Offset=""0"" Points=""1"" Representation=""I""/></Block></BlockMap></PLCDriver>";
+            File.WriteAllText(map,xml);Assert.True(model.Open(typedPath));Assert.Equal("D18608",model.Profile!.Profile.PlcItems["Main.Quantity"].Address);
+            var window=new MainWindow(model);
+            try
+            {
+                var button=Assert.IsAssignableFrom<System.Windows.Controls.Button>(window.FindName("ValidateButton"));
+                button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Contains("프로필 검사 통과",model.Notice);
+                File.WriteAllText(map,"<bad-map />");
+                Assert.Equal(NativeMapSourceState.Invalid,ProfileFile.InspectNativeMap(model.Profile.Profile,typedPath).State);
+                button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.DoesNotContain("프로필 검사 통과",model.Notice);
+                Assert.Equal("D18608",model.Profile.Profile.PlcItems["Main.Quantity"].Address);
+                Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+            }
+            finally{window.Close();}
+        });
+
+        [Fact]
+        public void Canonical_link_settings_show_exact_source_no_override_or_default()=>WithProfile((model,path,map,fake)=>
+        {
+            var row=Assert.Single(model.Links);
+            var workspace=model.NativeDefinitions(row);
+            Assert.True(workspace.IsCanonical);
+            Assert.True(workspace.IsCanonicalCompanion(map));
+            Assert.False(workspace.IsCanonicalCompanion(Path.Combine(Path.GetDirectoryName(map)!,"other.xml")));
+            var copy=Assert.Throws<InvalidDataException>(()=>NativeSettingsDraft.Build(model.Profile!.Profile,model.Mode!,new("plc",true,false,"127.0.0.1","57001",null,Array.Empty<NativeCatalogRow>())));
+            Assert.Contains("MAP 단일 참조 프로필",copy.Message);
+            Assert.Equal(NativeMapSourceState.Current,workspace.CanonicalInspection().State);
+            Assert.Throws<InvalidDataException>(()=>workspace.Select(map));
+            Assert.Throws<InvalidDataException>(()=>workspace.UseDefault());
+            var dialog=new LinkSettingsDialog(model,row);
+            try
+            {
+                Assert.NotNull(dialog.CanonicalDetails);
+                Assert.Contains(path,dialog.CanonicalDetails!.Text);
+                Assert.Contains(map,dialog.CanonicalDetails.Text);
+                Assert.Contains(model.Profile!.Profile.EffectiveBindingRevision!,dialog.CanonicalDetails.Text);
+                Assert.True(dialog.CanonicalDetails.IsReadOnly);
+                Assert.NotNull(dialog.CanonicalReloadButton);
+                Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+            }
+            finally{dialog.Close();}
+        });
+
         private static void WithProfile(Action<BenchViewModel,string,string,CountingSignalFake> action)=>PreviewTests.OnSta(()=>
         {
             string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

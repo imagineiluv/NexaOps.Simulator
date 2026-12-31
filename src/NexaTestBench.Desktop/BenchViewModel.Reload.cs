@@ -77,7 +77,7 @@ namespace NexaTestBench.Desktop
             }
             if (source.Profile.NativeMapBindings is not null&&!ProfileFile.IsNativeMapCurrent(source.Profile,source.Path))
             {
-                ShowReloadStatus("Canonical MAP changed or unavailable. Disconnect and explicitly reload/review before a new operation.");
+                ShowReloadStatus("원본 MAP 변경 또는 읽기 실패. 연결을 끊고 연결 설정의 MAP 원본 진단에서 차이를 확인한 뒤 명시적으로 다시 읽으세요.");
                 return;
             }
             if (text == source.Profile.Written)
@@ -108,6 +108,18 @@ namespace NexaTestBench.Desktop
             if (!ProfileReloadPending) return true;
             SetProfileLoadNotice(ProfileReloadStatus);
             return false;
+        }
+
+        // Preview never admits new MAP bytes or starts a connection. Stale source requires a separate explicit reload.
+        internal bool ValidateCurrentPlan()
+        {
+            if(!CanChangeSelection||Profile is not { } source||Plan is null)return false;
+            if(!CheckFreshProfile())return false;
+            var read=source.Profile.NativeMapBindings is null?ProfileFile.Read(source.Profile.Written):ProfileFile.ReadAtPath(source.Profile.Written,source.Path);
+            if(read.Profile is null){ShowNotice(string.Join(" | ",read.Problems));return false;}
+            if(read.Profile.EffectiveBindingRevision!=source.Profile.EffectiveBindingRevision||!ProfileFile.IsSourceCurrent(source.Profile,source.Path))
+            {ShowReloadStatus("원본 MAP 또는 프로필이 바뀌었습니다. 연결 설정에서 차이를 확인한 뒤 다시 읽으세요.");return false;}
+            ShowNotice("프로필 검사 통과. 시험과 설비 연결은 하지 않았습니다.");return true;
         }
 
         internal bool ReloadProfile()
@@ -160,7 +172,8 @@ namespace NexaTestBench.Desktop
             }
             if (explicitlyRequested && (review || Record is not null) &&
                 !Confirm("프로필 다시 읽기", review
-                    ? "연결 대상 또는 안전/시험 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다."
+                    ? "연결 대상 또는 안전/시험 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다." +
+                    ((source.Profile.NativeMapBindings is not null||read.Profile.NativeMapBindings is not null)?"\n\n"+NativeDefinitionWorkspace.RevisionDetails(ProfileFile.CompareNativeMapSnapshots(source.Profile.NativeMapBindings,read.Profile.NativeMapBindings)):"")
                     : "현재 결과 표시는 새 프로필의 계획으로 바뀝니다. 저장된 시험 기록은 유지됩니다. 계속할까요?")) return false;
             if (!ReferenceEquals(Profile,source) || !CanReloadProfile || _book.Unsaved.Count > 0 ||
                 ReadProfileText(source, out string? latest) is not null || latest != written || !ProfileFile.IsNativeMapCurrent(read.Profile,source.Path))

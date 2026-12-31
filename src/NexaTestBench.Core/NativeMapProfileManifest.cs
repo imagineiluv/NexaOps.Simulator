@@ -6,6 +6,9 @@ using System.Text.Json;
 
 namespace NexaTestBench.Core
 {
+    internal sealed class NativeMapLocalPathException:InvalidOperationException
+    {internal NativeMapLocalPathException(string message):base(message){}}
+
     internal sealed class NativeMapProfileManifest
     {
         private NativeMapProfileManifest(string linkId,string deviceId,string identity,NativeMapBindingReference[] references)
@@ -79,24 +82,25 @@ namespace NexaTestBench.Core
         internal NativeMapBindingSource ReadLocal(string profilePath)
         {
             string full=Path.GetFullPath(profilePath);
-            string folder=Path.GetDirectoryName(full)??throw new InvalidOperationException("Invalid profile location.");
+            string folder=Path.GetDirectoryName(full)??throw new NativeMapLocalPathException("Invalid profile location.");
             string root=Path.GetPathRoot(full)??"";
             if(full.StartsWith(@"\\",StringComparison.Ordinal)||root.Length!=3||root[1]!=':'||
                 new DriveInfo(root).DriveType!=DriveType.Fixed)
-                throw new InvalidOperationException("Canonical MAP companion must reside on a local fixed drive.");
+                throw new NativeMapLocalPathException("Canonical MAP companion must reside on a local fixed drive.");
             string path=Path.Combine(folder,Identity);
             for(DirectoryInfo? d=new DirectoryInfo(folder);d is not null;d=d.Parent)
-                if(!d.Exists||d.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new InvalidOperationException("Canonical MAP companion cannot traverse linked directories.");
+                if(!d.Exists)throw new DirectoryNotFoundException("Canonical MAP directory missing.");
+                else if(d.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new NativeMapLocalPathException("Canonical MAP companion cannot traverse linked directories.");
             if(File.GetAttributes(full).HasFlag(FileAttributes.ReparsePoint)||File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-                throw new InvalidOperationException("Canonical MAP companion cannot be a linked file.");
+                throw new NativeMapLocalPathException("Canonical MAP companion cannot be a linked file.");
             using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
             if(input.Length<1||input.Length>NativeMapBindingSource.MaxBytes)throw new InvalidOperationException("Canonical MAP file exceeds its byte bound.");
             var bytes=new byte[checked((int)input.Length)];
             input.ReadExactly(bytes);
             if(input.ReadByte()!=-1)throw new InvalidOperationException("Canonical MAP changed during capture.");
             if(File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-                throw new InvalidOperationException("Canonical MAP file changed into a linked file.");
+                throw new NativeMapLocalPathException("Canonical MAP file changed into a linked file.");
             return new NativeMapBindingSource(LinkId,DeviceId,Identity,bytes);
         }
 

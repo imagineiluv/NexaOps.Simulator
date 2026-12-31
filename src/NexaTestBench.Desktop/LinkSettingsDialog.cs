@@ -20,6 +20,8 @@ namespace NexaTestBench.Desktop
         private readonly List<(string Field,Func<string> Value)> _fields=new();
         private readonly TextBlock _error=new(){TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed,Margin=new Thickness(0,6,0,5)};
         internal ButtonWidget SaveButton{get;}
+        internal TextBox? CanonicalDetails{get;}
+        internal ButtonWidget? CanonicalReloadButton{get;}
 
         internal LinkSettingsDialog(BenchViewModel model,LinkRow row)
         {
@@ -63,6 +65,38 @@ namespace NexaTestBench.Desktop
             if(native)
             {
                 var definition=model.NativeDefinitions(row);
+                if(definition.IsCanonical)
+                {
+                    form.Children.Add(BenchDialogs.Heading("PLC MAP 단일 원본 (필수)"));
+                    form.Children.Add(BenchDialogs.Muted("원본은 이 프로필과 같은 폴더에 있는 지정 XML입니다. 기본 예제로 대체하거나 다른 MAP으로 덮어쓸 수 없습니다. 파일 경로·리비전은 이 창에서만 확인/선택 복사할 수 있습니다."));
+                    CanonicalDetails=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=150,MaxHeight=220,
+                        VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=definition.CanonicalDetailsText()};
+                    AutomationProperties.SetName(CanonicalDetails,"PLC MAP 원본 경로 및 현재/승인 리비전");form.Children.Add(CanonicalDetails);
+                    var boundActions=new WrapPanel{Margin=new Thickness(0,6,0,6)};
+                    boundActions.Children.Add(BenchDialogs.Button("원본 MAP 확인",Icons.FolderOpen,()=>
+                    {
+                        var pick=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Filter="PLC MAP (*.xml)|*.xml",InitialDirectory=System.IO.Path.GetDirectoryName(definition.EffectivePath),FileName=System.IO.Path.GetFileName(definition.EffectivePath)};
+                        if(pick.ShowDialog(this)!=true)return;
+                        if(!definition.IsCanonicalCompanion(pick.FileName))
+                        {
+                            _error.Text="다른 MAP은 이 프로필의 원본으로 바꿀 수 없습니다. 지정 원본을 선택하세요.";_error.Visibility=Visibility.Visible;return;
+                        }
+                        CanonicalDetails.Text=definition.CanonicalDetailsText();_error.Visibility=Visibility.Collapsed;
+                    }));
+                    boundActions.Children.Add(BenchDialogs.Button("원본 차이 확인",Icons.Refresh,()=>CanonicalDetails.Text=definition.CanonicalDetailsText()));
+                    CanonicalReloadButton=BenchDialogs.Button("확인 후 다시 읽기",Icons.Refresh,()=>
+                    {
+                        // Explicit review only; do not save any edited host/port or auto-connect.
+                        if(model.ReloadProfile()){DialogResult=true;return;}
+                        CanonicalDetails.Text=definition.CanonicalDetailsText();_error.Text=model.Notice;_error.Visibility=Visibility.Visible;
+                    });
+                    CanonicalReloadButton.IsEnabled=model.CanReloadProfile;
+                    boundActions.Children.Add(CanonicalReloadButton);form.Children.Add(boundActions);
+                    form.Children.Add(BenchDialogs.Muted("복구: 연결 끊기 → 지정 원본 MAP 파일 확인/복원 → 원본 차이 확인 → 다시 읽기에서 변경 승인 → 연결. 다른 MAP 원본을 쓰려면 새 참조 프로필을 별도로 구성하고 검증하세요. 지금은 연결·저장하지 않습니다."));
+                    form.Children.Add(new Expander{Header="고급 설정 / PLC 옵션",Content=advanced,IsExpanded=false});
+                }
+                else
+                {
                 var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)};
                 var summary=BenchDialogs.Muted("MAP/SMD 선택 사항");form.Children.Add(summary);
                 void Refresh(bool validate)
@@ -96,6 +130,7 @@ namespace NexaTestBench.Desktop
                 advanced.Children.Add(BenchDialogs.Muted("MAP/SMD는 워크플로우 편집용입니다. 연결에 파일 선택은 필요 없습니다. 기본 파일은 합성 예제이며 실제 설비 주소를 변경하지 않습니다. 파일 선택은 즉시 저장됩니다."));
                 advanced.Children.Add(status);advanced.Children.Add(nativeActions);Refresh(false);
                 form.Children.Add(new Expander{Header="고급 설정 / "+(setup.Link.Kind=="mc3e"?"PLC MAP":"SECS SMD")+" (선택)",Content=advanced,IsExpanded=false});
+                }
             }
             if(setup.CanLogIn)
             {

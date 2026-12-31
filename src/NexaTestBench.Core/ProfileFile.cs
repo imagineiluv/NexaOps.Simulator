@@ -17,6 +17,12 @@ namespace NexaTestBench.Core
         public bool CanRepair { get; init; }
     }
 
+    // These diagnostics contain only revisions and logical field identities, never absolute paths.
+    public enum NativeMapSourceState { NotCanonical, Current, BytesChanged, BindingsChanged, Missing, UnsafeLocation, Invalid, Unavailable, Historical }
+    public sealed record NativeMapFieldChange(string Alias,string Before,string After);
+    public sealed record NativeMapSourceInspection(NativeMapSourceState State,string? StoredMapSha256,string? ObservedMapSha256,
+        string? StoredBindingRevision,string? ObservedBindingRevision,IReadOnlyList<NativeMapFieldChange> Changes);
+
     /// <summary>프로필 파일을 검사하고 읽는다.</summary>
     /// <remarks>
     /// 잘못 적은 항목을 조용히 넘기면 제한 시간을 재지 않고도 OK가 되거나 안전 확인이 빠질 수 있다.
@@ -90,6 +96,60 @@ namespace NexaTestBench.Core
             }
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return false;}
         }
+        /// <summary>Read-only local diagnostic. It does not update a Profile, admit a connection or return any absolute paths.
+        /// Capture from the same explicit companion and bounded local reader used by runtime admission.</summary>
+        public static NativeMapSourceInspection InspectNativeMap(Profile profile,string profilePath)
+        {
+            var snapshot=profile.NativeMapBindings;
+            string? storedMap=snapshot?.Fields.FirstOrDefault()?.MapSha256,observedMap=null,observedRevision=null;
+            NativeMapSourceInspection Result(NativeMapSourceState state,IReadOnlyList<NativeMapFieldChange>? changes=null)=>
+                new(state,storedMap,observedMap,snapshot?.EffectiveBindingRevision,observedRevision,changes??Array.Empty<NativeMapFieldChange>());
+            if(profile.IsHistoricalNativeMapSnapshot)return Result(NativeMapSourceState.Historical);
+            if(snapshot is null)return Result(NativeMapSourceState.NotCanonical);
+            try
+            {
+                using var doc=JsonDocument.Parse(profile.Written,Options);
+                var manifest=NativeMapProfileManifest.Read(doc.RootElement);
+                if(manifest is null)return Result(NativeMapSourceState.Invalid);
+                var source=manifest.ReadLocal(profilePath);
+                observedMap=source.MapSha256;
+                if(snapshot.IsCurrent(new[]{source}))
+                {
+                    observedRevision=snapshot.EffectiveBindingRevision;
+                    return Result(NativeMapSourceState.Current);
+                }
+                var candidate=manifest.Capture(new[]{source});
+                observedRevision=candidate.EffectiveBindingRevision;
+                return CompareNativeMapSnapshots(snapshot,candidate);
+            }
+            catch(NativeMapLocalPathException){return Result(NativeMapSourceState.UnsafeLocation);}
+            catch(FileNotFoundException){return Result(NativeMapSourceState.Missing);}
+            catch(DirectoryNotFoundException){return Result(NativeMapSourceState.Missing);}
+            catch(Exception e) when(e is UnauthorizedAccessException or IOException){return Result(NativeMapSourceState.Unavailable);}
+            catch(Exception e) when(e is ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
+            {return Result(NativeMapSourceState.Invalid);}
+        }
+
+        /// <summary>Compare the exact captured candidate shown in the explicit reload confirmation; no I/O.</summary>
+        public static NativeMapSourceInspection CompareNativeMapSnapshots(NativeMapBindingSnapshot? stored,NativeMapBindingSnapshot? candidate)
+        {
+            var before=(stored?.Evidence().Fields??Array.Empty<NativeMapFieldEvidence>()).ToDictionary(f=>f.Alias,StringComparer.Ordinal);
+            var after=(candidate?.Evidence().Fields??Array.Empty<NativeMapFieldEvidence>()).ToDictionary(f=>f.Alias,StringComparer.Ordinal);
+            string Describe(NativeMapFieldEvidence f)=>$"{f.Address} / {f.Representation} / Points={f.Points} / ×{f.Multiplier.ToString(System.Globalization.CultureInfo.InvariantCulture)}"+(f.ReadOnly?" / read-only":"");
+            var changes=new List<NativeMapFieldChange>();
+            foreach(string alias in before.Keys.Union(after.Keys,StringComparer.Ordinal).OrderBy(x=>x,StringComparer.Ordinal))
+            {
+                before.TryGetValue(alias,out var a);after.TryGetValue(alias,out var b);
+                if(a is not null&&b is not null&&(a with {MapSha256=""})==(b with {MapSha256=""}))continue;
+                changes.Add(new(alias,a is null?"—":Describe(a),b is null?"—":Describe(b)));
+            }
+            var state=stored is null&&candidate is null?NativeMapSourceState.NotCanonical:
+                changes.Count>0?NativeMapSourceState.BindingsChanged:
+                stored?.EffectiveBindingRevision==candidate?.EffectiveBindingRevision?NativeMapSourceState.Current:NativeMapSourceState.BytesChanged;
+            return new(state,stored?.Fields.FirstOrDefault()?.MapSha256,candidate?.Fields.FirstOrDefault()?.MapSha256,
+                stored?.EffectiveBindingRevision,candidate?.EffectiveBindingRevision,changes.AsReadOnly());
+        }
+
         public static bool IsNativeMapCurrent(Profile profile,string profilePath)
         {
             if(profile.IsHistoricalNativeMapSnapshot)return false;

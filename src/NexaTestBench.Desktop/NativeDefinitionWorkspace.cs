@@ -12,10 +12,10 @@ namespace NexaTestBench.Desktop
     internal sealed class NativeDefinitionWorkspace
     {
         private readonly string _root,_folder,_selection,_default; private readonly string? _profilePath,_reference; private const string DefaultChoice="@default";
-        private readonly bool _plc,_canonical;
+        private readonly bool _plc,_canonical; private readonly Profile _profile;
         internal NativeDefinitionWorkspace(string dataFolder,LinkSetup setup,string? profilePath=null)
         {
-            _plc=setup.Link.Kind=="mc3e";_canonical=_plc&&setup.Profile.NativeMapBindings is not null;
+            _profile=setup.Profile;_plc=setup.Link.Kind=="mc3e";_canonical=_plc&&setup.Profile.NativeMapBindings?.ForLink(setup.Link.Id) is {Count:>0};
             if(!_plc&&setup.Link.Kind!="hsms")throw new ArgumentException("PLC/SECS only",nameof(setup));
             _root=Path.GetFullPath(dataFolder); _profilePath=profilePath; _reference=setup.Link.NativeDefinition;
             var key=Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(setup.Key)));
@@ -23,6 +23,34 @@ namespace NexaTestBench.Desktop
             _selection=Path.Combine(_folder,"selected.txt");
             _default=Path.Combine(_folder,_plc?"default-plc-map.xml":"default-secs.smd");
         }
+        internal bool IsCanonical=>_canonical;
+        internal NativeMapSourceInspection CanonicalInspection()=>ProfileFile.InspectNativeMap(_profile,_profilePath!);
+        internal static string StateText(NativeMapSourceState state)=>state switch
+        {
+            NativeMapSourceState.Current=>"현재 승인된 MAP과 일치",
+            NativeMapSourceState.BytesChanged=>"MAP 파일 내용 변경 (참조 자료형/주소 차이 없음, 재승인 필요)",
+            NativeMapSourceState.BindingsChanged=>"MAP 참조 주소/자료형 변경 (재승인 필요)",
+            NativeMapSourceState.Missing=>"원본 MAP 또는 프로필 파일 없음",
+            NativeMapSourceState.UnsafeLocation=>"허용되지 않는 네트워크/연결 경로 또는 링크 파일",
+            NativeMapSourceState.Invalid=>"MAP 형식, 참조 항목 또는 크기 오류",
+            NativeMapSourceState.Unavailable=>"MAP 읽기 실패 (권한/잠금 확인)",
+            NativeMapSourceState.Historical=>"과거 기록용 MAP (실행 금지)",
+            _=>"MAP 단일 참조 프로필 아님"
+        };
+        internal static string RevisionDetails(NativeMapSourceInspection value)
+        {
+            var lines=new System.Collections.Generic.List<string>{StateText(value.State),
+                "승인 MAP SHA256: "+(value.StoredMapSha256??"확인 불가"),"현재 MAP SHA256: "+(value.ObservedMapSha256??"확인 불가"),
+                "승인 바인딩: "+(value.StoredBindingRevision??"확인 불가"),"현재 바인딩: "+(value.ObservedBindingRevision??"확인 불가")};
+            foreach(var change in System.Linq.Enumerable.Take(value.Changes,30))lines.Add(change.Alias+": "+change.Before+" → "+change.After);
+            if(value.Changes.Count>30)lines.Add("외 "+(value.Changes.Count-30)+"개 변경 항목");
+            return string.Join("\n",lines);
+        }
+        // Full paths are local display only: never copied to profile, logs, or exported evidence.
+        internal string CanonicalDetailsText()=>"프로필: "+_profilePath+"\n원본 MAP: "+EffectivePath+
+            "\n프로필 및 MAP 현재성: "+(ProfileFile.IsSourceCurrent(_profile,_profilePath!)?"일치":"변경/읽기 오류 (검토 필요)")+"\n"+RevisionDetails(CanonicalInspection());
+        internal bool IsCanonicalCompanion(string selected)=>_canonical&&string.Equals(Path.GetFullPath(selected),Path.GetFullPath(EffectivePath),StringComparison.OrdinalIgnoreCase);
+
         internal string SelectedPath
         {
             get
