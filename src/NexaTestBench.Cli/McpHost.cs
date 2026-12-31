@@ -235,8 +235,8 @@ internal static class McpHost
                 Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
             ];
             return execution ? [.. items,
-                Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("breakpoints", "array"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
-                Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
+                Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("breakpoints", "array"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
+                Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
                 Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
                     ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
@@ -360,8 +360,8 @@ internal static class McpHost
                 "tb_retest_plan" => ["priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
                 "tb_trace_compare" => ["profile", "mode", "baseline", "actual"],
                 "tb_replay_preview" => ["profile", "mode", "log"],
-                "tb_run_start" => ["profile", "mode", "scenario", "confirm", "profileRevision", "breakpoints", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
-                "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
+                "tb_run_start" => ["profile", "mode", "scenario", "confirm", "profileRevision", "sourceRevision", "candidateJson", "breakpoints", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
+                "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "profileRevision", "sourceRevision", "candidateJson", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
                 "tb_debug_write" => ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
                 "tb_debug_control" => ["runId","action","pauseId","targetIndex","profileRevision","breakpoints"],
                 "tb_run_status" or "tb_run_cancel" => ["runId"],
@@ -777,13 +777,52 @@ internal static class McpHost
             }
         }
 
+        private ScenarioPlan ExecutionPlan(JsonObject args, CancellationToken stop, McpDiagnosis? prior = null)
+        {
+            var source = Plan(args);
+            if (!args.ContainsKey("candidateJson")) return source;
+            var sourceRevision = Revision(source);
+            if (Need(args,"sourceRevision") != sourceRevision ||
+                (prior != null && prior.ProfileRevision != sourceRevision))
+                throw new ArgumentException("The source must match the approved revision and prior evidence.");
+            if (args["resetConfirmed"]?.GetValue<bool>() != true || args.ContainsKey("breakpoints"))
+                throw new ArgumentException("A candidate run requires an isolated reset and no debugger.");
+            string json = Need(args,"candidateJson");
+            ValidateEntireDraft(json,stop);
+            var candidate = SelectPlan(ProfileFile.Read(json).Profile!,args);
+            if (Revision(candidate) != Need(args,"profileRevision"))
+                throw new ArgumentException("Candidate revision mismatch.");
+
+            // Only step schedule changes are supported. Keep inputs, link settings and checks intact.
+            var original = JsonNode.Parse(source.Profile.Written)!;
+            var proposed = JsonNode.Parse(json)!;
+            var scenarios = proposed["scenarios"]!.AsArray();
+            var originals = original["scenarios"]!.AsArray();
+            if (scenarios.Count != originals.Count) throw new ArgumentException("Scenario set changed.");
+            for (int i = 0; i < scenarios.Count; i++)
+            {
+                var steps = scenarios[i]!["steps"]!.AsArray();
+                var before = originals[i]!["steps"]!.AsArray();
+                if (steps.Count != before.Count) throw new ArgumentException("Step set changed.");
+                for (int j = 0; j < steps.Count; j++)
+                {
+                    if (steps[j]!["t"] is not JsonValue time || !time.TryGetValue<decimal>(out var t) || t < 0)
+                        throw new ArgumentException("Invalid candidate time.");
+                    steps[j]!["t"] = before[j]!["t"]?.DeepClone();
+                }
+            }
+            if (!JsonNode.DeepEquals(original,proposed))
+                throw new ArgumentException("Only scheduling changes are allowed.");
+            return candidate;
+        }
+
         private object RetestRun(JsonObject args, CancellationToken request)
         {
             Confirm(args);
             if (args["resetConfirmed"] is not JsonValue reset || !reset.TryGetValue<bool>(out bool confirmed) || !confirmed)
                 throw new ArgumentException("Explicit owner confirmation of the isolated simulator reset is required.");
             var prior = McpDiagnosis.Read(workspace, Need(args, "priorResult"), request);
-            var plan = Plan(args);
+            var plan = ExecutionPlan(args,request,prior);
             ValidateWorkflow(plan, request);
             return StartPlan(args, plan, request, prior);
         }
@@ -791,7 +830,7 @@ internal static class McpHost
         private object StartRun(JsonObject args, CancellationToken request)
         {
             Confirm(args);
-            var plan = Plan(args);
+            var plan = ExecutionPlan(args,request);
             if (args.ContainsKey("profileRevision"))
             {
                 if (!string.Equals(Need(args,"profileRevision"), Revision(plan), StringComparison.OrdinalIgnoreCase))
