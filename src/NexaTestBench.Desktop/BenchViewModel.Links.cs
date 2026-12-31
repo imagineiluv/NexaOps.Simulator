@@ -215,6 +215,7 @@ namespace NexaTestBench.Desktop
         private bool IsCurrentLink(LinkItem item)=>Links.Any(row=>ReferenceEquals(row.Item,item));
         private void DetailHappened(LinkHappening happening)
         {
+            CaptureCommunication(happening);
             if(happening is not (StatusHappened or PlcFieldCame)||!IsCurrentLink(happening.Item))return;
             if(happening is StatusHappened status&&status.Before.State!=ConnectionState.Connected&&status.Now.State==ConnectionState.Connected)
             {
@@ -229,6 +230,7 @@ namespace NexaTestBench.Desktop
         }
         private void DetailPassed(LinkTraffic traffic)
         {
+            CaptureCommunication(traffic);
             if(traffic is not MessagePassed {Message:HsmsMessage hsms} passed||!IsCurrentLink(passed.Item)||passed.Item.Setup.Link.Kind!="hsms")return;
             var message=hsms.Message;
             string number=passed.Sent?message.SystemBytes==0?"미확정":$"요청값 0x{message.SystemBytes:X8}":$"0x{message.SystemBytes:X8}";
@@ -246,6 +248,7 @@ namespace NexaTestBench.Desktop
 
         internal void Pulse()
         {
+            PulseCommunication();
             if(_logDirty){_logDirty=false;Notify(nameof(Log));}
             if(_detailDirty){_detailDirty=false;NotifyLinkDetails();}
             long now=_desk.Time.GetTimestamp();
@@ -268,6 +271,7 @@ namespace NexaTestBench.Desktop
                 Notify(nameof(Links));
                 SelectedLink=selected;
             }
+            RefreshCommunicationScope();
             RefreshStates();
         }
 

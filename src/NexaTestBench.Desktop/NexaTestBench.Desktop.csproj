@@ -121,6 +121,8 @@
     <Compile Include="BenchViewModel.Reload.cs" />
     <Compile Include="BenchViewModel.Groups.cs" />
     <Compile Include="BenchViewModel.Links.cs" />
+    <Compile Include="BenchViewModel.Communication.cs" />
+    <Compile Include="CommunicationTimeline.cs" />
     <Compile Include="BenchViewModel.Memory.cs" />
     <Compile Include="BenchViewModel.Replay.cs" />
     <Compile Include="BenchViewModel.Results.cs" />

@@ -8,7 +8,7 @@
     <Style x:Key="StateCell" TargetType="nexa:StatusBadgeWidget"><Setter Property="Margin" Value="6,0"/></Style>
   </UserControl.Resources>
   <Grid Margin="10">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*" MinHeight="120"/><RowDefinition Height="5"/><RowDefinition Height="3*" MinHeight="150"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="0.75*" MinHeight="78" MaxHeight="150"/><RowDefinition Height="5"/><RowDefinition Height="3.25*" MinHeight="150"/></Grid.RowDefinitions>
     <DockPanel Margin="0,0,0,8">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <TextBlock Text="{Binding SelectedLink.Name}" Foreground="{DynamicResource Nx.TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="표에서 고른 연결"/>
@@ -36,6 +36,45 @@
     <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Height="5"/>
     <Grid Grid.Row="3">
       <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <TabControl x:Name="CommunicationTabs" AutomationProperties.Name="통신 기록 보기" SelectionChanged="CommunicationTabChanged">
+        <TabItem Header="통합 통신 타임라인">
+          <Grid Margin="2,5">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="50"/></Grid.RowDefinitions>
+            <StackPanel>
+              <WrapPanel Margin="0,0,0,4">
+                <TextBox x:Name="CommunicationSearch" Width="100" nexa:Appearance.Placeholder="주소 / SxFy / 값 / SysBytes" Text="{Binding CommunicationSearch,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="통신 데이터 검색" Margin="0,0,5,4" ToolTip="관측/송신 시도 객체에서 기록된 텍스트만 검색합니다."/>
+                <TextBlock Text="종류" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,3,4"/>
+                <ComboBox Width="58" ItemsSource="{Binding CommunicationProtocols}" SelectedItem="{Binding CommunicationProtocol}" AutomationProperties.Name="프로토콜 필터" Margin="0,0,5,4"/>
+                <TextBlock Text="방향" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,3,4"/>
+                <ComboBox Width="72" ItemsSource="{Binding CommunicationDirections}" SelectedItem="{Binding CommunicationDirection}" AutomationProperties.Name="송수신 필터" Margin="0,0,5,4"/>
+                <TextBlock Text="연결" VerticalAlignment="Center" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,3,4"/>
+                <ComboBox Width="59" ItemsSource="{Binding CommunicationLinks}" SelectedItem="{Binding CommunicationLink}" AutomationProperties.Name="연결 필터" Margin="0,0,5,4"/>
+                <nexa:ButtonWidget Content="초기화 ▾" FillMode="Flat" Click="OpenTimelineReset" ToolTip="필터 또는 관심/고정 표시 초기화" Margin="0,0,0,4"><nexa:ButtonWidget.ContextMenu><ContextMenu><MenuItem Header="검색 및 필터 초기화" Click="ResetTimeline"/><MenuItem Header="관심/고정 표시 해제" Click="ClearTimelinePins"/></ContextMenu></nexa:ButtonWidget.ContextMenu></nexa:ButtonWidget>
+              </WrapPanel>
+              <WrapPanel Margin="0,0,0,4">
+                <CheckBox Content="표시 정지" IsChecked="{Binding CommunicationPaused}" VerticalAlignment="Center" Margin="0,0,10,3" ToolTip="통신이나 시험을 멈추지 않고 표시만 고정합니다."/>
+                <CheckBox Content="관심만" IsChecked="{Binding CommunicationWatchOnly}" VerticalAlignment="Center" Margin="0,0,10,3" ToolTip="선택한 연결/주소 또는 SxFy의 이후 관측을 함께 표시합니다."/>
+                <CheckBox Content="고정만" IsChecked="{Binding CommunicationOnlyPinned}" VerticalAlignment="Center" Margin="0,0,10,3"/>
+                <CheckBox Content="변경만" IsChecked="{Binding CommunicationChangesOnly}" VerticalAlignment="Center" Margin="0,0,7,3"/>
+                <nexa:ButtonWidget Content="{Binding CommunicationWatchText}" FillMode="Flat" Click="WatchTimeline" IsEnabled="{Binding CanWatchCommunication}" Margin="0,0,7,3" ToolTip="이 연결의 주소 또는 SxFy 관측에 관심 표시"/>
+                <nexa:ButtonWidget Content="{Binding CommunicationPinText}" FillMode="Flat" Click="PinTimeline" IsEnabled="{Binding CanPinCommunication}" Margin="0,0,0,3"/>
+              </WrapPanel>
+              <TextBlock Text="{Binding CommunicationSummary}" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            </StackPanel>
+            <DataGrid Grid.Row="1" x:Name="CommunicationList" ItemsSource="{Binding CommunicationRows}" SelectedItem="{Binding SelectedCommunicationRow}" AutomationProperties.Name="통합 PLC SECS 관측 타임라인" IsReadOnly="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" SelectionMode="Single" SelectionChanged="TimelineRowChosen" MouseDoubleClick="ShowTimelineDetails">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="95"/>
+                <DataGridTextColumn Header="종류" Binding="{Binding Direction}" Width="78"/>
+                <DataGridTextColumn Header="연결" Binding="{Binding LinkName}" Width="80"/>
+                <DataGridTextColumn Header="주소/SxFy" Binding="{Binding Identity}" Width="91"/>
+                <DataGridTextColumn Header="이전 → 현재 / 본문" Binding="{Binding DisplayValue}" Width="*" MinWidth="75"/>
+                <DataGridTextColumn Header="System Bytes" Binding="{Binding Transaction}" Width="106"/>
+              </DataGrid.Columns>
+            </DataGrid>
+
+          </Grid>
+        </TabItem>
+        <TabItem Header="연결 기록">
       <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,8">
           <nexa:ButtonWidget DockPanel.Dock="Right" Icon="{x:Static nexa:Icons.Save}" Content="CSV" Margin="8,0,0,0" Click="SaveLog" AutomationProperties.Name="연결 기록을 CSV로 저장" ToolTip="보이는 연결 기록을 CSV로 저장"/>
@@ -50,8 +89,19 @@
           </DataGrid.Columns>
         </DataGrid>
       </DockPanel>
+        </TabItem>
+      </TabControl>
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="5"/>
-      <DockPanel Grid.Column="2" Margin="8,0,0,0">
+      <TabControl Grid.Column="2" Margin="8,0,0,0" x:Name="CommunicationDetailTabs" SelectedIndex="1" AutomationProperties.Name="통신 상세 또는 연결 정보">
+        <TabItem Header="선택 통신 증거">
+            <TabControl AutomationProperties.Name="선택 통신 증거 상세">
+              <TabItem Header="항목 / 증거"><DockPanel Margin="3"><TextBlock DockPanel.Dock="Top" Text="{Binding SelectedCommunicationRow.StepEvidence}" Foreground="{DynamicResource Nx.TextMuted}" TextWrapping="Wrap" FontSize="11"/><TextBox IsReadOnly="True" Text="{Binding SelectedCommunicationRow.Detail,Mode=OneWay,TargetNullValue=관측 행을 선택하세요.}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="선택 항목 실제 관측 값"/></DockPanel></TabItem>
+              <TabItem Header="SML"><TextBox Margin="3" IsReadOnly="True" Text="{Binding SelectedCommunicationRow.Sml,Mode=OneWay}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="선택 메시지 디코딩 SML"/></TabItem>
+              <TabItem Header="HEX"><TextBox Margin="3" IsReadOnly="True" Text="{Binding SelectedCommunicationRow.Hex,Mode=OneWay}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="원본 HEX 수집 여부 및 B 항목"/></TabItem>
+            </TabControl>
+        </TabItem>
+        <TabItem Header="연결 상세">
+      <DockPanel Margin="4">
         <StackPanel DockPanel.Dock="Top" Margin="0,7,0,6">
           <TextBlock Text="{Binding SelectedLinkTitle}" FontWeight="Bold" FontSize="15"/>
           <TextBlock Text="{Binding SelectedLinkSummary}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource Nx.TextMuted}" AutomationProperties.Name="선택 연결 요약"/>
@@ -98,6 +148,8 @@
           </StackPanel>
         </Grid>
       </DockPanel>
+        </TabItem>
+      </TabControl>
     </Grid>
   </Grid>
 </UserControl>
