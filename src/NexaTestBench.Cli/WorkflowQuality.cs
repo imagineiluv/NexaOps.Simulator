@@ -7,7 +7,7 @@ namespace NexaTestBench.Cli;
 internal static class WorkflowQuality
 {
     internal sealed record Finding(string Rule,string Severity,string[] Nodes,string Reason);
-    public static object Check(string json,CancellationToken token,string? interlocks = null)
+    public static object Check(string json,CancellationToken token,string? interlocks = null,string? subflows = null)
     {
         if (json.Length > 1024*1024) throw new ArgumentException("Workflow is too large.");
         var root = JsonNode.Parse(json)!.AsObject();
@@ -82,10 +82,17 @@ internal static class WorkflowQuality
                 if (tag.Length>0 && !tag.Contains('{')) waits[id]=signal;
             }
             if (Text(node,"typeId")!="plc.write") continue;
-            var writes = writers[id] = new(StringComparer.OrdinalIgnoreCase);
+            writers[id]=WriteTargets(props);
+        }
+        HashSet<string> WriteTargets(JsonNode? props)
+        {
+            string tag = Text(props,"tag"), item = Text(props,"item");
+            string signal = tag+(item.Length>0 ? "."+item : "");
+            var writes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (tag.Length>0 && !tag.Contains('{')) writes.Add(signal);
             foreach (Match m in Regex.Matches(Text(props,"writes"),@"(?:^|[;\n])\s*([\w]+(?:\.[\w]+)?)\s*=",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100)))
                 writes.Add(m.Groups[1].Value);
+            return writes;
         }
         bool Parallel(string a,string b) => reachable.Contains(a) && reachable.Contains(b) && !after[a].Contains(b) && !after[b].Contains(a) &&
             !(requiredPorts.TryGetValue(a,out var left) && requiredPorts.TryGetValue(b,out var right) &&
@@ -114,6 +121,75 @@ internal static class WorkflowQuality
                     Add("PLC.MUTUAL_WAIT","review",$"Each side may need the other's downstream write ({x}, {y}). Check external producers.",a,wy,b,wx);
             }
         }
+        int subflowCount = 0;
+        var entries = new HashSet<(string From,string To)>();
+        if (subflows != null)
+        {
+            if (interlocks==null || subflows.Length>1024*1024 || JsonNode.Parse(subflows) is not JsonArray library ||
+                library.Count is 0 or >32 || known.Keys.Any(id=>id.Contains('/')))
+                throw new ArgumentException("Use 1–32 subflows, an interlock specification and slash-free node IDs.");
+            subflowCount = library.Count;
+            var definitions = library.Select(n=>n!.AsObject()).Append(root).ToArray();
+            string Identity(JsonObject doc) => Text(doc["metadata"],"id");
+            if (definitions.Any(d=>string.IsNullOrWhiteSpace(Identity(d))) ||
+                definitions.Select(Identity).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=definitions.Length)
+                throw new ArgumentException("Expected unique workflow metadata IDs.");
+            var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase){Identity(root)};
+            void Expand(string caller)
+            {
+                token.ThrowIfCancellationRequested();
+                var call = known[caller];
+                string kind = Text(call,"typeId");
+                if (kind is not ("flow.call" or "flow.repeat")) return;
+                string key = Text(call["properties"],"workflow").Trim();
+                var matches = definitions.Where(d=>Identity(d).Equals(key,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length==0 && key.Length!=0)
+                    matches=definitions.Where(d=>Text(d["metadata"],"name").Equals(key,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length!=1 || key.Contains('{'))
+                {
+                    Add("PLC.CALL_UNKNOWN","review","Missing, dynamic or ambiguous call target.",caller);
+                    return;
+                }
+                var child=matches[0];
+                if (active.Count>8 || !active.Add(Identity(child)))
+                {
+                    Add("PLC.CALL_DEPTH","review","Recursive call or call depth exceeds eight.",caller);
+                    return;
+                }
+                var body = child["graph"] ?? child;
+                var local = new HashSet<string>();
+                var roots = new HashSet<string>();
+                foreach (var node in body["nodes"]!.AsArray())
+                {
+                    string name = Text(node,"id"), id = caller+"/"+name;
+                    if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || id.Length>256 ||
+                        known.Count>=512 || !known.TryAdd(id,node!)) throw new ArgumentException("Invalid subflow node or expanded graph exceeds 512 nodes.");
+                    local.Add(id);
+                    roots.Add(id);
+                    if (Text(node,"typeId")=="plc.write") writers[id]=WriteTargets(node!["properties"]);
+                }
+                foreach (var link in body["edges"]!.AsArray())
+                {
+                    string from=caller+"/"+Text(link!["from"],"nodeId"), to=caller+"/"+Text(link["to"],"nodeId");
+                    if (!local.Contains(from) || !local.Contains(to) || edges.Count>=2048)
+                        throw new ArgumentException("Invalid child connection or expanded graph exceeds 2048 edges.");
+                    edges.Add((from,Text(link["from"],"portId"),to));
+                    roots.Remove(to);
+                }
+                if (roots.Count==0) Add("PLC.CALL_ENTRY","warning","Subflow has no entry node.",caller);
+                foreach (var start in roots)
+                {
+                    if (edges.Count>=2048) throw new ArgumentException("Expanded graph exceeds 2048 edges.");
+                    edges.Add((caller,"@enter",start));
+                    entries.Add((caller,start));
+                }
+                foreach (var id in local) Expand(id);
+                active.Remove(Identity(child));
+            }
+            foreach (var id in known.Keys.ToArray()) Expand(id);
+            outgoing = edges.ToLookup(e=>e.From);
+            reachable = Reach(starts);
+        }
         int interlockCount = 0;
         string scope = "No interlock specification supplied.";
         if (interlocks != null)
@@ -136,7 +212,7 @@ internal static class WorkflowQuality
                 if (rule!.AsObject().Any(p=>p.Key is not ("id" or "target" or "signal" or "value" or "source")) ||
                     !Regex.IsMatch(key,@"\A[\w.-]{1,64}\z") || !ruleIds.Add(key) ||
                     !Regex.IsMatch(signal,@"\A[\w]{1,64}(?:\.[\w]{1,64})?\z") || value is not ("0" or "1") ||
-                    string.IsNullOrWhiteSpace(target) || target.Length>128 || source.Length>180 || source.Any(char.IsControl))
+                    string.IsNullOrWhiteSpace(target) || target.Length>256 || source.Length>180 || source.Any(char.IsControl))
                     throw new ArgumentException("Invalid or duplicate interlock rule. Expected id, target, signal, value and optional source.");
                 string evidence = $"{key} • {signal} = {value} • {source}";
                 if (string.IsNullOrWhiteSpace(source))
@@ -172,8 +248,9 @@ internal static class WorkflowQuality
                          signal.StartsWith(tag+".",StringComparison.OrdinalIgnoreCase) || tag.Contains('{')));
                     foreach (var edge in outgoing[id])
                     {
-                        bool verified = state.Checked && !invalidates;
-                        string reason = invalidates ? $"possible change at {id} since last check" : state.Reason;
+                        bool enter = entries.Contains((id,edge.To));
+                        bool verified = state.Checked && (!invalidates || (enter && type=="flow.call"));
+                        string reason = enter && type=="flow.repeat" ? $"recheck inside each iteration of {id}" : invalidates && !enter ? $"possible change at {id} since last check" : state.Reason;
                         if (same && type is "plc.check" or "plc.wait")
                         {
                             verified = Text(props,"op")=="eq" && props?["value"]?.ToString()==value &&
@@ -187,8 +264,8 @@ internal static class WorkflowQuality
                 }
             }
         }
-        return new { runner="plc", interlockCount, findings=findings.Take(200).ToArray(), truncated=findings.Count>200,
-            limits=scope+" Static graph only. Review dynamic tags, external producers and subflows.",
+        return new { runner="plc", subflowCount, interlockCount, findings=findings.Take(200).ToArray(), truncated=findings.Count>200,
+            limits=scope+" Static graph only. Review external inputs and dynamic tags. Calls invalidate checks on return. Repeats require a fresh check inside the body.",
             executed=false,saved=false };
     }
 }

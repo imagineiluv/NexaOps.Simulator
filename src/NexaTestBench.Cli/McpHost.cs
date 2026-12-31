@@ -244,7 +244,7 @@ internal static class McpHost
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                 Tool("tb_map_rename","Preview device-scoped MAP block rename patches for explicitly selected files. No writes.",true,["settings","map","block","replacement"],("settings","string"),("map","string"),("block","string"),("replacement","string"),("workflows","array"),("expect","string")),
-                Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source).",true,["json"],("json","string"),("interlocks","string")),
+                Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source). Optional subflows JSON array string. Target child nodes by callId/nodeId.",true,["json"],("json","string"),("interlocks","string"),("subflows","string")),
                 Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,["json","map"],("json","string"),("map","string")),
                 Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,["settings","map","block","address"],("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
                 Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,["json","tag","address"],("json","string"),("tag","string"),("address","string")),
@@ -323,7 +323,7 @@ internal static class McpHost
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
                 case "tb_map_rename": return MapImpact.Preview(workspace,args,stop,true);
-                case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"]);
+                case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"],(string?)args["subflows"]);
                 case "tb_spec_preview": return Specification.Preview(workspace,args,stop,ValidateEntireDraft);
                 case "tb_map_impact": return MapImpact.Preview(workspace,args,stop);
                 case "tb_signal_impact":
@@ -397,7 +397,7 @@ internal static class McpHost
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
                 "tb_map_rename" => ["settings","map","block","replacement","workflows","expect"],
-                "tb_workflow_quality" => ["json","interlocks"],
+                "tb_workflow_quality" => ["json","interlocks","subflows"],
                 "tb_spec_preview" => ["json","map"],
                 "tb_map_impact" => ["settings","map","block","address","workflows","expect"],
                 "tb_signal_impact" => ["json","tag","address"],

@@ -151,6 +151,39 @@ public sealed class McpHostTests : IDisposable
         Assert.True((bool)(await session.RawCall("tb_workflow_quality",Args()))["isError"]!);
         Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
     }
+    [Fact]
+    public async Task InterlockPathsFollowNestedCallSitesAndRequireFreshChecksForRepeats()
+    {
+        await using var session = new Session(_root,false);
+        await session.Initialize();
+        var root = JsonNode.Parse("""
+            {"metadata":{"id":"root"},"nodes":[
+             {"id":"guard","typeId":"plc.check","properties":{"tag":"Gate","op":"eq","value":"1"}},
+             {"id":"invoke","typeId":"flow.call","properties":{"workflow":"Station"}}],
+             "edges":[{"from":{"nodeId":"guard","portId":"true"},"to":{"nodeId":"invoke"}}]}
+            """)!;
+        var subflows = JsonNode.Parse("""
+            [{"metadata":{"id":"sub","name":"Station"},"graph":{"nodes":[{"id":"start","typeId":"flow.call","properties":{"workflow":"drive"}}],"edges":[]}},
+             {"metadata":{"id":"drive"},"nodes":[{"id":"run","typeId":"plc.write","properties":{"tag":"Motor"}}],"edges":[]}]
+            """)!;
+        var spec = """{"schema":"nexa-interlocks/1","workflow":"root","rules":[{"id":"I1","target":"invoke/start/run","signal":"Gate","value":"1","source":"manual p.5"}]}""";
+        JsonObject Args() => new() { ["json"]=root.ToJsonString(),["interlocks"]=spec,["subflows"]=subflows.ToJsonString() };
+        async Task<JsonArray> Inspect() => (await session.Call("tb_workflow_quality",Args()))["findings"]!.AsArray();
+        Assert.Empty(await Inspect());
+        root["edges"]![0]!["from"]!["portId"]="false";
+        var hit=Assert.Single(await Inspect())!;
+        Assert.Equal("PLC.INTERLOCK_PATH",(string?)hit["rule"]);
+        Assert.Equal("invoke/start/run",(string?)hit["nodes"]![3]);
+        root["edges"]![0]!["from"]!["portId"]="true";
+        root["nodes"]![1]!["typeId"]="flow.repeat";
+        Assert.Contains("iteration",(string?)Assert.Single(await Inspect())!["reason"]);
+        subflows[0]!["graph"]!["nodes"]![0]!["properties"]!["workflow"]="root";
+        Assert.Contains(await Inspect(),f=>(string?)f!["rule"]=="PLC.CALL_DEPTH");
+        subflows[0]!["graph"]!["nodes"]![0]!["properties"]!["workflow"]="unknown";
+        Assert.Contains(await Inspect(),f=>(string?)f!["rule"]=="PLC.CALL_UNKNOWN");
+        subflows[1]!["metadata"]!["id"]="SUB";
+        Assert.True((bool)(await session.RawCall("tb_workflow_quality",Args()))["isError"]!);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
