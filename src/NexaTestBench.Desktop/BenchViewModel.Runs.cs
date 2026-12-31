@@ -56,7 +56,16 @@ namespace NexaTestBench.Desktop
             : _run is { } run ? $"{(_series?$"회차 {_round} · ":"")}{(run.IsListeningOn ? "NG · 늦게 오는지 확인 중" : $"{run.Todo ?? "시험 중"} · {(run.Position is int index ? run.ElapsedOf(index):0):0.0}초")}"
             : Record is not null ? StepText.Of(Record.Verdict) : StartLock ?? "시험 준비";
 
-        public Task StartAsync() => !_series ? SetOperation(RunOneAsync()) : Task.CompletedTask;
+        public Task StartAsync() => !_series ? SetOperation(RunSingleMonitoredAsync()) : Task.CompletedTask;
+
+        private async Task RunSingleMonitoredAsync()
+        {
+            // A rejected concurrent request must not reset the active operation monitor.
+            if(Monitor.Active||_run is not null){await RunOneAsync();return;}
+            BeginMonitor(RunMonitorKind.Single,MonitorScope(Plan),1,0);
+            try {await RunOneAsync();}
+            finally {Monitor.End();}
+        }
 
         private Task SetOperation(Task task)
         {
@@ -69,6 +78,7 @@ namespace NexaTestBench.Desktop
         private async Task RepeatSeriesAsync(int count)
         {
             _series=true; _stopSeries=false;
+            BeginMonitor(RunMonitorKind.Repeat,MonitorScope(Plan),count,0,Plan);
             NotifyRunState();
             try
             {
@@ -77,14 +87,16 @@ namespace NexaTestBench.Desktop
                     if(!await RunOneAsync() || Record?.Verdict!=RunVerdict.Pass || HasResidual) break;
                 }
             }
-            finally { _series=false; NotifyRunState(); RefreshStates(); }
+            finally { _series=false; Monitor.End(); NotifyRunState(); RefreshStates(); }
         }
+
+        internal static bool RequiresStartConfirmation(ScenarioPlan plan,bool series)=>plan.Profile.NativeMapBindings is not null || plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || series&&plan.Scenario.Fresh;
 
         private async Task<bool> RunOneAsync()
         {
             if(!CheckFreshProfile() || !CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
             bool asked=false;
-            if(plan.Profile.NativeMapBindings is not null || plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
+            if(RequiresStartConfirmation(plan,_series))
             {
                 if(!AskStart(QuestionFor(plan)) ||
                    !ReferenceEquals(Plan,plan) || !CheckFreshProfile() || !CanStart || _series&&_stopSeries) return false;
@@ -95,10 +107,11 @@ namespace NexaTestBench.Desktop
             if(run.Refusal is string refusal) {Notice=refusal;return false;}
             WireRecord? wire = _book.WireOf(run.Record) is string path ? new WireRecord(path,_desk,run) : null;
             _run=run; Record=run.Record;
+            Monitor.StartAttempt($"{plan.Scenario.Id} {plan.Scenario.Name}");
             run.Changed+=UpdatedRun;
             UpdatedRun();
             RefreshStates();
-            bool persisted=true;
+            bool persisted=true, monitorSaved=false;
             try
             {
                 await run.RunAsync();
@@ -109,18 +122,23 @@ namespace NexaTestBench.Desktop
             }
             finally
             {
-                run.Changed-=UpdatedRun;
-                wire?.Dispose();
-                if(wire?.Problem is string problem) Notice=problem;
-                _run=null;
-                if(run.Record.IsOver)
+                try
                 {
-                    RunSession session=_book.Add(run.Record);
-                    if(_book.Save(session) is string error) {Notice=error;persisted=false;}
-                    RefreshResults();
+                    run.Changed-=UpdatedRun;
+                    wire?.Dispose();
+                    if(wire?.Problem is string problem) Notice=problem;
+                    _run=null;
+                    if(run.Record.IsOver)
+                    {
+                        RunSession session=_book.Add(run.Record);
+                        if(_book.Save(session) is string error) {Notice=error;persisted=false;}
+                        else monitorSaved=true;
+                        RefreshResults();
+                    }
+                    UpdatedRun();
+                    RefreshStates();
                 }
-                UpdatedRun();
-                RefreshStates();
+                finally {Monitor.CompleteAttempt(run.Record,monitorSaved,wire?.Problem is not null || wire is null,HasResidual);}
             }
             return run.Record.IsOver && persisted;
         }
@@ -176,7 +194,7 @@ namespace NexaTestBench.Desktop
         private void UpdatedRun()
         {
             int? selected=_run?.Position ?? SelectedRow?.Index;
-            Rows=BuildRows(Plan,Record);
+            Rows=LiveRunRows.Update(Plan,Record,Rows);
             NotifyMany(nameof(Rows),nameof(Record));
             SelectedRow=Rows.FirstOrDefault(row=>row.Index==selected) ?? Rows.FirstOrDefault();
             NotifyRunState();
@@ -188,7 +206,7 @@ namespace NexaTestBench.Desktop
         public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);
         public void Finish() => _run?.Finish();
         public void Miss() => _run?.Miss();
-        public void Stop() { _stopSeries=true; _run?.Stop(); }
+        public void Stop() { _stopSeries=true; Monitor.RequestStop(); _run?.Stop(); }
         public async Task StopAndWaitAsync() { Stop();if(_operation is { } task) await task; }
 
         public async Task TurnOffAsync()

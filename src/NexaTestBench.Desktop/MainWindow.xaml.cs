@@ -67,6 +67,7 @@ namespace NexaTestBench.Desktop
             // 예전 판의 네 번째 탭은 시뮬레이터 설정이었다. 지금은 연결 화면 안에 있다.
             _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
             Tabs.SelectedIndex=_memory.Tab==3?0:Bcl.Clamp(_memory.Tab,0,2);
+            InitializeWorkspaceUx();
             _tables=LayoutStore.Parse(_memory.Tables);
             _tableLayouts=_connections.Remember(_tables).Concat(ResultView.Remember(_tables))
                 .Concat(new[]{TableMemory.Keep(TrafficList,"RunLog",_tables,keepsSort:false),TableMemory.Keep(RunList,"RunSteps",_tables,keepsSort:false)}).ToArray();
@@ -214,7 +215,7 @@ namespace NexaTestBench.Desktop
 
         private void ApplyTheme()
         {
-            BenchTheme.Apply(this,_dark);
+            BenchTheme.Apply(this,_dark);UpdateAuxiliaryTheme();
             ThemeButton.Icon=_dark?BenchIcons.Sun:BenchIcons.Moon;Say(ThemeButton,_dark?"밝은 화면으로":"어두운 화면으로");
             ScenarioCanvas.Redraw();
             InvalidateVisual();
@@ -303,6 +304,8 @@ namespace NexaTestBench.Desktop
         private async void HandleKeys(object sender,KeyEventArgs e)
         {
             if(e.Key==Key.F1){Help();e.Handled=true;return;}
+            if(e.Key==Key.P&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){ShowPalette(false);e.Handled=true;return;}
+            if(e.Key==Key.P&&Keyboard.Modifiers==ModifierKeys.Control){ShowPalette(true);e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
             {if(e.Key==Key.D1)ShowLinks();else if(e.Key==Key.D4)ShowSimulatorSettings();else Tabs.SelectedIndex=e.Key==Key.D2?1:2;e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.R && Model.CanReloadProfile)
@@ -342,6 +345,7 @@ namespace NexaTestBench.Desktop
 
         private void SavePlace()
         {
+            SetFocusLayout(false);
             Model.RememberChoices(_memory);
             SaveCanvasLayout();
             SaveShellLayout();

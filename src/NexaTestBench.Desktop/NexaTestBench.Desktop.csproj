@@ -121,10 +121,15 @@
     <Compile Include="BenchViewModel.Reload.cs" />
     <Compile Include="BenchViewModel.Groups.cs" />
     <Compile Include="BenchViewModel.Links.cs" />
+    <Compile Include="BenchViewModel.Communication.cs" />
+    <Compile Include="CommunicationTimeline.cs" />
     <Compile Include="BenchViewModel.Memory.cs" />
     <Compile Include="BenchViewModel.Replay.cs" />
     <Compile Include="BenchViewModel.Results.cs" />
     <Compile Include="BenchViewModel.Runs.cs" />
+    <Compile Include="BenchViewModel.Runs.Monitor.cs" />
+    <Compile Include="RunMonitor.cs" />
+    <Compile Include="RunMonitorWindow.cs" />
     <Compile Include="BenchViewModel.Workflow.cs" />
     <Compile Include="BenchViewModel.WorkflowEvidence.cs" />
     <Compile Include="BoundedFlowDraftReview.cs" />
@@ -152,6 +157,7 @@
     <Compile Include="MainWindow.Groups.cs" />
     <Compile Include="MainWindow.Rehearsal.cs" />
     <Compile Include="MainWindow.Shell.cs" />
+    <Compile Include="MainWindow.Workspaces.cs" />
     <Compile Include="MainWindow.Workflow.cs" />
     <Compile Include="MainWindow.WorkflowImport.cs" />
     <Compile Include="MainWindow.xaml.cs">
@@ -199,7 +205,9 @@
     <Compile Include="WindowPlaces.cs" />
     <Compile Include="WindowPrefs.cs" />
     <Compile Include="WorkflowDraftWorkspace.cs" />
+    <Compile Include="WorkflowDraftWorkspace.Batch.cs" />
     <Compile Include="WorkflowEditorWindow.cs" />
+    <Compile Include="WorkflowEditorWindow.Batch.cs" />
     <Compile Include="WorkflowEditorWindow.Inspector.cs" />
     <Compile Include="..\NexaEmulator.Desktop\Controls\WorkflowCanvas.cs">
       <Link>Shared\WorkflowCanvas.cs</Link>

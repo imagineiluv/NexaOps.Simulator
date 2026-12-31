@@ -42,8 +42,17 @@ namespace NexaTestBench.Desktop
             try{WriteClipboard(text);}
             catch(System.Runtime.InteropServices.ExternalException){BenchDialogs.ClipboardBusy(Window.GetWindow(this));}
         }
-        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LinkTable,"Links",store,keepsSort:false), TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"SelectedPlcDetails",store), TableMemory.Keep(SecsMessageList,"SelectedSecsDetails",store,keepsSort:false) };
-        internal TextBox Search => LogSearch;
+        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LinkTable,"Links",store,keepsSort:false), TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(CommunicationList,"CommunicationTimeline",store,keepsSort:false), TableMemory.Keep(SignalList,"SelectedPlcDetails",store), TableMemory.Keep(SecsMessageList,"SelectedSecsDetails",store,keepsSort:false) };
+        internal TextBox Search => CommunicationTabs.SelectedIndex==0?CommunicationSearch:LogSearch;
+        private void OpenTimelineReset(object sender,RoutedEventArgs e){if(sender is FrameworkElement button&&button.ContextMenu is { } menu){menu.PlacementTarget=button;menu.IsOpen=true;}}
+        private void ResetTimeline(object sender,RoutedEventArgs e)=>Model.ResetCommunicationFilters();
+        private void PinTimeline(object sender,RoutedEventArgs e)=>Model.ToggleCommunicationPin();
+        private void WatchTimeline(object sender,RoutedEventArgs e)=>Model.ToggleCommunicationWatch();
+        private void ClearTimelinePins(object sender,RoutedEventArgs e)=>Model.ClearCommunicationPinsAndWatches();
+        private void CommunicationTabChanged(object sender,SelectionChangedEventArgs e)
+        {if(ReferenceEquals(e.Source,CommunicationTabs)&&CommunicationDetailTabs is not null)CommunicationDetailTabs.SelectedIndex=CommunicationTabs.SelectedIndex==0&&DataContext is BenchViewModel model&&model.SelectedCommunicationRow is not null?0:1;}
+        private void ShowTimelineDetails(object sender,MouseButtonEventArgs e){if(CommunicationList.SelectedItem is CommunicationTimelineRow)CommunicationDetailTabs.SelectedIndex=0;}
+        private void TimelineRowChosen(object sender,SelectionChangedEventArgs e){if(CommunicationDetailTabs is not null&&CommunicationList.IsKeyboardFocusWithin&&CommunicationList.SelectedItem is CommunicationTimelineRow)CommunicationDetailTabs.SelectedIndex=0;}
         private BenchViewModel Model => (BenchViewModel)DataContext;
 
         /// <summary>통신 종류에 맞는 시뮬레이터 설정의 이름. 그런 설정이 없는 종류면 null.</summary>
@@ -51,6 +60,7 @@ namespace NexaTestBench.Desktop
         internal event Action<string>? SimulatorRequested;
         private void LinkChosen(object sender,SelectionChangedEventArgs e)
         {
+            if(CommunicationDetailTabs is not null&&LinkTable.IsKeyboardFocusWithin)CommunicationDetailTabs.SelectedIndex=1;
             string? name=LinkTable.SelectedItem is LinkRow row?SimulatorOf(row.Item.Setup.Link.Kind):null;
             SimulatorButton.Visibility=name is null?Visibility.Collapsed:Visibility.Visible;
             SimulatorButton.ToolTip=$"{name} 설정 창 열기. 상대 프로그램을 시작하거나 연결하지 않습니다.";

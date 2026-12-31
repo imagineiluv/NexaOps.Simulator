@@ -153,6 +153,7 @@
     <Compile Include="ReplayTests.cs" />
     <Compile Include="ResultTests.cs" />
     <Compile Include="RunTests.cs" />
+    <Compile Include="RunMonitorTests.cs" />
     <Compile Include="SequenceChartTests.cs" />
     <Compile Include="SettingsIntegrationTests.cs" />
     <Compile Include="SharedCanvasTests.cs" />
@@ -163,10 +164,12 @@
     <Compile Include="UnifiedEvidenceTests.cs" />
     <Compile Include="WindowPlacesTests.cs" />
     <Compile Include="WindowPrefsTests.cs" />
+    <Compile Include="WorkspaceUxTests.cs" />
     <Compile Include="WindowWidgetTests.cs" />
     <Compile Include="WorkflowExportTests.cs" />
     <Compile Include="WorkflowGroupTests.cs" />
     <Compile Include="WorkflowVisualTests.cs" />
+    <Compile Include="WorkflowBulkTests.cs" />
     <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\TestBcl.cs">

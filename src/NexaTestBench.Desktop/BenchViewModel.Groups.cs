@@ -111,6 +111,7 @@ namespace NexaTestBench.Desktop
             var ids=requested.Select(scenario=>scenario.Id).ToArray();
             if(candidates.Length==0)
             {
+                BeginMonitor(RunMonitorKind.Batch,scope,ids.Length,skipped.Length);Monitor.End();
                 Record=null;UpdatedRun();
                 PublishBatch(new(scope,ids,skipped,Array.Empty<string>(),Array.Empty<string>(),"미실행 · 모든 시나리오 SKIP"));
                 return Task.CompletedTask;
@@ -136,6 +137,7 @@ namespace NexaTestBench.Desktop
         {
             var attempted=new List<string>();var passed=new List<string>();
             string status="배치 완료";string? stopped=null;_series=true;_stopSeries=false;_round=0;
+            BeginMonitor(RunMonitorKind.Batch,scope,requested.Length,skipped.Length);
             PublishBatch(new(scope,requested,skipped,Array.Empty<string>(),Array.Empty<string>(),"배치 진행 중"));NotifyRunState();
             try
             {
@@ -166,7 +168,7 @@ namespace NexaTestBench.Desktop
             }
             finally
             {
-                _series=false;
+                _series=false;Monitor.End();
                 PublishBatch(new(scope,requested,skipped,attempted.ToArray(),passed.ToArray(),status,stopped));
                 NotifyRunState();RefreshStates();
             }
