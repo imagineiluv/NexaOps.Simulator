@@ -110,19 +110,69 @@ namespace NexaEmulator.Workflows
             return tags;
         }
 
+        private RunContext? paused;
+        private Dictionary<string,Func<RunContext,bool>> conditions = new();
+
+        private Func<RunContext,bool> Condition(string expression)
+        {
+            var parts = expression.Split(new[]{' '},3,StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length!=3 || parts[1] is not ("==" or "!="))
+                throw new ArgumentException("Use $name == value or Block.Item != value.");
+            var key=parts[0];
+            bool equal=parts[1]=="==";
+            if (key.StartsWith("$",StringComparison.Ordinal))
+            {
+                var name=RunVariables.RequireName(key,"Breakpoint");
+                return ctx=>ctx.Variables.TryGetValue(name,out var actual) && (actual==parts[2])==equal;
+            }
+            if (!watches.Contains(key,StringComparer.OrdinalIgnoreCase)) throw new ArgumentException("Watch this signal first.");
+            var tag=key.Split('.');
+            return ctx=>(device.ReadItem(tag[0],tag[1])==parts[2])==equal;
+        }
+
+        private void SetValue(JsonObject args)
+        {
+            if (paused==null || resume==null || stop.IsCancellationRequested || (int?)args["pauseId"]!=pauseId ||
+                (bool?)args["confirm"]!=true) throw new ArgumentException("Confirm the current pause before editing.");
+            string key=((string?)args["target"] ?? "").Trim();
+            string value=(string?)args["value"] ?? throw new ArgumentException("Missing value.");
+            if (value.Length>256) throw new ArgumentException("Maximum 256 characters.");
+            if (key.StartsWith("$",StringComparison.Ordinal))
+            {
+                var name=RunVariables.RequireName(key,"Debug");
+                var variables=location!["variables"]!.AsObject();
+                string actual=variables.Select(v=>v.Key).FirstOrDefault(k=>string.Equals(k,name,StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ArgumentException("Select an existing displayed variable.");
+                paused.Variables[actual]=value;
+                variables[actual]=value;
+            }
+            else
+            {
+                if (!watches.Contains(key,StringComparer.OrdinalIgnoreCase)) throw new ArgumentException("Select a watched signal.");
+                var tag=key.Split('.');
+                device.WriteItem(tag[0],tag[1],value);
+                location!["tags"]=ReadWatches();
+            }
+            pauseId++;
+        }
+
         private void SetPoints(JsonObject args)
         {
             if (args["breakpoints"]==null) return;
             var values=args["breakpoints"]!.GetValue<string>().Split(new[]{(char)10,(char)13},StringSplitOptions.RemoveEmptyEntries);
             if (values.Length>128) throw new ArgumentException("At most 128 breakpoints.");
             var next = new HashSet<string>(StringComparer.Ordinal);
+            var filters=new Dictionary<string,Func<RunContext,bool>>(StringComparer.Ordinal);
             foreach (var item in values)
             {
-                var target=item;
+                var fields=item.Trim().Split(new[]{" if "},2,StringSplitOptions.None);
+                var target=fields[0].Trim();
+                if (fields.Length==2) filters.Add(target,Condition(fields[1].Trim()));
                 if (target==null || !engine.Workflows.Any(e=>e.Model!=null && e.Model.Nodes.Any(n=>e.Id+"/"+n.Id==target)))
                     throw new ArgumentException("Unknown workflow/node breakpoint.");
-                next.Add(target);
+                if (!next.Add(target)) throw new ArgumentException("Duplicate breakpoint.");
             }
+            conditions=filters;
             points=next;
         }
 
@@ -138,7 +188,8 @@ namespace NexaEmulator.Workflows
                     owner=resume==null;
                     if (owner)
                     {
-                        bool hit=points.Contains(context.WorkflowId+"/"+node);
+                        var key=context.WorkflowId+"/"+node;
+                        bool hit=points.Contains(key) && (!conditions.TryGetValue(key,out var test) || test(context));
                         var stack=new List<RunContext>();
                         for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Add(frame);
                         stack.Reverse();
@@ -159,6 +210,7 @@ namespace NexaEmulator.Workflows
                             variables[pair.Key]=pair.Value.Length>256 ? pair.Value.Substring(0,256) : pair.Value;
                         location["variables"]=variables;
                         location["tags"]=ReadWatches();
+                        paused=context;
                         depth=context.Depth;
                         pauseId++;
                         resume=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -180,6 +232,7 @@ namespace NexaEmulator.Workflows
             lock (gate)
             {
                 if (command=="pause") { if (resume==null) action="pause"; }
+                else if (command=="set") SetValue(args);
                 else if (command=="breakpoints") SetPoints(args);
                 else if (command is "continue" or "into" or "over" or "out")
                 {
@@ -188,6 +241,7 @@ namespace NexaEmulator.Workflows
                     if (command=="out" && depth==0) throw new ArgumentException("Already at root.");
                     action=command;
                     var signal=resume;
+                    paused=null;
                     resume=null;
                     signal.TrySetResult(true);
                 }

@@ -32,7 +32,7 @@ namespace NexaEmulator.Tests
             File.WriteAllText(Path.Combine(dir,"dbg.workflow"),
                 "{'id':'dbg','trigger':{'on':'manual'},'nodes':[{'id':'call','type':'flow.call','properties':{'workflow':'subdbg'}},{'id':'finish','type':'log','properties':{'message':'end'}}],'edges':['call.out -> finish']}".Replace((char)39,'"'));
             File.WriteAllText(Path.Combine(dir,"subdbg.workflow"),
-                "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'log','properties':{'message':'a'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
+                "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'var.set','properties':{'name':'mode','value':'old'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
             await using var mcp=new Harness(folder.Settings);
             string? session=null;
             int pause=0;
@@ -108,6 +108,26 @@ namespace NexaEmulator.Tests
             await Wait("Succeeded");
             Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="start",["workflow"]="dbg",["confirm"]=true,
                 ["filename"]="dbg.workflow",["revision"]="stale"})).IsError);
+            await Send("start","subdbg/first if EQ_STATUS.ALARM_CODE != 7\nsubdbg/last if EQ_STATUS.ALARM_CODE == 7\ndbg/finish if $mode == new");
+            await Wait("paused","call");
+            async Task<(string Text,bool IsError)> Edit(string target,string value,int id,bool confirm=true) =>
+                await mcp.CallAsync("emu_debug",new JsonObject { ["action"]="set",["session"]=session,
+                    ["pauseId"]=id,["target"]=target,["value"]=value,["confirm"]=confirm });
+            Assert.True((await Edit("EQ_STATUS.ALARM_CODE","7",pause,false)).IsError);
+            Assert.True((await Edit("$missing","x",pause)).IsError);
+            Assert.True((await Edit("EQ_STATUS.OTHER","7",pause)).IsError);
+            Assert.False((await Edit("EQ_STATUS.ALARM_CODE","7",pause)).IsError);
+            Assert.True((await Edit("EQ_STATUS.ALARM_CODE","0",pause)).IsError);
+            Assert.Equal("7",(string?)(await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            await Send("continue");
+            await Wait("paused","last");
+            Assert.False((await Edit("$mode","new",pause)).IsError);
+            await Send("status");
+            await Send("continue");
+            await Wait("paused","finish");
+            Assert.Equal("new",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("continue");
+            await Wait("Succeeded");
             await Send("start","subdbg/last");
             await Wait("paused","call");
             await Send("continue");
