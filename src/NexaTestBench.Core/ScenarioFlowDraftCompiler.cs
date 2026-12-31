@@ -239,7 +239,7 @@ namespace NexaTestBench.Core
 
         private static bool NoEffects(Step step) =>
             step.At is not null && step.From is null && step.To is null && !step.Both && !step.Reply &&
-            step.Message is null && step.Signal is null && step.Link is null && step.On is null &&
+            step.Message is null && step.Signal is null && step.PlcItem is null && step.PlcValue is null && step.Link is null && step.On is null &&
             !step.Off && !step.Wait && !step.Skip && !step.Early && step.Do is null && step.See is null &&
             step.Frame is null && step.Json is null && step.Items is null && step.Limit is null &&
             step.Since is null && step.Tone is not ("warn" or "fail");

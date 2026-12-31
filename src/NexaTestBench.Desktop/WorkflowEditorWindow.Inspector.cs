@@ -49,6 +49,7 @@ namespace NexaTestBench.Desktop
             switch(field.Key)
             {
                 case "skip":SkipField(panel,step,field);break;
+                case "plcValue":PlcValueField(panel,step,field);break;
                 case "on":ChoiceField(panel,step,field,new Option[]{new("true","ON"),new("false","OFF")});break;
                 case "both" or "reply" or "early" or "wait" or "off":ChoiceField(panel,step,field,new Option[]{new("true","예"),new("false","아니요")});break;
                 case "since":ChoiceField(panel,step,field,StepsBefore(),"바로 앞 단계");break;
@@ -59,6 +60,7 @@ namespace NexaTestBench.Desktop
                         "link"=>Choices(DraftList.Links).Select(choice=>choice.Id),
                         "msg"=>Choices(DraftList.Messages).Select(choice=>choice.Id),
                         "sig"=>Choices(DraftList.Signals).Select(choice=>choice.Id),
+                        "plcItem"=>(_workspace.Draft.Root["plcItems"] as JsonObject)?.Select(pair=>pair.Key)??Array.Empty<string>(),
                         _=>null,
                     });
                     break;
@@ -100,10 +102,26 @@ namespace NexaTestBench.Desktop
             AutomationProperties.SetName(combo,field.Label);Row(panel,field,combo);
             _inputs[field.Key]=(before,()=>(combo.SelectedItem as Option)?.Json??before,true,false);
         }
+        private void PlcValueField(StackPanel panel,JsonObject step,StepField field)
+        {
+            string before=step[field.Key]?.ToJsonString()??"";
+            bool isText=step[field.Key] is JsonValue text&&text.GetValueKind()==JsonValueKind.String;
+            string value=isText?step[field.Key]!.GetValue<string>():before;
+            var input=new TextBox{Text=value,Padding=new Thickness(6),MinHeight=30,Margin=new Thickness(5,0,5,4)};
+            AutomationProperties.SetName(input,field.Label);
+            var empty=new CheckBox{Content="빈 문자열을 값으로 지정",IsChecked=isText&&value.Length==0,Margin=new Thickness(5,0,5,4),IsEnabled=value.Length==0};
+            AutomationProperties.SetName(empty,"PLC 빈 문자열 지정");
+            var stack=new StackPanel();stack.Children.Add(input);stack.Children.Add(empty);Row(panel,field,stack);
+            bool changed=false;
+            input.TextChanged+=(_,_)=>{changed=true;empty.IsEnabled=input.Text.Length==0;if(input.Text.Length>0)empty.IsChecked=false;};
+            empty.Checked+=(_,_)=>changed=true;empty.Unchecked+=(_,_)=>changed=true;
+            _inputs[field.Key]=(before,()=>!changed?before:input.Text.Length>0||empty.IsChecked==true?JsonValue.Create(input.Text)!.ToJsonString():"",true,false);
+        }
+
         private void Field(StackPanel panel,JsonObject step,StepField field,IEnumerable<string>? choices)
         {
             string key=field.Key;
-            bool json=key is "t" or "limit" or "modes" or "do" or "check" or "frame" or "items" or "json" or "see";
+            bool json=key is "plcValue" or "t" or "limit" or "modes" or "do" or "check" or "frame" or "items" or "json" or "see";
             string before=json?step[key]?.ToJsonString()??"":ProfileDraft.TextOf(step,key)??"";
             Func<string> read;Control control;
             if(choices is not null)
@@ -134,8 +152,8 @@ namespace NexaTestBench.Desktop
 
     internal static class StepDetail
     {
-        public const string Message="메시지",Signal="PLC 신호",Wait="대기",Off="신호 모두 끄기",Local="확인 / 작업",Span="참여자 사이의 일",Every="*";
-        private const string Ends=Message+"|"+Signal+"|"+Span,Alone=Local+"|"+Wait+"|"+Off;
+        public const string Message="메시지",Signal="PLC 신호",PlcData="PLC 데이터",Wait="대기",Off="신호 모두 끄기",Local="확인 / 작업",Span="참여자 사이의 일",Every="*";
+        private const string Ends=Message+"|"+Signal+"|"+PlcData+"|"+Span,Alone=Local+"|"+Wait+"|"+Off;
 
         public static readonly StepField[] Fields=
         new StepField[] {
@@ -145,13 +163,15 @@ namespace NexaTestBench.Desktop
             new("at","참여자(로컬 확인)",Alone),
             new("from","보내는 참여자",Ends),
             new("to","받는 참여자",Ends),
-            new("link","연결 ID",Message+"|"+Signal,Span),
+            new("link","연결 ID",Message+"|"+Signal+"|"+PlcData,Span),
             new("msg","메시지 ID (SECS / 기타)",Message),
             new("sig","PLC 신호 ID",Signal),
             new("on","PLC 값",Signal),
+            new("plcItem","PLC 데이터 ID",PlcData),
+            new("plcValue","PLC 데이터 값",PlcData,Tip:"예: LOT-001, 123, 1. 빈 ASCII는 빈 문자열 지정에 체크합니다. 값은 반드시 직접 지정합니다."),
             new("text","설명",Every),
             new("expect","기대 결과",Ends+"|"+Local+"|"+Off,Wait),
-            new("ask","수동 확인 질문",Local+"|"+Span,Message+"|"+Signal+"|"+Off),
+            new("ask","수동 확인 질문",Local+"|"+Span,Message+"|"+Signal+"|"+PlcData+"|"+Off),
             new("note","참고",Every),
             new("limit","제한 시간 (JSON)",Every,Tip:"예: \"3초\". 시험 방식마다 다르면 {\"방식 ID\":\"3초\"}"),
             new("since","시간 기준 단계",Every),
@@ -173,7 +193,7 @@ namespace NexaTestBench.Desktop
         };
 
         public static string KindOf(JsonObject step)=>
-            step["msg"] is not null?Message:step["sig"] is not null?Signal
+            step["msg"] is not null?Message:step["plcItem"] is not null?PlcData:step["sig"] is not null?Signal
             :ProfileDraft.FlagOf(step,"wait")?Wait:ProfileDraft.FlagOf(step,"off")?Off
             :step["at"] is not null?Local:Span;
     }

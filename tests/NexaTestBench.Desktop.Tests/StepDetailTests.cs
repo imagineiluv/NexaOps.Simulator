@@ -65,9 +65,33 @@ namespace NexaTestBench.Desktop.Tests
             Assert.Equal(StepDetail.Fields.Length,StepDetail.Fields.Select(field=>field.Key).Distinct().Count());
             Assert.Equal(StepDetail.Fields.Length,StepDetail.Fields.Select(field=>field.Label).Distinct().Count());
             // 프로필의 단계가 받는 이름 전부. 하나라도 빠지면 그 값은 원본 JSON에서만 보인다.
-            string[] known=new[]{"t","from","to","at","modes","both","reply","link","msg","sig","on","label","note","text","expect","ask","do","check","limit","since","wait","off","tone","src","srcNote","frame","items","json","see","early","skip"};
+            string[] known=new[]{"t","from","to","at","modes","both","reply","link","msg","sig","on","plcItem","plcValue","label","note","text","expect","ask","do","check","limit","since","wait","off","tone","src","srcNote","frame","items","json","see","early","skip"};
             Assert.Equal(known.Order(StringComparer.Ordinal),StepDetail.Fields.Select(field=>field.Key).Order(StringComparer.Ordinal));
         }
+
+        [Fact]
+        public void Typed_plc_step_template_needs_an_explicit_value_and_has_its_own_fields()=>PreviewTests.OnSta(()=>
+        {
+            var workspace=new WorkflowDraftWorkspace(null,Document,Path.Combine(Path.GetTempPath(),"never-bundled"));
+            workspace.Draft.Change(()=>workspace.Draft.Root["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse("{\"Lot\":{\"address\":\"D2001\",\"representation\":\"A\",\"points\":10}}"));
+            int index=workspace.Add(0,2,"PLCData");
+            var step=workspace.Draft.StepsOf(0)[index];
+            Assert.Equal("Lot",ProfileDraft.TextOf(step,"plcItem"));
+            Assert.Null(step["plcValue"]);
+            Assert.Equal("5초",ProfileDraft.TextOf(step,"limit"));
+            Assert.Null(step["sig"]);Assert.Null(step["on"]);
+            Assert.Equal("PLC",workspace.Cards(0,"local")[index].Protocol);
+            var editor=new WorkflowEditorWindow(workspace,"test","local");
+            Select(editor,index);
+            Assert.Null(FoldOf(Field(editor,"PLC 데이터 ID")));
+            var value=(TextBox)Field(editor,"PLC 데이터 값");
+            Assert.Equal("",value.Text);
+            All(editor).OfType<CheckBox>().Single(box=>AutomationProperties.GetName(box)=="PLC 빈 문자열 지정").IsChecked=true;
+            Click(editor,"편집 내용 적용");
+            Assert.Equal("",workspace.Draft.StepsOf(0)[index]["plcValue"]!.GetValue<string>());
+            while(workspace.Draft.CanUndo)Click(editor,"실행 취소");
+            editor.Close();
+        });
 
         [Fact]
         public void Looking_at_a_step_changes_nothing_and_a_choice_writes_the_value_of_the_profile()=>PreviewTests.OnSta(()=>

@@ -127,7 +127,7 @@ namespace NexaTestBench.Core
         public static void Set(JsonObject item, string name, string value, bool required = false)
         {
             if (item is null) throw new ArgumentNullException(nameof(item));
-            if (string.IsNullOrWhiteSpace(value) && !required) item.Remove(name);
+            if (string.IsNullOrWhiteSpace(value) && !required && name != "plcValue") item.Remove(name);
             else item[name] = value;
         }
 

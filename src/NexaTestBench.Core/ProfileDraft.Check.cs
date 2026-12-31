@@ -23,7 +23,7 @@ namespace NexaTestBench.Core
     public sealed partial class ProfileDraft
     {
         private static readonly string[]
-            ProfileNames = new[] { "id", "name", "version", "equipment", "signalNote", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences" },
+            ProfileNames = new[] { "id", "name", "version", "equipment", "signalNote", "plcItems", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences" },
             ParticipantNames = new[] { "id", "name", "sub" },
             ModeNames = new[] { "id", "name", "target", "hide", "note", "caution" },
             LinkNames = new[] { "id", "name", "client", "server", "kind", "via", "topic", "address", "options", "match", "note", "signals" },
@@ -31,7 +31,7 @@ namespace NexaTestBench.Core
             ScenarioNames = new[] { "id", "name", "group", "modes", "goal", "prep", "wave", "timers", "steps" },
             StepNames =
             new[] {
-                "t", "from", "to", "at", "modes", "link", "msg", "sig", "on", "label", "note", "text", "expect", "ask", "do", "check", "limit", "since",
+                "t", "from", "to", "at", "modes", "link", "msg", "sig", "on", "plcItem", "plcValue", "label", "note", "text", "expect", "ask", "do", "check", "limit", "since",
                 "wait", "off", "tone", "frame", "items", "json", "see", "early", "skip",
             };
 
@@ -57,6 +57,7 @@ namespace NexaTestBench.Core
             };
             // 신호에는 주소밖에 없고, 연결의 주소는 항목의 이름 없이 말로만 적는다.
             string? field = place.List == DraftList.Signals || text.Contains("쓸 주소를 포트까지", StringComparison.Ordinal) ? "address" : FieldIn(text, names);
+            if (place.Label.StartsWith("plcItems", StringComparison.Ordinal)) field = "plcItems";
             return new DraftProblem(text, where, place.List, place.Item, place.Step, field);
         }
 
@@ -64,6 +65,9 @@ namespace NexaTestBench.Core
         private IEnumerable<Place> Places()
         {
             yield return new Place("프로필", null, -1, -1);
+            yield return new Place("plcItems", null, -1, -1);
+            foreach (var item in (Root["plcItems"] as JsonObject ?? new JsonObject()))
+                yield return new Place($"plcItems {item.Key}", null, -1, -1);
             foreach (DraftList list in ((DraftList[])Enum.GetValues(typeof(DraftList))))
             {
                 string key = KeyOf(list);

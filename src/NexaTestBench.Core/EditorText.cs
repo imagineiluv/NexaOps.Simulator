@@ -14,6 +14,7 @@ namespace NexaTestBench.Core
     {
         private static readonly Dictionary<string, string> Names = new()
         {
+            ["plcItems"] = "PLC 데이터 항목", ["plcItem"] = "PLC 데이터 항목", ["plcValue"] = "PLC 데이터 값",
             ["id"] = "id", ["name"] = "이름", ["target"] = "시험 대상", ["hide"] = "숨길 참여자", ["caution"] = "확인 창의 제목",
             ["client"] = "접속하는 쪽", ["server"] = "접속을 받는 쪽", ["via"] = "중계 서버의 이름", ["topic"] = "토픽", ["address"] = "주소", ["options"] = "통신 설정",
             ["links"] = "연결 목록", ["signals"] = "신호 목록", ["messages"] = "메시지 목록", ["participants"] = "참여자 목록", ["modes"] = "시험 방식 목록", ["scenarios"] = "시나리오 목록",

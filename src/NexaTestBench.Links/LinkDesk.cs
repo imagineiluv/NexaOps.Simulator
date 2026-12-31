@@ -52,6 +52,7 @@ namespace NexaTestBench.Links
 
     /// <summary>시험 대상이 신호를 읽어 갔다.</summary>
     public sealed record SignalsWereRead(LinkItem Item, long Stamp, IReadOnlyList<string> Signals) : LinkHappening(Item, Stamp);
+    public sealed record PlcFieldCame(LinkItem Item, long Stamp, string Field, string Value) : LinkHappening(Item, Stamp);
 
     /// <summary>테스터가 보냈거나 받은 메시지 한 건, 또는 신호가 바뀐 일 한 건. 연결 기록과 달리 줄이거나 버리지 않는다.</summary>
     /// <param name="Stamp">메시지는 보내기 직전이나 받은 때, 신호는 바뀐 것을 안 때다.</param>
@@ -223,6 +224,9 @@ namespace NexaTestBench.Links
                 };
             }
 
+            if (connection is ITypedPlcLink typed)
+                typed.FieldObserved += (name, value) => Post(connection, (owner, stamp) =>
+                    Happened?.Invoke(new PlcFieldCame(owner, stamp, name, value)));
             item.Status = new(ConnectionState.Waiting);
             Note(item, LinkText.StartOf(item.Setup));
             Changed?.Invoke();
@@ -277,6 +281,11 @@ namespace NexaTestBench.Links
             }
         }
 
+        public Task<string> ReadFieldAsync(LinkItem item, string field, CancellationToken token = default) =>
+            item.Connection is ITypedPlcLink typed ? typed.ReadFieldAsync(field, token) : throw new InvalidOperationException("Typed PLC is disconnected.");
+
+        public Task<string> WriteFieldAsync(LinkItem item, string field, string value, CancellationToken token = default) =>
+            item.Connection is ITypedPlcLink typed ? typed.WriteFieldAsync(field, value, token) : throw new InvalidOperationException("Typed PLC is disconnected.");
         public Task<bool> ReadAsync(LinkItem item, string signal, CancellationToken cancellationToken = default) =>
             item.Connection is ISignalLink link ? link.ReadAsync(signal, cancellationToken) : throw new InvalidOperationException("연결되어 있지 않습니다.");
 
@@ -330,7 +339,7 @@ namespace NexaTestBench.Links
             was.Role == now.Role && was.Link.Kind == now.Link.Kind && was.Address == now.Address && was.Options.SequenceEqual(now.Options) &&
             was.User == now.User && was.Password == now.Password && was.UsesTls == now.UsesTls &&
             was.Link.Via == now.Link.Via && was.Link.Topic == now.Link.Topic && was.Link.Signals == now.Link.Signals && was.Link.Ready == now.Link.Ready &&
-            (!was.Link.Signals || (was.Profile.Signals.SequenceEqual(now.Profile.Signals) && was.Profile.SignalsOn.SequenceEqual(now.Profile.SignalsOn)));
+            (!was.Link.Signals || (was.Profile.Signals.SequenceEqual(now.Profile.Signals) && was.Profile.SignalsOn.SequenceEqual(now.Profile.SignalsOn) && was.Profile.PlcItems.SequenceEqual(now.Profile.PlcItems)));
 
         /// <summary>다른 프로그램이나 시험 방식에서 같은 포트로 기다리는 연결.</summary>
         private LinkItem? TwinOf(LinkItem item) => _items.Values.SelectMany(list => list).FirstOrDefault(other =>

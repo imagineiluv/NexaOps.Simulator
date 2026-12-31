@@ -298,12 +298,12 @@ namespace NexaTestBench.Runs
         /// <summary>실제로 주고받은 것만 적은 통신 기록. 받지 못했거나 보내다 멈춘 것은 그렇게 적는다.</summary>
         public static IReadOnlyList<string> TalkOf(RunRecord run) =>
             run.Steps.Select(record => (Record: record, Step: run.Plan.Scenario.Steps[record.Index], Kind: run.Plan.KindOf(record.Index)))
-                .Where(step => step.Step.At is null && (step.Kind == StepKind.Auto || (step.Kind == StepKind.Send && (step.Step.Message ?? step.Step.Signal) is not null)))
+                .Where(step => step.Step.At is null && (step.Kind == StepKind.Auto || (step.Kind == StepKind.Send && (step.Step.Message ?? step.Step.Signal ?? step.Step.PlcItem) is not null)))
                 .Select(step => $"{run.StartedAt.AddSeconds(step.Record.Time).ToString("HH:mm:ss", CultureInfo.InvariantCulture)}  {LineOf(step.Step, step.Kind, step.Record)}").ToArray();
 
         private static string LineOf(Step step, StepKind kind, StepRecord record)
         {
-            string what = (step.Message ?? step.Signal ?? step.Label ?? string.Empty) + (step.Signal is not null ? step.On == true ? " ON" : " OFF" : string.Empty);
+            string what = (step.Message ?? step.Signal ?? step.PlcItem ?? step.Label ?? string.Empty) + (step.Signal is not null ? step.On == true ? " ON" : " OFF" : step.PlcItem is not null ? " = " + step.PlcValue : string.Empty);
             string? mark = record.Mark == "중지함" ? "시험 중지" : record.Mark;
             if (record.Result == StepResult.Stopped) return $"{(kind == StepKind.Auto ? "받지 못함" : "보내는 중에 멈춤")} {what} ({mark})";
             if (record.Missed) return $"받지 못함 {what} ({mark})";

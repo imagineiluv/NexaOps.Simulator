@@ -59,7 +59,7 @@ namespace NexaTestBench.Desktop
             Edges=linked.Zip(linked.Skip(1),(a,b)=>new CanvasEdge(a.Id,b.Id)).ToArray();
         }
         internal static CanvasGraph ForRows(IEnumerable<PlanRow> rows,ScenarioPlan? plan)=>new(rows.Select(r=>new CanvasNode(r.Index,r.Caption,
-            r.Step.Signal is not null||r.Step.Off||r.Step.See?.Signals.Any()==true?(r.Kind==StepKind.Send?"plc.write":"plc.check"):
+            r.Step.PlcItem is not null||r.Step.Signal is not null||r.Step.Off||r.Step.See?.Signals.Any()==true?(r.Kind==StepKind.Send?"plc.write":"plc.check"):
             r.Step.Message is string message&&plan is not null&&plan.Profile.Messages.TryGetValue(message,out var definition)
                 ? (definition.Kind.Equals("secs",StringComparison.OrdinalIgnoreCase)?"secs":"message")+(r.Kind==StepKind.Send?".send":".receive")
                 :LocalType(r.Kind),RowSummary(r),RowCardText(r))));
@@ -96,6 +96,7 @@ namespace NexaTestBench.Desktop
         {
             StepKind.Auto=>"자동 판정",
             StepKind.Manual=>"사람 판정",
+            StepKind.Send when row.Step.PlcItem is not null=>"PLC 데이터 값 쓰기 / 응답 확인",
             StepKind.Send when row.Step.Signal is not null=>"신호 변경 · 판정 없음",
             StepKind.Send when row.Step.Message is not null=>"전송 · 판정 없음",
             StepKind.Send or StepKind.Self=>"처리 · 판정 없음",

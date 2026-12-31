@@ -81,7 +81,7 @@ namespace NexaTestBench.Desktop.Tests
             Assert.DoesNotContain(buttons,b=>b is not ButtonWidget);
             // 종류 목록은 한국어로 보이고, 고른 종류의 단계가 그대로 들어간다.
             var kinds=Descendants((DependencyObject)editor.Content).OfType<ComboBox>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="추가할 단계 종류");
-            Assert.Equal(new string?[]{"사람 확인","메시지","PLC 신호","대기"},kinds.Items.Cast<object>().Select(kind=>kind.ToString()));
+            Assert.Equal(new string?[]{"사람 확인","메시지","PLC 신호","PLC 데이터","대기"},kinds.Items.Cast<object>().Select(kind=>kind.ToString()));
             buttons.Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="실행 취소").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(4,editor.CardCount);Assert.False(workspace.Draft.IsChanged);
             var capture=Environment.GetEnvironmentVariable("NEXA_TESTBENCH_WPF_CAPTURE_DIR");

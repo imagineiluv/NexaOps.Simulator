@@ -45,6 +45,8 @@ namespace NexaTestBench.Core
         /// <summary>신호 이름과 PLC 주소. 적은 순서를 지킨다.</summary>
         public OrderedDictionary<string, string> Signals { get; init; } = null!;
 
+        public OrderedDictionary<string, PlcItemDefinition> PlcItems { get; init; } = new();
+
         /// <summary>테스터가 PLC를 대신할 때 처음부터 켜 둘 신호.</summary>
         public IReadOnlyList<string> SignalsOn { get; init; } = Array.Empty<string>();
 
@@ -208,6 +210,8 @@ namespace NexaTestBench.Core
         public string? Link { get; init; }
         public string? Message { get; init; }
         public string? Signal { get; init; }
+        public string? PlcItem { get; init; }
+        public string? PlcValue { get; init; }
         public bool? On { get; init; }
         public string? Label { get; init; }
         public string? Note { get; init; }

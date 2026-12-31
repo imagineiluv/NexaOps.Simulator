@@ -90,6 +90,7 @@
     <Compile Include="ClientDemoTests.cs" />
     <Compile Include="ClientExtendedDemoTests.cs" />
     <Compile Include="MirrorTests.cs" />
+    <Compile Include="TypedPlcRunTests.cs" />
     <Compile Include="MqttRunTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RunBookTests.cs" />

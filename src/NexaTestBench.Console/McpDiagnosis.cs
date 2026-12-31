@@ -20,7 +20,7 @@ namespace NexaTestBench.ConsoleHost
     {
         private const int MaxScenarios = 200, MaxSteps = 4096, MaxObservations = 32;
         internal sealed record Summary(string Id, string Verdict);
-        internal sealed record Observation(int Index, string Kind, string Classification, string? Message, string? Signal,
+        internal sealed record Observation(int Index, string Kind, string Classification, string? Message, string? Signal, string? PlcItem,
             double? Seconds, double? UsedSeconds, int DifferentChecks, bool Missed, bool Slow);
         internal sealed record ScenarioEvidence(string Id, string Verdict, bool? RecordCompleted, int VisibleSteps,
             int RecordedSteps, int NotRecordedSteps, int FailureCount, int ManualOrUncheckedCount, int StoppedCount,
@@ -212,7 +212,7 @@ namespace NexaTestBench.ConsoleHost
                 {
                     count++;
                     if (observations.Count < MaxObservations)
-                        observations.Add(new Observation(index, kind.ToString(), classification, SafeId(expected.Message), SafeId(expected.Signal),
+                        observations.Add(new Observation(index, kind.ToString(), classification, SafeId(expected.Message), SafeId(expected.Signal), SafeId(expected.PlcItem),
                             seconds, used, different, missed, slow));
                 }
             }

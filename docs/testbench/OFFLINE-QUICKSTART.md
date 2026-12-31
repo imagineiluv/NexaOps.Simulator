@@ -33,3 +33,22 @@ The bundled client-plc-tc-demo.json references client-plc-tc-demo.map.xml and cl
 A readable profile whose semantic checks fail (for example W/D WORD or word-bit addresses in the Boolean PLC signals table) opens in the repair-only profile editor when selected with Ctrl+O or dropped. The original file and all addresses remain unchanged. The editor moves to the first reported field; click 다음 오류로 이동 (next error) for other fields. Save and Save As are disabled until the existing strict validation passes. Do not substitute guessed M/X addresses: confirm the actual address and representation against the approved equipment documentation, or remove an unsupported signal only after confirming that it is not required by a workflow. This does not add WORD/word-bit communication support. The invalid profile is never activated for runtime/CLI/MCP. Closing the editor without saving returns to the previous valid selection. Malformed JSON, duplicate JSON keys, invalid UTF-8, a file over 16 MiB, or a structurally invalid profile do not open as a repair draft.
 
 Alarm/notice windows support Ctrl+C, right-click selected text copy, and 전체 복사 (copy all), including full multiline messages. The connection log table supports Ctrl+C for selected rows and its context menu can copy all currently visible rows with their full timestamps and unchanged content.
+
+## PLC MAP의 WORD / 문자열 데이터 사용
+
+연결 화면에서 MAP 가져오기를 선택하고 기존 Emulator PLC MAP XML을 그대로 열어 필요한 항목을 선택합니다. 일반 단일 비트는 `signals`, WORD/ASCII/수치 및 단일 워드 비트는 `plcItems`에 별도로 저장됩니다. 기존 MAP 파일은 수정하지 않습니다. EQ01과 MAIN 예제에서 검증했습니다.
+
+워크플로우 편집기의 **PLC 데이터** 단계에서 항목, 보내는 쪽·받는 쪽, 실제 값 및 대기 제한 시간을 명시하세요. 예를 들어 `D2001`의 10-word ASCII LOT_ID는 `LOT-001`을 정확히 검사하며, 빈 문자열은 명시적으로 "빈 문자열 설정"을 선택합니다. MAP에서 실제 값을 추측하지 않습니다.
+
+JSON 예:
+
+```json
+"plcItems": {
+  "LOT_ID": {"address":"D2001","representation":"A","points":10},
+  "LINE_RUN": {"address":"W1000.1","representation":"BIT","points":1}
+}
+```
+
+워크플로우 단계에서는 `plcItem`과 `plcValue`를 사용합니다. 기존 `sig`와 `on`은 비트 전용이며 혼용하지 않습니다. 예제: `{"t":0.2,"from":"hcm","to":"plc","plcItem":"LOT_ID","plcValue":"LOT-001","text":"LOT ID 확인","expect":"LOT-001","limit":"5초"}` (from/to는 실제 프로필 참여자 이름에 맞춰야 함).
+
+TestBench가 PLC 서버로 동작할 때만 워드 내부 비트의 마스크 쓰기가 원자적으로 보장됩니다. PLC 클라이언트 역할에서 워드 비트 읽기는 가능하지만 일반 MC3E 연결에 대해 타 장치와 경쟁하는 읽기-수정-쓰기를 자동으로 실행하지 않습니다. 원격 비트 쓰기, 불명확한 중복 주소/범위, 복수 비트 배열은 별도 지원이 필요하며 실행 가능한 것으로 표시하지 않습니다. 기존 잘못된 비트 주소 프로필은 원본을 유지한 상태에서 수정하거나 원본 MAP을 가져와 다시 생성하세요. 연결 및 실행은 검증 성공 후 명시적으로 시작합니다.

@@ -68,4 +68,11 @@ namespace NexaTestBench.Links
         /// <summary>신호 하나를 지금 다시 읽는다.</summary>
         Task<bool> ReadAsync(string signal, CancellationToken cancellationToken);
     }
+    /// <summary>Explicit typed fields, never coerced to legacy bool signals.</summary>
+    public interface ITypedPlcLink : ILinkConnection
+    {
+        event Action<string, string>? FieldObserved;
+        Task<string> ReadFieldAsync(string name, CancellationToken token);
+        Task<string> WriteFieldAsync(string name, string value, CancellationToken token);
+    }
 }

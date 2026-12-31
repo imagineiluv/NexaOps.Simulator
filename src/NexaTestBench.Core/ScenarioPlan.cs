@@ -68,7 +68,7 @@ namespace NexaTestBench.Core
             LinksOf(Profile, Mode, step).Contains(link) || step.See?.Open == link.Id || step.See?.Closed == link.Id || (link.Signals && (step.Off || step.See?.Signals.Any() == true || ChecksSafety)) || CountedLinks(step).Contains(link))).ToArray();
 
         /// <summary>실제 설비에 명령이나 신호를 보내는지 알려 준다. 시작 전에 사람이 확인해야 한다.</summary>
-        public bool NeedsCaution => Mode.Caution is not null && Visible.Any(index => KindOf(index) == StepKind.Send && (Scenario.Steps[index].Message ?? Scenario.Steps[index].Signal) is not null);
+        public bool NeedsCaution => Mode.Caution is not null && Visible.Any(index => KindOf(index) == StepKind.Send && (Scenario.Steps[index].Message ?? Scenario.Steps[index].Signal ?? Scenario.Steps[index].PlcItem) is not null);
 
         /// <summary>실제 설비에 보내기 직전마다 프로필의 안전 신호를 다시 읽는지 알려 준다.</summary>
         public bool ChecksSafety => NeedsCaution && Profile.SafetyOn.Count > 0;
@@ -100,7 +100,7 @@ namespace NexaTestBench.Core
         /// <summary>테스터가 명령이나 신호를 내보내는 단계인지 알려 준다.</summary>
         /// <remarks>안전 확인과 남은 신호를 이것으로 정하므로 프로필의 check로 바꿀 수 없다.</remarks>
         public static bool Sends(Step step, TestMode mode) =>
-            step.At is null && (step.Message is not null || step.Signal is not null) && !mode.Target.Contains(step.From) &&
+            step.At is null && (step.Message is not null || step.Signal is not null || step.PlcItem is not null) && !mode.Target.Contains(step.From) &&
             (mode.Target.Contains(step.To) || step.Signal is not null);
 
         public static StepKind KindOf(Step step, TestMode mode)
@@ -127,6 +127,7 @@ namespace NexaTestBench.Core
             if (step.At is not null) return Array.Empty<ProfileLink>();
             ProfileLink[] used = profile.Links.Where(link => InUse(link, mode)).ToArray();
             if (step.Signal is not null) return used.Where(link => link.Signals).ToArray();
+            if (step.PlcItem is not null) return used.Where(link => link.Signals && link.Kind == "mc3e" && link.Joins(step.From, step.To)).ToArray();
             ProfileLink[] between = used.Where(link => link.Joins(step.From, step.To) && (step.Link is null || link.Id == step.Link)).ToArray();
             ProfileLink[] commands = between.Where(link => !link.Signals).ToArray();
             return commands.Length > 0 ? commands : between;

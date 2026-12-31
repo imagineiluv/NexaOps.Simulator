@@ -138,6 +138,8 @@ namespace NexaTestBench.Desktop
                     MessageDefinition definition=plan.Profile.Messages[message];
                     sent.Add(new(message,$"{definition.Title} {string.Join(" · ",step.Examples(definition).Select(example=>$"{example.Name}={example.Value}"))}".Trim(),"메시지",VisualTone.Info));
                 }
+                if(step.PlcItem is string item&&plan.Profile.PlcItems.TryGetValue(item,out var data))
+                    sent.Add(new(item,$"{data.Address} / {data.Representation} / {data.Points}",$"값: {System.Text.Json.JsonSerializer.Serialize(step.PlcValue)}",VisualTone.Warning));
                 if(step.Signal is string signal) sent.Add(new(signal,plan.Profile.Signals[signal],step.On==true?"ON":"OFF",step.On==true?VisualTone.Success:VisualTone.Neutral));
             }
             var groups=new List<StartGroup>();

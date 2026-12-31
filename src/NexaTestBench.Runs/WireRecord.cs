@@ -74,7 +74,7 @@ namespace NexaTestBench.Runs
 
         private void Begin()
         {
-            if (_begun || _run.Position is not int index || _run.Plan.Scenario.Steps[index] is { Message: null, Signal: null }) return;
+            if (_begun || _run.Position is not int index || _run.Plan.Scenario.Steps[index] is { Message: null, Signal: null, PlcItem: null }) return;
             _begun = true;
             Write(new { kind = "begin", at = At(_desk.Time.GetTimestamp()) });
         }

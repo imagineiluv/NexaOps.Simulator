@@ -31,7 +31,7 @@ namespace NexaTestBench.Desktop
         private readonly ListBox _problems=new(){MaxHeight=115};
         private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_path=new(){TextWrapping=TextWrapping.Wrap},_details=new(){TextWrapping=TextWrapping.Wrap};
         private readonly CheckBox _keepSlots=new(){Content="이동 시 시간 위치 유지",IsChecked=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,6,0)};
-        private readonly ComboBox _template=new(){ItemsSource=new StepTemplate[]{new("Manual","사람 확인"),new("Message","메시지"),new("PLC","PLC 신호"),new("Wait","대기")},SelectedIndex=0,MinWidth=110,ToolTip="추가할 단계 종류"};
+        private readonly ComboBox _template=new(){ItemsSource=new StepTemplate[]{new("Manual","사람 확인"),new("Message","메시지"),new("PLC","PLC 신호"),new("PLCData","PLC 데이터"),new("Wait","대기")},SelectedIndex=0,MinWidth=110,ToolTip="추가할 단계 종류"};
         private readonly ButtonWidget _undo,_redo,_useSaved,_import;
         private readonly Dictionary<string,(string Before,Func<string> Read,bool Json,bool Required)> _inputs=new(StringComparer.Ordinal);
         private bool _refreshing,_allowClose,_imported;

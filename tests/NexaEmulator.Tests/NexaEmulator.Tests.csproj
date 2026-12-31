@@ -136,6 +136,7 @@
     <Compile Include="NameFixesTests.cs" />
     <Compile Include="TagPickerTests.cs" />
     <Compile Include="TagTests.cs" />
+    <Compile Include="PlcWordFieldTests.cs" />
     <Compile Include="TestSupport.cs" />
     <Compile Include="ValueExpressionTests.cs" />
     <Compile Include="ValueTemplateTests.cs" />

@@ -20,12 +20,12 @@ namespace NexaTestBench.Desktop.Tests
             try
             {
                 var catalog=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","EQ01_PLC_MAP.xml")),null,null);
-                var word=catalog.Rows.First(row=>!row.CanImport&&row.Address.StartsWith("W",StringComparison.Ordinal));
-                var data=catalog.Rows.First(row=>!row.CanImport&&row.Address.StartsWith("D",StringComparison.Ordinal));
+                var word=catalog.Rows.First(row=>row.PlcItemJson is not null&&row.Address.StartsWith("W",StringComparison.Ordinal));
+                var data=catalog.Rows.First(row=>row.PlcItemJson is not null&&row.Address.StartsWith("D",StringComparison.Ordinal));
                 var bit=catalog.Rows.First(row=>row.CanImport&&row.Address.StartsWith("B",StringComparison.Ordinal));
                 var main=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","MAIN_MAP.xml")),null,null);
-                Assert.Contains(main.Rows,row=>row.Address=="D1000"&&!row.CanImport);
-                Assert.Contains(main.Rows,row=>row.Address=="D1023"&&!row.CanImport);
+                Assert.Contains(main.Rows,row=>row.Address=="D1000"&&row.PlcItemJson is not null);
+                Assert.Contains(main.Rows,row=>row.Address=="D1023"&&row.PlcItemJson is not null);
                 var draft=ProfileDraft.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json")))!;
                 draft.Root["id"]="repair-native-map";
                 draft.Root["signals"]!["WordBit"]=word.Address;

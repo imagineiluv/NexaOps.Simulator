@@ -37,9 +37,9 @@ namespace NexaTestBench.Desktop
         }
     }
 
-    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null)
+    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null)
     {
-        public string Support=>CanImport?"가져오기 가능":"참고 전용: "+(ReferenceReason??"현재 실행 형식 미지원");
+        public string Support=>CanImport?(PlcItemJson is not null?"PLC 데이터 / 값":"가져오기 가능"):"참고 전용: "+(ReferenceReason??"현재 실행 기능 미지원");
     }
     internal sealed record NativeCatalog(IReadOnlyList<NativeCatalogRow> Rows,IReadOnlyList<string> Warnings);
     internal static class NativeSettingsCatalog
@@ -64,16 +64,37 @@ namespace NexaTestBench.Desktop
                 string aliases=string.Join(", ",catalog.IoTagsOf(block).Select(tag=>tag.IoName));
                 foreach(var item in block.Items)
                 {
-                    long number=(long)block.HeadDevice+item.Offset;
-                    string address=number<=0xFFFFFF?block.ItemAddress(item):"주소 범위 초과";
-                    bool supported=block.IsBitDevice&&!item.IsWordBit&&item.Representation==ItemRepresentation.BIT&&item.Points==1&&item.Multiplier==1&&item.End<=block.Points&&number<=0xFFFFFF&&Bit.IsMatch(address);
-                    string? reason=supported?null:item.IsWordBit?"워드 비트: 실행 미지원":
-                        !block.IsBitDevice?(item.Representation==ItemRepresentation.A?"문자열(A): 실행 미지원":"워드("+item.RepresentationText+"): 실행 미지원"):
-                        item.Representation!=ItemRepresentation.BIT?"비트 이외의 표현 형식":
-                        item.Points!=1?"복수 비트: 실행 미지원":
-                        item.Multiplier!=1?"배율이 있는 비트: 실행 미지원":"주소 / 범위 확인 필요";
+                    long firstBit=(long)item.Offset*16+Math.Max(item.BitOffset,0);
+                    long offset=item.IsWordBit?firstBit/16:item.Offset;
+                    long number=(long)block.HeadDevice+offset;
+                    long end=item.IsWordBit?(firstBit+item.Points+15)/16:(long)item.Offset+item.Points;
+                    bool inRange=number>=0&&number<=0xFFFFFF&&end<=block.Points&&
+                        (long)block.HeadDevice+end-1<=0xFFFFFF&&(!item.IsWordBit||firstBit<=int.MaxValue);
+                    string address=inRange?block.ItemAddress(item):"주소/범위 초과";
+                    bool bit=inRange&&block.IsBitDevice&&!item.IsWordBit&&item.Representation==ItemRepresentation.BIT&&
+                        item.Points==1&&item.Multiplier==1&&Bit.IsMatch(address);
+                    string? typed=null;
+                    string? reason=null;
+                    if(!bit)
+                    {
+                        if(!inRange)reason="주소 / 블록 범위 확인 필요";
+                        else if(block.IsBitDevice)reason="단일 비트만 지원";
+                        else if(item.IsWordBit&&(item.Representation!=ItemRepresentation.BIT||item.Points!=1||item.Multiplier!=1))
+                            reason="다중 또는 비표준 워드 비트";
+                        else
+                        {
+                            var field=new PlcItemDefinition(address,item.Representation.ToString(),item.Points,item.Multiplier);
+                            if(field.ValidationError is string error)reason=error;
+                            else
+                            {
+                                var definition=new JsonObject{["address"]=address,["representation"]=item.Representation.ToString(),["points"]=item.Points};
+                                if(item.Multiplier!=1)definition["multiplier"]=item.Multiplier;
+                                typed=definition.ToJsonString();
+                            }
+                        }
+                    }
                     rows.Add(new(block.Name+"."+item.Name,address,item.RepresentationText,
-                        "Offset "+item.OffsetText+" / Points "+item.PointsText+" / Multiplier "+item.Multiplier.ToString("G",CultureInfo.InvariantCulture)+(aliases.Length>0?" / IO: "+aliases:""),supported,ReferenceReason:reason));
+                        "Offset "+item.OffsetText+" / Points "+item.PointsText+" / Multiplier "+item.Multiplier.ToString("G",CultureInfo.InvariantCulture)+(aliases.Length>0?" / IO: "+aliases:""),bit||typed is not null,ReferenceReason:reason,PlcItemJson:typed));
                     if(rows.Count>50000)throw new InvalidDataException("MAP 항목 50,000개 제한을 초과했습니다.");
                 }
             }
@@ -168,13 +189,33 @@ namespace NexaTestBench.Desktop
                 if(chosen.Plc)
                 {
                     var signals=draft.Root["signals"] as JsonObject??new JsonObject();if(draft.Root["signals"] is null)draft.Root["signals"]=signals;
+                    var plcItems=draft.Root["plcItems"] as JsonObject??new JsonObject();
                     foreach(var row in chosen.Rows)
                     {
-                        if(signals[row.Name] is JsonNode existing)
-                        {if(existing.GetValue<string>()!=row.Address)throw new InvalidDataException("기존 태그 주소 충돌: "+row.Name);continue;}
-                        if(signals.Any(pair=>pair.Value?.GetValue<string>()==row.Address))throw new InvalidDataException("기존 신호와 주소가 같습니다: "+row.Address);
-                        signals[row.Name]=row.Address;
+                        if(row.PlcItemJson is string definitionJson)
+                        {
+                            if(signals.ContainsKey(row.Name))throw new InvalidDataException("기존 비트 신호 이름 충돌: "+row.Name);
+                            var definition=JsonNode.Parse(definitionJson) as JsonObject??throw new InvalidDataException("PLC 항목 정의 오류: "+row.Name);
+                            if((string?)definition["address"]!=row.Address)throw new InvalidDataException("PLC 항목 주소 불일치: "+row.Name);
+                            if(plcItems[row.Name] is JsonNode existingItem)
+                            {
+                                if(!JsonNode.DeepEquals(existingItem,definition))throw new InvalidDataException("기존 PLC 데이터 정의 충돌: "+row.Name);
+                                continue;
+                            }
+                            if(plcItems.Any(pair=>(string?)pair.Value?["address"]==row.Address))
+                                throw new InvalidDataException("다른 PLC 데이터 항목과 주소 중복: "+row.Address);
+                            plcItems[row.Name]=definition;
+                        }
+                        else
+                        {
+                            if(plcItems.ContainsKey(row.Name))throw new InvalidDataException("기존 PLC 데이터 이름 충돌: "+row.Name);
+                            if(signals[row.Name] is JsonNode existing)
+                            {if(existing.GetValue<string>()!=row.Address)throw new InvalidDataException("기존 태그 주소 충돌: "+row.Name);continue;}
+                            if(signals.Any(pair=>pair.Value?.GetValue<string>()==row.Address))throw new InvalidDataException("다른 신호와 주소가 중복됩니다: "+row.Address);
+                            signals[row.Name]=row.Address;
+                        }
                     }
+                    if(plcItems.Count>0&&draft.Root["plcItems"] is null)draft.Root["plcItems"]=plcItems;
                 }
                 else
                 {

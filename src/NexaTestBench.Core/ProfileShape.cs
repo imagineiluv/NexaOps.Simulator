@@ -36,14 +36,15 @@ namespace NexaTestBench.Core
     internal static class ProfileShape
     {
         private static readonly ProfileField[]
-            ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
+            ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O plcItems:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
             ParticipantFields = Fields("id:T! name:T! sub:T"),
             ModeFields = Fields("id:T! name:T! target:S! hide:S! note:T caution:?"),
             LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T nativeDefinition:T"),
             MessageFields = Fields("kind:T! title:T! fields:S replyFields:S topic:T vary:S body:? renew:S key:S answer:L"),
             FlowOccurrenceFields = Fields("sourceIndex:N! occurrence:N! outputIndex:N occurrenceId:T! disposition:T! outputRevision:T"),
             ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
-            StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
+            StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B plcItem:T plcValue:T label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
+            PlcItemFields = Fields("address:T! representation:T! points:N! multiplier:N"),
             FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
             SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
 
@@ -91,6 +92,12 @@ namespace NexaTestBench.Core
                     (Get(row, "outputIndex") is JsonElement output && (output.ValueKind != JsonValueKind.Number || !output.TryGetInt32(out _))) ||
                     Text(row, "disposition") is not ("Selected" or "NotSelected" or "NotVisible"))
                     problems.Say("펼친 단계의 기록", "단계 번호나 상태가 잘못되었습니다.");
+            }
+            foreach (JsonProperty plc in Map(root, "plcItems"))
+            {
+                CheckForm(plc.Value, PlcItemFields, $"plcItems {plc.Name}");
+                if (Get(plc.Value, "points") is JsonElement points && (points.ValueKind != JsonValueKind.Number || !points.TryGetInt32(out _)))
+                    problems.Say($"plcItems {plc.Name}", "points must be a whole number.");
             }
             foreach (JsonProperty message in Map(root, "messages")) CheckForm(message.Value, MessageFields, $"메시지 {message.Name}");
             foreach (JsonProperty signal in Map(root, "signals"))
@@ -175,7 +182,7 @@ namespace NexaTestBench.Core
                     _ => ("{ } 안에 이름과 값으로", value.ValueKind == JsonValueKind.Object),
                 };
                 if (!fits) problems.Say(where, $"{field.Name} 항목은 {how} 적으세요.");
-                else if (field.Form == ProfileForm.Text && string.IsNullOrWhiteSpace(value.GetString()))
+                else if (field.Form == ProfileForm.Text && field.Name != "plcValue" && string.IsNullOrWhiteSpace(value.GetString()))
                     problems.Say(where, $"{field.Name} 항목이 비어 있습니다. 쓰지 않으면 지우세요.");
             }
         }
@@ -231,6 +238,10 @@ namespace NexaTestBench.Core
         {
             var signals = new OrderedDictionary<string, string>();
             foreach (JsonProperty signal in Map(root, "signals")) signals.Add(signal.Name, signal.Value.GetString()!);
+            var plcItems = new OrderedDictionary<string, PlcItemDefinition>();
+            foreach (JsonProperty plc in Map(root, "plcItems"))
+                plcItems.Add(plc.Name, new PlcItemDefinition(Text(plc.Value, "address")!, Text(plc.Value, "representation")!,
+                    Get(plc.Value, "points")!.Value.GetInt32(), Get(plc.Value, "multiplier")?.GetDouble() ?? 1));
             var messages = new OrderedDictionary<string, MessageDefinition>();
             foreach (JsonProperty message in Map(root, "messages"))
                 messages.Add(message.Name, new MessageDefinition
@@ -249,7 +260,7 @@ namespace NexaTestBench.Core
                     Get(row, "sourceIndex")!.Value.GetInt32(), Get(row, "occurrence")!.Value.GetInt32(), Get(row, "outputIndex")?.GetInt32(),
                     Text(row, "occurrenceId")!, (ScenarioFlowDisposition)Enum.Parse(typeof(ScenarioFlowDisposition), Text(row, "disposition")!))
                     { OutputRevision = Text(row, "outputRevision") }).ToArray(),
-                Signals = signals, Messages = messages,
+                Signals = signals, PlcItems = plcItems, Messages = messages,
                 Participants = List(root, "participants").Select(item => new Participant
                 {
                     Id = Text(item, "id")!, Name = Text(item, "name")!, Sub = Text(item, "sub"),
@@ -284,7 +295,7 @@ namespace NexaTestBench.Core
             Time = Get(item, "t")!.Value.GetDouble(), Text = Text(item, "text")!, Written = item.GetRawText(),
             From = Text(item, "from"), To = Text(item, "to"), At = Text(item, "at"), Modes = Names(item, "modes"), Link = Text(item, "link"),
             Both = Flag(item, "both"), Reply = Flag(item, "reply"), Wait = Flag(item, "wait"), Off = Flag(item, "off"),
-            Message = Text(item, "msg"), Signal = Text(item, "sig"), On = Get(item, "on") is null ? null : Flag(item, "on"),
+            Message = Text(item, "msg"), Signal = Text(item, "sig"), PlcItem = Text(item, "plcItem"), PlcValue = Text(item, "plcValue"), On = Get(item, "on") is null ? null : Flag(item, "on"),
             Label = Text(item, "label"), Note = Text(item, "note"), Expect = Text(item, "expect"), Ask = Text(item, "ask"),
             Do = TextByMode(item, "do"), Check = TextByMode(item, "check"), Limit = TextByMode(item, "limit"),
             Since = Get(item, "since")?.GetDouble(), Tone = Text(item, "tone"), Source = Text(item, "src"), SourceNote = Text(item, "srcNote"),
