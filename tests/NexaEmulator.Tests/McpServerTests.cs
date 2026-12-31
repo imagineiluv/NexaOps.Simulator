@@ -36,7 +36,7 @@ namespace NexaEmulator.Tests
             await using var mcp=new Harness(folder.Settings);
             string? session=null;
             int pause=0;
-            async Task<JsonNode> Send(string action,string points="")
+            async Task<JsonNode> Send(string action,string points="",string? runTo=null,bool noDebug=false)
             {
                 var args=new JsonObject { ["action"]=action,["session"]=session,["pauseId"]=pause };
                 if (action=="start")
@@ -44,8 +44,11 @@ namespace NexaEmulator.Tests
                     args["confirm"]=true;
                     args["workflow"]="dbg";
                     args["watches"]="EQ_STATUS.ALARM_CODE";
+                    args["noDebug"]=noDebug;
                     args["breakpoints"]=points;
                 }
+                if (runTo!=null) args["runTo"]=runTo;
+                if (action=="breakpoints") args["breakpoints"]=points;
                 var result=await mcp.CallAsync("emu_debug",args);
                 Assert.False(result.IsError,result.Text);
                 var data=JsonNode.Parse(result.Text)!;
@@ -128,6 +131,20 @@ namespace NexaEmulator.Tests
             Assert.Equal("new",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
             await Send("continue");
             await Wait("Succeeded");
+            await Send("start","subdbg/first","dbg/finish");
+            await Wait("paused","first");
+            Assert.Null((await Send("status"))["runTo"]);
+            await Send("breakpoints");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {
+                ["action"]="runTo",["session"]=session,["pauseId"]=pause,["runTo"]="dbg/missing" })).IsError);
+            await Send("runTo",runTo:"subdbg/last");
+            await Wait("paused","last");
+            Assert.Equal("runTo",(string?)(await Send("status"))["location"]!["reason"]);
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start","dbg/call",noDebug:true);
+            await Wait("Succeeded");
+            Assert.Equal(0,pause);
             await Send("start","subdbg/last");
             await Wait("paused","call");
             await Send("continue");

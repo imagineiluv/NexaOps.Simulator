@@ -22,6 +22,17 @@ namespace NexaEmulator.Workflows
         private TaskCompletionSource<bool>? resume;
         private string[] watches = Array.Empty<string>();
         private string action = "into";
+        private string? destination;
+        private bool noDebug;
+
+        private string Destination(JsonObject args)
+        {
+            var target=(string?)args["runTo"];
+            if (string.IsNullOrEmpty(target) || !engine.Workflows.Any(e=>e.Compiled!=null && e.Model!=null &&
+                    e.Model.Nodes.Any(n=>e.Id+"/"+n.Id==target)))
+                throw new ArgumentException("Select a valid workflow/node destination.");
+            return target!;
+        }
         private int depth, pauseId;
         private readonly Queue<string> recent = new Queue<string>();
         private int visits;
@@ -93,7 +104,17 @@ namespace NexaEmulator.Workflows
             if (watches.Length>16 || watches.Any(w=>w.Length>128 || w.Split('.').Length!=2))
                 throw new ArgumentException("Watch up to 16 Block.Item signals.");
             ReadWatches();
-            SetPoints(args);
+            noDebug=(bool?)args["noDebug"]==true;
+            if (noDebug) action="continue";
+            else
+            {
+                SetPoints(args);
+                if (args["runTo"]!=null)
+                {
+                    destination=Destination(args);
+                    action="continue";
+                }
+            }
             if ((bool?)args["stopOnEntry"]==false) action="continue";
             task=Task.Run(()=>engine.RunAsync(entry,"MCP debug"));
         }
@@ -193,10 +214,10 @@ namespace NexaEmulator.Workflows
                         var stack=new List<RunContext>();
                         for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Add(frame);
                         stack.Reverse();
-                        bool halt=hit || action=="into" || action=="pause" ||
+                        bool halt=key==destination || hit || action=="into" || action=="pause" ||
                             (action=="over" && context.Depth<=depth) || (action=="out" && context.Depth<depth);
                         location=new JsonObject { ["workflow"]=context.WorkflowId,["node"]=node,
-                            ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":action,
+                            ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":key==destination?"runTo":action,
                             ["stack"]=new JsonArray(stack.Select(f=>(JsonNode)JsonValue.Create(f.WorkflowId)!).ToArray()) };
                         visits++;
                         child = context.Depth==0 ? null : children.GetValue(context,CreateChild);
@@ -205,6 +226,7 @@ namespace NexaEmulator.Workflows
                         if (recent.Count == 64) recent.Dequeue();
                         recent.Enqueue(context.WorkflowId + "/" + node);
                         if (!halt) return;
+                        destination=null;
                         var variables=new JsonObject();
                         foreach (var pair in context.Variables.Take(64))
                             variables[pair.Key]=pair.Value.Length>256 ? pair.Value.Substring(0,256) : pair.Value;
@@ -231,15 +253,18 @@ namespace NexaEmulator.Workflows
             if (command=="stop") stop.Cancel();
             lock (gate)
             {
+                if (noDebug && command is not ("start" or "status" or "stop"))
+                    throw new ArgumentException("Debugging is disabled for this run.");
                 if (command=="pause") { if (resume==null) action="pause"; }
                 else if (command=="set") SetValue(args);
                 else if (command=="breakpoints") SetPoints(args);
-                else if (command is "continue" or "into" or "over" or "out")
+                else if (command is "continue" or "runTo" or "into" or "over" or "out")
                 {
                     if (resume==null || (int?)args["pauseId"]!=pauseId || stop.IsCancellationRequested)
                         throw new ArgumentException("Stale or missing pause.");
                     if (command=="out" && depth==0) throw new ArgumentException("Already at root.");
-                    action=command;
+                    destination=command=="runTo" ? Destination(args) : null;
+                    action=command=="runTo" ? "continue" : command;
                     var signal=resume;
                     paused=null;
                     resume=null;
@@ -251,7 +276,7 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
-                    ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
+                    ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
                     ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
             }
