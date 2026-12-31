@@ -42,7 +42,7 @@ namespace NexaTestBench.Desktop
             try{WriteClipboard(text);}
             catch(System.Runtime.InteropServices.ExternalException){BenchDialogs.ClipboardBusy(Window.GetWindow(this));}
         }
-        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"Signals",store) };
+        internal IEnumerable<GridLayout> Remember(LayoutStore store) => new[] { TableMemory.Keep(LinkTable,"Links",store,keepsSort:false), TableMemory.Keep(LogList,"LinkLog",store,keepsSort:false), TableMemory.Keep(SignalList,"Signals",store) };
         internal TextBox Search => LogSearch;
         private BenchViewModel Model => (BenchViewModel)DataContext;
 

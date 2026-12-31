@@ -80,6 +80,7 @@ namespace NexaTestBench.Desktop
             DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             foreach(var (header,property,width) in new[]{("이름",nameof(NativeCatalogRow.Name),240),("주소 / SxFy",nameof(NativeCatalogRow.Address),110),("타입 / 방향",nameof(NativeCatalogRow.Type),130),("구조 / 설명",nameof(NativeCatalogRow.Detail),250),("지원",nameof(NativeCatalogRow.Support),185)})
                 _rows.Columns.Add(new DataGridTextColumn{Header=header,Binding=new Binding(property),Width=width});
+            TableMemory.Follow(this,_rows,"ImportCatalog");
             AutomationProperties.SetName(_rows,"원본 정의 목록");
             root.Children.Add(_rows);Content=root;
             CommandBindings.Add(new CommandBinding(ApplicationCommands.Find,(_,_)=>{_filter.Focus();_filter.SelectAll();},(_,e)=>e.CanExecute=_filter.IsEnabled));

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using NexaOps.Common.Wpf;
 
 namespace NexaTestBench.Desktop
 {
@@ -57,6 +58,7 @@ namespace NexaTestBench.Desktop
             Show(LinkState);RefreshSnippet();
         }
 
+        internal IEnumerable<GridLayout> Remember(LayoutStore store)=>Links.Remember(store).Concat(_compatibility.Remember(store));
         internal Action<SimulatorWorkspace,SimulatorWorkspace>? NativeImportRequested {get;set;}
         private void ImportNativeSettings(object sender,RoutedEventArgs e)=>NativeImportRequested?.Invoke(_plc,_secs);
         internal LinkPage Links {get;}=new();

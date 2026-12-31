@@ -23,6 +23,16 @@ namespace NexaTestBench.Desktop
             return layout;
         }
 
+        internal static GridLayout? Of(DataGrid grid)=>(GridLayout?)grid.GetValue(LayoutProperty);
+
+        /// <summary>따로 뜨는 창의 표. 창이 뜰 때 되살리고 닫힐 때 적는다. 주 창에서 열리지 않은 창에는 하지 않는다.</summary>
+        internal static void Follow(Window window,DataGrid grid,string name,bool keepsSort=true)=>window.SourceInitialized+=(_,_)=>
+        {
+            if(WindowPlaces.MainOf(window) is not { } main)return;
+            var layout=Keep(grid,name,main.TableStore,keepsSort);
+            window.Closed+=(_,_)=>layout.Save(main.TableStore);
+        };
+
         /// <summary>글자 안의 수를 크기로 견주는 정렬 값. S2가 S10보다 앞에 온다.</summary>
         internal static string OrderOf(string text)=>Regex.Replace(text,"[0-9]+",number=>number.Value.PadLeft(10,'0'));
     }

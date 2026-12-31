@@ -42,7 +42,7 @@ namespace NexaTestBench.Desktop
 
         internal static bool CanResize(Window window)=>window.SizeToContent==SizeToContent.Manual&&window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
 
-        private static MainWindow? MainOf(Window window)
+        internal static MainWindow? MainOf(Window window)
         {
             for(Window? owner=window.Owner;owner is not null;owner=owner.Owner)if(owner is MainWindow main)return main;
             return null;

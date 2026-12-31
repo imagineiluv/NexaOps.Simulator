@@ -61,6 +61,8 @@ namespace NexaTestBench.Desktop
             Table.Columns.Add(Badge("앞 기록",nameof(SessionChangeRow.BeforeText),nameof(SessionChangeRow.BeforeTone),105));
             Table.Columns.Add(Badge("뒤 기록",nameof(SessionChangeRow.NowText),nameof(SessionChangeRow.NowTone),105));
             Table.Columns.Add(new DataGridTextColumn{Header="참고",Binding=new Binding(nameof(SessionChangeRow.Notes)),ElementStyle=wrap,Width=new DataGridLength(4,DataGridLengthUnitType.Star),MinWidth=150});
+            // 먼저 볼 시나리오가 위에 오는 순서로 연다. 정렬은 창을 닫으면 잊는다.
+            TableMemory.Follow(this,Table,"SessionCompare",keepsSort:false);
             var root=new DockPanel{Margin=new Thickness(18)};
             var close=BenchDialogs.Button("닫기",null,Close);close.IsCancel=true;
             CsvButton=BenchDialogs.Button("CSV",Icons.Save,()=>Save("CSV (*.csv)|*.csv","csv",compared=>CsvText.Build(ComparisonReport.CsvHeaders,ComparisonReport.CsvRows(compared))));

@@ -268,7 +268,7 @@
                       <TextBlock x:Name="LogFilterNote" DockPanel.Dock="Top" Text="{Binding LogFilter,StringFormat=연결 탭의 검색어로 거른 기록: {0}}" FontSize="11" Margin="8,3">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Nx.TextMuted}"/><Style.Triggers><DataTrigger Binding="{Binding LogFilter}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding LogFilter}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                       </TextBlock>
-                      <DataGrid ItemsSource="{Binding Log}" EnableRowVirtualization="True" AutomationProperties.Name="통신 로그">
+                      <DataGrid x:Name="TrafficList" ItemsSource="{Binding Log}" EnableRowVirtualization="True" AutomationProperties.Name="통신 로그">
                         <DataGrid.Columns><DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="100"/><DataGridTextColumn Header="연결" Binding="{Binding Who}" Width="110"/><DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="*"/></DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>
@@ -276,7 +276,7 @@
                   <TabItem Header="실행 결과">
                     <DockPanel>
                       <TextBlock DockPanel.Dock="Top" Text="빈칸: 실행 기록 없음" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11" Margin="8,3"/>
-                      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow,Mode=OneWay}" EnableRowVirtualization="True" AutomationProperties.Name="실행 결과">
+                      <DataGrid x:Name="RunList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow,Mode=OneWay}" EnableRowVirtualization="True" AutomationProperties.Name="실행 결과">
                         <DataGrid.Columns><DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="50"/><DataGridTextColumn Header="단계명" Binding="{Binding Description}" Width="180"/><nexa:TableStatusColumn Header="판정" Binding="{Binding VerdictText}" ToneBinding="{Binding Tone}" ElementStyle="{StaticResource VerdictCell}" Width="150"/><DataGridTextColumn Header="실제" Binding="{Binding Actual}" Width="*"/></DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>

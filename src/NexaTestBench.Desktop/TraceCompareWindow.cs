@@ -118,6 +118,7 @@ namespace NexaTestBench.Desktop
             foreach(var (label,binding,width) in new[]{("시각","At",160.0),("내용","Text",450.0),("위치","Place",220.0)})
                 _grid.Columns.Add(new DataGridTextColumn{Header=label,Binding=new System.Windows.Data.Binding(binding),Width=width});
             _grid.Columns[2].Width=new DataGridLength(1,DataGridLengthUnitType.Star);_grid.Columns[2].MinWidth=240;
+            TableMemory.Follow(this,_grid,"TraceCompare",keepsSort:false);
             root.Children.Add(_grid);Content=root;
             if(candidate is not null)_after.SetPaths(new[] { candidate });
             Closed+=(_,_)=>_closed=true;

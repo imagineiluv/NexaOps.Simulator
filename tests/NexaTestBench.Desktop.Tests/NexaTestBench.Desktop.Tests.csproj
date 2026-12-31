@@ -132,6 +132,7 @@
     <Compile Include="EditorTests.cs" />
     <Compile Include="EmulatorShellTests.cs" />
     <Compile Include="FindAndSortTests.cs" />
+    <Compile Include="TableMemoryTests.cs" />
     <Compile Include="HelpTests.cs" />
     <Compile Include="LinkTests.cs" />
     <Compile Include="MainScreenTests.cs" />
