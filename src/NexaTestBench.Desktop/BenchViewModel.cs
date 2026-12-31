@@ -164,7 +164,7 @@ namespace NexaTestBench.Desktop
                 string direction = step.At is string at ? plan.Profile.NameOf(at) :
                     $"{plan.Profile.NameOf(step.From!)} {(step.Both ? "↔" : "→")} {plan.Profile.NameOf(step.To!)}";
                 return new PlanRow(index, position + 1, step, plan.KindOf(index), StepText.NameOf(step, plan.Profile)+(step.Skip?" [계획 SKIP]":""), direction,
-                    plan.LimitOf(index) is StepLimit limit ? $"{limit.Name} {limit.Seconds:g} s" : "",
+                    plan.LimitOf(index) is StepLimit limit ? $"{limit.Name} {limit.Seconds:g}초" : "",
                     actual?.Time ?? step.Time, actual?.Result.ToString() ?? "",
                     actual is null ? "" : $"{actual.Why}\n{actual.Note}\n{string.Join("\n", actual.Checks.Select(check => $"{check.Name}: {check.Expected} → {check.Actual} ({check.State})"))}",
                     actual,step.Do?.For(plan.Mode)??"",StepText.KindOf(step,plan.KindOf(index),plan.Mode)+(step.Skip?" · 계획 SKIP":""));

@@ -135,6 +135,33 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void The_connection_table_shows_every_column_in_a_narrow_window()=>PreviewTests.OnSta(()=>
+        {
+            using var fixture=new Fixture();
+            var (window,panel)=Open(fixture.Model);Assert.IsType<TabControl>(window.FindName("Tabs")).SelectedIndex=0;
+            foreach(var size in new[]{new Size(1350,820),new Size(960,620),new Size(1350,820)})
+            {
+                Layout(panel,size);
+                var table=Visuals(panel).OfType<DataGrid>().Single(grid=>grid.Name=="LinkTable");
+                Assert.Equal("사유",table.Columns.Last().Header);
+                Assert.InRange(table.Columns.Sum(column=>column.ActualWidth),size.Width/2,table.ActualWidth);
+                // 좁혔다가 넓혀도 남는 자리를 역할과 사유가 나눠 갖는다.
+                double role=table.Columns.Single(column=>Equals(column.Header,"역할")).ActualWidth;
+                Assert.InRange(role/table.Columns.Last().ActualWidth,1.3,1.7);
+                Capture(panel,$"links-{size.Width}-light");
+            }
+            // 가장 긴 상태 이름도 잘리지 않는다.
+            var badge=Visuals(panel).OfType<StatusBadgeWidget>().First(item=>item.Text=="연결 안 됨");
+            double room=((FrameworkElement)VisualTreeHelper.GetParent(badge)).ActualWidth;
+            foreach(string state in new[]{"연결 안 됨","기다리는 중","필요 없음","접속 실패"})
+            {
+                badge.Text=state;badge.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+                Assert.True(badge.DesiredSize.Width<=room,$"{state}: {badge.DesiredSize.Width} / {room}");
+            }
+            window.Close();
+        });
+
+        [Fact]
         public void Scenario_list_keeps_its_surface_while_a_test_runs()=>PreviewTests.OnSta(()=>
         {
             using var fixture=new Fixture();var model=fixture.Model;

@@ -24,13 +24,13 @@
     </DockPanel>
     <DataGrid x:Name="LinkTable" Grid.Row="1" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink}" AutomationProperties.Name="연결 목록" EnableRowVirtualization="True" SelectionChanged="LinkChosen">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="연결" Binding="{Binding Name}" Width="130"/>
-        <nexa:TableStatusColumn Header="상태" Binding="{Binding State}" ToneBinding="{Binding Mark.Tone}" ElementStyle="{StaticResource StateCell}" Width="135"/>
-        <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="155"/>
-        <DataGridTextColumn Header="종류" Binding="{Binding Kind}" Width="150"/>
-        <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="155"/>
-        <DataGridTextColumn Header="역할" Binding="{Binding Role}" ElementStyle="{StaticResource WrapCell}" Width="5*" MinWidth="190"/>
-        <DataGridTextColumn Header="사유" Binding="{Binding Reason}" ElementStyle="{StaticResource WrapCell}" Width="2*" MinWidth="120"/>
+        <DataGridTextColumn Header="연결" Binding="{Binding Name}" Width="105"/>
+        <nexa:TableStatusColumn Header="상태" Binding="{Binding State}" ToneBinding="{Binding Mark.Tone}" ElementStyle="{StaticResource StateCell}" Width="138"/>
+        <DataGridTextColumn Header="주소" Binding="{Binding Address}" ElementStyle="{StaticResource WrapCell}" Width="130"/>
+        <DataGridTextColumn Header="종류" Binding="{Binding Kind}" ElementStyle="{StaticResource WrapCell}" Width="132"/>
+        <DataGridTextColumn Header="방향" Binding="{Binding Direction}" ElementStyle="{StaticResource WrapCell}" Width="150"/>
+        <DataGridTextColumn Header="역할" Binding="{Binding Role}" ElementStyle="{StaticResource WrapCell}" Width="3*" MinWidth="150"/>
+        <DataGridTextColumn Header="사유" Binding="{Binding Reason}" ElementStyle="{StaticResource WrapCell}" Width="2*" MinWidth="100"/>
       </DataGrid.Columns>
     </DataGrid>
     <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Height="5"/>

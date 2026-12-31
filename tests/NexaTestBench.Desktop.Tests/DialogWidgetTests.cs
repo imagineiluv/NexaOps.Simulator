@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,6 +50,8 @@ namespace NexaTestBench.Desktop.Tests
                     // 표와 콤보상자가 자기 모양 안에 두는 버튼은 뺀다.
                     var buttons=OnScreen(root).OfType<Button>().Where(b=>b.TemplatedParent is null).ToArray();
                     Assert.NotEmpty(buttons);
+                    // 시간의 단위는 어디서나 "초"로 적는다.
+                    Assert.DoesNotContain(OnScreen(root).OfType<TextBlock>().Select(text=>text.Text),text=>Regex.IsMatch(text??"",@"\d ?s\b|\(s\)"));
                     Assert.All(buttons,b=>
                     {
                         var widget=Assert.IsType<ButtonWidget>(b);
@@ -237,9 +240,10 @@ namespace NexaTestBench.Desktop.Tests
             var line=window.Timeline;var rows=line.Rows;Assert.Equal(2,rows.Count);
             // 첫 기록은 SECS 줄의 왼쪽 끝, 1초 뒤의 신호는 PLC 줄의 오른쪽 끝에 있다.
             var secs=new Point(72,68);var plc=new Point(70+line.ActualWidth-95,34);
-            Assert.Contains("S2F41",line.TextAt(secs));Assert.Contains("StartRequest",line.TextAt(plc));Assert.Contains("+1s",line.TextAt(plc));
+            Assert.Contains("S2F41",line.TextAt(secs));Assert.Contains("StartRequest",line.TextAt(plc));Assert.Contains("+1초",line.TextAt(plc));
             Assert.Null(line.TextAt(new Point(400,34)));Assert.Null(line.TextAt(new Point(72,140)));
 
+            Assert.Equal("관측 기록 없음",TableAppearance.GetEmptyText(window.TrafficGrid));
             line.Pick(plc);
             Assert.Equal("StartRequest",Assert.IsType<EvidenceTraffic>(window.TrafficGrid.SelectedItem).Name);
             Assert.Same(window.TrafficGrid.SelectedItem,line.Selected);Assert.Contains("StartRequest",window.RawText);
@@ -402,6 +406,7 @@ namespace NexaTestBench.Desktop.Tests
                 "{\"kind\":\"secs\",\"at\":\"2026-01-01T00:00:01Z\",\"link\":\"tc\",\"sent\":true,\"code\":\"S2F41\",\"wait\":true,\"number\":7,\"body\":\"\"}"});
             var window=new UnifiedEvidenceWindow(run,wire);
             OnScreenLater(window).OfType<TabControl>().Single().SelectedIndex=1;
+            Assert.Equal("통신 기록 읽기를 누르면 표시",TableAppearance.GetEmptyText(window.TrafficGrid));
             window.ReadButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(window.ReadButton.IsLoading);
             var until=DateTime.UtcNow.AddSeconds(20);

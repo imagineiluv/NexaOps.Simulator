@@ -52,7 +52,7 @@ namespace NexaTestBench.Desktop
             view.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(6)});
             view.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=250});
             var cols=new[]{("현재",nameof(Item.Cursor),56d),("중단점",nameof(Item.Breakpoint),68d),("단계",nameof(Item.Number),56d),
-                ("종류",nameof(Item.Kind),84d),("계획(s)",nameof(Item.PlannedTime),72d),("단계명",nameof(Item.Name),180d),("방향",nameof(Item.Direction),220d)};
+                ("종류",nameof(Item.Kind),84d),("계획(초)",nameof(Item.PlannedTime),72d),("단계명",nameof(Item.Name),180d),("방향",nameof(Item.Direction),220d)};
             foreach(var col in cols)RowsGrid.Columns.Add(new DataGridTextColumn{Header=col.Item1,Width=col.Item3,
                 Binding=new Binding(col.Item2){StringFormat=col.Item2==nameof(Item.PlannedTime)?"0.###":null}});
             AutomationProperties.SetName(RowsGrid,"오프라인 계획 단계 및 중단점");
@@ -131,7 +131,7 @@ namespace NexaTestBench.Desktop
             var step=row.Step;
             var lines=new List<string>
             {
-                $"단계 {row.Number} · {StepText.ShortKindOf(row.Kind)} · {row.Step.Time:0.###}s",
+                $"단계 {row.Number} · {StepText.ShortKindOf(row.Kind)} · {row.Step.Time:0.###}초",
                 row.Direction,row.Description
             };
             // 비어 있는 항목과 설명에 이미 나온 글은 적지 않는다.
