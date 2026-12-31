@@ -75,6 +75,8 @@ namespace NexaTestBench.Desktop.Tests
             {
                 try { action(); }
                 catch (Exception e) { failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+                // 닫지 않은 디스패처는 시험이 모두 끝난 뒤 한꺼번에 정리되어 30초 넘게 걸린다.
+                finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
             });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
