@@ -58,6 +58,29 @@ public sealed class McpHostTests : IDisposable
         Assert.Equal(4,hits.Count);
         Assert.Contains(hits,h => (string?)h!["flow"]=="match");
         Assert.Contains(hits,h => (string?)h!["node"]=="call");
+        var rename = args.DeepClone().AsObject();
+        rename.Remove("address");
+        rename["replacement"]="LotCode";
+        Put("a/sub.workflow","""{"nodes":[{"id":"write","properties":{"tag":"Lot","writes":"Lot.Id = 1\nLots.Id = 2","value":"Lot","text":"Lot.Id"}}]}""");
+        var renamed = await session.Call("tb_map_rename",rename);
+        var patches = renamed["patches"]!.AsArray();
+        Assert.Equal(3,patches.Count);
+        string Apply(string file)
+        {
+            string source = File.ReadAllText(Path.Combine(_root,file)).Replace("\r\n","\n");
+            var edit = patches.Single(p => (string?)p!["file"] == file)!;
+            foreach (var pos in edit["positions"]!.AsArray())
+                source = source.Remove((int)pos!,3).Insert((int)pos!,"LotCode");
+            return source;
+        }
+        Assert.Contains("Name=\"LotCode\"",Apply("a.xml"));
+        Assert.Contains("LotCode.Id = 1",Apply("a/sub.workflow"));
+        Assert.Contains("Lots.Id = 2",Apply("a/sub.workflow"));
+        Assert.Contains("\"value\":\"Lot\"",Apply("a/sub.workflow"));
+        Assert.Contains("device: A, then: LotCode.Id",Apply("tests.yaml"));
+        Assert.Contains("device: B, then: Lot.Id",Apply("tests.yaml"));
+        rename["replacement"]="lots";
+        Assert.True((bool)(await session.RawCall("tb_map_rename",rename))["isError"]!);
         args["address"]="D999";
         var conflict = await session.Call("tb_map_impact",args);
         Assert.Equal("Lots",(string?)conflict["move"]!["conflicts"]![0]);

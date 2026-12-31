@@ -20,6 +20,31 @@ public sealed record MapMove(string Block,string Before,string After,int Points,
     private static string Hash(string value) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
+    public static int RenameOffset(string xml,string block,string replacement)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(replacement,@"\A[\p{L}_][\p{L}\p{Nd}_]{0,127}\z"))
+            throw new ArgumentException("Use a new block identifier of 1 to 128 letters, digits or underscores.");
+        var doc = Document(xml);
+        var map = PlcMapReader.Read(doc);
+        if (map.Warnings.Count != 0 || !map.Blocks.Any(b => b.Name == block) ||
+            map.Blocks.Any(b => b.Name.Equals(replacement,StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Resolve MAP warnings, missing block or duplicate block name.");
+        var element = doc.Descendants("Block").Single(e => e.Attribute("DeviceCode") != null &&
+            ((string?)e.Attribute("Name") ?? (string?)e.Attribute("Key")) == block);
+        var attr = (element.Attribute("Name") ?? element.Attribute("Key"))!;
+        var line = (IXmlLineInfo)attr;
+        int offset = 0;
+        for (int i = 1; i < line.LineNumber; i++) offset = xml.IndexOf('\n',offset)+1;
+        int start = xml.IndexOfAny(['\'','"'],offset+line.LinePosition-1)+1;
+        if (start == 0 || !xml.AsSpan(start).StartsWith(block,StringComparison.Ordinal) ||
+            xml[start+block.Length] != xml[start-1]) throw new ArgumentException("Encoded MAP name.");
+        var result = PlcMapReader.Read(Document(xml.Remove(start,block.Length).Insert(start,replacement)));
+        if (result.Warnings.Count != 0 || !result.Blocks.Select(b => b.Name).SequenceEqual(
+            map.Blocks.Select(b => b.Name == block ? replacement : b.Name)))
+            throw new ArgumentException("Renamed MAP does not validate.");
+        return start;
+    }
+
     public static MapMove Analyze(string xml,string block,string destination)
     {
         string normalized = xml.Replace("\r\n","\n");

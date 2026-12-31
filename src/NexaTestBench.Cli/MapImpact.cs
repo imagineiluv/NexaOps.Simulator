@@ -30,12 +30,15 @@ internal static class MapImpact
     private static string Field(YamlMappingNode node,string name) =>
         node.Children.TryGetValue(name,out var value) && value is YamlScalarNode scalar ? scalar.Value ?? "" : "";
 
-    public static object Preview(McpWorkspace workspace,JsonObject args,CancellationToken stop)
+    public static object Preview(McpWorkspace workspace,JsonObject args,CancellationToken stop,bool rename = false)
     {
         string Need(string name) => args[name]?.GetValue<string>() is string value && !string.IsNullOrWhiteSpace(value)
             ? value : throw new ArgumentException("Missing " + name);
         string map = Need("map"), block = Need("block"), config = Need("settings");
-        var move = MapMove.Analyze(workspace.ReadNativeArtifact(map,".xml").Content,block,Need("address"));
+        string mapText = workspace.ReadNativeArtifact(map,".xml").Content.Replace("\r\n","\n");
+        var move = rename ? null : MapMove.Analyze(mapText,block,Need("address"));
+        var patches = rename ? new RenamePatches(block,Need("replacement")) : null;
+        if (rename) patches!.Map(map,mapText,MapMove.RenameOffset(mapText,block,Need("replacement")));
         var settings = ReadYaml(workspace.ReadNativeArtifact(config,".yaml",".yml").Content);
         var devices = ((YamlSequenceNode)settings["devices"]).Children.Cast<YamlMappingNode>().ToArray();
         string Relative(string path)
@@ -51,6 +54,8 @@ internal static class MapImpact
         if (device.Length == 0 || devices.Count(d => Same(Field(d,"name"),device)) != 1)
             throw new ArgumentException("Expected one unique device name.");
         string folder = Resolve(Field(matches[0],"workflowFolder")).TrimEnd(Path.DirectorySeparatorChar);
+        if (rename && devices.Count(d => Same(Resolve(Field(d,"workflowFolder")).TrimEnd(Path.DirectorySeparatorChar),folder)) != 1)
+            throw new ArgumentException("Shared workflow folder. Separate device workflows before renaming.");
         var hits = new List<object>();
         var affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var callers = new List<(string File,string Flow,string Node,string Target)>();
@@ -65,7 +70,8 @@ internal static class MapImpact
             var file = item!.GetValue<string>();
             if (!Same(Path.GetDirectoryName(Relative(file))!,folder))
                 throw new ArgumentException("Workflow is outside the device workflow folder.");
-            string text = workspace.ReadNativeArtifact(file,".workflow").Content;
+            string text = workspace.ReadNativeArtifact(file,".workflow").Content.Replace("\r\n","\n");
+            patches?.Workflow(file,text);
             if ((total += text.Length) > 8 * 1024 * 1024) throw new ArgumentException("Workflow inspection limit exceeded.");
             var doc = JsonNode.Parse(text)!.AsObject();
             string flow = doc["metadata"]?["id"]?.GetValue<string>() ?? Path.GetFileNameWithoutExtension(file);
@@ -108,15 +114,28 @@ internal static class MapImpact
         if (args["expect"] is JsonValue expectation)
         {
             string file = expectation.GetValue<string>();
-            var suite = ReadYaml(workspace.ReadNativeArtifact(file,".yaml",".yml").Content);
-            foreach (var test in ((YamlSequenceNode)suite["expectations"]).Children.Cast<YamlMappingNode>())
+            string yaml = workspace.ReadNativeArtifact(file,".yaml",".yml").Content.Replace("\r\n","\n");
+            var suite = ReadYaml(yaml);
+            var fields = new List<(string,YamlScalarNode)>();
+            foreach (string section in new[]{"expectations","client"})
             {
-                if (!Same(Field(test,"device"),device)) continue;
-                foreach (var key in new[]{"when","then"})
-                    if (token.IsMatch(Field(test,key)))
-                        hits.Add(new { file,flow = Field(test,"name"),node = key,kind = "expectation",exact = true });
+                if (!suite.Children.TryGetValue(section,out var entries)) continue;
+                foreach (var test in ((YamlSequenceNode)entries).Children.Cast<YamlMappingNode>())
+                {
+                    string owner = Field(test,"device");
+                    if (owner.Length == 0 && devices.Length > 1 && rename)
+                        throw new ArgumentException("Specify device on each multi-device expectation.");
+                    if (owner.Length != 0 && !Same(owner,device)) continue;
+                    foreach (var key in new[]{"when","then","write","wait"})
+                        if (test.Children.TryGetValue(key,out var node) && node is YamlScalarNode scalar && token.IsMatch(Field(test,key)))
+                        {
+                            fields.Add((key,scalar));
+                            hits.Add(new { file,flow = Field(test,"name"),node = key,kind = "expectation",exact = true });
+                        }
+                }
             }
+            patches?.Suite(file,yaml,fields,s => ReadYaml(s));
         }
-        return new { device,move,hits,completeProject = false, saved = false, executed = false };
+        return new { device,move,hits,patches = patches?.Files,completeProject = false, saved = false, executed = false };
     }
 }
