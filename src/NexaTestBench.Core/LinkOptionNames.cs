@@ -27,11 +27,12 @@ namespace NexaTestBench.Core
         public static IReadOnlyDictionary<string, string> Kinds => ProfileRules.LinkKinds;
 
         /// <summary>통신 종류마다 적을 수 있는 설정.</summary>
+        public const string SecsRole = "SECS role";
         public static IReadOnlyList<string> Of(string kind) => kind switch
         {
             "tcp" => new[] { Connect, Answer },
             "mc3e" => new[] { Connect, Answer, Poll },
-            "hsms" => new[] { Session, "T3", "T5", "T6", "T7", "T8" },
+            "hsms" => new[] { Session, "T3", "T5", "T6", "T7", "T8", SecsRole },
             _ => Array.Empty<string>(),
         };
     }

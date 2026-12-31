@@ -57,6 +57,8 @@ namespace NexaTestBench.Wpf
             Show(LinkState);RefreshSnippet();
         }
 
+        internal Action<SimulatorWorkspace,SimulatorWorkspace>? NativeImportRequested {get;set;}
+        private void ImportNativeSettings(object sender,RoutedEventArgs e)=>NativeImportRequested?.Invoke(_plc,_secs);
         internal LinkPage Links {get;}=new();
         internal IReadOnlyList<ConnectionSection> Sections {get;}
         /// <summary>통신 종류의 시뮬레이터 설정. TCP처럼 아직 설정 화면이 없는 종류면 null.</summary>

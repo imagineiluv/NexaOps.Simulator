@@ -36,6 +36,19 @@ namespace NexaTestBench.Wpf
             Model = model;
             InitializeComponent();
             ConnectionHost.Content = _connections = new ConnectionPage(Model.DataFolder,SimulatorRunner);
+            _connections.NativeImportRequested=(plc,secs)=>
+            {
+                if(!Model.CanEditProfile||Model.Profile is not { } source||Model.Mode is not { } mode)
+                {Model.ShowNotice("연결과 시험을 종료한 뒤 프로필을 선택하세요.");return;}
+                StopPreview();
+                var dialog=new NativeSettingsImportWindow(Model,source,mode,plc,secs){Owner=this};
+                if(dialog.ShowDialog()==true&&dialog.SavedPath is string saved&&Model.Open(saved))
+                {
+                    Model.Mode=Model.Modes.FirstOrDefault(m=>m.Id==dialog.ModeId)??Model.Mode;
+                    _connections.Show(ConnectionPage.LinkState);
+                    Model.ShowNotice("정의와 설정이 새 프로필에 반영되었습니다. 연결은 별도로 시작하세요.");
+                }
+            };
             Title=$"NexaTestBench • WPF {TesterVersion.Current}";
             _memoryPath=Path.Combine(model.DataFolder,"window-wpf.json");
             _memory=WindowPrefs.Load(_memoryPath);

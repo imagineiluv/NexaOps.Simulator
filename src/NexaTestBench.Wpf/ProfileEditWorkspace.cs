@@ -52,6 +52,37 @@ namespace NexaTestBench.Wpf
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
         }
 
+        // A native import is always a copy. The final move is create-only even if
+        // another process creates the destination after the dialog's existence check.
+        internal string? SaveNew(string path)
+        {
+            string? temp=null;bool owned=false;
+            try
+            {
+                path=Path.GetFullPath(path);
+                if(IsBundled(path)||HasReparse(path))return "새 프로필은 설치 폴더나 연결 경로에 저장할 수 없습니다.";
+                if(File.Exists(path))return "이미 존재하는 프로필입니다. 새 이름을 선택하세요.";
+                string written=Draft.Written;
+                var problems=Draft.Check();
+                if(problems.Count>0)return string.Join("\n",problems.Select(problem=>problem.Text));
+                if(ProfileFile.Read(written).Profile is null)return "프로필 검증 실패.";
+                temp=path+"."+Guid.NewGuid().ToString("N")+".new";
+                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {
+                    owned=true;byte[] bytes=new UTF8Encoding(false,true).GetBytes(written);
+                    stream.Write(bytes,0,bytes.Length);stream.Flush(true);
+                }
+                if(HasReparse(path))return "저장 경로가 변경되었습니다.";
+                File.Move(temp,path); // .NET Framework: fails if destination exists.
+                _sourceWritten=written;_sourcePath=SavedPath=path;Draft.MarkSaved();return null;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+            finally
+            {
+                if(owned&&temp is not null)try {if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+        }
+
         private static bool HasReparse(string path)
         {
             if(File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))return true;

@@ -11,6 +11,10 @@
                  AutomationProperties.Name="NexaCoder 설정 조각"/>
       </DockPanel>
     </Expander>
+    <DockPanel DockPanel.Dock="Top" Margin="10,4,10,2">
+      <nexa:ButtonWidget x:Name="NativeSettingsImportButton" DockPanel.Dock="Right" Content="MAP / SMD 가져오기" Icon="{x:Static nexa:Icons.FolderOpen}" Click="ImportNativeSettings" AutomationProperties.Name="MAP / SMD 가져오기"/>
+      <TextBlock Text="기존 에뮬레이터·시뮬레이터 설정에서 프로필 만들기" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </DockPanel>
     <TabControl x:Name="SectionTabs" Style="{DynamicResource Nx.Tabs}" AutomationProperties.Name="연결 화면의 구역" SelectionChanged="SectionChanged"/>
   </DockPanel>
 </UserControl>

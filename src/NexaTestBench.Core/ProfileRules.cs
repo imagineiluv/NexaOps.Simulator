@@ -145,6 +145,11 @@ namespace NexaTestBench.Core
                         else if (known?.Contains(cells[0].GetString()!) == false)
                             problems.Say(where, known.Count == 0 ? $"{link.Kind}에는 options를 적지 않습니다."
                                 : $"options에 쓸 수 없는 이름입니다({cells[0].GetString()}). {link.Kind}에는 {string.Join(", ", known)}만 적습니다.");
+                        else if (known is not null && IsText(cells[0], LinkOptionNames.SecsRole))
+                        {
+                            if (unit is not null || MessageContent.Plain(cells[1]) is not ("host" or "equipment"))
+                                problems.Say(where, "SECS role must be host or equipment (no unit).");
+                        }
                         else if (known is not null && IsText(cells[0], LinkOptionNames.Session))
                         {
                             if (unit is not null || !int.TryParse(MessageContent.Plain(cells[1]), NumberStyles.None, CultureInfo.InvariantCulture, out int session) || session > ushort.MaxValue)

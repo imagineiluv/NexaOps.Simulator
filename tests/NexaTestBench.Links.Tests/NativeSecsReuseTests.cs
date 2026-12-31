@@ -133,6 +133,32 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal(new[]{requests["DEMO2"].SystemBytes,requests["DEMO1"].SystemBytes},host.Received.OfType<HsmsMessage>().Select(m=>m.Message.SystemBytes));
             Assert.All(host.Received.OfType<HsmsMessage>(),m=>Assert.Equal(Item.L(Item.B(0),Item.L()),m.Message.Root));
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Native_simulator_crossed_tcp_and_gem_roles_exchange_correct_identity(bool nativeEquipment)
+        {
+            int port=Lab.FreePort();
+            var role=nativeEquipment?EquipmentRole.Equipment:EquipmentRole.Host;
+            await using var native=new SecsSession(new SecsSessionSettings{Role=role,Mode=nativeEquipment?ConnectionMode.Active:ConnectionMode.Passive,
+                Address="127.0.0.1",Port=port,DeviceId=7,T3=5,T5=1,LinkTest=0,SendS1F13=true})
+            {ReplyPicker=request=>Task.FromResult(ReplyFinder.DefaultReply(request,role))};
+            var draft=ProfileDraft.Read(Lab.Pair.Written)!;
+            var link=draft.Root["links"]!.AsArray().Single(n=>(string?)n!["id"]=="hsms")!;
+            link["options"]!.AsArray().Add(new System.Text.Json.Nodes.JsonArray(LinkOptionNames.SecsRole,nativeEquipment?"host":"equipment"));
+            var profile=ProfileFile.Read(draft.Written).Profile!;
+            Assert.NotNull(profile);
+            native.Start();
+            await using var tb=new Watched(Lab.Setup(profile,nativeEquipment?"wait":"dial","hsms",port));
+            await tb.Until(ConnectionState.Connected,20);
+            await Lab.UntilAsync(()=>native.IsConnected,"native selected",20);
+            var answer=await native.SendAsync(1,13,true,ReplyFinder.Identity(role));
+            Assert.NotNull(answer);Assert.Equal((byte)14,answer!.Function);
+            Assert.Equal(0,answer.Root!.Items[0].RawData.Span[0]);
+            Assert.Equal(nativeEquipment?0:2,answer.Root.Items[1].Count);
+        }
+
         private static Type NativeType(string name)
         {
             Type? type=Type.GetType($"NexaSimulator.Secs.{name}, {NativeAssembly}",throwOnError:false);
