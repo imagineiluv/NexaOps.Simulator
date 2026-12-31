@@ -174,7 +174,7 @@ namespace NexaTestBench.Desktop.Tests
                 var window=new MainWindow(vm);window.SelectScenario();window.SetDark(true);
                 var root=(FrameworkElement)window.Content;Arrange(root,960,620);
                 var evidence=Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody"));
-                Assert.True(evidence.ActualHeight>=80);
+                Assert.True(evidence.ActualHeight>=80,$"Evidence is only {evidence.ActualHeight} DIPs");
                 Assert.IsAssignableFrom<Button>(window.FindName("EvidenceToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Arrange(root,960,620);
                 var canvas=Assert.IsType<WorkflowCanvas>(window.FindName("ScenarioCanvas"));
                 var view=Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport"));
@@ -183,8 +183,8 @@ namespace NexaTestBench.Desktop.Tests
                 Arrange(root,960,620);
                 Assert.All(canvas.Model!.Nodes,node=>
                 {
-                    Assert.True((node.X+WorkflowCanvas.NodeWidth)*canvas.Zoom<=view.ActualWidth+2);
-                    Assert.True((node.Y+WorkflowCanvas.NodeHeight)*canvas.Zoom<=view.ActualHeight+2);
+                    Assert.True((node.X+WorkflowCanvas.NodeWidth)*canvas.Zoom<=view.ActualWidth+2,$"Card width {(node.X+WorkflowCanvas.NodeWidth)*canvas.Zoom}, viewport {view.ActualWidth}, zoom {canvas.Zoom}");
+                    Assert.True((node.Y+WorkflowCanvas.NodeHeight)*canvas.Zoom<=view.ActualHeight+2,$"Card height {(node.Y+WorkflowCanvas.NodeHeight)*canvas.Zoom}, viewport {view.ActualHeight}, zoom {canvas.Zoom}");
                 });
                 Assert.True(view.ExtentWidth<=view.ViewportWidth+3,$"Extent {view.ExtentWidth}, viewport {view.ViewportWidth}");
                 canvas.Select(canvas.Model.Nodes[0].Id);

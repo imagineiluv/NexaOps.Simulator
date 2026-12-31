@@ -122,6 +122,7 @@ namespace NexaTestBench.Desktop
             EvidenceBody.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
             WaveSplitter.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
             WaveSplitterRow.Height=expanded?GridLength.Auto:new GridLength(0);
+            WaveRow.MinHeight=expanded?125:0;
             WaveRow.Height=expanded?new GridLength(_lastEvidenceRatio,GridUnitType.Star):GridLength.Auto;
             WorkflowCanvasRow.Height=new GridLength(expanded?1-_lastEvidenceRatio:1,GridUnitType.Star);
             EvidenceToggle.Icon=expanded?Icons.ChevronDown:Icons.ChevronRight;
