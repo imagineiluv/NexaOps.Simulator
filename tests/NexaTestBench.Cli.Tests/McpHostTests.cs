@@ -725,6 +725,16 @@ public sealed class McpHostTests : IDisposable
         var read = ProfileFile.Read((string)converted["draftJson"]!);
         Assert.NotNull(read.Profile);
         Assert.Equal("M100", read.Profile!.Signals["REQ.START"]);
+        var inspect = new JsonObject { ["json"]=converted["draftJson"]!.DeepClone(), ["tag"]="REQ.START", ["address"]="M200" };
+        var preview = await session.Call("tb_signal_impact",inspect);
+        Assert.False((bool)preview["completeProject"]!);
+        Assert.Equal("M100",(string?)preview["impact"]!["before"]);
+        Assert.Contains(preview["impact"]!["references"]!.AsArray(),r => (string?)r!["reason"] == "sig");
+        inspect["address"]="B01A1";
+        var clash = await session.Call("tb_signal_impact",inspect);
+        Assert.Equal("STATUS.READY",(string?)clash["impact"]!["conflicts"]![0]);
+        inspect["address"]="D100";
+        Assert.True((bool)(await session.RawCall("tb_signal_impact",inspect))["isError"]!);
         Assert.Equal("B1A1", read.Profile.Signals["STATUS.READY"]);
         Assert.Equal(4, read.Profile.Scenarios.Single().Steps.Count);
         Assert.DoesNotContain(_root.Replace("\\", "\\\\"), converted.ToJsonString(), StringComparison.OrdinalIgnoreCase);

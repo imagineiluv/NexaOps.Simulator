@@ -243,6 +243,7 @@ internal static class McpHost
                 Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
+                Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,["json","tag","address"],("json","string"),("tag","string"),("address","string")),
                 Tool("tb_label_plan","List isolated combined label simulator cases and expected paths. No execution.",true,["json"],("json","string")),
                 Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows without saving, connecting or executing.", true, ["json"], ("json", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
@@ -317,6 +318,13 @@ internal static class McpHost
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
+                case "tb_signal_impact":
+                    string sourceText = Need(args,"json");
+                    ValidateEntireDraft(sourceText,stop);
+                    var impact = NexaTestBench.Links.SignalImpact.Analyze(ProfileFile.Read(sourceText).Profile!,
+                        Need(args,"tag"),Need(args,"address"),stop);
+                    return new { impact, scope = "profile", completeProject = false, saved = false, executed = false,
+                        profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sourceText))).ToLowerInvariant() };
                 case "tb_label_plan":
                 case "tb_label_case" when execution:
                     string writtenLabel = Need(args,"json");
@@ -380,6 +388,7 @@ internal static class McpHost
                 "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
+                "tb_signal_impact" => ["json","tag","address"],
                 "tb_label_plan" => ["json"],
                 "tb_label_case" => ["json","caseId","confirm"],
                 "tb_validate_all" => ["json"],
