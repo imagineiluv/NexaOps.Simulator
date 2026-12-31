@@ -72,7 +72,7 @@ namespace NexaTestBench.Core.Tests
                         lanes = plan.Participants.Select(item => item.Id),
                         steps = plan.Visible.Select(step => Describe(plan, step)),
                     }),
-                }));
+                }), new JsonSerializerOptions { Converters = { new ShortNumbers() } });
                 Assert.True(JsonNode.DeepEquals(JsonNode.Parse(plans[index].GetRawText()), JsonNode.Parse(actual)), $"시안: {plans[index]}\n여기: {actual}");
             }
         }
@@ -107,7 +107,7 @@ namespace NexaTestBench.Core.Tests
                 return;
             }
 
-            JsonNode parent = Find(keys[..^1]);
+            JsonNode parent = Find(keys.Take(keys.Length - 1).ToArray());
             JsonElement key = keys[^1];
             if (parent is JsonArray list)
             {

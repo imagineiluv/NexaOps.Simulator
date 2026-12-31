@@ -59,7 +59,7 @@ namespace NexaTestBench.Runs
         private readonly Dictionary<int, long> _stamps = new();
         private readonly CancellationTokenSource _over = new();
 
-        private TaskCompletionSource _wake = new();
+        private TaskCompletionSource<bool> _wake = new();
         private SynchronizationContext? _context;
         private (long Stamp, LinkItem? Item, string Name) _floor;
         private object? _given;
@@ -127,7 +127,7 @@ namespace NexaTestBench.Runs
         /// <param name="result">맞음은 Pass, 다름은 Fail, 확인 못 함은 Unchecked.</param>
         public void Answer(StepResult result, string? note = null)
         {
-            if (Prompt == RunPrompt.Answer) Give(new Reply(result, string.IsNullOrWhiteSpace(note) ? null : note.Trim()));
+            if (Prompt == RunPrompt.Answer) Give(new Reply(result, string.IsNullOrWhiteSpace(note) ? null : note!.Trim()));
         }
 
         /// <summary>적힌 일을 마쳤다.</summary>
@@ -180,7 +180,7 @@ namespace NexaTestBench.Runs
             try
             {
                 await PrepareAsync();
-                WorkflowResult = await workflow.RunAsync(new WorkflowStepExecutor(this), _time);
+                WorkflowResult = await workflow.RunAsync(new WorkflowStepExecutor(this));
                 // If the engine itself failed before a Work step could report a terminal result,
                 // never close a partial or ambiguous run as Pass.
                 if (!WorkflowResult.IsSuccessful && !Record.Steps.Any(step => step.Result is StepResult.Fail or StepResult.Stopped))
@@ -271,7 +271,7 @@ namespace NexaTestBench.Runs
                 foreach (LinkItem item in hearing) Open(item);
                 // 접속하지 못하거나 사람이 중지하면 아래의 단계가 그 까닭을 적는다.
                 long end = After(_time.GetTimestamp(), Hearing);
-                while (hearing.Any(item => item.Status.State != ConnectionState.Connected && !CannotOpen(item)) && !_stop && _time.GetTimestamp() < end) await Task.Delay(TimeSpan.FromMilliseconds(20), _time);
+                while (hearing.Any(item => item.Status.State != ConnectionState.Connected && !CannotOpen(item)) && !_stop && _time.GetTimestamp() < end) await _time.Delay(TimeSpan.FromMilliseconds(20));
             }
             else if (SignalLink is { Setup: { Role: LinkRole.Listen }, Signals: not null } plc)
             {
@@ -433,7 +433,7 @@ namespace NexaTestBench.Runs
             : Plan.Scenario.Steps[index].Since is double since && _stamps.TryGetValue((int)since, out long from) ? from
             : PreviousOf(index) is int before && _stamps.TryGetValue(before, out long last) ? last : _start;
 
-        private long? DeadlineOf(int index, long? from = null) => Plan.LimitOf(index) is StepLimit limit ? After(from ?? BaseOf(index), TimeSpan.FromSeconds(limit.Seconds)) : null;
+        private long? DeadlineOf(int index, long? from = null) => Plan.LimitOf(index) is StepLimit limit ? After(from ?? BaseOf(index), Bcl.Seconds(limit.Seconds)) : null;
 
         private long After(long stamp, TimeSpan time) => stamp + (long)(time.TotalSeconds * _time.TimestampFrequency);
 
@@ -457,8 +457,8 @@ namespace NexaTestBench.Runs
         /// <summary>기다리던 조건을 다시 보게 한다. 알린 쪽의 일이 끝난 뒤에 보도록 같은 스레드의 다음 차례로 미룬다.</summary>
         private void Wake()
         {
-            if (_context is null) _wake.TrySetResult();
-            else _context.Post(static run => ((ScenarioRun)run!)._wake.TrySetResult(), this);
+            if (_context is null) _wake.TrySetResult(true);
+            else _context.Post(static run => ((ScenarioRun)run!)._wake.TrySetResult(true), this);
         }
 
         /// <summary>일이 일어날 때마다 다시 보면서 조건이 맞기를 기다린다. 때를 넘기면 false. 사람이 중지하면 <see cref="Halt"/>를 던진다.</summary>
@@ -484,7 +484,7 @@ namespace NexaTestBench.Runs
                 }
 
                 using var enough = new CancellationTokenSource();
-                await Task.WhenAny(_wake.Task, Task.Delay(_time.GetElapsedTime(now, end) + TimeSpan.FromMilliseconds(1), _time, enough.Token));
+                await Task.WhenAny(_wake.Task, _time.Delay(_time.GetElapsedTime(now, end) + TimeSpan.FromMilliseconds(1), enough.Token));
                 enough.Cancel();
             }
         }

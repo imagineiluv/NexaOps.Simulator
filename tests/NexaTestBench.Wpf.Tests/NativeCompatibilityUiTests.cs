@@ -124,7 +124,7 @@ remote:
         }
         private sealed class Fixture:IDisposable
         {
-            public string Folder {get;}=Directory.CreateTempSubdirectory("compatibility-ui-").FullName;
+            public string Folder {get;}=TestBcl.TempFolder("compatibility-ui-").FullName;
             public string PlcPath=>Path.Combine(Folder,"emulator.yaml");
             public string SecsPath=>Path.Combine(Folder,"simulator.yaml");
             public string PrefsPath=>Path.Combine(Folder,"simulator-workspaces.json");

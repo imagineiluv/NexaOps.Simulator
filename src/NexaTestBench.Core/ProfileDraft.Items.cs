@@ -332,7 +332,7 @@ namespace NexaTestBench.Core
             if (owner["steps"] is not JsonArray target) owner["steps"] = target = new JsonArray();
             target.Clear();
             foreach ((JsonObject step, _) in steps) target.Add(step);
-            return told.Count == 0 ? null : string.Join(' ', told);
+            return told.Count == 0 ? null : string.Join(" ", told);
         }
 
         private static int? IndexIn(JsonNode? node) =>

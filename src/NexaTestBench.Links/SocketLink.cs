@@ -3,10 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Links
@@ -22,12 +21,9 @@ namespace NexaTestBench.Links
 
         private static readonly TimeSpan HandOver = TimeSpan.FromMilliseconds(500);
 
-        /// <summary>전원이나 케이블이 빠져 끊긴 것을 20초 안에 알아챈다.</summary>
-        private static readonly TcpKeepAliveOptions KeepAlive = new() { Time = TimeSpan.FromSeconds(10), Interval = TimeSpan.FromSeconds(3), RetryCount = 3 };
+        private readonly Dictionary<TcpSession, Task> _sessions = new();
 
-        private readonly Dictionary<ITcpSession, Task> _sessions = new();
-
-        protected abstract TcpFramingOptions Framing { get; }
+        protected abstract ITcpFraming Framing { get; }
 
         /// <summary>동시에 받을 접속의 수.</summary>
         protected virtual int MaximumPeers => 1;
@@ -40,11 +36,11 @@ namespace NexaTestBench.Links
         /// <summary>읽을 것이 없어도 끊지 않는 시간. 기본은 제한 없음이다.</summary>
         protected virtual TimeSpan ReadLimit => Timeout.InfiniteTimeSpan;
 
-        /// <summary>접속한 상대와 통신한다. 끊기면 <see cref="TcpComponentException"/>을 던진다.</summary>
-        protected abstract Task ServeAsync(ITcpSession session, CancellationToken stop);
+        /// <summary>접속한 상대와 통신한다. 끊기면 <see cref="TcpLossException"/>을 던진다.</summary>
+        protected abstract Task ServeAsync(TcpSession session, CancellationToken stop);
 
         /// <summary>상대가 끊은 뒤에 남은 것을 치운다.</summary>
-        protected virtual void Left(ITcpSession session)
+        protected virtual void Left(TcpSession session)
         {
         }
 
@@ -52,53 +48,48 @@ namespace NexaTestBench.Links
 
         private async Task DialAsync(CancellationToken stop)
         {
-            await using ITcpClient client = TcpComponent.Create(new TcpComponentOptions
-            {
-                Host = Host, Port = Port, ConnectTimeout = Seconds(LinkOptionNames.Connect, 3), ReadTimeout = ReadLimit, WriteTimeout = AnswerLimit,
-                KeepAlive = KeepAlive, Framing = Framing,
-            });
+            TcpSession client;
             try
             {
-                await client.ConnectAsync(stop).ConfigureAwait(false);
+                client = await TcpSession.DialAsync(Host, Port, Seconds(LinkOptionNames.Connect, 3), Framing, ReadLimit, AnswerLimit, stop).ConfigureAwait(false);
             }
-            catch (TcpComponentException error)
+            catch (TcpLossException error)
             {
                 Report(ConnectionState.Failed, ReasonToFail(error));
                 return;
             }
 
-            try
+            using (client)
             {
-                await ServeAsync(client, stop).ConfigureAwait(false);
-            }
-            catch (TcpComponentException error)
-            {
-                ReportEnd(ReasonToLose(error));
-            }
-            finally
-            {
-                Left(client);
+                try
+                {
+                    await ServeAsync(client, stop).ConfigureAwait(false);
+                }
+                catch (TcpLossException error)
+                {
+                    ReportEnd(ReasonToLose(error));
+                }
+                finally
+                {
+                    Left(client);
+                }
             }
         }
 
         private async Task ListenAsync(CancellationToken stop)
         {
-            if (!IPAddress.TryParse(Host, out _) && Host != "localhost")
+            if (!IPAddress.TryParse(Host == "localhost" ? LinkSetup.ThisComputer : Host, out IPAddress? address))
             {
                 Report(ConnectionState.Failed, $"기다리는 주소는 {LinkSetup.AnyComputer}이나 이 PC의 IP 주소로 적으세요.");
                 return;
             }
 
-            await using ITcpServer server = TcpComponent.CreateServer(new TcpServerOptions
-            {
-                BindAddress = Host == "localhost" ? LinkSetup.ThisComputer : Host, Port = Port, ReadTimeout = ReadLimit, WriteTimeout = AnswerLimit,
-                KeepAlive = KeepAlive, Framing = Framing,
-            });
+            var server = new TcpListener(address, Port);
             try
             {
-                await server.StartAsync(stop).ConfigureAwait(false);
+                server.Start(backlog: 16);
             }
-            catch (TcpComponentException error)
+            catch (SocketException error)
             {
                 Report(ConnectionState.Failed, ReasonNotToListen(error));
                 return;
@@ -107,13 +98,14 @@ namespace NexaTestBench.Links
             WaitForPeer(stop);
             try
             {
+                using CancellationTokenRegistration close = stop.Register(server.Stop);
                 while (true)
                 {
-                    ITcpAcceptedSession session = await server.AcceptAsync(stop).ConfigureAwait(false);
+                    if (await AcceptAsync(server, stop).ConfigureAwait(false) is not TcpSession session) continue;
                     if (await IsFullAsync(stop).ConfigureAwait(false))
                     {
                         Note($"{session.RemoteEndpoint}에서 또 접속했습니다. 이미 연결된 상대가 있어 새 접속을 끊었습니다.");
-                        await session.DisposeAsync().ConfigureAwait(false);
+                        session.Dispose();
                         continue;
                     }
 
@@ -123,10 +115,29 @@ namespace NexaTestBench.Links
             }
             finally
             {
+                server.Stop();
                 PeerCame();
                 Task[] left;
                 lock (_sessions) left = _sessions.Values.ToArray();
                 await Task.WhenAll(left).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>접속 하나를 받는다. 포트 검사처럼 받기도 전에 끊긴 접속은 없던 것으로 한다.</summary>
+        private async Task<TcpSession?> AcceptAsync(TcpListener server, CancellationToken stop)
+        {
+            Socket? socket = null;
+            try
+            {
+                socket = await server.AcceptSocketAsync().ConfigureAwait(false);
+                return new TcpSession(socket, Framing, ReadLimit, AnswerLimit);
+            }
+            catch (Exception error) when (error is SocketException or ObjectDisposedException or InvalidOperationException or IOException)
+            {
+                socket?.Dispose();
+                stop.ThrowIfCancellationRequested();
+                if (error is not SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted or SocketError.NotConnected or SocketError.InvalidArgument }) throw;
+                return null;
             }
         }
 
@@ -144,14 +155,14 @@ namespace NexaTestBench.Links
             }
         }
 
-        private async Task HoldAsync(ITcpAcceptedSession session, CancellationToken stop)
+        private async Task HoldAsync(TcpSession session, CancellationToken stop)
         {
             string? reason = null;
             try
             {
                 await ServeAsync(session, stop).ConfigureAwait(false);
             }
-            catch (TcpComponentException error)
+            catch (TcpLossException error)
             {
                 reason = ReasonToLose(error);
             }
@@ -164,7 +175,7 @@ namespace NexaTestBench.Links
             }
 
             Left(session);
-            await session.DisposeAsync().ConfigureAwait(false);
+            session.Dispose();
             bool last;
             lock (_sessions)
             {
@@ -183,11 +194,11 @@ namespace NexaTestBench.Links
             WaitForPeer(stop);
         }
 
-        private string ReasonToLose(TcpComponentException error) => error.Code switch
+        private string ReasonToLose(TcpLossException error) => error.Loss switch
         {
-            TcpErrorCode.RemoteClosed => $"{Korean.Josa(Peer, "이", "가")} 연결을 끊었습니다.",
-            TcpErrorCode.InvalidFrame => $"{Korean.Josa(Peer, "이", "가")} 보낸 것을 읽을 수 없어 연결을 끊었습니다. {FormatHint}",
-            TcpErrorCode.IoTimeout => $"{Korean.Josa(Peer, "이", "가")} 제한 시간 안에 답하지 않아 연결을 끊었습니다.{(WasConnected ? string.Empty : $" {FormatHint}")}",
+            TcpLoss.PeerClosed => $"{Korean.Josa(Peer, "이", "가")} 연결을 끊었습니다.",
+            TcpLoss.BadFrame => $"{Korean.Josa(Peer, "이", "가")} 보낸 것을 읽을 수 없어 연결을 끊었습니다. {FormatHint}",
+            TcpLoss.TimedOut => $"{Korean.Josa(Peer, "이", "가")} 제한 시간 안에 답하지 않아 연결을 끊었습니다.{(WasConnected ? string.Empty : $" {FormatHint}")}",
             _ => "연결이 끊겼습니다. 네트워크와 상대의 전원을 확인하세요.",
         };
     }

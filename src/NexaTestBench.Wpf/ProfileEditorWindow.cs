@@ -99,7 +99,7 @@ namespace NexaTestBench.Wpf
                 }
                 else if(General)_items.ItemsSource=new[]{"프로그램 정보"};
                 else _items.ItemsSource=Draft.ItemsOf(List).Select(item=>$"{item.Id} {ProfileDraft.TextOf(item.Node,"name")??ProfileDraft.TextOf(item.Node,"title")}").ToArray();
-                _items.SelectedIndex=_items.Items.Count>0?Math.Clamp(old,0,_items.Items.Count-1):-1;
+                _items.SelectedIndex=_items.Items.Count>0?Bcl.Clamp(old,0,_items.Items.Count-1):-1;
             }
             finally{_filling=false;}
             RenderFields();

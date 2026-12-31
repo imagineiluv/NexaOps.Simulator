@@ -37,7 +37,7 @@ namespace NexaTestBench.Core
         public const int MaximumRepeat = 8, MaximumSteps = 256, MaximumProfileBytes = 1024 * 1024;
         private static readonly string[] ByModeFields = new[] { "address", "options", "match", "goal", "prep", "do", "check", "limit" };
         private sealed record Operation(int Start, int Count, int Repeat, ScenarioModeBranchBlock? Branch);
-        internal static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+        internal static string Hash(string text) => Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
         public static ScenarioFlowDraftResult Compile(ScenarioFlowDraftRequest request)
         {

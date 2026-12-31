@@ -24,7 +24,7 @@ namespace NexaTestBench.Runs
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             WriteIndented = true,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            Converters = { new JsonStringEnumConverter() },
+            Converters = { new JsonStringEnumConverter(), new ShortNumbers() },
         };
 
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -41,7 +41,7 @@ namespace NexaTestBench.Runs
             File.WriteAllText(temporary, JsonSerializer.Serialize(data, Options), Utf8);
             try
             {
-                File.Move(temporary, path, overwrite: true);
+                Bcl.Replace(temporary, path);
             }
             catch (UnauthorizedAccessException) when (File.Exists(path))
             {
@@ -90,7 +90,7 @@ namespace NexaTestBench.Runs
             if (profile is null)
             {
                 ProfileReadResult result = ProfileFile.Read(data.Profile);
-                if (result.Profile is null) return (null, "시험할 때 쓴 프로필을 지금 테스터가 읽지 못합니다.\n" + string.Join('\n', result.Problems.Take(3)));
+                if (result.Profile is null) return (null, "시험할 때 쓴 프로필을 지금 테스터가 읽지 못합니다.\n" + string.Join("\n", result.Problems.Take(3)));
                 profile = result.Profile;
             }
 

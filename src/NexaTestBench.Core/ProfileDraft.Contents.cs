@@ -91,7 +91,7 @@ namespace NexaTestBench.Core
         public string ExampleBody(JsonObject step, string message, string direction) =>
             UsesOf(message).Where(other => !ReferenceEquals(other, step) && TextOf(other["frame"], "dir") == direction)
                 .Select(other => TextOf(other["frame"], "body")).FirstOrDefault(body => !string.IsNullOrEmpty(body)) ??
-            string.Join('|', Enumerable.Repeat("값1", Math.Max(1, NamesOf(MessageOf(message), direction == "REQ" ? "fields" : "replyFields").Count)));
+            string.Join("|", Enumerable.Repeat("값1", Math.Max(1, NamesOf(MessageOf(message), direction == "REQ" ? "fields" : "replyFields").Count)));
 
         private static void Empty(JsonObject step)
         {

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
+using NexaEmulator.Desktop;
 using NexaTestBench.Core;
 using NexaTestBench.Traces;
 
@@ -28,7 +29,7 @@ namespace NexaTestBench.Wpf
             var files=BenchDialogs.Button("파일",Icons.File);System.Windows.Automation.AutomationProperties.SetName(files,$"{title} 파일 선택");
             files.Click+=(_,_)=>{var dialog=new OpenFileDialog{Multiselect=true,Filter="로그 파일|*.log;*.txt;*.csv;*.json;*.jsonl|모든 파일|*.*"};if(dialog.ShowDialog(Window.GetWindow(this))==true)SetPaths(dialog.FileNames);};
             var folder=BenchDialogs.Button("폴더",Icons.FolderOpen);System.Windows.Automation.AutomationProperties.SetName(folder,$"{title} 폴더 선택");
-            folder.Click+=(_,_)=>{var dialog=new OpenFolderDialog();if(dialog.ShowDialog(Window.GetWindow(this))==true)SetPaths(new[] { dialog.FolderName });};
+            folder.Click+=(_,_)=>{if(FolderPicker.Pick(Window.GetWindow(this)!,$"{title} 폴더 선택",null) is string picked)SetPaths(new[] { picked });};
             pick.Children.Add(files);pick.Children.Add(folder);Children.Add(pick);Children.Add(_path);
             var times=new WrapPanel{Margin=new Thickness(3,0,3,8)};
             // 이름과 칸을 묶어 두어, 좁은 창에서 줄이 바뀌어도 떨어지지 않는다.

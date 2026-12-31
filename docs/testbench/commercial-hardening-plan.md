@@ -2,7 +2,7 @@
 
 ## User-approved scope and design
 
-TestBench must act as both the simulated equipment PLC and upper TC while the development client is the sole system under test. Keep the existing Simulator and Emulator standalone and the .NET Framework 4.8 / VS2019 build untouched. The TestBench product remains a .NET 10 native WPF/CLI tool in the existing src/tests/samples layout. Reuse the Framework workflow runner rather than creating a parallel execution engine.
+TestBench must act as both the simulated equipment PLC and upper TC while the development client is the sole system under test. Keep the existing Simulator and Emulator standalone. The TestBench product is a native WPF/CLI tool in the existing src/tests/samples layout, built with them for .NET Framework 4.8 in Visual Studio 2019. Reuse the Framework workflow runner rather than creating a parallel execution engine.
 
 ### Approach
 - Use one canonical TestBench profile plus a visual editor and an offline, strictly validated importer for representable native PLC/SECS source segments. Original files remain authoritative and untouched. An unsupported native construct is a diagnostic, never silently dropped or simulated incorrectly.

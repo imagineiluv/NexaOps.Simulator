@@ -5,9 +5,9 @@ using System.Collections.Generic;
 namespace NexaOps.Common
 {
     /// <summary>
-    /// One binary MC 3E wire codec shared by the legacy Emulator client (net48)
-    /// and modern TestBench (net10). Transport, timeout and compatibility policy
-    /// remain with each caller. This source deliberately uses only C# 9.
+    /// One binary MC 3E wire codec shared by the Emulator client
+    /// and TestBench. Transport, timeout and compatibility policy
+    /// remain with each caller.
     /// </summary>
     public static class Mc3EBinary
     {

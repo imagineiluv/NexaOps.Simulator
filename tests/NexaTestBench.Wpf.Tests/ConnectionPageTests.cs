@@ -114,7 +114,7 @@ namespace NexaTestBench.Wpf.Tests
         }
         private sealed class Place:IDisposable
         {
-            public string Folder {get;}=Directory.CreateTempSubdirectory("connection-page-").FullName;
+            public string Folder {get;}=TestBcl.TempFolder("connection-page-").FullName;
             public string PlcPath=>Path.Combine(Folder,"emulator.yaml");
             public Runner Runner {get;}=new();
             public BenchViewModel Model {get;}

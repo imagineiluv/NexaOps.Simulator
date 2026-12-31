@@ -46,7 +46,7 @@ namespace NexaTestBench.Wpf
             InitializeShell();
             // 예전 판의 네 번째 탭은 시뮬레이터 설정이었다. 지금은 연결 화면 안에 있다.
             _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
-            Tabs.SelectedIndex=_memory.Tab==3?0:Math.Clamp(_memory.Tab,0,2);
+            Tabs.SelectedIndex=_memory.Tab==3?0:Bcl.Clamp(_memory.Tab,0,2);
             Loaded+=(_,_)=>RestorePlace();
             StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
             Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
@@ -249,8 +249,8 @@ namespace NexaTestBench.Wpf
             SaveCanvasLayout();
             SaveShellLayout();
             _memory.Dark=_dark;_memory.Tab=Tabs.SelectedIndex;_memory.ConnectionSection=_connections.Current;_memory.Maximized=WindowState==WindowState.Maximized;
-            Rect area=WindowState==WindowState.Normal?new Rect(double.IsFinite(Left)?Left:0,double.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
-            if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(double.IsFinite))_memory.Place=new[]{area.X,area.Y,area.Width,area.Height};
+            Rect area=WindowState==WindowState.Normal?new Rect(Bcl.IsFinite(Left)?Left:0,Bcl.IsFinite(Top)?Top:0,Width,Height):RestoreBounds;
+            if(!area.IsEmpty && new[]{area.X,area.Y,area.Width,area.Height}.All(Bcl.IsFinite))_memory.Place=new[]{area.X,area.Y,area.Width,area.Height};
             if(_memory.Save(_memoryPath) is string error)Model.ShowNotice(error);
         }
 

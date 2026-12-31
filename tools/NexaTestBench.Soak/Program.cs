@@ -161,7 +161,7 @@ namespace NexaTestBench.Soak
                         var sec=message.Message;
                         if (passed.Sent && sec.Stream==2 && sec.Function==41) sentAt=Stopwatch.GetTimestamp();
                         if (!passed.Sent && sec.Stream==2 && sec.Function==42 && sentAt!=0 && peerReceivedPrimary && actualSystemBytes==sec.SystemBytes)
-                            roundTrip=Stopwatch.GetElapsedTime(sentAt).TotalMilliseconds;
+                            roundTrip=Bcl.Since(sentAt).TotalMilliseconds;
                     }
                     else if (traffic is SignalTurned) plcEvents++;
                 };
@@ -259,7 +259,7 @@ namespace NexaTestBench.Soak
                     _file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
                     _owned.Add(_index); _rowsBySegment[_index]=0;
                 }
-                _file.Write(line);_file.Flush();Rows++;_rowsBySegment[_index]++;
+                _file.Write(line,0,line.Length);_file.Flush();Rows++;_rowsBySegment[_index]++;
             }
             public void Dispose()=>_file?.Dispose();
         }

@@ -30,7 +30,7 @@ namespace NexaTestBench.Links.Tests
 
         public static int FreePort()
         {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            using var probe = new TestListener(IPAddress.Loopback, 0);
             probe.Start();
             return ((IPEndPoint)probe.LocalEndpoint).Port;
         }
@@ -48,7 +48,7 @@ namespace NexaTestBench.Links.Tests
             long start = Stopwatch.GetTimestamp();
             while (!done())
             {
-                Assert.True(Stopwatch.GetElapsedTime(start).TotalSeconds < seconds, $"{seconds}초 안에 되지 않았습니다: {what}");
+                Assert.True((Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency < seconds, $"{seconds}초 안에 되지 않았습니다: {what}");
                 await Task.Delay(5);
             }
         }

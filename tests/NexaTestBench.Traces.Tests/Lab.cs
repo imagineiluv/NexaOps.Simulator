@@ -23,7 +23,7 @@ namespace NexaTestBench.Traces.Tests
 
         private readonly TraceReader _reader = Reader();
 
-        public string Root { get; } = Directory.CreateTempSubdirectory("nexa-traces-").FullName;
+        public string Root { get; } = TestBcl.TempFolder("nexa-traces-").FullName;
 
         public static TraceReader Reader(bool byTarget = true) => new(Profile, Mode, TimeZoneInfo.Utc) { LoggedByTarget = byTarget };
 
@@ -54,7 +54,7 @@ namespace NexaTestBench.Traces.Tests
 
         public Tape Frame(double at, bool toEquipment, Frame frame)
         {
-            Wire.Add((at, JsonSerializer.Serialize(new { kind = "eqp", at = Time(at).ToString("O"), direction = toEquipment ? "ToEquipment" : "FromEquipment", generation = 1, hex = Convert.ToHexString(frame.ToBytes()) })));
+            Wire.Add((at, JsonSerializer.Serialize(new { kind = "eqp", at = Time(at).ToString("O"), direction = toEquipment ? "ToEquipment" : "FromEquipment", generation = 1, hex = Bcl.ToHexString(frame.ToBytes()) })));
             return this;
         }
 

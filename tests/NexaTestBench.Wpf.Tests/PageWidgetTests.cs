@@ -54,7 +54,7 @@ namespace NexaTestBench.Wpf.Tests
         [Fact]
         public void Link_page_lists_each_link_once_and_an_unread_signal_is_neither_OFF_nor_a_warning()=>PreviewTests.OnSta(()=>
         {
-            string folder=Directory.CreateTempSubdirectory("link-page-").FullName;
+            string folder=TestBcl.TempFolder("link-page-").FullName;
             try
             {
                 var fake=new LinkTests.SignalFake();

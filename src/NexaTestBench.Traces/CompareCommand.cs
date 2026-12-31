@@ -32,7 +32,7 @@ namespace NexaTestBench.Traces
 
         private const int Limit = 30;
 
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new ShortNumbers() } };
 
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -74,7 +74,7 @@ namespace NexaTestBench.Traces
             if (given["--base"] is null || given["--test"] is null) return Refuse($"--base와 --test에 로그를 적으세요.\n\n{Usage}");
 
             ProfileReadResult read = ProfileFile.Open(given.Profile);
-            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {given.Profile}\n{string.Join('\n', read.Problems)}");
+            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {given.Profile}\n{string.Join("\n", read.Problems)}");
             string? wanted = given["--mode"];
             TestMode? mode = wanted is null ? profile.Modes[0] : profile.Modes.FirstOrDefault(item => item.Id == wanted) ?? profile.Modes.FirstOrDefault(item => item.Name == wanted);
             if (mode is null) return Refuse($"프로필에 시험 방식 {wanted}가 없습니다. 있는 것: {string.Join(", ", profile.Modes.Select(item => $"{item.Id}({item.Name})"))}");

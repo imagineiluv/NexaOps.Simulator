@@ -66,7 +66,7 @@ namespace NexaTestBench.Traces
             if (given is null) return Refuse($"{wrongly}\n\n{Usage}");
             if (given["--log"] is null || given["--save"] is not string save) return Refuse($"--log와 --save를 적으세요.\n\n{Usage}");
             ProfileReadResult read = ProfileFile.Open(given.Profile);
-            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {given.Profile}\n{string.Join('\n', read.Problems)}");
+            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {given.Profile}\n{string.Join("\n", read.Problems)}");
             string? wanted = given["--mode"];
             TestMode? mode = wanted is null ? profile.Modes.FirstOrDefault(item => item.Caution is null) : profile.Modes.FirstOrDefault(item => item.Id == wanted) ?? profile.Modes.FirstOrDefault(item => item.Name == wanted);
             if (mode is null) return Refuse(wanted is null ? "실제 설비에 보내지 않는 시험 방식이 프로필에 없습니다." : $"프로필에 시험 방식 {wanted}가 없습니다. 있는 것: {string.Join(", ", profile.Modes.Select(item => $"{item.Id}({item.Name})"))}");

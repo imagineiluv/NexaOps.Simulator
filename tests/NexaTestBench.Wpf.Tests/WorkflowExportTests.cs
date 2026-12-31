@@ -14,7 +14,7 @@ namespace NexaTestBench.Wpf.Tests
         [Fact]
         public void Selected_workflow_exports_a_reloadable_document_and_never_overwrites_or_connects() => PreviewTests.OnSta(() =>
         {
-            string folder = Directory.CreateTempSubdirectory("testbench-export-").FullName;
+            string folder = TestBcl.TempFolder("testbench-export-").FullName;
             var model = new BenchViewModel(Path.Combine(AppContext.BaseDirectory, "profiles"), folder,
                 _ => throw new InvalidOperationException("The export must never connect"), action => action());
             try

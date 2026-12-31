@@ -105,7 +105,7 @@ namespace NexaTestBench.Wpf.Tests
             public void Start(){StatusChanged?.Invoke(new(ConnectionState.Connected));Tell();}
             public Task SetAsync(string signal,bool on,CancellationToken token){Levels[signal]=on;Tell();return Task.CompletedTask;}
             public Task<bool> ReadAsync(string signal,CancellationToken token)=>Task.FromResult(Levels[signal]);
-            public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+            public ValueTask DisposeAsync()=>default;
             private void Tell()=>SignalsChanged?.Invoke(new Dictionary<string,bool>(Levels));
         }
 
@@ -123,7 +123,7 @@ namespace NexaTestBench.Wpf.Tests
             public event Action<LinkMessage>? Received {add{} remove{}}
             public void Start()=>StatusChanged?.Invoke(new(ConnectionState.Connected));
             public Task SendAsync(LinkMessage message,CancellationToken cancellationToken){_sent();return Task.CompletedTask;}
-            public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+            public ValueTask DisposeAsync()=>default;
         }
     }
 }

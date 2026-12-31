@@ -31,7 +31,7 @@ namespace NexaTestBench.Core
             if (bytes.Length < HeaderSize) throw new ArgumentException($"메시지가 {HeaderSize}바이트보다 짧습니다.", nameof(bytes));
             return new(Text(bytes, 4), bytes[2], Text(bytes, 8), Text(bytes, 12), Text(bytes, 16), Encoding.UTF8.GetString(bytes[HeaderSize..]).TrimEnd('\0'));
 
-            static string Text(ReadOnlySpan<byte> bytes, int offset) => Encoding.Latin1.GetString(bytes.Slice(offset, 4)).TrimEnd('\0', ' ');
+            static string Text(ReadOnlySpan<byte> bytes, int offset) => Bcl.Latin1.GetString(bytes.Slice(offset, 4)).TrimEnd('\0', ' ');
         }
 
         public byte[] ToBytes()
@@ -48,7 +48,11 @@ namespace NexaTestBench.Core
             body.CopyTo(bytes, HeaderSize);
             return bytes;
 
-            void Put(int offset, string text) => Encoding.ASCII.GetBytes(text, bytes.AsSpan(offset, 4));
+            void Put(int offset, string text)
+            {
+                if (text.Length > 4) throw new ArgumentException($"머리의 칸은 4바이트입니다({text}).", nameof(text));
+                Encoding.ASCII.GetBytes(text, 0, text.Length, bytes, offset);
+            }
         }
     }
 }

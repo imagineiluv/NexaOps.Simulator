@@ -81,7 +81,7 @@ namespace NexaTestBench.Runs
             _ => "같음",
         };
 
-        private static string Named(string? text) => string.IsNullOrEmpty(text) ? "없음" : text;
+        private static string Named(string? text) => string.IsNullOrEmpty(text) ? "없음" : text!;
 
         private static Dictionary<string, ResultRow> RowsOf(RunSession session) => ResultTable.RowsOf(session, ResultFilter.All).ToDictionary(row => row.Scenario.Id);
 

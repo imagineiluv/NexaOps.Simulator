@@ -217,7 +217,7 @@ namespace NexaTestBench.Wpf
                 foreach(var card in cards)_cards.Items.Add(Card(card,card.Index<cards.Count-1));
                 _canvas.Model=CanvasGraph.ForDraft(cards);
                 _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"검증 오류")));
-                _index=Math.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
+                _index=Bcl.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
                 _cards.ScrollIntoView(_cards.SelectedItem);
             }
             else {_index=-1;_canvas.Model=CanvasGraph.ForDraft(Array.Empty<WorkflowCard>());}

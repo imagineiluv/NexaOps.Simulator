@@ -99,7 +99,7 @@ namespace NexaTestBench.Links.Tests
                 Assert.Contains($"127.0.0.1:{port}", refused.Now!.Reason);
             }
 
-            using var listener = new TcpListener(IPAddress.Loopback, port);
+            using var listener = new TestListener(IPAddress.Loopback, port);
             listener.Start();
             await using var cim = new Watched(Lab.Setup(Lab.Pair, "dial", "frame", port));
             using (TcpClient equipment = await listener.AcceptTcpClientAsync()) await cim.Until(ConnectionState.Connected);

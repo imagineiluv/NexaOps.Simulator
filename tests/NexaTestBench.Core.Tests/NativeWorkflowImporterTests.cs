@@ -69,7 +69,7 @@ steps:
             Assert.Equal("0", (string?)ack["items"]![0]![1]);
             Assert.True((bool)ack["reply"]!);
             Assert.Equal(4, result.Sources.Count);
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Plc))).ToLowerInvariant();
+            string hash = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(Plc))).ToLowerInvariant();
             Assert.Equal(hash, result.Sources.Single(s => s.Kind == "plc-workflow").Sha256);
             Assert.Equal(hash, result.Steps.Single(s => s.Location == "node:ready").SourceSha256);
             Assert.Contains(hash, (string?)ready["src"]);

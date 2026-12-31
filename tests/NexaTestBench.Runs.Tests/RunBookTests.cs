@@ -436,7 +436,7 @@ namespace NexaTestBench.Runs.Tests
             var steps = root["scenarios"]![0]!["steps"]!.AsArray();
             steps.Insert(0, System.Text.Json.Nodes.JsonNode.Parse("{\"at\":\"cim\",\"t\":0,\"label\":\"준비\",\"text\":\"먼저 하는 일\",\"expect\":\"준비됨\",\"check\":\"manual\",\"ask\":\"준비했나요?\"}"));
             ProfileReadResult read = ProfileFile.Read(root.ToJsonString());
-            Assert.True(read.Profile is not null, string.Join('\n', read.Problems));
+            Assert.True(read.Profile is not null, string.Join("\n", read.Problems));
             Profile changed = read.Profile!;
 
             var before = new RunSession(Indexer, Vendor, Noon);
@@ -496,8 +496,8 @@ namespace NexaTestBench.Runs.Tests
 
         private static string Text(StepRecord step) =>
             $"{step.Index}|{step.Result}|{step.Time}|{step.Used}|{step.Mark}|{step.Why}|{step.Note}|{step.Missed}|{step.Slow}|" +
-            string.Join(';', step.Checks) + "|" + string.Join(';', step.Content?.Rows ?? Array.Empty<KeyValuePair<string, string>>()) + "|" + string.Join(';', step.Content?.Raw ?? Array.Empty<KeyValuePair<string, string>>());
+            string.Join(";", step.Checks) + "|" + string.Join(";", step.Content?.Rows ?? Array.Empty<KeyValuePair<string, string>>()) + "|" + string.Join(";", step.Content?.Raw ?? Array.Empty<KeyValuePair<string, string>>());
 
-        private static string Folder() => Directory.CreateTempSubdirectory("scenario-records-").FullName;
+        private static string Folder() => TestBcl.TempFolder("scenario-records-").FullName;
     }
 }

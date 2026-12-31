@@ -128,7 +128,7 @@ namespace NexaTestBench.Runs
     {
         public const string PastTitle = "앞서 NG였다가 다시 시험한 시나리오";
 
-        public static IReadOnlyList<ResultFilter> Filters { get; } = Enum.GetValues<ResultFilter>();
+        public static IReadOnlyList<ResultFilter> Filters { get; } = ((ResultFilter[])Enum.GetValues(typeof(ResultFilter)));
 
         public static IReadOnlyList<string> CsvHeaders { get; } =
             new[] { "시나리오", "시나리오 이름", "마지막 결과", "회차", "단계", "내용", "확인할 것", "실제", "판정 방법", "단계 결과", "시각(초)", "쓴 시간(초)", "제한 시간(초)", "비고" };

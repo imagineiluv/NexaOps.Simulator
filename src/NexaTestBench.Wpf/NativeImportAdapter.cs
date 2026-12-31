@@ -18,7 +18,7 @@ namespace NexaTestBench.Wpf
                 double? t3 = null;
                 if (!string.IsNullOrWhiteSpace(selection.SecsT3))
                 {
-                    if (!double.TryParse(selection.SecsT3, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) || !double.IsFinite(parsed) || parsed <= 0)
+                    if (!double.TryParse(selection.SecsT3, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) || !Bcl.IsFinite(parsed) || parsed <= 0)
                         return new(null, "T3는 유한한 양수(초)를 입력하세요.", false);
                     t3 = parsed;
                 }

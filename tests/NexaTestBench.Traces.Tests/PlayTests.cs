@@ -39,7 +39,7 @@ namespace NexaTestBench.Traces.Tests
         {
             (RunRecord run, TraceComparison result) = Play(Work(), product => product);
             Assert.True(run.Verdict == RunVerdict.Pass, Told(run));
-            Assert.True(result.Verdict == TraceVerdict.Same, string.Join('\n', TraceReport.Lines(result, TimeZoneInfo.Utc, 30)));
+            Assert.True(result.Verdict == TraceVerdict.Same, string.Join("\n", TraceReport.Lines(result, TimeZoneInfo.Utc, 30)));
             Assert.Equal(12, result.Rows.Count + result.Rows.Count(row => row.Base?.Reply is not null));
             // 번호는 시험마다 새로 붙는다. 같은 번호가 다시 나왔으면 비교가 쉬운 시험이 된다.
             Assert.DoesNotContain(result.Test.Events, one => one.Raw.Contains("FLD-0007", StringComparison.Ordinal));
@@ -76,7 +76,7 @@ namespace NexaTestBench.Traces.Tests
         }
 
         /// <summary>실패하면 보일 단계와 연결의 기록. 연결이 끊겨 시험이 중단되면 단계에는 까닭이 없고 연결의 기록에만 있다.</summary>
-        private string Told(RunRecord run) => string.Join('\n', run.Steps.Select(step => $"{step.Index} {StepText.NameOf(run.Plan.Scenario.Steps[step.Index], run.Plan.Profile)} {step.Result} {step.Time:0.00} {step.Mark} {step.Why} {string.Join(' ', step.Checks)}")) + "\n" + _log;
+        private string Told(RunRecord run) => string.Join("\n", run.Steps.Select(step => $"{step.Index} {StepText.NameOf(run.Plan.Scenario.Steps[step.Index], run.Plan.Profile)} {step.Result} {step.Time:0.00} {step.Mark} {step.Why} {string.Join(" ", step.Checks)}")) + "\n" + _log;
 
         private (RunRecord Run, TraceComparison Result) Play(Tape tape, Func<JsonNode, JsonNode> edit)
         {
@@ -94,7 +94,10 @@ namespace NexaTestBench.Traces.Tests
             {
                 if (link!["address"] is not JsonObject address) continue;
                 link["address"] = new JsonObject { ["cim"] = address["all"]!.DeepClone() };
+                // 세션 번호는 양쪽이 같아야 접속된다.
+                JsonNode? options = link["options"]?["all"]?.DeepClone();
                 link.AsObject().Remove("options");
+                if (options is not null) link["options"] = new JsonObject { ["cim"] = options };
                 link.AsObject().Remove("match");
             }
 
@@ -113,7 +116,7 @@ namespace NexaTestBench.Traces.Tests
 
             mirror["scenarios"] = new JsonArray(scenario);
             ProfileReadResult read = ProfileFile.Read(edit(mirror).ToJsonString());
-            Assert.True(read.Profile is not null, string.Join('\n', read.Problems));
+            Assert.True(read.Profile is not null, string.Join("\n", read.Problems));
 
             Profile tested = ProfileFile.Read(draft.Json!).Profile!;
             Dictionary<string, string> ports = tested.Links.ToDictionary(link => link.Id, _ => FreePort());
@@ -138,10 +141,12 @@ namespace NexaTestBench.Traces.Tests
                 Assert.Null(wire.Problem);
                 await Task.WhenAll(desk.DisposeAsync().AsTask(), other.DisposeAsync().AsTask());
                 return done;
-            });
-            _log = string.Join('\n', LogOf("테스터", desk, tested).Concat(LogOf("CIM 흉내", other, read.Profile!)).OrderBy(line => line.At).Select(line => $"{line.At:HH:mm:ss.fff} {line.Text}")
-                .Append($"가장 오래 멈춘 시간 {pump.Longest} ms"));
+            }, Log);
+            _log = Log();
             return (run, TraceComparison.Run(inBase, Lab.Reader().Read(new[] { path }), CompareRules.Of(Lab.Profile)));
+
+            string Log() => string.Join("\n", LogOf("테스터", desk, tested).Concat(LogOf("CIM 흉내", other, read.Profile!)).OrderBy(line => line.At).Select(line => $"{line.At:HH:mm:ss.fff} {line.Text}")
+                .Append($"가장 오래 멈춘 시간 {pump.Longest} ms"));
 
             LinkDesk Desk(string name) => new(new LinkChanges(Path.Combine(_lab.Root, $"{name}.json")), action => pump.Post(_ => action(), null));
 
@@ -160,7 +165,7 @@ namespace NexaTestBench.Traces.Tests
 
         private static string FreePort()
         {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            using var probe = new TestListener(IPAddress.Loopback, 0);
             probe.Start();
             return ((IPEndPoint)probe.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -174,19 +179,19 @@ namespace NexaTestBench.Traces.Tests
             /// <summary>다음 일을 꺼내기까지 가장 오래 걸린 시간(ms). 길면 시험 프로그램이 그만큼 느려졌던 것이다.</summary>
             public long Longest { get; private set; }
 
-            public T Run<T>(Func<Task<T>> work)
+            public T Run<T>(Func<Task<T>> work, Func<string> log)
             {
                 SynchronizationContext? before = Current;
                 SetSynchronizationContext(this);
                 try
                 {
                     Task<T> task = work();
-                    long start = Environment.TickCount64, last = start;
+                    long start = Bcl.TickCount64, last = start;
                     while (!task.IsCompleted)
                     {
-                        long now = Environment.TickCount64;
+                        long now = Bcl.TickCount64;
                         (Longest, last) = (Math.Max(Longest, now - last), now);
-                        Assert.True(now - start < 30_000, "30초 안에 끝나지 않았습니다.");
+                        Assert.True(now - start < 30_000, $"30초 안에 끝나지 않았습니다.\n{log()}");
                         if (_queue.TryTake(out (SendOrPostCallback Work, object? State) next, 20)) next.Work(next.State);
                     }
 

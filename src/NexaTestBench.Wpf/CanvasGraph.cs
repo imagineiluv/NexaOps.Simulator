@@ -60,7 +60,7 @@ namespace NexaTestBench.Wpf
         }
         internal static CanvasGraph ForRows(IEnumerable<PlanRow> rows,ScenarioPlan? plan)=>new(rows.Select(r=>new CanvasNode(r.Index,r.Caption,
             r.Step.Signal is not null||r.Step.Off||r.Step.See?.Signals.Any()==true?(r.Kind==StepKind.Send?"plc.write":"plc.check"):
-            r.Step.Message is string message&&plan?.Profile.Messages.TryGetValue(message,out var definition)==true
+            r.Step.Message is string message&&plan is not null&&plan.Profile.Messages.TryGetValue(message,out var definition)
                 ? (definition.Kind.Equals("secs",StringComparison.OrdinalIgnoreCase)?"secs":"message")+(r.Kind==StepKind.Send?".send":".receive")
                 :LocalType(r.Kind),RowSummary(r),RowCardText(r))));
         /// <summary>신호도 메시지도 없는 단계의 종류.</summary>

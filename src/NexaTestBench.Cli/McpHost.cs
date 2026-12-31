@@ -19,7 +19,7 @@ namespace NexaTestBench.Cli
     {
         private const int MaxLine = 4 * 1024 * 1024;
         private const int MaxResult = 64 * 1024;
-        private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new ShortNumbers() } };
         private const string Version = "2025-06-18";
 
         public static int Start(string[] args, CancellationToken stop)
@@ -40,7 +40,7 @@ namespace NexaTestBench.Cli
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
             using var tools = new Tools(workspace, execution, lifetime.Token);
             var active = new Dictionary<string, (CancellationTokenSource Stop, Task Task)>();
-            var writeLock = new SemaphoreSlim(1);
+            SemaphoreSlim writeLock = new(1);
             bool initialized = false;
             Task Write(object value)
             {
@@ -141,8 +141,11 @@ namespace NexaTestBench.Cli
             // Character-by-character reading is bounded before allocation beyond the input limit.
             var line = new StringBuilder();
             char[] buffer = new char[1];
-            while (await reader.ReadAsync(buffer.AsMemory(), stop).ConfigureAwait(false) != 0)
+            while (true)
             {
+                stop.ThrowIfCancellationRequested();
+                Task<int> reading = reader.ReadAsync(buffer, 0, 1);
+                if (await (reading.IsCompleted ? reading : reading.WaitAsync(stop)).ConfigureAwait(false) == 0) break;
                 if (buffer[0] == '\n') return line.ToString().TrimEnd('\r');
                 if (line.Length == MaxLine) throw new InvalidDataException();
                 line.Append(buffer[0]);
@@ -367,7 +370,7 @@ namespace NexaTestBench.Cli
                 "pass" => "pass", "fail" => "fail", "unchecked" => "unchecked", "stopped" => "stopped", "not-run" => "not-run", _ => "unknown"
             };
             private static int? Int(JsonObject obj, string key) => obj[key] is JsonValue v && v.TryGetValue<int>(out int n) && n is >= 0 and <= 4 ? n : null;
-            private static double? Number(JsonObject obj, string key) => obj[key] is JsonValue v && v.TryGetValue<double>(out double n) && double.IsFinite(n) && n >= 0 ? n : null;
+            private static double? Number(JsonObject obj, string key) => obj[key] is JsonValue v && v.TryGetValue<double>(out double n) && Bcl.IsFinite(n) && n >= 0 ? n : null;
 
             private Profile Profile(JsonObject args) => _workspace.ReadProfile(Need(args, "profile")).Profile
                 ?? throw new ArgumentException("Invalid profile. Run tb_validate first.");
@@ -400,7 +403,7 @@ namespace NexaTestBench.Cli
                 if (args.ContainsKey("secsT3Seconds"))
                 {
                     if (args["secsT3Seconds"] is not JsonValue value || !value.TryGetValue<double>(out double seconds)
-                        || !double.IsFinite(seconds) || seconds <= 0 || seconds > 86400)
+                        || !Bcl.IsFinite(seconds) || seconds <= 0 || seconds > 86400)
                         throw new ArgumentException("secsT3Seconds must be a finite positive number up to 86400.");
                     t3 = seconds;
                 }
@@ -509,7 +512,7 @@ namespace NexaTestBench.Cli
                         valid = true, workflowValid = true, localRunEligible = blockers.Length == 0,
                         profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, visibleSteps = plan.Visible.Count,
                         manualChecks = plan.Visible.Count(i => plan.KindOf(i) == StepKind.Manual),
-                        profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(written))).ToLowerInvariant(),
+                        profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(written))).ToLowerInvariant(),
                         blockers, saved = false, executed = false
                     };
                 }
@@ -562,7 +565,7 @@ namespace NexaTestBench.Cli
                 if (prior.Profile != plan.Profile.Id || prior.Mode != plan.Mode.Id ||
                     prior.Results.Length != 1 || prior.Results[0].Id != plan.Scenario.Id) blockers.Add("prior-candidate-identity-mismatch");
                 if (latest is not Run run || run.Task is not { IsCompleted: true } || run.State != "fail"
-                    || !string.Equals(prior.Path, Path.GetRelativePath(_workspace.Root, Path.Combine(run.Folder, "result", "result.json")), StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(prior.Path, PathTools.Relative(_workspace.Root, Path.Combine(run.Folder, "result", "result.json")), StringComparison.OrdinalIgnoreCase)
                     || prior.Fingerprint is null || run.EvidenceFingerprint != prior.Fingerprint)
                     blockers.Add("prior-not-verified-latest-session-run");
                 if (plan.Visible.Any(i => plan.KindOf(i) == StepKind.Manual)) blockers.Add("candidate-manual-check");
@@ -669,7 +672,7 @@ namespace NexaTestBench.Cli
                     string[] blockers = RetestBlockers(prior, plan);
                     if (GroupAdmissionProblem(args, plan, requireReset: false, out _) is not null)
                         blockers = blockers.Concat(new[] { "group-preview-binding-required" }).ToArray();
-                    string revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
+                    string revision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
                     return new
                     {
                         eligible = blockers.Length == 0, blockers, priorRecordStatus = prior.RecordStatus,
@@ -751,7 +754,7 @@ namespace NexaTestBench.Cli
                             {
                                 try
                                 {
-                                    var evidence = McpDiagnosis.Read(_workspace, Path.GetRelativePath(_workspace.Root, Path.Combine(resultFolder, "result.json")), run.Stop.Token);
+                                    var evidence = McpDiagnosis.Read(_workspace, PathTools.Relative(_workspace.Root, Path.Combine(resultFolder, "result.json")), run.Stop.Token);
                                     if (evidence.DefinitiveSingleFailure) fingerprint = evidence.Fingerprint;
                                 }
                                 catch (Exception) { /* Ordinary failed run remains diagnosable; retest is refused without proof. */ }
@@ -765,7 +768,7 @@ namespace NexaTestBench.Cli
                         }
                         catch (Exception) { lock (gate) run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || _lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : "failed"; }
                     });
-                    return new { runId = id, priorRunId, planFingerprint = boundGroup?.Fingerprint, scenario = plan.Scenario.Id, state = "running", output = Path.GetRelativePath(_workspace.Root, Path.Combine(folder, "result", "result.json")) };
+                    return new { runId = id, priorRunId, planFingerprint = boundGroup?.Fingerprint, scenario = plan.Scenario.Id, state = "running", output = PathTools.Relative(_workspace.Root, Path.Combine(folder, "result", "result.json")) };
                 }
             }
 
@@ -776,7 +779,7 @@ namespace NexaTestBench.Cli
                     if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                     if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
                     return new { runId = run.Id, priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
-                        output = Path.GetRelativePath(_workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
+                        output = PathTools.Relative(_workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
                 }
             }
 

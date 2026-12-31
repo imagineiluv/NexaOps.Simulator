@@ -96,7 +96,7 @@ namespace NexaTestBench.Wpf.Tests
             Assert.Equal("Renamed",ProfileDraft.TextOf(workspace.Draft.ItemsOf(DraftList.Scenarios)[4].Node,"group"));
             Assert.True(workspace.Draft.Undo());Assert.Equal("Alpha",ProfileDraft.TextOf(workspace.Draft.ItemsOf(DraftList.Scenarios)[4].Node,"group"));
             workspace.AssignGroup(4,null);Assert.Null(workspace.Draft.ItemsOf(DraftList.Scenarios)[4].Node!["group"]);
-            var folder=Directory.CreateTempSubdirectory("grouped-draft-").FullName;
+            var folder=TestBcl.TempFolder("grouped-draft-").FullName;
             try
             {
                 var path=Path.Combine(folder,"grouped.json");Assert.NotNull(workspace.Save(path));Assert.False(File.Exists(path));
@@ -208,7 +208,7 @@ namespace NexaTestBench.Wpf.Tests
         }
         internal sealed class Fixture:IDisposable
         {
-            public string Folder{get;}=Directory.CreateTempSubdirectory("grouped-workflow-").FullName;
+            public string Folder{get;}=TestBcl.TempFolder("grouped-workflow-").FullName;
             public int Opened{get;private set;}
             public BenchViewModel Model {get;}
             public Fixture()

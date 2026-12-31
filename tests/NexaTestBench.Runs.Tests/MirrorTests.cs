@@ -34,7 +34,7 @@ namespace NexaTestBench.Runs.Tests
 
             foreach ((RunRecord record, LinkDesk desk) in records.Zip(new[] { ofA, ofB }))
             {
-                Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(step => $"{step.Index} {step.Result} {step.Time:0.00} {step.Mark} {step.Why} {string.Join(' ', step.Checks)}").Concat(desk.LogOf(profile).Select(entry => $"{entry.Who} {entry.Text}"))));
+                Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(step => $"{step.Index} {step.Result} {step.Time:0.00} {step.Mark} {step.Why} {string.Join(" ", step.Checks)}").Concat(desk.LogOf(profile).Select(entry => $"{entry.Who} {entry.Text}"))));
                 Assert.Empty(record.Others);
                 Assert.Empty(record.LeftOn);
             }
@@ -55,7 +55,7 @@ namespace NexaTestBench.Runs.Tests
 
         internal static int FreePort()
         {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            using var probe = new TestListener(IPAddress.Loopback, 0);
             probe.Start();
             return ((IPEndPoint)probe.LocalEndpoint).Port;
         }
@@ -74,10 +74,10 @@ namespace NexaTestBench.Runs.Tests
             try
             {
                 Task<T> task = work();
-                long start = Environment.TickCount64;
+                long start = Bcl.TickCount64;
                 while (!task.IsCompleted)
                 {
-                    Assert.True(Environment.TickCount64 - start < 60_000, "60초 안에 끝나지 않았습니다.");
+                    Assert.True(Bcl.TickCount64 - start < 60_000, "60초 안에 끝나지 않았습니다.");
                     if (_queue.TryTake(out (SendOrPostCallback Work, object? State) next, 20)) next.Work(next.State);
                 }
 

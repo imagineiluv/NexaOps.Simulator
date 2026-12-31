@@ -6,7 +6,6 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Links
@@ -23,13 +22,11 @@ namespace NexaTestBench.Links
         private const int LongestLine = 1 << 20;
 
         private readonly bool _json;
-        private volatile ITcpSession? _session;
+        private volatile TcpSession? _session;
 
         public event Action<LinkMessage>? Received;
 
-        protected override TcpFramingOptions Framing => _json
-            ? TcpFramingOptions.DelimiterFramed(new[] { (byte)'\n' }, LongestLine)
-            : TcpFramingOptions.LengthPrefixed(2, TcpByteOrder.LittleEndian, lengthIncludesPrefix: true, Frame.HeaderSize, Frame.MaximumSize, TcpLengthPrefixWriteMode.ExpectPreFramed);
+        protected override ITcpFraming Framing => _json ? new LineFraming(LongestLine) : new LengthFraming(Frame.HeaderSize, Frame.MaximumSize);
 
         protected override string FormatHint => _json
             ? "한 줄에 JSON 하나를 적고 줄을 바꾸는 형식인지 확인하세요."
@@ -43,23 +40,23 @@ namespace NexaTestBench.Links
                 JsonMessage json when _json => Encoding.UTF8.GetBytes(json.Text.ReplaceLineEndings(" ")),
                 _ => throw new ArgumentException("이 연결로 보낼 수 없는 형식입니다.", nameof(message)),
             };
-            ITcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
+            TcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
             await session.SendAsync(bytes, cancellationToken).ConfigureAwait(false);
         }
 
-        protected override async Task ServeAsync(ITcpSession session, CancellationToken stop)
+        protected override async Task ServeAsync(TcpSession session, CancellationToken stop)
         {
             _session = session;
             Report(ConnectionState.Connected);
             while (true)
             {
-                TcpFrame frame = await session.ReadAsync(stop).ConfigureAwait(false);
-                if (!_json) Received?.Invoke(new FrameMessage(Frame.Read(frame.Payload.Span)));
-                else if (Encoding.UTF8.GetString(frame.Payload.Span).Trim() is { Length: > 0 } text) Received?.Invoke(new JsonMessage(text));
+                byte[] bytes = await session.ReadAsync(stop).ConfigureAwait(false);
+                if (!_json) Received?.Invoke(new FrameMessage(Frame.Read(bytes)));
+                else if (Encoding.UTF8.GetString(bytes).Trim() is { Length: > 0 } text) Received?.Invoke(new JsonMessage(text));
             }
         }
 
-        protected override void Left(ITcpSession session)
+        protected override void Left(TcpSession session)
         {
             if (_session == session) _session = null;
         }

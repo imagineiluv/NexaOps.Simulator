@@ -35,11 +35,11 @@ namespace NexaTestBench.Wpf
                 if(File.Exists(path)&&JsonSerializer.Deserialize<WindowPrefs>(File.ReadAllText(path)) is { } stored)
                 {
                     stored.Modes ??= new Dictionary<string, string>();stored.Opened ??= new Dictionary<string, string>();
-                    if(!double.IsFinite(stored.LeftPane))stored.LeftPane=220;
-                    if(!double.IsFinite(stored.RightPane))stored.RightPane=300;
-                    if(!double.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
-                    if(!double.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
-                    if(stored.Place is not {Length:4} place || place.Any(value=>!double.IsFinite(value)))stored.Place=null;
+                    if(!Bcl.IsFinite(stored.LeftPane))stored.LeftPane=220;
+                    if(!Bcl.IsFinite(stored.RightPane))stored.RightPane=300;
+                    if(!Bcl.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.85;
+                    if(!Bcl.IsFinite(stored.LowerRatio))stored.LowerRatio=1d/3;
+                    if(stored.Place is not {Length:4} place || place.Any(value=>!Bcl.IsFinite(value)))stored.Place=null;
                     return stored;
                 }
             }

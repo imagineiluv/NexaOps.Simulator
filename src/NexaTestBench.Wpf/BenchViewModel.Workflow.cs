@@ -22,7 +22,7 @@ namespace NexaTestBench.Wpf
                 byte[] document = ScenarioWorkflowCompiler.Compile(plan).ExportUtf8().ToArray();
                 temp = Path.Combine(Path.GetDirectoryName(destination)!, ".workflow-" + Guid.NewGuid().ToString("N") + ".tmp");
                 File.WriteAllBytes(temp, document);
-                File.Move(temp, destination, overwrite: false);
+                File.Move(temp, destination);
                 ShowNotice("Framework 워크플로우를 저장했습니다. 설비 실행은 하지 않았습니다.");
                 return true;
             }

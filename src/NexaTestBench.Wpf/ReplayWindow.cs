@@ -146,7 +146,7 @@ namespace NexaTestBench.Wpf
                 _summary.Text = $"{ScenarioId} · {draft.Steps:N0}단계 · 작업 완료 {draft.Works:N0}건. 저장 전";
                 string[] notes =
                 (draft.IsPartial ? new[] { ReplayDraft.PartialMeans } : Array.Empty<string>()).Concat(_maker!.OnlineUnknown ? new[] { ReplayDraft.OnlineUnknown } : Array.Empty<string>()).Concat(draft.Notes.OrderByDescending(note => note.Blocks).Select(note => note.Text)).ToArray();
-                _notice.Text = string.Join('\n', notes);
+                _notice.Text = string.Join("\n", notes);
                 UpdateCommands();
             }
             finally { if (!_closed && Busy) Lock(false); }

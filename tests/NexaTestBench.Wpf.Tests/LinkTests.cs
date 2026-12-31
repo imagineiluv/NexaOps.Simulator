@@ -48,7 +48,7 @@ namespace NexaTestBench.Wpf.Tests
             public void Report(string signal,bool value)=>SignalsChanged?.Invoke(new Dictionary<string,bool>{{signal,value}});
             public Task SetAsync(string signal,bool on,CancellationToken token)=>Task.CompletedTask;
             public Task<bool> ReadAsync(string signal,CancellationToken token)=>Task.FromResult(false);
-            public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+            public ValueTask DisposeAsync()=>default;
         }
     }
 }

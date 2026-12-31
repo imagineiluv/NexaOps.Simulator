@@ -40,7 +40,7 @@ namespace NexaTestBench.Wpf.Tests
         {
             var profile=ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json"))).Profile!;
             var plan=new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios.First(s=>s.Id=="T2"));
-            var record=new RunRecord(plan,DateTimeOffset.UnixEpoch,Array.Empty<string>());
+            var record=new RunRecord(plan,DateTimeOffset.FromUnixTimeSeconds(0),Array.Empty<string>());
             record.Add(new(0,StepResult.Pass,.2));record.Add(new(1,StepResult.Fail,5){Missed=true});record.Close(Array.Empty<string>(),new[] { "LoadRequest" });
             var chart=new SequenceChart{Plan=plan,Rows=BenchViewModel.BuildRows(plan,record)};
             var window=new Window{Content=chart};BenchTheme.Apply(window,dark);

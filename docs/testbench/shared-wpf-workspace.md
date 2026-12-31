@@ -1,9 +1,9 @@
 # TestBench shared WPF workspace (linear-controller phase)
 
 ## Shared rendering and theme
-The .NET 10 TestBench WPF project compiles the actual `NexaEmulator.Desktop/Controls/WorkflowCanvas.cs` and `NexaEmulator.Core/Workflows/EdgeRoute.cs` used by the existing desktop Emulator and Simulator. `TESTBENCH_CANVAS` only selects a TestBench adapter namespace and icon implementation. The existing Emulator and `SECS_CANVAS` branches remain independent .NET Framework 4.8/VS2019-compatible source. There is no copied renderer or new execution engine.
+The TestBench WPF project compiles the actual `NexaEmulator.Desktop/Controls/WorkflowCanvas.cs` and `NexaEmulator.Core/Workflows/EdgeRoute.cs` used by the existing desktop Emulator and Simulator. `TESTBENCH_CANVAS` only selects a TestBench adapter namespace and icon implementation. The existing Emulator and `SECS_CANVAS` branches are unchanged. There is no copied renderer or new execution engine.
 
-The actual common `NexaOps.Common.Wpf/Themes/Light.xaml`, `Dark.xaml`, and `Controls.xaml` plus accessibility helpers are compiled into the modern WPF application. Existing TestBench resource names alias the shared palette; its specialized data grids and charts retain their own templates. The bundled `NexaFramework.Design.Wpf.dll` targets .NET Framework 4.8 and the pinned modern Framework source has no WPF Design project. The modern canvas uses native vector icons with equivalent semantics, not that incompatible binary or inferred verdicts.
+The actual common `NexaOps.Common.Wpf/Themes/Light.xaml`, `Dark.xaml`, and `Controls.xaml` plus accessibility helpers come from the referenced `NexaOps.Common.Wpf` library. Existing TestBench resource names alias the shared palette; its specialized data grids and charts retain their own templates. The canvas uses native vector icons with equivalent semantics and never infers verdicts.
 
 ## Work surfaces
 - Upper run toolbar still calls the original explicit start/repeat/group/stop/residual-off guards; actual current link state is shown, with a shortcut to the complete connection screen.

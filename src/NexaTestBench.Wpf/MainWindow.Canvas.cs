@@ -32,18 +32,18 @@ namespace NexaTestBench.Wpf
                 if(e.PropertyName is nameof(BenchViewModel.Plan) or nameof(BenchViewModel.Rows))RefreshCanvas();
                 else if(e.PropertyName==nameof(BenchViewModel.SelectedRow))SyncCanvasSelection();
             };
-            ScenarioLeftColumn.Width=new GridLength(Math.Clamp(_memory.LeftPane,195,350));
-            ScenarioRightColumn.Width=new GridLength(Math.Clamp(_memory.RightPane,250,380));
-            ScenarioPresentation.SelectedIndex=Math.Clamp(_memory.Presentation,0,1);
-            LowerPresentation.SelectedIndex=Math.Clamp(_memory.LowerTab,0,2);
+            ScenarioLeftColumn.Width=new GridLength(Bcl.Clamp(_memory.LeftPane,195,350));
+            ScenarioRightColumn.Width=new GridLength(Bcl.Clamp(_memory.RightPane,250,380));
+            ScenarioPresentation.SelectedIndex=Bcl.Clamp(_memory.Presentation,0,1);
+            LowerPresentation.SelectedIndex=Bcl.Clamp(_memory.LowerTab,0,2);
 
             ScenarioCanvas.Zoom=_memory.CanvasZoom;
             RefreshCanvas();
         }
         internal static void UpdateCanvasViewport(ScrollViewer viewer,WorkflowCanvas canvas)
         {
-            double width=double.IsFinite(viewer.ViewportWidth)&&viewer.ViewportWidth>0?viewer.ViewportWidth:viewer.ActualWidth;
-            double height=double.IsFinite(viewer.ViewportHeight)&&viewer.ViewportHeight>0?viewer.ViewportHeight:viewer.ActualHeight;
+            double width=Bcl.IsFinite(viewer.ViewportWidth)&&viewer.ViewportWidth>0?viewer.ViewportWidth:viewer.ActualWidth;
+            double height=Bcl.IsFinite(viewer.ViewportHeight)&&viewer.ViewportHeight>0?viewer.ViewportHeight:viewer.ActualHeight;
             if(Math.Abs(canvas.Viewport.Width-width)>.5||Math.Abs(canvas.Viewport.Height-height)>.5)
                 canvas.Viewport=new Size(Math.Max(0,width),Math.Max(0,height));
         }

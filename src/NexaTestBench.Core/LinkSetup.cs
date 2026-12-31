@@ -32,7 +32,7 @@ namespace NexaTestBench.Core
     {
         public string Label => Unit is null ? Name : $"{Name} ({Unit})";
 
-        public double? Number => double.TryParse(Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : null;
+        public double? Number => double.TryParse(Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number) && Bcl.IsFinite(number) ? number : null;
     }
 
     /// <summary>잘못 적은 설정. <see cref="Field"/>는 host, port 또는 통신 설정의 이름이다.</summary>

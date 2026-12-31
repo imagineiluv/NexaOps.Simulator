@@ -162,7 +162,7 @@ namespace NexaTestBench.Core
                 if (string.IsNullOrWhiteSpace(map)) Problem("map-required",p+".mapFile","MAP 파일 경로 필요");
                 string? io = Scalar(n,"ioConfigFile",p), driver = Scalar(n,"ioDriverName",p), snapshot = Scalar(n,"snapshotFile",p);
                 string? rawWorkflow = Scalar(n,"workflowFolder",p,"workflows");
-                string workflow = string.IsNullOrWhiteSpace(rawWorkflow) ? "workflows" : rawWorkflow;
+                string workflow = string.IsNullOrWhiteSpace(rawWorkflow) ? "workflows" : rawWorkflow!;
                 bool enabled = Boolean(n,"enabled",p,true), init = Boolean(n,"writeInitValues",p,false);
                 if (selected) Endpoint(address,port,enabled,p,"listenAddress");
                 var mapped = NativeSettingStatus.MappedTransport;

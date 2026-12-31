@@ -6,7 +6,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaLogic.Plc.Simulator;
 using NexaOps.Common;
 
@@ -39,7 +38,7 @@ namespace NexaTestBench.Links
         {
             foreach ((string name, byte code, bool hex) in Devices)
                 if (text.StartsWith(name, StringComparison.Ordinal) &&
-                    int.TryParse(text.AsSpan(name.Length), hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number is >= 0 and <= 0xFFFFFF)
+                    int.TryParse(text.Substring(name.Length), hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number is >= 0 and <= 0xFFFFFF)
                     return new(code, number);
             throw new FormatException($"비트로 읽을 수 없는 PLC 주소입니다({text}).");
         }
@@ -71,7 +70,7 @@ namespace NexaTestBench.Links
 
         public static byte[] Request(ushort command, ushort subcommand, PlcAddress start, int count, ReadOnlySpan<byte> data, TimeSpan limit) =>
             Mc3EBinary.Request(command, subcommand, start.Device, start.Number, count, data,
-                (ushort)Math.Clamp(limit.TotalMilliseconds / 250, 1, ushort.MaxValue));
+                (ushort)Bcl.Clamp(limit.TotalMilliseconds / 250, 1, ushort.MaxValue));
 
         public static byte[] Answer(ReadOnlySpan<byte> request, ushort code, ReadOnlySpan<byte> data) =>
             Mc3EBinary.Answer(request, code, data);
@@ -81,34 +80,31 @@ namespace NexaTestBench.Links
         public static bool[] Unpack(ReadOnlySpan<byte> bytes, int count, bool swapped) =>
             Mc3EBinary.UnpackBits(bytes, count, swapped);
 
-        /// <summary>Adapter from the shared binary frame to TcpComponent framing.</summary>
-        public sealed class Codec : ITcpFrameCodec
+        /// <summary>TCP 바이트를 MC 3E 요청이나 응답 하나씩으로 나눈다.</summary>
+        public sealed class Framing : ITcpFraming
         {
             private readonly bool _answers;
 
-            public Codec(bool answers)
+            public Framing(bool answers)
             {
                 _answers = answers;
             }
 
-
-            public int MaxFrameBytes => Mc3EBinary.MaxFrameBytes;
-
-            public TcpFrameParseStatus TryDecode(ReadOnlySpan<byte> buffer, out int consumedBytes, out int payloadOffset, out int payloadLength)
+            public FrameState Find(ReadOnlySpan<byte> bytes, out int length, out int used)
             {
-                (consumedBytes, payloadOffset, payloadLength) = (0, 0, 0);
-                if (buffer.Length < 2) return TcpFrameParseStatus.NeedMoreData;
-                if (!Mc3EBinary.HasHeader(buffer, _answers, allowSwapped: true)) return TcpFrameParseStatus.Invalid;
-                if (buffer.Length < Mc3EBinary.HeaderLength) return TcpFrameParseStatus.NeedMoreData;
+                length = used = 0;
+                if (bytes.Length < 2) return FrameState.More;
+                if (!Mc3EBinary.HasHeader(bytes, _answers, allowSwapped: true)) return FrameState.Bad;
+                if (bytes.Length < Mc3EBinary.HeaderLength) return FrameState.More;
 
-                int length = Mc3EBinary.BodyLength(buffer);
-                if (length < (_answers ? 2 : 6)) return TcpFrameParseStatus.Invalid;
-                if (buffer.Length < Mc3EBinary.HeaderLength + length) return TcpFrameParseStatus.NeedMoreData;
-                consumedBytes = payloadLength = Mc3EBinary.HeaderLength + length;
-                return TcpFrameParseStatus.Complete;
+                int body = Mc3EBinary.BodyLength(bytes);
+                if (body < (_answers ? 2 : 6)) return FrameState.Bad;
+                if (bytes.Length < Mc3EBinary.HeaderLength + body) return FrameState.More;
+                length = used = Mc3EBinary.HeaderLength + body;
+                return FrameState.Done;
             }
 
-            public byte[] Encode(ReadOnlySpan<byte> payload) => payload.ToArray();
+            public byte[] Wrap(byte[] message) => message;
         }
     }
 }

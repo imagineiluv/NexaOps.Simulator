@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-  NexaEmulator(PLC 에뮬레이터)와 NexaSimulator(SECS 시뮬레이터)를 복원·빌드·테스트하고 .\dist에 실행 파일을 모은다.
+  NexaEmulator(PLC 에뮬레이터), NexaSimulator(SECS 시뮬레이터), NexaTestBench(시험 도구)를 복원·빌드·테스트하고 .\dist에 앞의 두 제품을 모은다.
+  NexaTestBench의 배포 폴더는 tools\Publish-TestBench.ps1이 따로 만든다.
 
 .DESCRIPTION
   .NET Framework 4.8 프로그램이다. Windows 10(1903 이상)·11에는 이미 있으므로 .\dist를 복사해 NexaEmulator.exe나 NexaSimulator.exe를 실행하면 된다.
@@ -79,7 +80,7 @@ if (-not $SkipTests) {
     $testDlls = @(
         "tests\NexaEmulator.Tests\bin\$Configuration\NexaEmulator.Tests.dll",
         "tests\NexaSimulator.Tests\bin\$Configuration\NexaSimulator.Tests.dll"
-    )
+    ) + @('Core', 'Links', 'Runs', 'Traces', 'Cli', 'Wpf' | ForEach-Object { "tests\NexaTestBench.$_.Tests\bin\$Configuration\NexaTestBench.$_.Tests.dll" })
     $vstest = Find-VsFile 'Common7\IDE\Extensions\TestPlatform\vstest.console.exe'
     foreach ($testDll in $testDlls) {
         if ($vstest) {

@@ -53,8 +53,8 @@ namespace NexaTestBench.Core
         public static string ResultOf(Frame frame) =>
             frame.Accepted ? "0 (수락)" : $"{(frame.Result is > 32 and < 127 ? ((char)frame.Result).ToString() : frame.Result.ToString(CultureInfo.InvariantCulture))} (거절)";
 
-        private static string Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes) is { Length: > 0 } text
-            ? string.Join(' ', text.Chunk(2).Select(pair => new string(pair)))
+        private static string Hex(ReadOnlySpan<byte> bytes) => Bcl.ToHexString(bytes) is { Length: > 0 } text
+            ? string.Join(" ", text.Chunk(2).Select(pair => new string(pair)))
             : string.Empty;
 
         public static string Plain(JsonElement value) => value.ValueKind switch

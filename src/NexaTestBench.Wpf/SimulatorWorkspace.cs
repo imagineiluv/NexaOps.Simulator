@@ -30,8 +30,7 @@ namespace NexaTestBench.Wpf
     internal sealed class SimulatorProcessRunner : ISimulatorProcessRunner
     {
         private static ProcessStartInfo StartInfo(SimulatorProcessSpec spec) {
-            var info=new ProcessStartInfo { FileName=spec.FileName,WorkingDirectory=spec.WorkingDirectory,UseShellExecute=false };
-            foreach(string arg in spec.Arguments)info.ArgumentList.Add(arg);
+            var info=new ProcessStartInfo { FileName=spec.FileName,WorkingDirectory=spec.WorkingDirectory,UseShellExecute=false,Arguments=PathTools.CommandLine(spec.Arguments) };
             return info;
         }
 
@@ -56,7 +55,7 @@ namespace NexaTestBench.Wpf
             catch(OperationCanceledException)
             {
                 // This process was created by this operation. Never terminate an editor or existing emulator.
-                try { if(!process.HasExited)process.Kill(entireProcessTree:true); }
+                try { if(!process.HasExited)process.Kill(); }
                 catch(InvalidOperationException){}
                 catch(Win32Exception){}
                 _=all.ContinueWith(task=>_ = task.Exception,CancellationToken.None,TaskContinuationOptions.OnlyOnFaulted,TaskScheduler.Default);
@@ -71,7 +70,7 @@ namespace NexaTestBench.Wpf
             var text=new StringBuilder();
             bool truncated=false;
             int read;
-            while((read=await stream.ReadAsync(buffer.AsMemory(),token).ConfigureAwait(false))>0)
+            while((read=await stream.ReadAsync(buffer,0,buffer.Length).WaitAsync(token).ConfigureAwait(false))>0)
             {
                 int take=Math.Min(read,SimulatorWorkspace.DiagnosticLimit-text.Length);
                 if(take>0)text.Append(buffer,0,take);
@@ -151,12 +150,12 @@ namespace NexaTestBench.Wpf
             if(string.IsNullOrWhiteSpace(path))return "경로를 선택하세요.";
             try
             {
-                if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\",StringComparison.Ordinal))return "네트워크 경로가 아닌 로컬 절대 경로가 필요합니다.";
+                if(!PathTools.IsFullyQualified(path)||path.StartsWith(@"\\",StringComparison.Ordinal))return "네트워크 경로가 아닌 로컬 절대 경로가 필요합니다.";
                 string full=Path.GetFullPath(path);
                 string? root=Path.GetPathRoot(full);
                 if(root is null||root.Length!=3||root[1]!=':'||new DriveInfo(root).DriveType==DriveType.Network)
                     return "로컬 드라이브만 사용할 수 있습니다.";
-                if(full.AsSpan(2).Contains(':'))return "대체 데이터 스트림은 사용할 수 없습니다.";
+                if(full.IndexOf(':',2)>=0)return "대체 데이터 스트림은 사용할 수 없습니다.";
                 return null;
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return "경로가 올바르지 않습니다.";}
@@ -175,7 +174,7 @@ namespace NexaTestBench.Wpf
             if(LocalFile(Paths.YamlPath,null) is string file)return "YAML: "+file;
             string ext=Path.GetExtension(Paths.YamlPath);
             if(!ext.Equals(".yaml",StringComparison.OrdinalIgnoreCase)&&!ext.Equals(".yml",StringComparison.OrdinalIgnoreCase))return "YAML (*.yaml, *.yml) 파일이 필요합니다.";
-            string relative=Path.GetRelativePath(Paths.Folder,Paths.YamlPath);
+            string relative=PathTools.Relative(Paths.Folder,Paths.YamlPath);
             if(Path.IsPathRooted(relative)||relative==".."||relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal))
                 return "YAML은 선택한 작업 폴더 안에 있어야 합니다.";
             return null;
@@ -232,7 +231,7 @@ namespace NexaTestBench.Wpf
                 if(bytes.Length>FileLimit)return "YAML 편집 한도(4MB)를 넘었습니다.";
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))
                 {
-                    stream.Write(bytes);stream.Flush(flushToDisk:true);
+                    stream.Write(bytes,0,bytes.Length);stream.Flush(flushToDisk:true);
                 }
                 // Block in-place external writers during comparison and replacement. Preserve concurrent rename content in the unique backup.
                 using(var guard=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
@@ -297,7 +296,7 @@ namespace NexaTestBench.Wpf
                         string safe=Sensitive.IsMatch(line)?"[민감한 진단 행 숨김]":line;
                         int room=DiagnosticLimit-output.Length;
                         if(room<=0)return output+"\n[출력 제한]";
-                        if(safe.Length+1>room){output.Append(safe.AsSpan(0,Math.Min(safe.Length,room)));return output+"\n[출력 제한]";}
+                        if(safe.Length+1>room){output.Append(safe,0,Math.Min(safe.Length,room));return output+"\n[출력 제한]";}
                         output.AppendLine(safe);
                     }
                 }
@@ -352,7 +351,7 @@ namespace NexaTestBench.Wpf
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
                 File.WriteAllText(temp,JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true}),new UTF8Encoding(false));
-                File.Move(temp,path,overwrite:true);
+                Bcl.Replace(temp,path);
                 return null;
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException){return "경로 설정을 저장하지 못했습니다: "+error.GetType().Name;}

@@ -21,7 +21,7 @@ namespace NexaTestBench.Wpf.Tests
         [Fact]
         public void Every_field_of_every_page_has_a_korean_label()
         {
-            var pages=Enum.GetValues<DraftList>().Select(list=>((DraftList?)list,false)).Append((null,false)).Append((DraftList.Scenarios,true));
+            var pages=((DraftList[])Enum.GetValues(typeof(DraftList))).Select(list=>((DraftList?)list,false)).Append((null,false)).Append((DraftList.Scenarios,true));
             foreach(var (list,step) in pages)
                 foreach(var field in ProfileDraft.FieldsOf(list,step).Where(field=>field.Name is not ("id" or "schema")))
                     Assert.True(EditorText.LabelOf(list,step,field.Name).Any(letter=>letter is >='가' and <='힣'),$"{list}/{step}: {field.Name}");
@@ -124,7 +124,7 @@ namespace NexaTestBench.Wpf.Tests
 
         private static void With(Action<Window,ProfileDraft,FrameworkElement> test)=>PreviewTests.OnSta(()=>
         {
-            string folder=Directory.CreateTempSubdirectory("nexa-fields-").FullName;
+            string folder=TestBcl.TempFolder("nexa-fields-").FullName;
             try
             {
                 string bundled=Path.Combine(AppContext.BaseDirectory,"profiles");

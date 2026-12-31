@@ -21,7 +21,7 @@ namespace NexaTestBench.Wpf.Tests
         [Fact]
         public void Selected_checkpoint_can_save_new_profile_without_overwriting_source() => PreviewTests.OnSta(() =>
         {
-            var folder = Directory.CreateTempSubdirectory("wpf-replay-");
+            var folder = TestBcl.TempFolder("wpf-replay-");
             try
             {
                 string log = WriteLog(folder.FullName, 10, 20);
@@ -79,7 +79,7 @@ namespace NexaTestBench.Wpf.Tests
         [Fact]
         public void Missing_checkpoint_and_invalid_time_cannot_save_a_stale_draft() => PreviewTests.OnSta(() =>
         {
-            var folder = Directory.CreateTempSubdirectory("wpf-replay-");
+            var folder = TestBcl.TempFolder("wpf-replay-");
             try
             {
                 string log = WriteLog(folder.FullName);

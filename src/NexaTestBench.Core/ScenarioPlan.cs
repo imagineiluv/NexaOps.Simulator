@@ -136,7 +136,7 @@ namespace NexaTestBench.Core
             (step.Modes is null || step.Modes.Contains(mode.Id)) &&
             !(step.At is not null ? mode.Hide.Contains(step.At) : mode.Hide.Contains(step.From) || mode.Hide.Contains(step.To));
 
-        internal static StepKind ParseKind(string check) => Enum.Parse<StepKind>(check, ignoreCase: true);
+        internal static StepKind ParseKind(string check) => (StepKind)Enum.Parse(typeof(StepKind), check, ignoreCase: true);
 
         /// <summary>제한 시간을 바로 앞 단계나 since 단계부터 잰다. 처음 보이는 단계는 시작한 때부터, 기다리는 단계는 다음 단계까지 잰다.</summary>
         internal static StepLimit? LimitOf(Scenario scenario, int index, TestMode mode, IReadOnlyList<int> visible)

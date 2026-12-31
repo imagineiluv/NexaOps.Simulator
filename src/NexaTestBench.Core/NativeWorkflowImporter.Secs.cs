@@ -258,7 +258,7 @@ namespace NexaTestBench.Core
 
         private static string Normalize(string type, string text)
         {
-            if (type == "B" && text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && byte.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte b))
+            if (type == "B" && text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && byte.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte b))
                 return b.ToString(CultureInfo.InvariantCulture);
             if (type == "BOOLEAN" && bool.TryParse(text, out bool boolean)) return boolean ? "true" : "false";
             return text;

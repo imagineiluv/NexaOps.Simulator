@@ -39,7 +39,7 @@ namespace NexaTestBench.Cli
 
         public const int AllPassed = 0, SomeFailed = 1, SomeOpen = 2, Failed = 3, PersonLeft = 4;
 
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new ShortNumbers() } };
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
         public int Start(IReadOnlyList<string> args)
@@ -55,7 +55,7 @@ namespace NexaTestBench.Cli
             (CliOptions? options, string? problem) = CliOptions.Read(args);
             if (options is null) return Refuse($"{problem}\n\n{CliOptions.Usage}");
             ProfileReadResult read = ProfileFile.Open(options.Profile);
-            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {options.Profile}\n{string.Join('\n', read.Problems)}");
+            if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {options.Profile}\n{string.Join("\n", read.Problems)}");
             if (options.List && !options.HasGroup) return List(profile);
 
             string modes = string.Join(", ", profile.Modes.Select(item => $"{item.Id}({item.Name})"));
@@ -222,7 +222,7 @@ namespace NexaTestBench.Cli
             {
                 if (_stop.IsCancellationRequested) return "시험을 중지했습니다.";
                 LinkItem? closed = items.FirstOrDefault(item => !item.Status.IsOpen);
-                if (closed is not null || Stopwatch.GetElapsedTime(start) >= wait)
+                if (closed is not null || Bcl.Since(start) >= wait)
                 {
                     LinkItem bad = closed ?? left;
                     return $"{bad.Setup.Link.Name}에 연결되지 않았습니다.{(bad.Status.Reason is string reason ? $" {reason}" : string.Empty)}";

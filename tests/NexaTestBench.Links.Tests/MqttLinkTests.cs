@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -121,10 +122,20 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal($"127.0.0.1:{_port}에 TLS로 접속하지 못했습니다. TLS를 받는 포트(보통 8883)인지, 중계 서버의 TLS 설정을 확인하세요.", tester.Now!.Reason);
         }
 
-        [Theory]
-        [InlineData(true, "중계 서버의 인증서를 이 PC가 믿지 않습니다.")]
-        [InlineData(false, "TLS를 켜야 하는 포트인지")]
-        public async Task A_broker_with_tls_and_an_unknown_certificate_is_not_trusted(bool tls, string told)
+        /// <summary>TLS를 받는 포트는 TLS가 아닌 바이트가 오면 끊는다.</summary>
+        [Fact]
+        public async Task A_port_that_hangs_up_on_plain_mqtt_says_to_check_tls()
+        {
+            using var listener = new TestListener(IPAddress.Loopback, 0);
+            listener.Start();
+            await using var tester = new Watched(Lab.Setup(Conveyor, "vendor", "conv", ((IPEndPoint)listener.LocalEndpoint).Port));
+            using (TcpClient plain = await listener.AcceptTcpClientAsync()) await plain.GetStream().ReadAsync(new byte[256]);
+            await tester.Until(ConnectionState.Failed);
+            Assert.Contains("TLS를 켜야 하는 포트인지", tester.Now!.Reason);
+        }
+
+        [Fact]
+        public async Task A_broker_with_tls_and_an_unknown_certificate_is_not_trusted()
         {
             int port = Lab.FreePort();
             using X509Certificate2 certificate = Unknown();
@@ -138,10 +149,10 @@ namespace NexaTestBench.Links.Tests
                 .Build());
             await broker.StartAsync();
             LinkSetup setup = Lab.Setup(Conveyor, "vendor", "conv", port);
-            setup.Set(LinkSetup.TlsField, tls ? LinkSetup.On : string.Empty);
+            setup.Set(LinkSetup.TlsField, LinkSetup.On);
             await using var tester = new Watched(setup);
             await tester.Until(ConnectionState.Failed);
-            Assert.Contains(told, tester.Now!.Reason, StringComparison.Ordinal);
+            Assert.Contains("중계 서버의 인증서를 이 PC가 믿지 않습니다.", tester.Now!.Reason, StringComparison.Ordinal);
             await broker.StopAsync();
         }
 
@@ -151,7 +162,7 @@ namespace NexaTestBench.Links.Tests
             using RSA key = RSA.Create(2048);
             var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using X509Certificate2 made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-            return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+            return new X509Certificate2(made.Export(X509ContentType.Pkcs12), (string?)null);
         }
 
         [Fact]

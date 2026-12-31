@@ -125,12 +125,12 @@ cd dist
 
 - 두 테스터는 서로 다른 제품이다. 프로젝트, 실행 파일, 설정 파일, 사용자 폴더가 따로이고 서로를 모른다. 둘이 같이 쓰는 코드(화면 부품과 색, 기대 시험 결과 파일, 원격 제어의 HTTP 서버)는 `NexaOps.Common`과 `NexaOps.Common.Wpf`에 있다.
 - 배포물은 `dist` 폴더 하나다. 두 제품의 실행 파일이 같이 들어 있고, 같이 쓰는 DLL은 한 벌이다. 버전도 같이 올린다.
-- 솔루션은 `NexaOps.Simulator.sln` 하나다. Visual Studio 2019에서 열리는 .NET Framework 4.8 프로젝트만 `src`와 `tests` 폴더로 나누어 둔다. NexaTestBench는 아직 .NET 10이라 `NexaTestBench.slnx`에 따로 있다. 0.4.x까지는 SECS 시뮬레이터가 `NexaEmulator.exe` 안의 창이었다(`--secs`). 그때의 창 배치와 로그 형식 파일은 `NexaSimulator.exe`를 처음 띄울 때 읽어 온다.
+- 솔루션은 `NexaOps.Simulator.sln` 하나다. NexaTestBench까지 모두 Visual Studio 2019에서 열리는 .NET Framework 4.8 프로젝트이고, `src`와 `tests` 폴더로 나누어 둔다. 0.4.x까지는 SECS 시뮬레이터가 `NexaEmulator.exe` 안의 창이었다(`--secs`). 그때의 창 배치와 로그 형식 파일은 `NexaSimulator.exe`를 처음 띄울 때 읽어 온다.
 - 테스터를 더하면 이 표에 줄을 더하고, 아래에 그 테스터의 절을 둔다.
 
 ## 빌드(Visual Studio 2019, 폐쇄망)
 
-이 레포만 받아서 빌드한다. 하위 모듈은 없다. NexaLogic·NexaFramework·NexaGEM은 빌드한 DLL을 `lib\`에 넣어 두었다. 출처와 해시는 [lib/README.md](lib/README.md)에 있다.
+이 레포만 받아서 빌드한다. 하위 모듈은 없다. NexaLogic·NexaFramework·NexaGEM·NexaOps.Logs는 빌드한 DLL을 `lib\`에 넣어 두었다. 출처와 해시는 [lib/README.md](lib/README.md)에 있다.
 
 **필요한 것:**
 
@@ -142,12 +142,13 @@ cd dist
   | NexaEmulator.Core | YamlDotNet 18.1.2, System.Text.Json, Microsoft.Bcl.AsyncInterfaces, System.Collections.Immutable, System.Diagnostics.DiagnosticSource, System.Runtime.CompilerServices.Unsafe, System.Threading.Channels, System.Threading.Tasks.Dataflow, System.Threading.Tasks.Extensions(버전은 프로젝트 파일) |
   | NexaSimulator.Core | 위에서 System.Collections.Immutable과 System.Threading.Tasks.Dataflow를 빼고, Microsoft.Extensions.Options와 Microsoft.Extensions.Logging.Abstractions를 더한 것(Microsoft.Extensions.DependencyInjection.Abstractions와 Microsoft.Extensions.Primitives가 함께 온다). 같은 패키지는 두 제품이 같은 버전을 쓴다 |
   | NexaOps.Common | YamlDotNet, System.Text.Json |
-  | 시험 프로젝트 둘 | xunit 2.4.2, xunit.runner.visualstudio 2.4.5, Microsoft.NET.Test.Sdk 16.11.0 |
+  | NexaTestBench.* | 위의 것 전부와 MQTTnet 4.3.7.1207 |
+  | 시험 프로젝트 | xunit 2.4.2, xunit.runner.visualstudio 2.4.5, Microsoft.NET.Test.Sdk 16.11.0 |
   | `-Vs2019Check`일 때만 | Microsoft.Net.Compilers.Toolset 3.11.0 |
 
 **빌드하는 방법:**
 
-- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터)이다.
+- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터), `NexaTestBench.Wpf`(시험 도구)이다.
 - 또는 PowerShell에서:
 
   ```powershell
@@ -1736,4 +1737,4 @@ claude mcp add secs -- C:\NexaSimulator\NexaSimulator.Console.exe C:\설비\simu
 실제 클라이언트 설정 파일, 실제 SMD와 통신 로그, 클라이언트 PLC 드라이버·로그 DLL은 이 레포에 넣지 않는다.
 
 ## NexaTestBench
-SECS/PLC 통합 테스트벤치는 [NexaTestBench](docs/testbench/README.md)로 이전합니다. .NET 10 WPF/CLI 및 Framework 워크플로우·MCP를 독립적으로 빌드/배포하며, 이 저장소의 기존 .NET Framework 4.8·VS2019 Simulator/Emulator 솔루션과 배포 경로는 그대로 유지합니다.
+SECS/PLC 통합 테스트벤치는 [NexaTestBench](docs/testbench/README.md)에 있습니다. 창(WPF), 명령줄, MCP를 같은 솔루션에서 .NET Framework 4.8로 빌드하고, 배포본은 `tools/Publish-TestBench.ps1`로 따로 만듭니다.

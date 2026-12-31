@@ -82,7 +82,7 @@ namespace NexaTestBench.Cli
         {
             if (!System.IO.Path.GetFileName(path).Equals("result.json", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Only result.json is supported.");
-            string canonical = System.IO.Path.GetRelativePath(workspace.Root, workspace.File(path));
+            string canonical = PathTools.Relative(workspace.Root, workspace.File(path));
             byte[] summaryBytes = workspace.ReadBytes(canonical);
             JsonObject result = Parse(summaryBytes);
             if (Text(result, "schema") != RunBook.ResultSchema) throw new ArgumentException("Invalid TestBench result.");
@@ -97,7 +97,7 @@ namespace NexaTestBench.Cli
             stop.ThrowIfCancellationRequested();
             string? recordName = Text(result, "record");
             // Reject rather than normalize a traversal, alternate stream, or self-reference.
-            if (string.IsNullOrWhiteSpace(recordName) || recordName.Contains('/') || recordName.Contains('\\')
+            if (recordName is null || string.IsNullOrWhiteSpace(recordName) || recordName.Contains('/') || recordName.Contains('\\')
                 || recordName.Contains(':') || !recordName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
                 || recordName.Equals("result.json", StringComparison.OrdinalIgnoreCase))
             { diagnosis.RecordStatus = "invalid-reference"; return diagnosis; }
@@ -247,12 +247,12 @@ namespace NexaTestBench.Cli
             obj[name] is JsonValue v && v.TryGetValue<bool>(out bool b) ? b : throw new ArgumentException("Missing completion evidence.");
         private static bool OptionalBool(JsonObject obj, string name) => obj[name] is null ? false : Bool(obj, name);
         private static double RequiredNumber(JsonObject obj, string name) =>
-            obj[name] is JsonValue v && v.TryGetValue<double>(out double n) && double.IsFinite(n) && n >= 0 ? n : throw new ArgumentException("Invalid timing evidence.");
+            obj[name] is JsonValue v && v.TryGetValue<double>(out double n) && Bcl.IsFinite(n) && n >= 0 ? n : throw new ArgumentException("Invalid timing evidence.");
         private static JsonObject[] Objects(JsonObject obj, string name, int max) =>
             obj[name] is JsonArray a && a.Count <= max && a.All(n => n is JsonObject) ? a.OfType<JsonObject>().ToArray() : throw new ArgumentException("Invalid or oversized evidence list.");
         private static int ArrayCount(JsonObject obj, string name) =>
             obj[name] is JsonArray a && a.Count <= MaxSteps && a.All(n => n is JsonValue v && v.TryGetValue<string>(out _)) ? a.Count : throw new ArgumentException("Missing residual state evidence.");
-        private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        private static string Digest(byte[] bytes) => Bcl.ToHexString(Bcl.Sha256(bytes)).ToLowerInvariant();
         private static string? SafeId(string? value) => value is { Length: > 0 and <= 96 }
             && value.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.')
             && !new[] { "password", "secret", "credential", "token", "authorization", "api_key" }.Any(w => value.Contains(w, StringComparison.OrdinalIgnoreCase))

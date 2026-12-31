@@ -23,7 +23,7 @@ namespace NexaTestBench.Traces
             {
                 using var reader = new StreamReader(OpenShared(path));
                 var head = new char[200];
-                return new string(head, 0, reader.ReadBlock(head)).Contains("\"schema\":\"nexa-wire/", StringComparison.Ordinal);
+                return new string(head, 0, reader.ReadBlock(head, 0, head.Length)).Contains("\"schema\":\"nexa-wire/", StringComparison.Ordinal);
             }
             catch (Exception wrong) when (wrong is IOException or UnauthorizedAccessException)
             {

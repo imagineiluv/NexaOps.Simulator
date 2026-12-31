@@ -53,12 +53,12 @@ namespace NexaTestBench.Traces
                     reach[at] = x;
                     if (x >= n && x - k >= m)
                     {
-                        steps.Add(reach[(most + 1 - edits)..(most + 2 + edits)]);
+                        steps.Add(Bcl.Part(reach, most + 1 - edits, most + 2 + edits));
                         return Back(steps, head, n, m);
                     }
                 }
 
-                steps.Add(reach[(most + 1 - edits)..(most + 2 + edits)]);
+                steps.Add(Bcl.Part(reach, most + 1 - edits, most + 2 + edits));
             }
 
             return null;

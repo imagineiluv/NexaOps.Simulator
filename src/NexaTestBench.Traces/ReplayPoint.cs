@@ -25,7 +25,7 @@ namespace NexaTestBench.Traces
                 copies = StateCopy.Find(places);
                 CompareRules rules = CompareRules.Of(profile);
                 TraceEvent[] events = new TraceReader(profile, mode, zone).Read(places).Events.Where(one => !ReplayDraft.IsAlwaysAnswered(one) && !rules.Periodic.Contains((one.Request ?? one).Name)).ToArray();
-                return (copies.Prepend(null).Select(copy =>
+                return (copies.Cast<StateCopy?>().Prepend(null).Select(copy =>
                 {
                     int at = copy is null ? 0 : FirstFrom(events, copy.At);
                     return new ReplayPoint(copy, at < events.Length ? events[at] : null, events.Length - at);
@@ -33,7 +33,7 @@ namespace NexaTestBench.Traces
             }
             catch (Exception wrong) when (ReplayMaker.IsExpected(wrong))
             {
-                return (copies.Prepend(null).Select(copy => new ReplayPoint(copy)).ToArray(), wrong.Message);
+                return (copies.Cast<StateCopy?>().Prepend(null).Select(copy => new ReplayPoint(copy)).ToArray(), wrong.Message);
             }
         }
 

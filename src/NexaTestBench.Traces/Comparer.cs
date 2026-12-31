@@ -117,15 +117,15 @@ namespace NexaTestBench.Traces
         }
 
         /// <summary>똑같은 것을 먼저 맞추고, 그 사이에 남은 것끼리 번호를 가리고, 그래도 남은 것은 이름만으로 맞춘다.</summary>
-        private bool PairGroup(ArraySegment<TraceEvent> one, ArraySegment<TraceEvent> other, Look look, List<(TraceEvent, TraceEvent)> pairs)
+        private bool PairGroup(TraceEvent[] one, TraceEvent[] other, Look look, List<(TraceEvent, TraceEvent)> pairs)
         {
-            if (one.Count == 0 || other.Count == 0) return true;
-            if (Diff.Match(Array.ConvertAll(one.ToArray(), item => TokenOf(item, look, false)), Array.ConvertAll(other.ToArray(), item => TokenOf(item, look, true))) is not List<(int One, int Other)> found) return false;
+            if (one.Length == 0 || other.Length == 0) return true;
+            if (Diff.Match(Array.ConvertAll(one, item => TokenOf(item, look, false)), Array.ConvertAll(other, item => TokenOf(item, look, true))) is not List<(int One, int Other)> found) return false;
             (int nextOne, int nextOther) = (0, 0);
-            foreach ((int at, int there) in found.Append((one.Count, other.Count)))
+            foreach ((int at, int there) in found.Append((one.Length, other.Length)))
             {
-                if (look != Look.Name && !PairGroup(one[nextOne..at], other[nextOther..there], look + 1, pairs)) return false;
-                if (at < one.Count) pairs.Add((one[at], other[there]));
+                if (look != Look.Name && !PairGroup(Bcl.Part(one, nextOne, at), Bcl.Part(other, nextOther, there), look + 1, pairs)) return false;
+                if (at < one.Length) pairs.Add((one[at], other[there]));
                 (nextOne, nextOther) = (at + 1, there + 1);
             }
 
@@ -135,7 +135,7 @@ namespace NexaTestBench.Traces
         private string TokenOf(TraceEvent one, Look look, bool isTest)
         {
             string name = one.IsReply ? one.Name + " 답" : one.Name;
-            return look == Look.Name ? name : string.Join('\u001f', one.Values.Select(value => Plain(value, look, isTest)).Prepend(name));
+            return look == Look.Name ? name : string.Join("\u001f", one.Values.Select(value => Plain(value, look, isTest)).Prepend(name));
         }
 
         private string Plain(TraceValue value, Look look, bool isTest)
@@ -253,7 +253,7 @@ namespace NexaTestBench.Traces
         }
 
         /// <summary>그때까지 지켜봤어야 빠졌다고 말할 수 있다. 조금 늦는 것까지 기다린다.</summary>
-        private bool Ended(Trace trace, DateTimeOffset expected, TimeSpan gap) => trace.Last < expected + (gap * 0.5 > _rules.SlowerBy ? gap * 0.5 : _rules.SlowerBy);
+        private bool Ended(Trace trace, DateTimeOffset expected, TimeSpan gap) => trace.Last < expected + (Bcl.Times(gap, 0.5) > _rules.SlowerBy ? Bcl.Times(gap, 0.5) : _rules.SlowerBy);
 
         private string NumbersOf(TraceEvent one) =>
             string.Concat(one.Values.Where(IsNumber).Select(value => $" {value.Name} {value.Value}")) is { Length: > 0 } numbers ? numbers + "." : string.Empty;
@@ -325,7 +325,7 @@ namespace NexaTestBench.Traces
                 (DateTimeOffset Base, DateTimeOffset Test)? since = match.Base.Request is TraceEvent asked ? (asked.At, match.Test.Request!.At) : at > 0 ? (matches[at - 1].Base.At, matches[at - 1].Test.At) : null;
                 if (since is not (DateTimeOffset, DateTimeOffset) start) continue;
                 TimeSpan before = match.Base.At - start.Item1, now = match.Test.At - start.Item2;
-                if (before > Idle || now <= before + _rules.SlowerBy || now <= before * _rules.SlowerTimes) continue;
+                if (before > Idle || now <= before + _rules.SlowerBy || now <= Bcl.Times(before, _rules.SlowerTimes)) continue;
                 match.Row.Add(new(DifferenceKind.Slow, TraceVerdict.Caution, $"{Who(match.Base)} 느려짐. 기준 {TraceText.Seconds(before)}, 시험 {TraceText.Seconds(now)}.", null, TraceText.Seconds(before), TraceText.Seconds(now)), _rules);
             }
         }
@@ -355,8 +355,8 @@ namespace NexaTestBench.Traces
             {
                 TraceEvent[] all = group.ToArray();
                 if (all.Length < 2 || _inTest.Events.Any(one => (one.Name, one.Sender) == group.Key)) continue;
-                TimeSpan each = (all[^1].At - all[0].At) / (all.Length - 1);
-                if (_inTest.Last - _inTest.First >= each * 2) yield return new(DifferenceKind.Gone, TraceVerdict.Caution, $"{all[0].Title} 없음. 기준은 {TraceText.Seconds(each)}마다 {Korean.Josa(TraceText.SenderOf(all[0]), "이", "가")} 보냄.");
+                TimeSpan each = Bcl.Times(all[^1].At - all[0].At, 1.0 / (all.Length - 1));
+                if (_inTest.Last - _inTest.First >= Bcl.Times(each, 2)) yield return new(DifferenceKind.Gone, TraceVerdict.Caution, $"{all[0].Title} 없음. 기준은 {TraceText.Seconds(each)}마다 {Korean.Josa(TraceText.SenderOf(all[0]), "이", "가")} 보냄.");
             }
         }
     }

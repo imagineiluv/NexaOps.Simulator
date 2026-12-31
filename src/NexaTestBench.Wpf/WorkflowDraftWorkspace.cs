@@ -39,7 +39,7 @@ namespace NexaTestBench.Wpf
         public string? SavedPath {get;private set;}
         public bool IsBundled(string path)
         {
-            string relative=Path.GetRelativePath(BundledFolder,Path.GetFullPath(path));
+            string relative=PathTools.Relative(BundledFolder,Path.GetFullPath(path));
             return !Path.IsPathRooted(relative)&&relative!=".."&&!relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal);
         }
 
@@ -110,7 +110,7 @@ namespace NexaTestBench.Wpf
                 else step["msg"]=Draft.ItemsOf(DraftList.Messages).FirstOrDefault().Id??"";
             }
             else if(template=="Wait"){step.Remove("ask");step["wait"]=true;step["label"]="대기";}
-            int index=Math.Clamp(after+1,0,Draft.StepsOf(scenario).Count);
+            int index=Bcl.Clamp(after+1,0,Draft.StepsOf(scenario).Count);
             Draft.InsertStep(scenario,index,step);
             return index;
         }
@@ -151,7 +151,7 @@ namespace NexaTestBench.Wpf
                 temp=Path.Combine(folder,".workflow-"+Guid.NewGuid().ToString("N")+".json");
                 byte[] content=Utf8.GetBytes(Draft.Written);
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                {stream.Write(content);stream.Flush(true);}
+                {stream.Write(content,0,content.Length);stream.Flush(true);}
                 if(ProfileFile.Open(temp).Profile is null)return "저장할 프로필의 재검증 실패.";
                 if(UnsafePath(path)||UnsafePath(path+".bak")||!Equal(before,File.Exists(path)?File.ReadAllBytes(path):null))
                     return "저장 중 대상 파일이 변경되었습니다. 다시 시도하세요.";

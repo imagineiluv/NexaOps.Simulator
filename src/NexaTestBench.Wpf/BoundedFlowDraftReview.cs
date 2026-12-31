@@ -70,7 +70,7 @@ namespace NexaTestBench.Wpf
                 SourceProblems = new[] { "원본 프로필이 1 MiB 제한을 초과합니다." };
                 return;
             }
-            SourceRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profileJson))).ToLowerInvariant();
+            SourceRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(profileJson))).ToLowerInvariant();
             ProfileReadResult parsed = ProfileFile.Read(profileJson);
             if (parsed.Profile is not Profile profile)
             {

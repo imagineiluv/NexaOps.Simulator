@@ -47,7 +47,7 @@ namespace NexaTestBench.Runs.Tests
                     return done;
                 });
 
-                Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(step => $"{step.Index} {step.Result} {step.Mark} {step.Why} {string.Join(' ', step.Checks)}")
+                Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(step => $"{step.Index} {step.Result} {step.Mark} {step.Why} {string.Join(" ", step.Checks)}")
                     .Concat(desk.LogOf(profile).Select(entry => $"{entry.Who} {entry.Text}"))));
                 // 테스터가 보낸 반송 지시도 구독한 토픽이라 되돌아오지만, 남은 메시지로 세지 않는다.
                 Assert.Empty(record.Others);

@@ -66,7 +66,7 @@ namespace NexaTestBench.Runs.Tests
             var read = ProfileFile.Read(fixture.ToJsonString());
             Assert.Empty(read.Problems);
             Profile profile = read.Profile!;
-            string root = Directory.CreateTempSubdirectory("client-extended-").FullName;
+            string root = TestBcl.TempFolder("client-extended-").FullName;
             var pump = new Pump();
             try
             {
@@ -84,7 +84,7 @@ namespace NexaTestBench.Runs.Tests
                     return runs;
                 });
                 foreach (var record in records)
-                    Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
+                    Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
                 var lines = File.ReadLines(Path.Combine(root, scenario == "H09" ? "peer.jsonl" : "harness.jsonl"))
                     .Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
                 var primaries = lines.Where(x => Field(x, "kind") == "secs" && Field(x, "code") == primary && !x.GetProperty("sent").GetBoolean()).ToArray();
@@ -155,7 +155,7 @@ namespace NexaTestBench.Runs.Tests
             {
                 Assert.Contains(stage.Tc.Sent.OfType<HsmsMessage>(), m => m.Message is { Stream: 1, Function: 1 });
                 stage.Tc.Secs(new SecsMessage(1, 2, false, 11, Item.L(Item.A("TESTER"), Item.A("0.1"))));
-                stage.Tc.Answered.TrySetResult(); stage.Pass(.3);
+                stage.Tc.Answered.TrySetResult(true); stage.Pass(.3);
                 Assert.Contains(stage.Tc.Sent.OfType<HsmsMessage>(), m => m.Message is { Stream: 1, Function: 5 });
                 stage.Tc.Secs(new SecsMessage(1, 6, false, 12, Item.L(Item.A("DEMO_IDLE"))));
                 stage.Pass(.3);
@@ -261,12 +261,12 @@ namespace NexaTestBench.Runs.Tests
         private static void Passed(Stage stage)
         {
             var record = stage.End();
-            Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
+            Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
         }
         private static void Ack(Stage stage, byte ack, uint system)
         {
             stage.Tc.Secs(new SecsMessage(2, 42, false, system, Item.L(Item.B(ack), Item.L())));
-            stage.Tc.Answered.TrySetResult();
+            stage.Tc.Answered.TrySetResult(true);
             stage.Pass(.3);
         }
 

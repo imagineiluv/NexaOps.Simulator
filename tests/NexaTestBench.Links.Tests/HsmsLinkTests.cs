@@ -90,6 +90,17 @@ namespace NexaTestBench.Links.Tests
             Assert.DoesNotContain(tc.States, status => status.State == ConnectionState.Connected);
         }
 
+        /// <summary>연결을 맺는 답에 제 세션 번호를 넣는 상대는 규격과 다르다. 그 답은 버려지므로 세션 번호도 보라고 알린다.</summary>
+        [Fact]
+        public async Task A_peer_that_answers_select_with_another_session_says_to_check_the_session()
+        {
+            int port = Lab.FreePort();
+            await using var tc = new Watched(Lab.Setup(Lab.Pair, "dial", "hsms", port));
+            await using SecsConnection cim = Equipment(port, session: 9, control: 9);
+            await cim.ConnectAsync();
+            await Lab.UntilAsync(() => tc.Now?.Reason?.Contains("세션 번호가 같은지 확인하세요.") == true, "선택 실패");
+        }
+
         [Fact]
         public async Task A_lost_connection_is_reported_and_made_again()
         {
@@ -106,16 +117,20 @@ namespace NexaTestBench.Links.Tests
         [Fact]
         public async Task A_tcp_port_that_is_not_hsms_is_reported()
         {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            using var listener = new TestListener(IPAddress.Loopback, 0);
             listener.Start();
             await using var tc = new Watched(Lab.Setup(Lab.Pair, "dial", "hsms", ((IPEndPoint)listener.LocalEndpoint).Port));
             await Lab.UntilAsync(() => tc.Now?.Reason?.Contains("선택(Select)이 끝나지 않았습니다(T6)") == true, "선택 실패");
         }
 
+        /// <summary>답하지 않는 상대와의 연결도 닫혀야 한다. 이 칸의 이름이 바뀐 NexaGEM으로 올리면 여기서 드러난다.</summary>
+        [Fact]
+        public void The_socket_of_the_library_can_be_closed() => Assert.Equal(typeof(Socket), HsmsLink.TransportSocket?.FieldType);
+
         [Fact]
         public async Task A_port_in_use_is_reported()
         {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            using var listener = new TestListener(IPAddress.Loopback, 0);
             listener.Start();
             await using var cim = new Watched(Lab.Setup(Lab.Pair, "wait", "hsms", ((IPEndPoint)listener.LocalEndpoint).Port));
             await cim.Until(ConnectionState.Failed);
@@ -133,12 +148,13 @@ namespace NexaTestBench.Links.Tests
                 Assert.DoesNotContain(cim.States, status => status.State == ConnectionState.Failed);
             }
 
-            using var probe = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            using var probe = new TestListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
             probe.Start();
         }
 
-        private static SecsConnection Equipment(int port, ushort session) => new(
-            new HsmsTransport(Options.Create(new HsmsOptions { Mode = ConnectionMode.Passive, Endpoint = $"127.0.0.1:{port}", SessionId = session })),
+        /// <param name="control">연결을 맺을 때 답하는 세션 번호. 규격은 0xFFFF다.</param>
+        private static SecsConnection Equipment(int port, ushort session, ushort control = 0xFFFF) => new(
+            new HsmsTransport(Options.Create(new HsmsOptions { Mode = ConnectionMode.Passive, Endpoint = $"127.0.0.1:{port}", SessionId = control })),
             new SecsIICodec(), SystemTimeProvider.Instance, new SecsConnectionOptions { SessionId = session, T3 = TimeSpan.FromSeconds(5) });
 
         private static async Task<SecsMessage> FirstAsync(SecsConnection connection)

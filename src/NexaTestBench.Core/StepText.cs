@@ -67,7 +67,7 @@ namespace NexaTestBench.Core
         /// <summary>MQTT로 보내는 메시지의 전체 토픽. 다른 통신이면 null.</summary>
         public static string? TopicOf(Step step, Profile profile, TestMode mode) =>
             step.Message is not null && ScenarioPlan.LinksOf(profile, mode, step).FirstOrDefault() is { Kind: "mqtt" } link
-                ? string.Join('/', new[] { link.Topic, profile.Messages[step.Message].Topic }.Where(part => part is not null))
+                ? string.Join("/", new[] { link.Topic, profile.Messages[step.Message].Topic }.Where(part => part is not null))
                 : null;
     }
 }

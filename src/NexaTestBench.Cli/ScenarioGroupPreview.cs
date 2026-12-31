@@ -26,7 +26,7 @@ namespace NexaTestBench.Cli
 
         public bool Matches(Scenario scenario)
         {
-            string? group = string.IsNullOrWhiteSpace(scenario.Group) ? null : scenario.Group.Trim();
+            string? group = string.IsNullOrWhiteSpace(scenario.Group) ? null : scenario.Group!.Trim();
             return Ungrouped ? group is null : string.Equals(group, Name, StringComparison.Ordinal);
         }
     }
@@ -120,6 +120,6 @@ namespace NexaTestBench.Cli
             return blockers.ToArray();
         }
 
-        private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        private static string Digest(byte[] bytes) => Bcl.ToHexString(Bcl.Sha256(bytes)).ToLowerInvariant();
     }
 }

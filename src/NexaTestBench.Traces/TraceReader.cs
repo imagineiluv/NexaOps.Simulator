@@ -157,7 +157,7 @@ namespace NexaTestBench.Traces
 
         private TraceEvent FrameOf(JsonElement line, ProfileLink? link, bool toEquipment, string path, long number)
         {
-            byte[] bytes = Convert.FromHexString(line.GetProperty("hex").GetString()!);
+            byte[] bytes = Bcl.FromHexString(line.GetProperty("hex").GetString()!);
             Frame frame = Frame.Read(bytes);
             MessageDefinition? definition = _profile.Messages.GetValueOrDefault(frame.Name);
             if (definition?.Kind != "frame") definition = null;
