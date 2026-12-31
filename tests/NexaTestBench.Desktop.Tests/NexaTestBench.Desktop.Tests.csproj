@@ -168,6 +168,7 @@
     <Compile Include="WorkflowExportTests.cs" />
     <Compile Include="WorkflowGroupTests.cs" />
     <Compile Include="WorkflowVisualTests.cs" />
+    <Compile Include="WorkflowBulkTests.cs" />
     <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\TestBcl.cs">
