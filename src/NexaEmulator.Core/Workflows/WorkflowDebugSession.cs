@@ -25,6 +25,34 @@ namespace NexaEmulator.Workflows
         private string? destination;
         private bool noDebug;
 
+        private void Move(JsonObject args)
+        {
+            if (paused?.SegmentStop==null || (bool?)args["confirm"]!=true)
+                throw new ArgumentException("Confirm the current frame move.");
+            var model=engine.Workflows.First(e=>e.Id==paused.WorkflowId).Model!;
+            string key=Destination(args);
+            var start=model.Nodes.SingleOrDefault(n=>model.Id+"/"+n.Id==key)
+                ?? throw new ArgumentException("Select a node in the paused workflow.");
+            if (model.Edges.GroupBy(e=>e.ToNode).Any(g=>g.Count()>1) ||
+                model.Edges.GroupBy(e=>(e.FromNode,e.FromPort)).Any(g=>g.Count()>1) ||
+                model.Nodes.Count(n=>!model.Edges.Any(e=>e.ToNode==n.Id))!=1)
+                throw new ArgumentException("Cannot reposition across parallel paths or joins.");
+            var reachable=new HashSet<string>{start.Id};
+            var queue=new Queue<string>();
+            queue.Enqueue(start.Id);
+            var segment=new WorkflowModel(model.Id,model.Name);
+            var outgoing=model.Edges.ToLookup(e=>e.FromNode);
+            while (queue.Count!=0)
+                foreach (var edge in outgoing[queue.Dequeue()])
+                {
+                    if (!reachable.Add(edge.ToNode)) throw new ArgumentException("Cannot reposition across a cycle.");
+                    segment.Edges.Add(edge);
+                }
+            segment.Nodes.AddRange(model.Nodes.Where(n=>reachable.Contains(n.Id)));
+            var compiled=segment.Compile();
+            paused.NextSegment=compiled.Workflow ?? throw new ArgumentException(string.Join(" / ",compiled.Errors));
+        }
+
         private string Destination(JsonObject args)
         {
             var target=(string?)args["runTo"];
@@ -214,7 +242,7 @@ namespace NexaEmulator.Workflows
                         var stack=new List<RunContext>();
                         for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Add(frame);
                         stack.Reverse();
-                        bool halt=key==destination || hit || action=="into" || action=="pause" ||
+                        bool halt=action=="move" || key==destination || hit || action=="into" || action=="pause" ||
                             (action=="over" && context.Depth<=depth) || (action=="out" && context.Depth<depth);
                         location=new JsonObject { ["workflow"]=context.WorkflowId,["node"]=node,
                             ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":key==destination?"runTo":action,
@@ -242,7 +270,15 @@ namespace NexaEmulator.Workflows
                 using (token.Register(()=>signal.TrySetCanceled()))
                     await signal.Task.ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                if (owner) return;
+                if (owner)
+                {
+                    if (context.NextSegment!=null)
+                    {
+                        context.SegmentStop!.Cancel();
+                        throw new OperationCanceledException(context.SegmentStop.Token);
+                    }
+                    return;
+                }
             }
         }
 
@@ -258,11 +294,12 @@ namespace NexaEmulator.Workflows
                 if (command=="pause") { if (resume==null) action="pause"; }
                 else if (command=="set") SetValue(args);
                 else if (command=="breakpoints") SetPoints(args);
-                else if (command is "continue" or "runTo" or "into" or "over" or "out")
+                else if (command is "continue" or "move" or "runTo" or "into" or "over" or "out")
                 {
                     if (resume==null || (int?)args["pauseId"]!=pauseId || stop.IsCancellationRequested)
                         throw new ArgumentException("Stale or missing pause.");
                     if (command=="out" && depth==0) throw new ArgumentException("Already at root.");
+                    if (command=="move") Move(args);
                     destination=command=="runTo" ? Destination(args) : null;
                     action=command=="runTo" ? "continue" : command;
                     var signal=resume;

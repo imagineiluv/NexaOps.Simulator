@@ -351,6 +351,8 @@ namespace NexaEmulator.Workflows
         public RunSteps Steps { get; }
 
         /// <summary>실행 변수. 부른 워크플로우와 같이 쓴다.</summary>
+        public NexaFramework.Workflow.Compilation.CompiledWorkflow? NextSegment { get; set; }
+        public CancellationTokenSource? SegmentStop { get; set; }
         public ConcurrentDictionary<string, string> Variables { get; }
 
         /// <summary>호출 깊이(맨 위 실행은 0).</summary>

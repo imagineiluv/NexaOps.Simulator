@@ -47,6 +47,7 @@ namespace NexaEmulator.Tests
                     args["noDebug"]=noDebug;
                     args["breakpoints"]=points;
                 }
+                if (action=="move") args["confirm"]=true;
                 if (runTo!=null) args["runTo"]=runTo;
                 if (action=="breakpoints") args["breakpoints"]=points;
                 var result=await mcp.CallAsync("emu_debug",args);
@@ -140,6 +141,25 @@ namespace NexaEmulator.Tests
             await Send("runTo",runTo:"subdbg/last");
             await Wait("paused","last");
             Assert.Equal("runTo",(string?)(await Send("status"))["location"]!["reason"]);
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start",runTo:"subdbg/last");
+            await Wait("paused","last");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="move",["confirm"]=true,
+                ["session"]=session,["pauseId"]=pause,["runTo"]="dbg/finish"})).IsError);
+            Assert.False((await Edit("$mode","retained",pause)).IsError);
+            await Send("status");
+            await Send("move",runTo:"subdbg/first");
+            await Wait("paused","first");
+            Assert.Equal("retained",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("out");
+            await Wait("paused","finish");
+            Assert.Equal("old",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("move",runTo:"dbg/call");
+            await Wait("paused","call");
+            await Send("move",runTo:"dbg/finish");
+            await Wait("paused","finish");
+            Assert.Equal(8,(int)(await Send("status"))["visits"]!);
             await Send("continue");
             await Wait("Succeeded");
             await Send("start","dbg/call",noDebug:true);

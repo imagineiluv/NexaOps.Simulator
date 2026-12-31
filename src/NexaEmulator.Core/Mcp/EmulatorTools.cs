@@ -205,7 +205,7 @@ namespace NexaEmulator.Mcp
                     Schema(P("since", "integer", "이 번호 뒤의 줄부터(앞의 결과 끝에 적힌 번호)."), P("max", "integer", "보일 줄 수(1~1000). 기본 100."),
                         P("device", "string", "이 장치의 줄만.")), true, LogAsync),
                 new McpTool("emu_debug","워크플로우 디버그",
-                    "Isolated manual PLC simulation without external connections. Actions start, status, into, over, out, continue, pause, breakpoints, runTo, set, stop. Confirm set at a current pause. Use session and current pauseId.",
+                    "Isolated manual PLC simulation without external connections. Actions start, status, into, over, out, continue, pause, breakpoints, runTo, move, set, stop. Confirm move with runTo in the paused frame; memory is retained. Confirm set at a current pause. Use session and current pauseId.",
                     Schema(device,P("action","string","Debugger action.",true),P("workflow","string","Workflow ID."),
                         P("confirm","boolean","Approve start."),P("session","string","Session ID."),P("pauseId","integer","Current pause."),
                         P("watches","string","Comma-separated Block.Item signals (up to 16)."),P("filename","string","Root workflow file name."),P("revision","string","Root file SHA256."),
