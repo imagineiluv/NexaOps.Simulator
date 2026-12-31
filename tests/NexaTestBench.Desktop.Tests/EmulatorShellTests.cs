@@ -16,7 +16,7 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class EmulatorShellTests
     {
         [Fact]
-        public void Compact_shell_keeps_canvas_large_and_evidence_folded_until_requested()=>PreviewTests.OnSta(()=>
+        public void Balanced_shell_shows_evidence_and_keeps_both_panes_resizable()=>PreviewTests.OnSta(()=>
         {
             string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
             try
@@ -34,9 +34,13 @@ namespace NexaTestBench.Desktop.Tests
                     var status=Assert.IsAssignableFrom<FrameworkElement>(window.FindName("StatusFooter"));
                     Assert.InRange(status.ActualHeight,26,38);
                     var canvas=Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport"));
-                    Assert.True(canvas.ActualHeight>=420,$"Canvas is only {canvas.ActualHeight} DIPs");
+                    Assert.True(canvas.ActualHeight>=210,$"Canvas is only {canvas.ActualHeight} DIPs");
                     Assert.True(canvas.ActualWidth>=520,$"Canvas is only {canvas.ActualWidth} DIPs");
-                    Assert.Equal(Visibility.Collapsed,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
+                    Assert.Equal(Visibility.Visible,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
+                    Assert.True(Assert.IsType<GridSplitter>(window.FindName("WaveSplitter")).ActualHeight>=7);
+                    Assert.True(Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).ActualHeight>=140);
+                    Assert.Equal(vm.PositionText,Assert.IsType<TextBlock>(window.FindName("WorkflowPositionText")).Text);
+                    Assert.True(Assert.IsType<DataGrid>(window.FindName("RunList")).MinRowHeight>=30);
                     var nav=Assert.IsType<ListBox>(window.FindName("WorkflowList"));
                     Assert.Same(window.FindResource("Nx.CardList"),nav.Style);
                     Assert.Equal(3,Assert.IsType<TabControl>(window.FindName("InspectorTabs")).Items.Count);
@@ -46,9 +50,10 @@ namespace NexaTestBench.Desktop.Tests
                 var open=Assert.IsAssignableFrom<Button>(window.FindName("EvidenceToggle"));
                 open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Arrange(root,1280,800);
+                Assert.Equal(Visibility.Collapsed,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
+                Assert.True(Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport")).ActualHeight>=420);
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Arrange(root,1280,800);
                 Assert.Equal(Visibility.Visible,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
-                Assert.True(Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport")).ActualHeight>=240);
-                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Assert.Equal(Visibility.Collapsed,Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody")).Visibility);
                 Assert.Null(vm.Record);
                 vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
             }
@@ -87,6 +92,32 @@ namespace NexaTestBench.Desktop.Tests
             }
             finally{Directory.Delete(folder,true);}
         });
+        [Fact]
+        public void Hidden_selection_cannot_start_and_empty_history_is_explained()=>PreviewTests.OnSta(()=>
+        {
+            string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+            try
+            {
+                var vm=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new Exception("No live link"),a=>a());
+                var window=new MainWindow(vm);window.SelectScenario();
+                var root=(FrameworkElement)window.Content;Arrange(root,1280,800);
+                var selected=vm.Scenario!;var group=vm.GroupFilter;
+                var search=Assert.IsType<TextBox>(window.FindName("ScenarioSearch"));
+                search.Text="__no-scenario-should-match__";Arrange(root,1280,800);
+                Assert.Same(selected,vm.Scenario);Assert.Same(group,vm.GroupFilter);
+                Assert.Null(Assert.IsType<ListBox>(window.FindName("WorkflowList")).SelectedItem);
+                Assert.Contains(selected.Id,Assert.IsType<TextBlock>(window.FindName("SearchCount")).Text);
+                Assert.False(window.IsSelectedScenarioVisible);
+                Assert.False(window.StartSelectedAsync().GetAwaiter().GetResult());
+                Assert.Contains("검색",vm.Notice);Assert.Null(vm.Record);Assert.False(vm.IsRunning);
+                search.Clear();Arrange(root,1280,800);
+                Assert.True(window.IsSelectedScenarioVisible);Assert.Same(selected,vm.Scenario);
+                vm.ToggleRecord();Assert.Null(vm.Record);Assert.Contains("지난 결과 없음",vm.Notice);
+                vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();
+            }
+            finally{Directory.Delete(folder,true);}
+        });
+
         [Fact]
         public void Choosing_a_profile_in_the_list_keeps_a_mode_and_its_scenarios()=>PreviewTests.OnSta(()=>
         {
@@ -142,6 +173,9 @@ namespace NexaTestBench.Desktop.Tests
                 var vm=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new Exception("No live link"),a=>a());
                 var window=new MainWindow(vm);window.SelectScenario();window.SetDark(true);
                 var root=(FrameworkElement)window.Content;Arrange(root,960,620);
+                var evidence=Assert.IsAssignableFrom<FrameworkElement>(window.FindName("EvidenceBody"));
+                Assert.True(evidence.ActualHeight>=80);
+                Assert.IsAssignableFrom<Button>(window.FindName("EvidenceToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Arrange(root,960,620);
                 var canvas=Assert.IsType<WorkflowCanvas>(window.FindName("ScenarioCanvas"));
                 var view=Assert.IsType<ScrollViewer>(window.FindName("CanvasViewport"));
                 MainWindow.UpdateCanvasViewport(view,canvas);
@@ -160,6 +194,14 @@ namespace NexaTestBench.Desktop.Tests
                 var card=canvas.Children.OfType<Border>().Single(x=>System.Windows.Automation.AutomationProperties.GetAutomationId(x)=="node:"+id);
                 Assert.Contains(label,Assert.IsType<string>(card.ToolTip));
                 Assert.Contains(label,System.Windows.Automation.AutomationProperties.GetName(card));
+                Assert.Contains("선택",System.Windows.Automation.AutomationProperties.GetItemStatus(card));
+                Assert.True(WorkflowCanvas.NodeWidth>=230);Assert.True(WorkflowCanvas.NodeHeight>=106);
+                canvas.SetNodeState(id,NodeVisualState.Failed);
+                var failed=canvas.Children.OfType<Border>().Single(x=>System.Windows.Automation.AutomationProperties.GetAutomationId(x)=="node:"+id);
+                Assert.Contains("실패",System.Windows.Automation.AutomationProperties.GetItemStatus(failed));
+                Assert.Contains("선택",System.Windows.Automation.AutomationProperties.GetItemStatus(failed));
+                Assert.Equal(((SolidColorBrush)window.FindResource("Nx.Danger")).Color,((SolidColorBrush)failed.BorderBrush).Color);
+                Assert.Equal(vm.PositionText,Assert.IsType<TextBlock>(window.FindName("WorkflowPositionText")).Text);
                 Arrange(root,960,620);Capture(root,"shell-minimum-fit-dark",960,620);
                 Assert.Null(vm.Record);
                 vm.DisposeAsync().AsTask().GetAwaiter().GetResult();window.Close();

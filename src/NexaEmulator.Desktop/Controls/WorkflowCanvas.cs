@@ -55,10 +55,18 @@ namespace NexaEmulator.Desktop.Controls
     /// </summary>
     public sealed partial class WorkflowCanvas : Canvas
     {
+        #if TESTBENCH_CANVAS
+        public const double NodeWidth = 238;
+#else
         public const double NodeWidth = 210;
+#endif
 
         /// <summary>노드 카드 높이. 요약 두 줄, 또는 요약 한 줄 + 남은 시간 막대가 들어간다.</summary>
+        #if TESTBENCH_CANVAS
+        public const double NodeHeight = 112;
+#else
         public const double NodeHeight = 96;
+#endif
 
         /// <summary>노드 카드 높이(지금은 모두 같다).</summary>
         public static double HeightOf(NodeModel node) => NodeHeight;
@@ -322,6 +330,9 @@ namespace NexaEmulator.Desktop.Controls
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+#if TESTBENCH_CANVAS
+            title.FontSize=Math.Max(14,title.FontSize);
+#endif
             var icon = new IconWidget
             {
                 Size = 16,
@@ -392,7 +403,25 @@ namespace NexaEmulator.Desktop.Controls
 
             var panel = new StackPanel();
             panel.Children.Add(header);
+#if TESTBENCH_CANVAS
+            string stateText=state switch
+            {
+                NodeVisualState.Running=>"실행 중",NodeVisualState.Succeeded=>"통과",
+                NodeVisualState.Failed=>"실패",NodeVisualState.Warning=>"확인 필요",_=>""
+            };
+            string positionText=selected?(stateText.Length==0?"선택":stateText+" · 선택"):stateText;
+            var statusText=new TextBlock{Text=positionText,FontSize=12,FontWeight=FontWeights.SemiBold,
+                Foreground=Brush(failed?"Nx.Danger":state==NodeVisualState.Warning?"Nx.Warning":state==NodeVisualState.Succeeded?"Nx.Success":"Nx.AccentOnSoft"),
+                VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,5,0,0),TextTrimming=TextTrimming.CharacterEllipsis};
+            var badgeRow=new DockPanel();
+            DockPanel.SetDock(statusText,Dock.Right);
+            badgeRow.Children.Add(statusText);badgeRow.Children.Add(badge);
+            panel.Children.Add(badgeRow);
+            summary.FontSize=Math.Max(12,summary.FontSize);
+            summary.LineHeight=17;summary.MaxHeight=duration is null?34:17;
+#else
             panel.Children.Add(badge);
+#endif
             panel.Children.Add(summary);
             if (duration is double total) panel.Children.Add(ProgressRow(node.Id, total, accent));
 
@@ -426,9 +455,19 @@ namespace NexaEmulator.Desktop.Controls
                     Opacity = selected || running ? 0.35 : 0.10,
                 },
             };
+#if TESTBENCH_CANVAS
+            // Failure/warning stays visually dominant even when the same card is selected.
+            card.BorderBrush=failed?Brush("Nx.Danger"):state==NodeVisualState.Warning?Brush("Nx.Warning"):selected||running?accent:Brush("Nx.BorderStrong");
+            card.BorderThickness=new Thickness(selected||running||failed||state==NodeVisualState.Warning?2:1);
+            if (failed||state==NodeVisualState.Warning)card.Effect=null;
+#endif
             AutomationProperties.SetAutomationId(card, "node:" + node.Id);
             AutomationProperties.SetName(card, title.Text + " (" + (node.Type?.DisplayName ?? node.TypeId) + ")");
+#if TESTBENCH_CANVAS
+            AutomationProperties.SetItemStatus(card,positionText+(warnings is null?"":" · 경고: "+string.Join(" / ",warnings)));
+#else
             if (warnings != null) AutomationProperties.SetItemStatus(card, "경고: " + string.Join(" / ", warnings));
+#endif
             card.MouseLeftButtonDown += OnNodeMouseDown;
             card.MouseMove += OnNodeMouseMove;
             card.MouseLeftButtonUp += OnNodeMouseUp;
@@ -573,7 +612,11 @@ namespace NexaEmulator.Desktop.Controls
 
             var geometry = new PathGeometry();
             geometry.Figures.Add(figure);
+#if TESTBENCH_CANVAS
+            Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = taken ? 3 : 2.2 });
+#else
             Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = taken ? 2 : 1.5 });
+#endif
 
             Children.Add(new Polygon
             {

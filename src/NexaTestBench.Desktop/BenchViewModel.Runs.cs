@@ -127,9 +127,20 @@ namespace NexaTestBench.Desktop
 
         internal StartQuestion QuestionFor(ScenarioPlan plan)
         {
-            var targets=RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>item.Setup).Select(setup=>
-                setup.Role==LinkRole.Listen?new StartItem(setup.Link.Name,setup.Address,"접속 대기"):
-                ReplayGuard.IsHere(setup.Host)?new StartItem(setup.Link.Name,setup.Address,"이 PC"):new StartItem(setup.Link.Name,setup.Address,"다른 PC",VisualTone.Warning)).ToArray();
+            var targets=RunLinks(plan).Where(item=>item.Setup.Role!=LinkRole.None).Select(item=>
+            {
+                var setup=item.Setup;
+                string current=item.Status.State switch
+                {
+                    ConnectionState.Connected=>"연결됨",ConnectionState.Waiting=>setup.Role==LinkRole.Listen?"접속 대기":"접속 중",
+                    ConnectionState.Lost=>"끊김",ConnectionState.Failed=>"접속 실패",_=>"연결 안 됨"
+                };
+                string planned=setup.Role==LinkRole.Listen?"접속 대기":"접속 시도";
+                string detail=$"{setup.Address} · 현재 {current} / 시작 후 {planned}";
+                if(!plan.Scenario.Fresh&&item.Status.State==ConnectionState.Connected)detail=$"{setup.Address} · 현재 {current} / 시작 전 연결 상태 확인";
+                return setup.Role==LinkRole.Listen?new StartItem(setup.Link.Name,detail,"수신 역할"):
+                    ReplayGuard.IsHere(setup.Host)?new StartItem(setup.Link.Name,detail,"이 PC"):new StartItem(setup.Link.Name,detail,"다른 PC",VisualTone.Warning);
+            }).ToArray();
             // 신호와 메시지는 보내는 순서대로 한 목록에 둔다.
             var sent=new List<StartItem>();
             foreach(Step step in plan.Visible.Select(index=>plan.Scenario.Steps[index]).Where(step=>ScenarioPlan.Sends(step,plan.Mode)))
@@ -194,7 +205,13 @@ namespace NexaTestBench.Desktop
         public void ToggleRecord()
         {
             if(!CanChangeSelection || Plan is not { } plan) return;
-            Record=Record is null ? _book.LastOf(plan.Profile,plan.Mode,plan.Scenario) : null;
+            if(Record is null)
+            {
+                var prior=_book.LastOf(plan.Profile,plan.Mode,plan.Scenario);
+                if(prior is null){ShowNotice($"지난 결과 없음: {plan.Scenario.Id} · {plan.Mode.Name}");return;}
+                Record=prior;
+            }
+            else Record=null;
             UpdatedRun();
         }
     }

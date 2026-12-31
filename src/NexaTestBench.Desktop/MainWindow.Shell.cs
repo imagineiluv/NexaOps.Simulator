@@ -55,8 +55,6 @@ namespace NexaTestBench.Desktop
                 string query=ScenarioSearch.Text.Trim();
                 if(query.Length>0)view.Filter=item=>item is Scenario scenario&&Matches(scenario,query);
                 // 거른 목록이 그룹 시험의 범위로 읽히지 않게, 걸러 보는 동안에는 그렇지 않다고 적어 둔다.
-                SearchCount.Text=view.Count==0?"일치하는 시나리오 없음":$"{Model.VisibleScenarios.Count}개 중 {view.Count}개 표시 · 그룹 시험 범위는 그대로";
-                SearchCount.Visibility=query.Length>0?Visibility.Visible:Visibility.Collapsed;
                 WorkflowList.ItemsSource=view;
                 ShowChosenScenario();
             }
@@ -69,7 +67,20 @@ namespace NexaTestBench.Desktop
             finally{_syncWorkflowList=false;}
         }
         /// <summary>고른 시나리오가 걸러져 안 보이면 아무것도 칠하지 않는다. 목록이 첫 항목을 칠하면 시험할 시나리오로 잘못 읽힌다.</summary>
-        private void ShowChosenScenario()=>WorkflowList.SelectedItem=WorkflowList.Items.Contains(Model.Scenario)?Model.Scenario:null;
+        internal bool IsSelectedScenarioVisible=>Model.Scenario is { } current&&WorkflowList.Items.Contains(current);
+        private void ShowChosenScenario()
+        {
+            bool visible=IsSelectedScenarioVisible;
+            WorkflowList.SelectedItem=visible?Model.Scenario:null;
+            bool searching=ScenarioSearch.Text.Trim().Length>0;
+            int count=WorkflowList.Items.Count;
+            bool hidden=Model.Scenario is not null&&!visible;
+            string summary=count==0?"검색 결과 없음":$"{Model.VisibleScenarios.Count}개 중 {count}개 표시";
+            if(hidden)summary+=$" / 현재 선택 {Model.Scenario!.Id} (목록에 없음) · 선택 실행 불가";
+            if(searching||hidden)summary+=" · 그룹 시험 범위는 그대로";
+            SearchCount.Text=summary;
+            SearchCount.Visibility=searching||hidden?Visibility.Visible:Visibility.Collapsed;
+        }
         private void CardScenarioSelected(object sender,SelectionChangedEventArgs e)
         {
             if(_syncWorkflowList||!Model.CanChangeSelection)return;
