@@ -142,6 +142,8 @@ namespace NexaTestBench.Desktop
             if(!string.IsNullOrWhiteSpace(row.Limit))lines.Add($"계획 제한: {row.Limit.Trim()}");
             Add(row.ActionText);
             if(step.Skip)lines.Add("SKIP 요청: 실제 실행에서는 승인된 정보 단계만 Unchecked/SKIP으로 기록");
+            if(step.PlcItem is { } item&&Rehearsal.Plan.Profile.PlcItems.TryGetValue(item,out var definition))
+                lines.Add($"계획 PLC 데이터: {item} ({definition.Address}, {definition.Representation}, {definition.Points}) = {System.Text.Json.JsonSerializer.Serialize(step.PlcValue)} (실제 통신 증거가 아님)");
             if(step.Signal is { } signal)lines.Add($"계획 PLC 신호: {signal} = {step.On?.ToString()??"(미지정)"} (값을 실제로 읽거나 쓰지 않음)");
             if(MessageContent.Of(step,Rehearsal.Plan.Profile) is { } content)
             {

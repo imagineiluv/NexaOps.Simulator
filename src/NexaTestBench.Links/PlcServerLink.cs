@@ -12,24 +12,27 @@ using NexaTestBench.Core;
 namespace NexaTestBench.Links
 {
     /// <summary>PLC를 대신해 MC 3E 요청에 답한다. 신호의 값을 기억하고, 시험 대상이 쓴 값도 받는다.</summary>
-    internal sealed class PlcServerLink : SocketLink, ISignalLink
+    internal sealed class PlcServerLink : SocketLink, ISignalLink, ITypedPlcLink
     {
         private const ushort Done = 0x0000, BadPoints = 0xC051, BadCommand = 0xC059, BadLength = 0xC061;
 
         private readonly object _gate = new();
         private readonly (string Name, PlcAddress Address)[] _signals;
         private readonly PlcDriverMemory _driver = new();
+        private readonly IReadOnlyDictionary<string, PlcItemDefinition> _fields;
         internal McStationMemory SharedMemory => _driver.Primary;
         private readonly HashSet<byte> _told = new();
 
         public PlcServerLink(LinkSetup setup) : base(setup)
         {
+            _fields = setup.Profile.PlcItems.ToDictionary(x => x.Key, x => x.Value);
             _signals = setup.Profile.Signals.Select(signal => (signal.Key, PlcAddress.Parse(signal.Value))).Select(item => ((string Name, PlcAddress Address))item).ToArray();
             foreach ((string name, PlcAddress address) in _signals) _driver.SetBit(address, setup.Profile.SignalsOn.Contains(name));
         }
 
         public event Action<IReadOnlyDictionary<string, bool>>? SignalsChanged;
         public event Action<IReadOnlyList<string>>? SignalsRead;
+        public event Action<string, string>? FieldObserved;
 
         protected override ITcpFraming Framing => new PlcFrame.Framing(answers: false);
 
@@ -50,6 +53,29 @@ namespace NexaTestBench.Links
             lock (_gate) return Task.FromResult(_driver.ReadBit(_signals.First(item => item.Name == signal).Address));
         }
 
+        public async Task<string> ReadFieldAsync(string name, CancellationToken token)
+        {
+            PlcItemDefinition field = _fields[name];
+            return field.Decode(await ReadWordsAsync(new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
+        }
+
+        public async Task WriteFieldAsync(string name, string value, CancellationToken token)
+        {
+            PlcItemDefinition field = _fields[name];
+            var address = new PlcAddress(field.DeviceCode, field.Start);
+            ushort[] words = field.Encode(value);
+            if (field.BitOffset is int bit)
+                await WriteMaskedWordsAsync(address, words, new[] { (ushort)(1 << bit) }, token).ConfigureAwait(false);
+            else
+                await WriteWordsAsync(address, words, token).ConfigureAwait(false);
+        }
+
+        private string? FieldValue(PlcItemDefinition field)
+        {
+            var (memory, device) = _driver.For(field.DeviceCode);
+            try { return field.Decode(memory.ReadWords(device, field.Start, field.WordCount)); }
+            catch (FormatException) { return null; }
+        }
         internal Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -88,9 +114,10 @@ namespace NexaTestBench.Links
                 byte[] request = await session.ReadAsync(stop).ConfigureAwait(false);
                 if (PlcFrame.IsSwapped(request))
                     NoteOnce($"{Korean.Josa(Peer, "이", "가")} MC 3E 요청의 머리를 00 50으로 보냅니다. 표준은 50 00입니다. 같은 순서로 답했지만, 실제 미쓰비시 PLC와는 통신하지 못할 수 있습니다.");
-                (ushort code, byte[] data, bool changed) = Run(request);
+                (ushort code, byte[] data, bool changed) = Run(request, out var observed);
                 await session.SendAsync(PlcFrame.Answer(request, code, data), stop).ConfigureAwait(false);
                 if (changed) TellSignals();
+                foreach (var value in observed) FieldObserved?.Invoke(value.Name, value.Value);
             }
         }
 
@@ -100,8 +127,9 @@ namespace NexaTestBench.Links
             lock (_gate) SignalsChanged?.Invoke(_signals.ToDictionary(item => item.Name, item => _driver.ReadBit(item.Address)));
         }
 
-        private (ushort Code, byte[] Data, bool Changed) Run(ReadOnlySpan<byte> request)
+        private (ushort Code, byte[] Data, bool Changed) Run(ReadOnlySpan<byte> request, out IReadOnlyList<(string Name, string Value)> observed)
         {
+            observed = Array.Empty<(string, string)>();
             bool swapped = PlcFrame.IsSwapped(request);
             ushort command = request.Length >= 15 ? BinaryPrimitives.ReadUInt16LittleEndian(request[11..]) : (ushort)0;
             ushort unit = request.Length >= 15 ? BinaryPrimitives.ReadUInt16LittleEndian(request[13..]) : (ushort)0;
@@ -130,6 +158,12 @@ namespace NexaTestBench.Links
                 var affected = writing ? _signals.Where(item => IsIn(item.Address, start, length))
                     .Select(item => item.Address).Distinct().ToArray() : Array.Empty<PlcAddress>();
                 bool[] before = affected.Select(_driver.ReadBit).ToArray();
+                // Capture before/after under the native command gate. A same-value
+                // write is evidence only when the request spans the complete field.
+                var typed = writing && !bits && !PlcAddress.IsBit(start.Device)
+                    ? _fields.Where(x => Overlaps(x.Value, start, length))
+                        .Select(x => (x.Key, Field: x.Value, Before: FieldValue(x.Value))).ToArray()
+                    : Array.Empty<(string Key, PlcItemDefinition Field, string? Before)>();
 
                 // Keep the existing TestBench command/length/error policy; native
                 // driver executes the validated canonical command and owns all memory.
@@ -171,18 +205,24 @@ namespace NexaTestBench.Links
                     return (BadLength, Array.Empty<byte>(), false);
                 }
                 bool changed = writing && affected.Select(_driver.ReadBit).Where((value, index) => value != before[index]).Any();
+                observed = typed.Select(x => (x.Key, x.Field, x.Before, Value: FieldValue(x.Field)))
+                    .Where(x => x.Value is not null && (x.Before != x.Value ||
+                       start.Number <= x.Field.Start && start.Number + length >= x.Field.Start + x.Field.WordCount))
+                    .Select(x => (x.Key, x.Value!)).ToArray();
                 if (!writing && bits && swapped)
                     data = PlcFrame.Pack(PlcFrame.Unpack(data, count, false), true);
                 return (Done, data, changed);
             }
         }
+        private static bool Overlaps(PlcItemDefinition field, PlcAddress start, int count) =>
+            field.DeviceCode == start.Device && field.Start < start.Number + count && start.Number < field.Start + field.WordCount;
         private static bool IsIn(PlcAddress address, PlcAddress start, int count) =>
             address.Device == start.Device && address.Number >= start.Number && address.Number < start.Number + count;
 
         /// <summary>시험 대상과 프로필의 주소가 어긋난 것을 알아채게, 신호가 하나도 없는 곳을 쓰면 장치마다 한 번 알린다.</summary>
         private void TellUnknown(PlcAddress start, int count)
         {
-            if (_signals.Any(item => IsIn(item.Address, start, count))) return;
+            if (_signals.Any(item => IsIn(item.Address, start, count)) || _fields.Values.Any(field => Overlaps(field, start, count))) return;
             lock (_gate) if (!_told.Add(start.Device)) return;
             Note($"{Korean.Josa(Peer, "이", "가")} 프로필에 없는 주소 {Korean.Josa(start.ToString(), "을", "를")} 읽거나 썼습니다. 테스터가 기억한 값이 없으면 0으로 답합니다.");
         }

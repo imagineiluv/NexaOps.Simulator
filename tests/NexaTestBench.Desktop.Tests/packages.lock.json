@@ -322,6 +322,7 @@
           "Microsoft.Bcl.AsyncInterfaces": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
+          "NexaEmulator.Core": "[1.0.0, )",
           "NexaOps.Common": "[1.0.0, )",
           "NexaSimulator.Core": "[1.0.0, )",
           "System.Collections.Immutable": "[10.0.14, )",

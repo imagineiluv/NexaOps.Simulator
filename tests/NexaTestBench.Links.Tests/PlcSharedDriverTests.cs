@@ -216,6 +216,50 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal(new ushort[]{0x4552,0x4441,0,0,0,0,0,0,0,0},
                 await client.ReadWordsAsync(lot,10,CancellationToken.None));
         }
+        [Fact]
+        public async Task Typed_server_only_emits_acknowledged_native_writes_and_not_its_own_writes()
+        {
+            // The fixture uses the same raw property for links; construct the top-level catalog explicitly.
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Lot"":{""address"":""D2001"",""representation"":""A"",""points"":10}}");
+            Profile profile=Assert.IsType<Profile>(ProfileFile.Read(json.ToJsonString()).Profile);
+            int port=Lab.FreePort();
+            await using var server=new Watched(Lab.Setup(profile,"wait","plc",port));
+            var typed=Assert.IsAssignableFrom<ITypedPlcLink>(server.Link);
+            var observations=new System.Collections.Concurrent.ConcurrentQueue<(string Name,string Value)>();
+            typed.FieldObserved+=(name,value)=>observations.Enqueue((name,value));
+            using TcpClient raw=await TcpLinkTests.DialAsync(port);
+            await typed.WriteFieldAsync("Lot","LOCAL",CancellationToken.None);
+            Assert.Empty(observations);
+            Assert.Equal((ushort)0xC061,Code(await Ask(raw,Request(0x1401,0,0xA8,2001,10,0x41,0x42))));
+            Assert.Empty(observations);
+            var payload=new byte[20];System.Text.Encoding.ASCII.GetBytes("LOT-001").CopyTo(payload,0);
+            Assert.Equal((ushort)0,Code(await Ask(raw,Request(0x1401,0,0xA8,2001,10,payload))));
+            await Lab.UntilAsync(()=>observations.Count==1,"typed positive observation");
+            Assert.Equal(("Lot","LOT-001"),Assert.Single(observations));
+            Assert.Equal("LOT-001",await typed.ReadFieldAsync("Lot",CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task Client_never_attempts_unsafe_remote_word_bit_write()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Run"":{""address"":""W1000.1"",""representation"":""BIT"",""points"":1}}");
+            Profile profile=Assert.IsType<Profile>(ProfileFile.Read(json.ToJsonString()).Profile);
+            await using var native=new MitsubishiMcSimulatorServer(IPAddress.Loopback,0);
+            var memory=native.Stations.Single();
+            memory.WriteWords(McDevice.W,0x1000,new ushort[]{0xa5a5});
+            int writes=0;
+            memory.Written+=(_,args)=>{if(args.Source==McWriteSource.Client)Interlocked.Increment(ref writes);};
+            await native.StartAsync();
+            await using var peer=new Watched(Lab.Setup(profile,"dial","plc",native.LocalEndPoint.Port));
+            await peer.Until(ConnectionState.Connected);
+            var typed=Assert.IsAssignableFrom<ITypedPlcLink>(peer.Link);
+            Assert.Equal("0",await typed.ReadFieldAsync("Run",CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>typed.WriteFieldAsync("Run","1",CancellationToken.None));
+            Assert.Equal(0,writes);Assert.Equal(new ushort[]{0xa5a5},memory.ReadWords(McDevice.W,0x1000,1));
+        }
+
         private static byte[] Request(ushort cmd,ushort unit,byte device,int start,int count,params byte[] data)
             =>PlcFrame.Request(cmd,unit,new PlcAddress(device,start),count,data,TimeSpan.FromSeconds(4));
         private static ushort Code(byte[] response)=>(ushort)(response[9]|response[10]<<8);

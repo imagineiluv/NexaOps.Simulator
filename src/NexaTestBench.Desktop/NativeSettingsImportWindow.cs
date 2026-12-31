@@ -264,7 +264,7 @@ namespace NexaTestBench.Desktop
                 if(Plc&&selected.Length==0&&_applyTransport.IsChecked!=true)
                 {
                     if(_catalog is null)throw new InvalidDataException("MAP 파일을 먼저 정상적으로 읽으세요.");
-                    _status.Text=$"참고 전용 MAP 조회: 실행 가능 비트 0개 / 선택된 참고 전용 {references.Length}개. 원본은 열렸습니다. 현재 프로필 실행 신호에는 추가할 수 없습니다. 전체 카탈로그 복사를 사용하세요.";
+                    _status.Text=$"참고 전용 MAP 조회: 가져오기 가능 항목 0개 / 선택된 참고 전용 {references.Length}개. 원본은 열렸습니다. 현재 프로필 실행 신호에는 추가할 수 없습니다. 전체 카탈로그 복사를 사용하세요.";
                     return;
                 }
 
@@ -284,10 +284,14 @@ namespace NexaTestBench.Desktop
                 _preview.Text=applied+"\n"+$"새 프로필: {_source.Profile.Name} (MAP/SMD)\n시험 방식: {_mode.Name} / 연결: {link.Name}\n"+(_applyTransport.IsChecked==true?$"주소: {_host.Text}:{_port.Text} / {_relationship.Text}\n":"기존 기본 주소 유지\n")+$"선택 정의 {selected.Length}개. 기존 시나리오·원본 보존. 기존 로컬 주소 재정의는 복사하지 않습니다. 실제 연결/실행은 별도로 수행하세요.";
                 if(Plc)
                 {
+                    int bitCount=selected.Count(row=>row.PlcItemJson is null),typedCount=selected.Length-bitCount;
+                    string typed=string.Join("\n",selected.Where(row=>row.PlcItemJson is not null).Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type}"));
                     string excluded=string.Join("\n",references.Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type} / {row.Support}"));
-                    _preview.Text+=$"\n실행 신호로 가져오기 {selected.Length}개 / 참고 전용 제외 {references.Length}개. 참고 항목은 원본 카탈로그에 유지되며 전체 복사할 수 있습니다.";
-                    if(excluded.Length>0)_preview.Text+="\n"+excluded+(references.Length>50?"\n(추가 참고 항목은 전체 카탈로그 복사)":string.Empty);
-                    _status.Text=$"미리보기 완료: 실행 신호 {selected.Length}개, 참고 전용 {references.Length}개는 실행에 추가하지 않습니다. 원본은 유지됩니다.";
+                    _preview.Text+=$"\n비트 신호 {bitCount}개 / PLC 데이터 {typedCount}개 / 참고 전용 {references.Length}개.";
+                    if(typed.Length>0)_preview.Text+="\n"+typed+(typedCount>50?"\n(추가 항목은 전체 카탈로그 참조)":"")+
+                        "\n워크플로우 편집기에서 PLC 데이터 단계를 추가하고 정확한 값을 지정하세요. 워드 비트 쓰기는 수신/서버 모드에서만 가능합니다.";
+                    if(excluded.Length>0)_preview.Text+="\n참고 전용 항목 (실행되지 않음):\n"+excluded+(references.Length>50?"\n(추가 참고 항목은 전체 카탈로그 참조)":"");
+                    _status.Text=$"미리보기 완료: 비트 신호 {bitCount}개, PLC 데이터 {typedCount}개, 참고 전용 {references.Length}개. 원본은 유지됩니다.";
                 }
                 else _status.Text="미리보기 검증 완료. 저장 위치를 선택하세요.";
                 _save.IsEnabled=true;

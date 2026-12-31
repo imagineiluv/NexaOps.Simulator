@@ -242,7 +242,7 @@ namespace NexaTestBench.ConsoleHost
                         return new { profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
                             replay = plan.Scenario.Replay, links = LinkSetup.For(plan.Profile, plan.Mode).Where(s => plan.Links.Contains(s.Link))
                                 .Select(s => new { s.Link.Id, protocol = s.Link.Kind, role = s.Role.ToString(), localOnly = McpWorkspace.IsLocalHost(s.Host), s.Port }),
-                            steps = plan.Visible.Select(i => new { index = i, kind = plan.KindOf(i).ToString(), plan.Scenario.Steps[i].Message, plan.Scenario.Steps[i].Signal,
+                            steps = plan.Visible.Select(i => new { index = i, kind = plan.KindOf(i).ToString(), plan.Scenario.Steps[i].Message, plan.Scenario.Steps[i].Signal, plan.Scenario.Steps[i].PlcItem,
                                 plan.Scenario.Steps[i].From, plan.Scenario.Steps[i].To, skip = plan.Scenario.Steps[i].Skip, limitSeconds = plan.LimitOf(i)?.Seconds }).ToArray() };
                     case "tb_workflow_export": return WorkflowExport(Plan(args), stop);
                     case "tb_create_draft":

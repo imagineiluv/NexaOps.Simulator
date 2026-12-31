@@ -93,6 +93,7 @@ namespace NexaTestBench.Core
                 if (twin is not null && string.CompareOrdinal(twin, name) < 0) problems.Say($"신호 {name}", $"{twin}과 PLC 주소가 같습니다({address}).");
             }
 
+            CheckPlcItems(profile, problems);
             foreach ((string name, MessageDefinition message) in profile.Messages) CheckMessage(name, message);
             foreach (Scenario scenario in profile.Scenarios)
             {
@@ -130,7 +131,7 @@ namespace NexaTestBench.Core
                 if ((link.Kind == "mqtt") != (link.Via is not null))
                     problems.Say(where, link.Via is not null ? "via는 mqtt에만 적습니다." : "mqtt에는 중계 서버의 이름을 via에 적으세요.");
                 if (link.Topic is not null && link.Kind != "mqtt") problems.Say(where, "topic은 mqtt에만 적습니다.");
-                if (link.Signals && profile.Signals.Count == 0) problems.Say(where, "신호를 주고받는 연결이면 신호 이름과 PLC 주소를 signals에 적으세요.");
+                if (link.Signals && profile.Signals.Count == 0 && (link.Kind != "mc3e" || profile.PlcItems.Count == 0)) problems.Say(where, "신호를 주고받는 연결이면 신호 이름과 PLC 주소를 signals에 적으세요.");
 
                 // 테스터가 모르는 이름을 그냥 넘기면 적은 제한 시간을 쓰는 것으로 잘못 알게 된다.
                 IReadOnlyList<string>? known = link.Kind is string used && LinkKinds.ContainsKey(used) ? LinkOptionNames.Of(used) : null;
@@ -286,15 +287,15 @@ namespace NexaTestBench.Core
                 foreach (string? id in new[] { step.At, step.From, step.To })
                     if (id is not null) CheckParticipant(id, where);
 
-                if (step.At is not null && (step.Message ?? step.Signal) is not null) Say("at과 msg, sig는 함께 적을 수 없습니다. 주고받는 단계면 from과 to를 적으세요.");
-                if (new[] { step.Message, step.Signal, step.Label }.Count(name => name is not null) != 1)
-                    Say("msg, sig, label 가운데 하나만 적으세요. 메시지에 덧붙일 말은 note에 적습니다.");
+                if (step.At is not null && (step.Message ?? step.Signal ?? step.PlcItem) is not null) Say("at과 msg, sig는 함께 적을 수 없습니다. 주고받는 단계면 from과 to를 적으세요.");
+                if (new[] { step.Message, step.Signal, step.PlcItem, step.Label }.Count(name => name is not null) != 1)
+                    Say(step.PlcItem is not null ? "Choose exactly one of msg, sig, plcItem or label." : "msg, sig, label 가운데 하나만 적으세요. 메시지에 덧붙일 말은 note에 적습니다.");
                 // 양쪽 화살표에 명령이나 신호를 적으면 누가 보내는지 알 수 없어 안전 확인에서 빠진다.
-                if (step.Both && (step.At ?? step.Message ?? step.Signal) is not null)
+                if (step.Both && (step.At ?? step.Message ?? step.Signal ?? step.PlcItem) is not null)
                     Say("both는 label만 적은 단계에 씁니다. 메시지와 신호는 보내는 단계와 받는 단계로 나누세요.");
                 if ((step.Signal is not null) != (step.On is not null))
                     Say(step.Signal is not null ? "신호를 켜면 on에 true를, 끄면 false를 적으세요." : "on은 sig와 함께 적으세요.");
-                if (step.Link is not null && (step.At ?? step.Signal) is not null)
+                if (step.Link is not null && (step.At ?? step.Signal ?? step.PlcItem) is not null)
                     Say("link는 메시지를 주고받는 단계에만 적습니다. 신호는 signals를 적은 연결로 갑니다.");
                 else if (step.Link is not null && !profile.Links.Any(link => link.Id == step.Link && link.Joins(step.From, step.To)))
                     Say($"link에 적은 연결이 두 참여자 사이에 없습니다({step.Link}).");
@@ -304,6 +305,29 @@ namespace NexaTestBench.Core
                     return;
                 }
 
+                if ((step.PlcItem is null) != (step.PlcValue is null))
+                    Say("plcItem and plcValue must be declared together.");
+                if (step.PlcItem is string plcName)
+                {
+                    if (!profile.PlcItems.TryGetValue(plcName, out PlcItemDefinition plcItem))
+                        Say($"plcItem is not declared in plcItems ({plcName}).");
+                    else if (plcItem.ValidationError is null && step.PlcValue is string plcValue)
+                    {
+                        try
+                        {
+                            if (plcItem.CanonicalValue(plcValue) != plcValue)
+                                Say("plcValue must use the exact canonical native value.");
+                        }
+                        catch (Exception error) when (error is ArgumentException || error is FormatException || error is OverflowException)
+                        {
+                            Say($"plcValue cannot be represented exactly ({plcName}): {error.Message}");
+                        }
+                    }
+                    if (step.Early || step.Reply || step.Off || step.Wait || step.Do is not null || step.Ask is not null ||
+                        step.See is not null || step.Check?.Values.Any(check => check != "auto" && check != "send") == true)
+                        Say("plcItem steps require an explicit exact-value send or automatic comparison, without manual, replay or boolean controls.");
+                    if (scenario.Replay) Say("Typed plcItem steps cannot be replayed from older boolean-only evidence.");
+                }
                 if (step.Signal is not null && !profile.Signals.ContainsKey(step.Signal)) Say($"신호가 signals에 없습니다({step.Signal}).");
                 else if (step.Signal is not null && scenario.Wave is not null && !scenario.Wave.Contains(step.Signal))
                     Say($"신호가 wave에 없어 신호 차트에 보이지 않습니다({step.Signal}).");
@@ -329,7 +353,7 @@ namespace NexaTestBench.Core
             // 테스터가 무엇을 보고 판정하는지 적는다. 말로만 적은 단계를 보지도 않고 OK로 세지 않기 위해서다.
             void CheckSight(Step step, Sight see, Action<string> say)
             {
-                if ((step.Message ?? step.Signal) is not null || step.Off || step.Wait) say("see는 label만 적은 단계에 씁니다. 메시지와 신호는 적은 내용으로 판정합니다.");
+                if ((step.Message ?? step.Signal ?? step.PlcItem) is not null || step.Off || step.Wait) say("see는 label만 적은 단계에 씁니다. 메시지와 신호는 적은 내용으로 판정합니다.");
                 if ((see.Open ?? see.Closed) is null && !see.Signals.Any() && see.RawCount is not { Length: > 0 })
                     say("see에 볼 것을 적으세요. open, closed, on, off, read, count 가운데 하나입니다.");
                 foreach (string? id in new[] { see.Open, see.Closed })
@@ -423,6 +447,52 @@ namespace NexaTestBench.Core
         }
 
         /// <summary>시험 방식마다 판정, 연결, 안전 확인이 빠지는 곳을 찾는다.</summary>
+        private static void CheckPlcItems(Profile profile, ProblemList problems)
+        {
+            if (profile.PlcItems.Count == 0) return;
+            if (!profile.Links.Any(link => link.Kind == "mc3e" && link.Signals))
+                problems.Say("plcItems", "Typed PLC items require a native mc3e signal link.");
+            if (profile.PlcItems.Count > 5000)
+            {
+                problems.Say("plcItems", "At most 5000 typed items are supported.");
+                return;
+            }
+            long totalWords = 0;
+            var occupied = new Dictionary<(byte Device, int Word), (ushort Mask, string Name)>();
+            foreach ((string name, PlcItemDefinition item) in profile.PlcItems)
+            {
+                string where = $"plcItems {name}";
+                if (string.IsNullOrWhiteSpace(name) || profile.Signals.ContainsKey(name))
+                    problems.Say(where, "Typed item names must be nonempty and distinct from signals.");
+                if (item.ValidationError is string error)
+                {
+                    problems.Say(where, $"Invalid address, representation, points or multiplier: {error}");
+                    continue;
+                }
+                totalWords += item.WordCount;
+                if (totalWords > 20000)
+                {
+                    problems.Say(where, "The total typed PLC word span exceeds 20000 points.");
+                    break;
+                }
+                for (int offset = 0; offset < item.WordCount; offset++)
+                {
+                    var key = (item.DeviceCode, item.Start + offset);
+                    ushort mask = item.Mask;
+                    if (occupied.TryGetValue(key, out var prior))
+                    {
+                        if ((prior.Mask & mask) != 0)
+                        {
+                            problems.Say(where, $"Word span overlaps {prior.Name}. Declare disjoint items or distinct word-bit offsets.");
+                            break;
+                        }
+                        occupied[key] = ((ushort)(prior.Mask | mask), prior.Name);
+                    }
+                    else occupied.Add(key, (mask, name));
+                }
+            }
+        }
+
         private static void CheckModes(Profile profile, ProblemList problems)
         {
             HashSet<Step> asked = new(ReferenceEqualityComparer.Instance), looked = new(ReferenceEqualityComparer.Instance), heard = new(ReferenceEqualityComparer.Instance);
@@ -438,7 +508,7 @@ namespace NexaTestBench.Core
 
                     // 시험 대상끼리 주고받아 판정하지 않는 신호에는 연결이 없어도 된다.
                     int live = signalLinks.Count(link => ScenarioPlan.InUse(link, mode));
-                    if (live != 1 && plan.Visible.Any(index => (scenario.Steps[index].Signal is not null || scenario.Steps[index].See?.Signals.Any() == true) && plan.KindOf(index) != StepKind.None))
+                    if (live != 1 && plan.Visible.Any(index => (scenario.Steps[index].Signal is not null || scenario.Steps[index].PlcItem is not null || scenario.Steps[index].See?.Signals.Any() == true) && plan.KindOf(index) != StepKind.None))
                     {
                         problems.Say(here, live > 0 ? "신호 연결이 둘 이상입니다. \"signals\": true를 연결 하나에만 적으세요."
                             : signalLinks.Length == 0 ? "신호를 씁니다. 신호를 주고받는 연결 하나에 \"signals\": true를 적으세요."
@@ -454,7 +524,7 @@ namespace NexaTestBench.Core
                         StepKind kind = plan.KindOf(index);
                         if (kind == StepKind.Manual) asked.Add(step);
                         if (kind is StepKind.Auto or StepKind.Send or StepKind.Self) looked.Add(step);
-                        if (kind == StepKind.Auto && (step.Message ?? step.Signal) is not null) heard.Add(step);
+                        if (kind == StepKind.Auto && (step.Message ?? step.Signal ?? step.PlcItem) is not null) heard.Add(step);
                         CheckStep(plan, index, carried, problems);
                         if (step.Skip && plan.SkipProblem(index) is string skipProblem)
                             problems.Say(ProfileShape.StepName(scenario.Id, index), skipProblem);
@@ -533,7 +603,7 @@ namespace NexaTestBench.Core
             // 명령을 보내는 단계는 사람을 기다리지 않는다. 신호는 do를 적으면 사람이 마쳤다고 답한 뒤에 바꾼다.
             if (sends && (written is not (null or "send") || step.Wait || step.Off))
                 Say("테스터가 명령이나 신호를 보내는 단계는 check, wait, off로 바꿀 수 없습니다. 확인할 것은 다음 단계에 적으세요.");
-            if (kind == StepKind.Send && step.Signal is null && step.Do?.For(mode) is not null)
+            if (kind == StepKind.Send && step.Signal is null && step.PlcItem is null && step.Do?.For(mode) is not null)
                 Say("테스터가 바로 보내는 단계라 do를 적을 수 없습니다. 먼저 할 일은 시나리오의 prep에 적으세요.");
             if ((written == "send" && !(facing && !mode.Target.Contains(step.From))) || written == "wait" || (written == "self" && step.At is null))
                 Say($"check에 {Korean.Josa(written, "을", "를")} 적을 수 없는 단계입니다. 판정하지 않으려면 none을 적으세요.");
@@ -543,10 +613,17 @@ namespace NexaTestBench.Core
                 Say($"실제 설비의 안전 신호는 테스터가 바꿀 수 없습니다({safety}).");
 
             // 연결이 없으면 어디로 보내는지 확인하지 못하고, 받지 않은 것을 OK로 셀 수 있다.
+            if (step.PlcItem is string itemName)
+            {
+                if (!facing || links.Count != 1 || kind is not (StepKind.Auto or StepKind.Send))
+                    Say("plcItem requires one active mc3e signal link between from and to and an exact automatic comparison or send.");
+                else if (kind == StepKind.Send && profile.PlcItems[itemName].IsWordBit && mode.Target.Contains(links[0].Server))
+                    Say("Remote MC3E word-bit writes cannot be guaranteed atomic; write this field only in listener/server mode.");
+            }
             if (step.Signal is not null && kind != StepKind.None &&
                 !links.Any(link => link.Client == step.From || link.Client == step.To || link.Server == step.From || link.Server == step.To))
                 Say($"신호를 주고받는 쪽이 신호 연결과 다릅니다({step.Signal}). from과 to를 확인하세요.");
-            if (step.Signal is null && facing && (step.Message is not null ? links.Count != 1 : kind is StepKind.Auto or StepKind.Send && links.Count == 0))
+            if (step.Signal is null && step.PlcItem is null && facing && (step.Message is not null ? links.Count != 1 : kind is StepKind.Auto or StepKind.Send && links.Count == 0))
                 Say($"{profile.NameOf(step.From!)} → {profile.NameOf(step.To!)} 구간에 쓸 연결이 " +
                     (links.Count > 0 ? "둘 이상입니다. 쓸 연결의 id를 link에 적으세요." : "없습니다. links에 적으세요."));
             else if (step.Message is not null && facing)
@@ -560,9 +637,9 @@ namespace NexaTestBench.Core
                     Say($"MQTT로 보내는 메시지입니다. 메시지 {step.Message}의 topic에 토픽을 적으세요.");
             }
 
-            if (judged && step.At is null && step.Signal is null && !facing)
+            if (judged && step.At is null && step.Signal is null && step.PlcItem is null && !facing)
                 Say("테스터가 직접 볼 수 없는 구간이라 판정할 수 없습니다. check에 none을 적거나, 확인할 쪽의 at 단계로 나누세요.");
-            if (kind == StepKind.Auto && (step.Message ?? step.Signal) is null && !step.Off && step.See is null)
+            if (kind == StepKind.Auto && (step.Message ?? step.Signal ?? step.PlcItem) is null && !step.Off && step.See is null)
                 Say("자동으로 판정할 것을 see에 적으세요. 테스터가 볼 수 없으면 check에 manual을 적으세요.");
             if (step.See is Sight see && kind is StepKind.Auto or StepKind.Send or StepKind.Self)
             {
@@ -577,6 +654,7 @@ namespace NexaTestBench.Core
             if (judged && step.Expect is null && step.Ask is null) Say("판정할 기준을 expect에 적으세요.");
             if (step.Wait && !plan.Visible.Contains(index + 1)) Say("기다림을 끝낼 다음 단계가 이 시험 방식에 없습니다.");
 
+            if (step.PlcItem is not null && kind == StepKind.Auto && plan.LimitOf(index) is null) Say("A typed PLC receive step requires a deadline.");
             if (plan.LimitOf(index) is not StepLimit limit) return;
             int start = step.Since is double since ? (int)since : step.Wait ? index : index - 1;
             // 사람이 답한 때까지 잰 시간으로는 시험 대상이 늦었는지 알 수 없다.

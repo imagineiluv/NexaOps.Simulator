@@ -230,6 +230,10 @@ namespace NexaTestBench.Runs
             {
                 return await SendMessageAsync(index, step);
             }
+            else if (step.PlcItem is not null)
+            {
+                return await WriteFieldAsync(step);
+            }
             else if (step.Signal is not null)
             {
                 await ReachAsync(SignalLink!);

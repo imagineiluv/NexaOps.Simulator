@@ -169,6 +169,21 @@
         "resolved": "4.6.2",
         "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
       },
+      "nexaemulator.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "[10.0.16, )",
+          "NexaOps.Common": "[1.0.0, )",
+          "System.Collections.Immutable": "[10.0.14, )",
+          "System.Diagnostics.DiagnosticSource": "[10.0.14, )",
+          "System.Runtime.CompilerServices.Unsafe": "[6.1.2, )",
+          "System.Text.Json": "[10.0.16, )",
+          "System.Threading.Channels": "[10.0.14, )",
+          "System.Threading.Tasks.Dataflow": "[10.0.14, )",
+          "System.Threading.Tasks.Extensions": "[4.6.3, )",
+          "YamlDotNet": "[18.1.2, )"
+        }
+      },
       "nexaops.common": {
         "type": "Project",
         "dependencies": {
@@ -199,6 +214,7 @@
           "Microsoft.Bcl.AsyncInterfaces": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Microsoft.Extensions.Options": "[8.0.2, )",
+          "NexaEmulator.Core": "[1.0.0, )",
           "NexaOps.Common": "[1.0.0, )",
           "NexaSimulator.Core": "[1.0.0, )",
           "System.Collections.Immutable": "[10.0.14, )",

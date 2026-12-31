@@ -57,8 +57,9 @@ namespace NexaTestBench.Desktop
             {
                 var message=ProfileDraft.TextOf(step,"msg");
                 var signal=ProfileDraft.TextOf(step,"sig");
-                string title=ProfileDraft.TextOf(step,"label")??message??signal??"확인";
-                string protocol=signal is not null||ProfileDraft.FlagOf(step,"off")||step["see"] is JsonObject sight&&new[]{"on","off","read"}.Any(sight.ContainsKey)
+                var plcItem=ProfileDraft.TextOf(step,"plcItem");
+                string title=ProfileDraft.TextOf(step,"label")??message??signal??plcItem??"확인";
+                string protocol=plcItem is not null||signal is not null||ProfileDraft.FlagOf(step,"off")||step["see"] is JsonObject sight&&new[]{"on","off","read"}.Any(sight.ContainsKey)
                     ?"PLC":message is not null?ProfileDraft.TextOf(Draft.Root["messages"]?[message],"kind")?.ToUpperInvariant()??"MESSAGE":"LOCAL";
                 string direction=ProfileDraft.TextOf(step,"at")??$"{ProfileDraft.TextOf(step,"from")??"?"} → {ProfileDraft.TextOf(step,"to")??"?"}";
                 bool? included=plan is null?null:plan.Visible.Contains(index);
@@ -100,13 +101,20 @@ namespace NexaTestBench.Desktop
         public int Add(int scenario,int after,string template)
         {
             var step=Draft.NewStep(scenario,after);
-            if(template is "Message" or "PLC")
+            if(template is "Message" or "PLC" or "PLCData")
             {
                 string? target=ProfileDraft.TextOf(step,"at");
                 string? other=Draft.ItemsOf(DraftList.Participants).Select(item=>item.Id).FirstOrDefault(id=>id!=target);
                 step.Remove("at");step.Remove("ask");step.Remove("label");
                 step["from"]=other??"";step["to"]=target??"";
                 if(template=="PLC"){step["sig"]=Draft.ItemsOf(DraftList.Signals).FirstOrDefault().Id??"";step["on"]=false;}
+                else if(template=="PLCData")
+                {
+                    step["plcItem"]=(Draft.Root["plcItems"] as JsonObject)?.FirstOrDefault().Key??"";
+                    step["limit"]="5초";
+                    // A value is never inferred from a native address or initial device memory.
+                    // The operator must explicitly choose a value before saving the profile.
+                }
                 else step["msg"]=Draft.ItemsOf(DraftList.Messages).FirstOrDefault().Id??"";
             }
             else if(template=="Wait"){step.Remove("ask");step["wait"]=true;step["label"]="대기";}

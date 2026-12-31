@@ -119,18 +119,21 @@ namespace NexaTestBench.Desktop.Tests
 
 
         [Fact]
-        public void Map_catalog_reuses_native_offsets_and_preserves_unsupported_word_rows()
+        public void Map_catalog_reuses_native_offsets_and_imports_typed_word_rows()
         {
             const string map=@"<PLCDriver><BlockMap><Block Name=""Status"" DeviceCode=""M"" HeadDevice=""900"" Points=""10""><Item Name=""Ready"" Offset=""2"" Points=""1"" Representation=""BIT""/></Block><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""100"" Points=""4""><Item Name=""LOT_ID"" Offset=""0"" Points=""2"" Representation=""A""/></Block></BlockMap></PLCDriver>";
             var catalog=NativeSettingsCatalog.Plc(map,null,null);
-            var bit=Assert.Single(catalog.Rows.Where(r=>r.CanImport));
+            var bit=Assert.Single(catalog.Rows.Where(r=>r.CanImport&&r.Name=="Status.Ready"));
             Assert.Equal("Status.Ready",bit.Name);Assert.Equal("M902",bit.Address);
-            Assert.Contains(catalog.Rows,r=>r.Name=="Data.LOT_ID"&&!r.CanImport&&r.Address=="D100");
+            var lot=Assert.Single(catalog.Rows.Where(r=>r.Name=="Data.LOT_ID"&&r.CanImport&&r.Address=="D100"));
             var profile=ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.json"))).Profile!;
-            var draft=NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,new[]{bit}));
+            var draft=NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,new[]{bit,lot}));
             var saved=ProfileFile.Read(draft.Written).Profile!;
             Assert.NotEqual(profile.Id,saved.Id);
             Assert.Equal("M902",saved.Signals["Status.Ready"]);
+            Assert.Equal("D100",saved.PlcItems["Data.LOT_ID"].Address);
+            Assert.Equal(2,saved.PlcItems["Data.LOT_ID"].Points);
+            Assert.DoesNotContain("Data.LOT_ID",saved.Signals.Keys);
             Assert.Equal(profile.Scenarios.Count,saved.Scenarios.Count);
             Assert.False(profile.Signals.ContainsKey("Status.Ready"));
             Assert.Throws<InvalidDataException>(()=>NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,new[]{bit with{Address="M100"}})));
@@ -310,7 +313,7 @@ namespace NexaTestBench.Desktop.Tests
             }
         });
         [Fact]
-        public void Native_EQ01_MAP_mixed_selection_previews_valid_bit_signals_and_preserves_reference()=>PreviewTests.OnSta(()=>
+        public void Native_EQ01_MAP_mixed_selection_imports_bit_and_typed_items_and_preserves_reference()=>PreviewTests.OnSta(()=>
         {
             using var place=new Place();var model=place.Model;
             model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
@@ -325,8 +328,8 @@ namespace NexaTestBench.Desktop.Tests
             var dialog=new NativeSettingsImportWindow(model,source,model.Mode!,plc,secs);
             var rows=dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().ToArray();
             Assert.Equal(native.Blocks.Sum(b=>b.Items.Count),rows.Length);
-            Assert.Contains(rows,r=>r.Address=="W1000.0"&&!r.CanImport);
-            Assert.Contains(rows,r=>r.Address=="D2001"&&!r.CanImport);
+            Assert.Contains(rows,r=>r.Address=="W1000.0"&&r.CanImport);
+            Assert.Contains(rows,r=>r.Address=="D2001"&&r.CanImport);
             Assert.Contains(rows,r=>r.Address=="B1A0"&&r.CanImport);
             foreach(var row in rows)dialog.CatalogGrid.SelectedItems.Add(row);
             Click(dialog.PreviewButton);
@@ -338,9 +341,13 @@ namespace NexaTestBench.Desktop.Tests
             Assert.True(dialog.SaveTo(output),dialog.ImportStatus);
             Assert.True(model.Open(output),model.Notice);
             var profile=model.Profile!.Profile;
-            Assert.Equal(source.Profile.Signals.Count+rows.Count(r=>r.CanImport),profile.Signals.Count);
-            foreach(var row in rows.Where(r=>r.CanImport))Assert.Equal(row.Address,profile.Signals[row.Name]);
-            foreach(var row in rows.Where(r=>!r.CanImport))Assert.DoesNotContain(row.Name,profile.Signals.Keys);
+            Assert.Equal(source.Profile.Signals.Count+rows.Count(r=>r.CanImport&&r.PlcItemJson is null),profile.Signals.Count);
+            foreach(var row in rows.Where(r=>r.CanImport&&r.PlcItemJson is null))Assert.Equal(row.Address,profile.Signals[row.Name]);
+            foreach(var row in rows.Where(r=>r.CanImport&&r.PlcItemJson is not null))Assert.Equal(row.Address,profile.PlcItems[row.Name].Address);
+            Assert.Equal("D2001",profile.PlcItems["LOT_START_REQ.LOT_ID"].Address);
+            Assert.Equal(10,profile.PlcItems["LOT_START_REQ.LOT_ID"].Points);
+            Assert.Equal("W1000.0",profile.PlcItems["EQ_STATUS.ALIVE"].Address);
+            Assert.DoesNotContain("EQ_STATUS.ALIVE",profile.Signals.Keys);
             Assert.Equal(file,model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc")).Ensure().Path);
             Assert.Equal(Path.Combine(Path.GetDirectoryName(source.Path)!,"client-plc-tc-demo.smd"),model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="tc")).Ensure().Path);
             Assert.Equal(original,File.ReadAllBytes(file));Assert.Equal(0,place.Runner.Calls);
@@ -348,7 +355,7 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
-        public void Native_MAIN_MAP_word_only_is_readable_and_copyable_without_executable_signal_import()=>PreviewTests.OnSta(()=>
+        public void Native_MAIN_MAP_word_only_is_readable_copyable_and_importable_without_bit_conversion()=>PreviewTests.OnSta(()=>
         {
             using var place=new Place(false);var model=place.Model;
             model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
@@ -363,24 +370,68 @@ namespace NexaTestBench.Desktop.Tests
             Assert.True(dialog.ReadDefinitionFile(file),dialog.ImportStatus);
             var rows=dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().ToArray();
             Assert.Equal(NexaEmulator.Tags.PlcMapReader.Load(file).Blocks.Sum(b=>b.Items.Count),rows.Length);
-            Assert.All(rows,row=>Assert.False(row.CanImport));
+            Assert.All(rows,row=>Assert.True(row.CanImport));
             var lot=Assert.Single(rows.Where(r=>r.Address=="D1023"));
-            Assert.Contains("A",lot.Type);Assert.Contains("10",lot.Detail);Assert.Contains("문자열",lot.Support);
+            Assert.Contains("A",lot.Type);Assert.Contains("10",lot.Detail);Assert.NotNull(lot.PlcItemJson);
             Assert.Contains(rows,r=>r.Address=="D1000"&&r.Type=="I");
             foreach(var row in rows)dialog.CatalogGrid.SelectedItems.Add(row);
             Click(dialog.CopyCatalogButton);
             Assert.Contains("D1023",Assert.Single(copied));Assert.Contains("D1000",copied[0]);
-            Click(dialog.PreviewButton);Assert.False(dialog.SaveButton.IsEnabled);Assert.Contains("참고 전용",dialog.ImportStatus);
-            Assert.Null(dialog.PreviewDraft);Assert.Same(source,model.Profile);
+            Click(dialog.PreviewButton);Assert.True(dialog.SaveButton.IsEnabled,dialog.ImportStatus);
+            var imported=ProfileFile.Read(dialog.PreviewDraft!.Written).Profile!;
+            Assert.Equal("D1023",imported.PlcItems[lot.Name].Address);
+            Assert.Equal(10,imported.PlcItems[lot.Name].Points);
+            Assert.Equal(source.Profile.Signals.Count,imported.Signals.Count);
+            Assert.Equal(source.Profile.Scenarios.Count,imported.Scenarios.Count);
+            Assert.Same(source,model.Profile);
+            string output=Path.Combine(place.Folder,"main-map-imported.json");
+            Assert.True(dialog.SaveTo(output),dialog.ImportStatus);
             var workspace=model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc"));
             workspace.Select(file);Assert.Equal(file,workspace.Ensure().Path);Assert.Equal(rows.Length,workspace.Ensure().Catalog.Rows.Count);
             Assert.Same(source,model.Profile); // reference selection alone never rewrites or executes the profile
             string invalid=Path.Combine(place.Folder,"invalid-map.xml");File.WriteAllText(invalid,"not XML");
             Assert.False(dialog.ReadDefinitionFile(invalid));Click(dialog.PreviewButton);
             Assert.False(dialog.SaveButton.IsEnabled);Assert.DoesNotContain("원본은 열렸습니다",dialog.ImportStatus);
+            Assert.True(model.Open(output),model.Notice);
+            Assert.Equal("D1023",model.Profile!.Profile.PlcItems[lot.Name].Address);
+            Assert.Equal(file,model.NativeDefinitions(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc")).Ensure().Path);
             Assert.Equal(original,File.ReadAllBytes(file));Assert.Equal(0,place.Runner.Calls);
             dialog.Close();
         });
+        [Fact]
+        public void Native_catalog_keeps_ambiguous_multibit_and_invalid_width_as_reference_only()
+        {
+            const string map=@"<PLCDriver><BlockMap>
+                <Block Name=""Status"" DeviceCode=""W"" HeadDevice=""1000"" Points=""4"">
+                <Item Name=""Single"" Offset=""0:0"" Points=""1:1"" Representation=""BIT""/>
+                <Item Name=""Multiple"" Offset=""1:0"" Points=""2:2"" Representation=""BIT""/>
+                <Item Name=""InvalidWidth"" Offset=""2"" Points=""1"" Representation=""EXP""/>
+                </Block></BlockMap></PLCDriver>";
+            var rows=NativeSettingsCatalog.Plc(map,null,null).Rows;
+            Assert.Contains(rows,row=>row.Name=="Status.Single"&&row.CanImport&&row.PlcItemJson is not null);
+            Assert.Contains(rows,row=>row.Name=="Status.Multiple"&&!row.CanImport);
+            Assert.Contains(rows,row=>row.Name=="Status.InvalidWidth"&&!row.CanImport);
+        }
+
+        [Fact]
+        public void Native_MAIN_MAP_import_supports_a_profile_with_no_legacy_bit_signals()
+        {
+            const string profileJson=@"{""schema"":""nexa-scenario/0.1"",""id"":""typed-only"",""name"":""Typed only"",
+                ""participants"":[{""id"":""hcm"",""name"":""HCM""},{""id"":""plc"",""name"":""PLC""}],
+                ""modes"":[{""id"":""listen"",""name"":""HCM"",""target"":[""hcm""],""hide"":[],""caution"":false}],
+                ""links"":[{""id"":""plc"",""name"":""PLC"",""client"":""hcm"",""server"":""plc"",""kind"":""mc3e"",""address"":""127.0.0.1:57930"",""signals"":true}],
+                ""plcItems"":{""Original"":{""address"":""D999"",""representation"":""I"",""points"":1}},
+                ""scenarios"":[{""id"":""test"",""name"":""Test"",""steps"":[{""t"":0,""from"":""hcm"",""to"":""plc"",""plcItem"":""Original"",""plcValue"":""1"",""limit"":""5초"",""text"":""Set original"",""expect"":""Original matches""}]}]}";
+            var parsedProfile=ProfileFile.Read(profileJson); Assert.True(parsedProfile.Profile is not null,string.Join("\n",parsedProfile.Problems)); var profile=parsedProfile.Profile!;
+            var catalog=NativeSettingsCatalog.Plc(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","MAIN_MAP.xml")),null,null);
+            Assert.All(catalog.Rows,row=>Assert.NotNull(row.PlcItemJson));
+            var draft=NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,catalog.Rows));
+            var imported=Assert.IsType<Profile>(ProfileFile.Read(draft.Written).Profile);
+            Assert.Empty(imported.Signals);
+            Assert.Equal(catalog.Rows.Count+1,imported.PlcItems.Count);
+            Assert.Single(imported.Scenarios.Single().Steps); // no inferred writes or directions
+        }
+
         private sealed class Runner:ISimulatorProcessRunner
         {
             public int Calls {get;private set;}

@@ -14,7 +14,8 @@ namespace NexaTestBench.ConsoleHost.Tests
     public sealed class ReferenceTests
     {
         [Theory]
-        [InlineData("NexaTestBench.Core", "NexaSimulator.Core")]
+        // Typed PLC profiles validate through the existing Emulator Core codec, never a second implementation.
+        [InlineData("NexaTestBench.Core", "NexaSimulator.Core", "NexaEmulator.Core")]
         [InlineData("NexaTestBench.Links", "NexaTestBench.Core", "NexaSimulator.Core")]
         [InlineData("NexaTestBench.Runs", "NexaTestBench.Core", "NexaTestBench.Links")]
         [InlineData("NexaTestBench.Traces", "NexaTestBench.Core", "NexaOps.Logs.Core", "NexaOps.Logs.Analysis")]

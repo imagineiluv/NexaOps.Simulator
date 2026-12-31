@@ -326,6 +326,7 @@ namespace NexaTestBench.Runs
                     StepKind.Auto when step.Off => await CheckOffAsync(index, step),
                     StepKind.Auto when step.See is Sight see => await SeeAsync(index, step, see),
                     StepKind.Auto when step.Message is not null => await HearMessageAsync(index, step),
+                    StepKind.Auto when step.PlcItem is not null => await HearFieldAsync(index, step),
                     StepKind.Auto => await HearSignalAsync(index, step),
                     StepKind.Manual => await AskAsync(index, step),
                     StepKind.Wait => await PassTimeAsync(index),
@@ -420,6 +421,9 @@ namespace NexaTestBench.Runs
                 case LevelsCame came:
                     // 처음 읽은 값은 바뀐 것으로 세지 않는다.
                     foreach (string signal in came.Now.Keys) _changes[signal] = came.Stamp;
+                    break;
+                case PlcFieldCame field:
+                    HearField(field);
                     break;
                 case SignalsWereRead read:
                     foreach (string signal in read.Signals) _reads.TryAdd(signal, read.Stamp);

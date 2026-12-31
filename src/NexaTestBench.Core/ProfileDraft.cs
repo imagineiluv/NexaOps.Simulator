@@ -109,9 +109,10 @@ namespace NexaTestBench.Core
         /// <summary>화면이 다룰 수 있게 목록은 목록이고 그 안의 것은 이름과 값인지 본다.</summary>
         private static bool Fits(JsonObject root) =>
             new[] { "participants", "modes", "links", "scenarios" }.All(name => IsObjects(root[name])) &&
-            root["signals"] is null or JsonObject && root["messages"] is null or JsonObject &&
+            root["signals"] is null or JsonObject && root["messages"] is null or JsonObject && root["plcItems"] is null or JsonObject &&
             (root["signals"] as JsonObject ?? new JsonObject()).All(item => item.Value?.GetValueKind() == JsonValueKind.String) &&
             (root["messages"] as JsonObject ?? new JsonObject()).All(item => item.Value is JsonObject) &&
+            (root["plcItems"] as JsonObject ?? new JsonObject()).All(item => item.Value is JsonObject) &&
             (root["scenarios"] as JsonArray ?? new JsonArray()).All(item => IsObjects(item!["steps"]));
 
         private static bool IsObjects(JsonNode? node) => node is null || (node is JsonArray list && list.All(item => item is JsonObject));

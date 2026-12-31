@@ -22,7 +22,7 @@ namespace NexaTestBench.Desktop
         private const string UsualCaution="설비가 실제로 움직일 수 있습니다.",NotListed=" (목록에 없음)";
         private static readonly JsonSerializerOptions Indented=new(){WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping};
         /// <summary>짧은 값. 두 칸을 한 줄에 놓는다.</summary>
-        private static readonly HashSet<string> Short=new HashSet<string> {"t","from","to","at","link","msg","sig","on","both","reply","wait","off","early","skip","check","limit","since","tone","label","src",
+        private static readonly HashSet<string> Short=new HashSet<string> {"t","from","to","at","link","msg","sig","on","plcItem","plcValue","both","reply","wait","off","early","skip","check","limit","since","tone","label","src",
             "id","name","version","equipment","sub","client","server","kind","kindName","via","ready","group","fresh","replay","logSince","logUntil","title","flowSourceStepCount","flowSourceRevision"};
         private readonly Dictionary<string,FormFieldWidget> _shown=new();
         private Grid? _pair;
@@ -88,6 +88,7 @@ namespace NexaTestBench.Desktop
                     value?.ToJsonString(),next=>set(next is null?null:int.TryParse(next,NumberStyles.None,CultureInfo.InvariantCulture,out int index)?index:JsonNode.Parse(next)));
                 return;
             }
+            if(Steps&&field.Name=="plcValue"){Json(key,value,field.Required,set);return;}
             if(field.Form==ProfileForm.Flag&&value?.GetValueKind() is null or JsonValueKind.True or JsonValueKind.False){Flag(key,field,value,set);return;}
             if((field.Form==ProfileForm.Text||field.Name=="kind")&&(value is null||text is not null))
             {
@@ -120,6 +121,7 @@ namespace NexaTestBench.Desktop
             "from" or "to" or "at" or "client" or "server"=>Named(DraftList.Participants).ToArray(),
             "link"=>Named(DraftList.Links).ToArray(),
             "sig"=>Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id)).ToArray(),
+            "plcItem"=>(Draft.Root["plcItems"] as JsonObject)?.Select(pair=>new Pick(pair.Key,pair.Key+" / "+(string?)pair.Value?["address"])).ToArray()??Array.Empty<Pick>(),
             "msg"=>Draft.ItemsOf(DraftList.Messages).Select(message=>new Pick(message.Id,$"{ProfileDraft.TextOf(message.Node,"title")} ({message.Id})")).ToArray(),
             "kind"=>new Pick[]{new("frame","TCP 전문"),new("secs","SECS"),new("json","JSON")},
             "check"=>new Pick[]{new("auto","테스터가 판정"),new("manual","사람이 확인"),new("self","테스터가 대신 처리"),new("send","송신"),new("wait","대기"),new("none","판정하지 않음")},
@@ -311,7 +313,7 @@ namespace NexaTestBench.Desktop
         }
 
         private static string NameOf(JsonObject step,int index)=>
-            $"{index+1}. {ProfileDraft.TextOf(step,"label")??ProfileDraft.TextOf(step,"msg")??ProfileDraft.TextOf(step,"sig")??"단계"}";
+            $"{index+1}. {ProfileDraft.TextOf(step,"label")??ProfileDraft.TextOf(step,"msg")??ProfileDraft.TextOf(step,"sig")??ProfileDraft.TextOf(step,"plcItem")??"단계"}";
 
         /// <summary>고칠 곳을 아래에 모아 보이고, 지금 보이는 칸의 것은 그 칸 아래에도 적는다.</summary>
         private void Validate()

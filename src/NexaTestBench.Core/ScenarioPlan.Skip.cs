@@ -22,7 +22,7 @@ namespace NexaTestBench.Core
                 return "SKIP은 replay나 fresh를 적은 시나리오, caution이 false가 아닌 시험 방식, safetyOn에 신호를 적은 프로필에는 쓸 수 없습니다.";
             if (step.At is null || step.Check?.For(Mode) != "none" || step.Check.Values.Any(value => value != "none") ||
                 step.From is not null || step.To is not null || step.Both || step.Reply || step.Link is not null ||
-                step.Message is not null || step.Signal is not null || step.On is not null || step.Off || step.Wait ||
+                step.Message is not null || step.Signal is not null || step.PlcItem is not null || step.PlcValue is not null || step.On is not null || step.Off || step.Wait ||
                 step.Do is not null || step.Ask is not null || step.Expect is not null || step.See is not null ||
                 step.Frame is not null || step.Items is not null || step.Json is not null || step.Early ||
                 step.Limit is not null || step.Since is not null || step.Tone is "fail" or "warn")

@@ -28,7 +28,7 @@ namespace NexaTestBench.Desktop
             return plan.Visible.Select(index=>
             {
                 var step=plan.Scenario.Steps[index];var record=run.Of(index);
-                string protocol=step.Signal is not null||step.Off||step.See?.Signals.Any()==true?"PLC":
+                string protocol=step.PlcItem is not null||step.Signal is not null||step.Off||step.See?.Signals.Any()==true?"PLC":
                     step.Message is string message&&plan.Profile.Messages.TryGetValue(message,out var definition)?definition.Kind.ToUpperInvariant():"LOCAL";
                 return new EvidenceStep(index,protocol,StepText.NameOf(step,plan.Profile),step.At??$"{step.From} → {step.To}",step.Time,record?.Time,record?.Used,
                     record is null?"기록 없음":record is { Result:StepResult.Unchecked,Mark:"SKIP" }?"SKIP · 확인 못 함":ResultTable.ResultTextOf(record.Result,plan.KindOf(index)),record?.Why??record?.Note??record?.Mark??"",

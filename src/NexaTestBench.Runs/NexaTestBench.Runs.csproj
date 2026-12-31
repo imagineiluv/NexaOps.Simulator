@@ -82,6 +82,7 @@
     <Compile Include="RunValues.cs" />
     <Compile Include="ScenarioRun.cs" />
     <Compile Include="ScenarioRun.Steps.cs" />
+    <Compile Include="ScenarioRun.TypedPlc.cs" />
     <Compile Include="ScenarioWorkflowCompiler.cs" />
     <Compile Include="ScenarioWorkflowNode.cs" />
     <Compile Include="SessionComparison.cs" />

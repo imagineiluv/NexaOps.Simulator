@@ -13,7 +13,7 @@ namespace NexaTestBench.Core
     {
         /// <summary>메시지가 아닌 부분의 이름: 하는 일, 신호의 변화, 메시지의 뜻.</summary>
         public static string NameOf(Step step, Profile profile) =>
-            step.Label ?? (step.Signal is not null
+            step.Label ?? (step.PlcItem is not null ? $"{step.PlcItem} = {step.PlcValue}" : step.Signal is not null
                 ? $"{step.Signal} {(step.On == true ? "ON" : "OFF")}"
                 : $"{step.Message} {TitleOf(step, profile)}");
 
@@ -25,7 +25,7 @@ namespace NexaTestBench.Core
         {
             StepKind.Auto => "테스터가 자동으로 판정",
             StepKind.Manual => "사람이 확인해 판정",
-            StepKind.Send when step.Signal is not null => "테스터가 신호를 바꿈 · 판정하지 않음",
+            StepKind.Send when step.Signal is not null || step.PlcItem is not null => "테스터가 신호를 바꿈 · 판정하지 않음",
             StepKind.Send when step.Message is not null => "테스터가 보냄 · 판정하지 않음",
             StepKind.Send or StepKind.Self => "테스터가 처리 · 판정하지 않음",
             StepKind.Wait => "기다림 · 판정하지 않음",
