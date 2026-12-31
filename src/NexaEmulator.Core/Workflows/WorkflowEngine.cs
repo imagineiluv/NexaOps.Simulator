@@ -183,6 +183,8 @@ namespace NexaEmulator.Workflows
         private int _runCount;
         private TaskCompletionSource<bool>? _idle;
 
+        internal WorkflowDebugSession? DebugSession { get; set; }
+
         public WorkflowEngine(PlcDevice device, string folder)
         {
             Device = device ?? throw new ArgumentNullException(nameof(device));
@@ -463,8 +465,8 @@ namespace NexaEmulator.Workflows
                     foreach (var pair in slot.Target.Variables) variables[pair.Key] = pair.Value;
                 using var writes = new ClientWriteJournal(Device);
                 if (WaitsForWrites()) writes.Start(); // 앞 노드가 도는 동안 온 쓰기도 놓치지 않게 처음부터 받는다
-                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token);
+                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes) { DebugSession=DebugSession };
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token, DebugSession?.Token ?? CancellationToken.None);
                 var token = linked.Token;
                 try
                 {
@@ -582,7 +584,7 @@ namespace NexaEmulator.Workflows
             if (caller.Depth + 1 > MaxCallDepth)
                 throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘음(" + caller.WorkflowName + " → " + entry.Name + "). 서로 호출하는지 확인 필요.");
 
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes);
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes) { DebugSession=caller.DebugSession, Parent=caller };
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
             try
             {

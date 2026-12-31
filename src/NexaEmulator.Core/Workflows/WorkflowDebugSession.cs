@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using NexaEmulator.Runtime;
+
+namespace NexaEmulator.Workflows
+{
+    // An isolated manual engine. No listeners, startup workflows, timers or file watchers.
+    internal sealed class WorkflowDebugSession : IAsyncDisposable
+    {
+        private readonly object gate = new object();
+        private readonly CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        private readonly WorkflowEngine engine;
+        private readonly PlcDevice device;
+        private readonly string folder;
+        private readonly string session = Guid.NewGuid().ToString("N");
+        private Task<RunSummary?>? task;
+        private TaskCompletionSource<bool>? resume;
+        private string[] watches = Array.Empty<string>();
+        private string action = "into";
+        private int depth, pauseId;
+        private JsonObject? location;
+        private HashSet<string> points = new HashSet<string>(StringComparer.Ordinal);
+        public CancellationToken Token => stop.Token;
+
+        public WorkflowDebugSession(PlcDevice device,string folder)
+        {
+            this.device = device;
+            this.folder = folder;
+            engine = new WorkflowEngine(device,folder) { DebugSession=this, MaxRunSteps=10000 };
+        }
+
+        public void Start(string workflow,JsonObject args)
+        {
+            string? name=(string?)args["filename"];
+            if (name!=null && (!string.Equals(Path.GetFileName(name),name,StringComparison.Ordinal) ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || !name.EndsWith(".workflow",StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Select a workflow file name.");
+            using var file=name==null ? null : File.Open(Path.Combine(folder,name),FileMode.Open,FileAccess.Read,FileShare.Read);
+            if (file!=null || args["revision"]!=null)
+            {
+                using var sha=System.Security.Cryptography.SHA256.Create();
+                if (file==null || !string.Equals(BitConverter.ToString(sha.ComputeHash(file)).Replace("-",""),
+                    (string?)args["revision"],StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Workflow revision mismatch. Reopen before debugging.");
+            }
+            engine.Reload();
+            var entry = engine.Workflows.SingleOrDefault(e=>e.Id==workflow);
+            if (entry?.Compiled==null) throw new ArgumentException("Unknown or invalid workflow.");
+            if (name!=null && !string.Equals(Path.GetFileName(entry.FilePath),name,StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Unexpected workflow source.");
+            watches=((string?)args["watches"] ?? "").Split(new[]{(char)10,(char)13,','},StringSplitOptions.RemoveEmptyEntries)
+                .Select(w=>w.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (watches.Length>16 || watches.Any(w=>w.Length>128 || w.Split('.').Length!=2))
+                throw new ArgumentException("Watch up to 16 Block.Item signals.");
+            ReadWatches();
+            SetPoints(args);
+            if ((bool?)args["stopOnEntry"]==false) action="continue";
+            task=Task.Run(()=>engine.RunAsync(entry,"MCP debug"));
+        }
+
+        private JsonObject ReadWatches()
+        {
+            var tags=new JsonObject();
+            foreach (string watch in watches)
+            {
+                var parts=watch.Split('.');
+                string value=device.ReadItem(parts[0],parts[1]);
+                tags[watch]=value.Length>256 ? value.Substring(0,256)+"…" : value;
+            }
+            return tags;
+        }
+
+        private void SetPoints(JsonObject args)
+        {
+            if (args["breakpoints"]==null) return;
+            var values=args["breakpoints"]!.GetValue<string>().Split(new[]{(char)10,(char)13},StringSplitOptions.RemoveEmptyEntries);
+            if (values.Length>128) throw new ArgumentException("At most 128 breakpoints.");
+            var next = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in values)
+            {
+                var target=item;
+                if (target==null || !engine.Workflows.Any(e=>e.Model!=null && e.Model.Nodes.Any(n=>e.Id+"/"+n.Id==target)))
+                    throw new ArgumentException("Unknown workflow/node breakpoint.");
+                next.Add(target);
+            }
+            points=next;
+        }
+
+        public async Task BeforeAsync(RunContext context,string node,CancellationToken token)
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                TaskCompletionSource<bool> signal;
+                bool owner;
+                lock (gate)
+                {
+                    owner=resume==null;
+                    if (owner)
+                    {
+                        bool hit=points.Contains(context.WorkflowId+"/"+node);
+                        var stack=new List<RunContext>();
+                        for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Add(frame);
+                        stack.Reverse();
+                        bool halt=hit || action=="into" || action=="pause" ||
+                            (action=="over" && context.Depth<=depth) || (action=="out" && context.Depth<depth);
+                        location=new JsonObject { ["workflow"]=context.WorkflowId,["node"]=node,
+                            ["depth"]=context.Depth,["run"]=context.RunId,["reason"]=hit?"breakpoint":action,
+                            ["stack"]=new JsonArray(stack.Select(f=>(JsonNode)JsonValue.Create(f.WorkflowId)!).ToArray()) };
+                        if (!halt) return;
+                        var variables=new JsonObject();
+                        foreach (var pair in context.Variables.Take(64))
+                            variables[pair.Key]=pair.Value.Length>256 ? pair.Value.Substring(0,256) : pair.Value;
+                        location["variables"]=variables;
+                        location["tags"]=ReadWatches();
+                        depth=context.Depth;
+                        pauseId++;
+                        resume=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
+                    signal=resume!;
+                }
+                using (token.Register(()=>signal.TrySetCanceled()))
+                    await signal.Task.ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (owner) return;
+            }
+        }
+
+        public string Command(string command,JsonObject args)
+        {
+            if (command!="start" && (string?)args["session"]!=session)
+                throw new ArgumentException("Stale debug session.");
+            if (command=="stop") stop.Cancel();
+            lock (gate)
+            {
+                if (command=="pause") { if (resume==null) action="pause"; }
+                else if (command=="breakpoints") SetPoints(args);
+                else if (command is "continue" or "into" or "over" or "out")
+                {
+                    if (resume==null || (int?)args["pauseId"]!=pauseId || stop.IsCancellationRequested)
+                        throw new ArgumentException("Stale or missing pause.");
+                    if (command=="out" && depth==0) throw new ArgumentException("Already at root.");
+                    action=command;
+                    var signal=resume;
+                    resume=null;
+                    signal.TrySetResult(true);
+                }
+                else if (command is not ("start" or "status" or "stop")) throw new ArgumentException("Unknown debug command.");
+                var run=task!;
+                var result=run.Status==TaskStatus.RanToCompletion ? run.Result : null;
+                string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
+                    stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
+                return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
+                    ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
+            }
+        }
+
+        public bool Finished => task?.IsCompleted==true;
+        public async ValueTask DisposeAsync()
+        {
+            stop.Cancel();
+            try { if (task!=null) await task.ConfigureAwait(false); }
+            finally
+            {
+                engine.Dispose();
+                await device.DisposeAsync().ConfigureAwait(false);
+                stop.Dispose();
+            }
+        }
+    }
+}

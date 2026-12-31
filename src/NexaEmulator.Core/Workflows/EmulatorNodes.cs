@@ -324,6 +324,8 @@ namespace NexaEmulator.Workflows
 
     internal sealed class RunContext
     {
+        internal WorkflowDebugSession? DebugSession { get; set; }
+        internal RunContext? Parent { get; set; }
         private readonly Action<RunEvent> _sink;
 
         public RunContext(int runId, string workflowId, string workflowName, PlcDevice device, Action<RunEvent> sink,
@@ -433,6 +435,7 @@ namespace NexaEmulator.Workflows
 
         public async ValueTask<WorkflowNodeResult> ExecuteAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
         {
+            if (Run.DebugSession!=null) await Run.DebugSession.BeforeAsync(Run,context.NodeId,cancellationToken).ConfigureAwait(false);
             Run.Emit(RunEventKind.NodeStarted, context.NodeId, null, context.NodeTypeId);
             try
             {

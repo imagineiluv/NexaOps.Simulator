@@ -25,6 +25,75 @@ namespace NexaEmulator.Tests
     public sealed class McpServerTests
     {
         [Fact]
+        public async Task Isolated_debug_steps_into_over_out_and_honors_child_breakpoints()
+        {
+            using var folder=new SampleFolder();
+            string dir=Path.Combine(folder.Path,"workflows","EQ01_PLC");
+            File.WriteAllText(Path.Combine(dir,"dbg.workflow"),
+                "{'id':'dbg','trigger':{'on':'manual'},'nodes':[{'id':'call','type':'flow.call','properties':{'workflow':'subdbg'}},{'id':'finish','type':'log','properties':{'message':'end'}}],'edges':['call.out -> finish']}".Replace((char)39,'"'));
+            File.WriteAllText(Path.Combine(dir,"subdbg.workflow"),
+                "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'log','properties':{'message':'a'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
+            await using var mcp=new Harness(folder.Settings);
+            string? session=null;
+            int pause=0;
+            async Task<JsonNode> Send(string action,string points="")
+            {
+                var args=new JsonObject { ["action"]=action,["session"]=session,["pauseId"]=pause };
+                if (action=="start")
+                {
+                    args["confirm"]=true;
+                    args["workflow"]="dbg";
+                    args["watches"]="EQ_STATUS.ALARM_CODE";
+                    args["breakpoints"]=points;
+                }
+                var result=await mcp.CallAsync("emu_debug",args);
+                Assert.False(result.IsError,result.Text);
+                var data=JsonNode.Parse(result.Text)!;
+                session=(string?)data["session"];
+                pause=(int)data["pauseId"]!;
+                return data;
+            }
+            async Task Wait(string state,string? node=null)
+            {
+                for(int i=0;i<200;i++)
+                {
+                    var data=await Send("status");
+                    if ((string?)data["state"]==state)
+                    {
+                        if (node!=null) Assert.Equal(node,(string?)data["location"]!["node"]);
+                        return;
+                    }
+                    if(i==199) Assert.True(false,data.ToJsonString());
+                    await Task.Delay(10);
+                }
+            }
+            await Send("start");
+            await Wait("paused","call");
+            await Send("into");
+            await Wait("paused","first");
+            Assert.Equal(1,(int)(await Send("status"))["location"]!["depth"]!);
+            Assert.NotNull((await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="continue",["session"]=session,["pauseId"]=pause-1})).IsError);
+            await Send("out");
+            await Wait("paused","finish");
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start");
+            await Wait("paused","call");
+            await Send("over");
+            await Wait("paused","finish");
+            await Send("continue");
+            await Wait("Succeeded");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="start",["workflow"]="dbg",["confirm"]=true,
+                ["filename"]="dbg.workflow",["revision"]="stale"})).IsError);
+            await Send("start","subdbg/last");
+            await Wait("paused","call");
+            await Send("continue");
+            await Wait("paused","last");
+            await Send("stop");
+            await Wait("Canceled");
+        }
+        [Fact]
         public void Options_take_mcp_only_with_a_settings_file()
         {
             Assert.True(HeadlessOptions.Parse(new[] { "emulator.yaml", "--mcp" }).Mcp);
@@ -49,7 +118,7 @@ namespace NexaEmulator.Tests
             mcp.Send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
 
             var tools = ((JsonArray)(await mcp.RequestAsync("tools/list"))["result"]!["tools"]!).Cast<JsonObject>().ToList();
-            Assert.Equal(new[] { "emu_devices", "emu_tags", "emu_nodes", "emu_check", "emu_expect", "emu_start", "emu_stop", "emu_read", "emu_write", "emu_run", "emu_log", "emu_api" },
+            Assert.Equal(new[] { "emu_devices", "emu_tags", "emu_nodes", "emu_check", "emu_expect", "emu_start", "emu_stop", "emu_read", "emu_write", "emu_run", "emu_log", "emu_debug", "emu_api" },
                 tools.Select(t => (string?)t["name"]));
             Assert.All(tools, t => Assert.Equal("object", (string?)t["inputSchema"]!["type"]));
             Assert.All(tools, t => Assert.True(((string?)t["description"])!.Length < 2000, (string?)t["name"] + " 설명이 길다"));
