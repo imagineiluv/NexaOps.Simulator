@@ -14,6 +14,8 @@ namespace NexaTestBench.Desktop.Tests
 {
     public sealed class SharedCanvasTests
     {
+        private readonly Xunit.Abstractions.ITestOutputHelper _output;
+        public SharedCanvasTests(Xunit.Abstractions.ITestOutputHelper output)=>_output=output;
         [Fact]
         public void Main_uses_shared_theme_and_canvas_of_visible_original_steps()=>PreviewTests.OnSta(()=>
         {
@@ -161,24 +163,25 @@ namespace NexaTestBench.Desktop.Tests
             var canvas=new WorkflowCanvas{Viewport=new Size(670,440),Model=graph};
             bool Has(int index)=>canvas.Children.OfType<FrameworkElement>().Any(child=>System.Windows.Automation.AutomationProperties.GetAutomationId(child)=="node:step:"+index);
             Assert.Equal(10000,canvas.Model!.Nodes.Count);Assert.Equal(9999,canvas.Model.Edges.Count);
-            Assert.True(canvas.Height>700000);Assert.True(Has(0));Assert.False(Has(9999));Assert.InRange(canvas.Children.Count,1,150);
+            Assert.True(canvas.Height>700000);Assert.True(Has(0));Assert.False(Has(9999));Assert.InRange(canvas.Children.Count,1,150);_output.WriteLine("Realized visual children: "+canvas.Children.Count);
             var scroll=new ScrollViewer{Content=canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             EmulatorShellTests.Arrange(scroll,670,440);canvas.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
             canvas.Select("step:9999");canvas.SetNodeState("step:9999",NodeVisualState.Running);
             canvas.ScrollToNode("step:9999");
             RunTests.Wait(()=>{scroll.UpdateLayout();return Has(9999);});
-            Assert.True(scroll.VerticalOffset>100000);Assert.False(Has(0));Assert.InRange(canvas.Children.Count,1,150);
+            Assert.True(scroll.VerticalOffset>100000);Assert.False(Has(0));Assert.InRange(canvas.Children.Count,1,150);_output.WriteLine("Realized visual children: "+canvas.Children.Count);
             Assert.Equal("step:9999",canvas.SelectedNodeId);Assert.Equal(NodeVisualState.Running,canvas.ObservedState("step:9999"));
             canvas.ZoomAround(.4);scroll.UpdateLayout();
-            Assert.InRange(canvas.Children.Count,1,300);
+            RunTests.Wait(()=>{scroll.UpdateLayout();return canvas.Children.Count>0&&scroll.VerticalOffset<canvas.Height*canvas.Zoom;});
+            Assert.InRange(canvas.Children.Count,1,300);_output.WriteLine("Zoomed visual children: "+canvas.Children.Count);
             // An edge crossing the viewport must be rendered even if both endpoint cards are offscreen.
             canvas.Zoom=1;graph.Nodes[0].X=30;graph.Nodes[0].Y=35;
             graph.Nodes[1].X=300;graph.Nodes[1].Y=30000;
             canvas.Redraw();scroll.ScrollToVerticalOffset(15000);scroll.UpdateLayout();
-            RunTests.Wait(()=>{scroll.UpdateLayout();return Math.Abs(scroll.VerticalOffset-15000)<2;});
+            RunTests.Wait(()=>{scroll.UpdateLayout();return Math.Abs(scroll.VerticalOffset-15000)<2&&canvas.Children.OfType<System.Windows.Shapes.Path>().Any(path=>path.Tag as string=="edge:step:0:step:1");});
             Assert.False(Has(0));Assert.False(Has(1));
             Assert.Contains(canvas.Children.OfType<System.Windows.Shapes.Path>(),path=>path.Tag as string=="edge:step:0:step:1");
-            Assert.InRange(canvas.Children.Count,1,150);
+            Assert.InRange(canvas.Children.Count,1,150);_output.WriteLine("Realized visual children: "+canvas.Children.Count);
             canvas.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
         });
         private static void Capture(FrameworkElement panel,string name,int width,int height)

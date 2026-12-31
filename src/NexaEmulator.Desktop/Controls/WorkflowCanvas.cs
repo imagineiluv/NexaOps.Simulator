@@ -86,6 +86,14 @@ namespace NexaEmulator.Desktop.Controls
         private string? _dragging;
         private Point _dragOffset;
         private Size _viewport;
+#if TESTBENCH_CANVAS
+        private const int VirtualThreshold=200;
+        private const double ViewOverscan=240;
+        private Rect _realizedBounds=Rect.Empty;
+        private ScrollViewer? _viewportScroller;
+        private bool _viewportRefreshQueued;
+        public bool UsesViewportVirtualization=>_model?.Nodes.Count>VirtualThreshold;
+#endif
 
         public WorkflowCanvas()
         {
@@ -94,6 +102,10 @@ namespace NexaEmulator.Desktop.Controls
             FocusVisualStyle = null;
             LayoutTransform = _scale;
             _tick.Tick += (s, e) => UpdateProgress();
+#if TESTBENCH_CANVAS
+            Loaded+=(_,_)=>{if(UsesViewportVirtualization){AttachViewport();Redraw();}};
+            Unloaded+=(_,_)=>{DetachViewport();if(UsesViewportVirtualization)_tick.Stop();};
+#endif
             // 노드 카드는 누름을 스스로 처리하므로, 여기 오는 것은 빈 곳·연결선이다. 끌면 화면을 옮기고, 끌지 않고 떼면 고른 것을 푼다.
             MouseLeftButtonDown += (s, e) =>
             {
@@ -118,6 +130,15 @@ namespace NexaEmulator.Desktop.Controls
             set
             {
                 _model = value;
+#if TESTBENCH_CANVAS
+                _realizedBounds=Rect.Empty;
+                if(UsesViewportVirtualization)
+                {
+                    const string hint="대형 워크플로우: 화면 주변만 표시 · 전체 단계와 연결 순서 유지 · 연결선 경로 단순화";
+                    ToolTip=hint;AutomationProperties.SetHelpText(this,hint);
+                }
+                else {DetachViewport();ClearValue(ToolTipProperty);AutomationProperties.SetHelpText(this,"");}
+#endif
                 _selected = null;
                 _warnings = new Dictionary<string, IReadOnlyList<string>>();
                 _states.Clear();
@@ -139,6 +160,13 @@ namespace NexaEmulator.Desktop.Controls
                 _scale.ScaleX = zoom;
                 _scale.ScaleY = zoom;
                 UpdateSize();
+#if TESTBENCH_CANVAS
+                if(UsesViewportVirtualization)
+                {
+                    _realizedBounds=Rect.Empty;
+                    if(_viewportScroller is not null)QueueViewportRefresh();else Redraw();
+                }
+#endif
                 ZoomChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -150,6 +178,9 @@ namespace NexaEmulator.Desktop.Controls
             set
             {
                 _viewport = value;
+#if TESTBENCH_CANVAS
+                if(UsesViewportVirtualization){Redraw();return;}
+#endif
                 UpdateSize();
             }
         }
@@ -187,6 +218,19 @@ namespace NexaEmulator.Desktop.Controls
             {
                 var node = _model?.Nodes.FirstOrDefault(n => n.Id == nodeId);
                 if (node is null) return;
+#if TESTBENCH_CANVAS
+                if(UsesViewportVirtualization&&Scroller is { } scroll)
+                {
+                    // Pixel offsets are in scaled layout coordinates. Navigation works without a realized card.
+                    double left=Math.Max(0,node.X-40)*Zoom,top=Math.Max(0,node.Y-40)*Zoom;
+                    double right=(node.X+NodeWidth+40)*Zoom,bottom=(node.Y+NodeHeight+40)*Zoom;
+                    if(left<scroll.HorizontalOffset||right>scroll.HorizontalOffset+scroll.ViewportWidth)
+                        scroll.ScrollToHorizontalOffset(left);
+                    if(top<scroll.VerticalOffset||bottom>scroll.VerticalOffset+scroll.ViewportHeight)
+                        scroll.ScrollToVerticalOffset(top);
+                    QueueViewportRefresh();return;
+                }
+#endif
                 BringIntoView(new Rect(Math.Max(0, node.X - 40), Math.Max(0, node.Y - 40), NodeWidth + 80, NodeHeight + 80));
             }), DispatcherPriority.Loaded);
         }
@@ -281,6 +325,20 @@ namespace NexaEmulator.Desktop.Controls
                 return;
             }
 
+#if TESTBENCH_CANVAS
+            if(UsesViewportVirtualization)
+            {
+                AttachViewport();_realizedBounds=VisibleBounds();
+                _realizedBounds.Inflate(ViewOverscan,ViewOverscan);
+                foreach(var edge in _model.Edges)DrawEdge(edge);
+                foreach(var node in _model.Nodes)
+                    if(_realizedBounds.IntersectsWith(new Rect(node.X,node.Y,NodeWidth,HeightOf(node)))||node.Id==_dragging)DrawNode(node);
+                UpdateSize();UpdateProgress();
+                if(_progress.Count>0)_tick.Start();else _tick.Stop();
+                if(_dragging is string dragged)CaptureCard(dragged);
+                return;
+            }
+#endif
             foreach (var edge in _model.Edges) DrawEdge(edge);
             foreach (var node in _model.Nodes) DrawNode(node);
             UpdateSize();
@@ -289,6 +347,44 @@ namespace NexaEmulator.Desktop.Controls
             else _tick.Stop();
         }
 
+#if TESTBENCH_CANVAS
+        private Rect VisibleBounds()
+        {
+            var scroll=_viewportScroller;
+            double width=scroll?.ViewportWidth??0,height=scroll?.ViewportHeight??0;
+            if(double.IsInfinity(width)||double.IsNaN(width)||width<=0)width=_viewport.Width>0?_viewport.Width:800;
+            if(double.IsInfinity(height)||double.IsNaN(height)||height<=0)height=_viewport.Height>0?_viewport.Height:500;
+            return new Rect((scroll?.HorizontalOffset??0)/Zoom,(scroll?.VerticalOffset??0)/Zoom,width/Zoom,height/Zoom);
+        }
+        private void AttachViewport()
+        {
+            var current=Scroller;
+            if(ReferenceEquals(current,_viewportScroller))return;
+            DetachViewport();_viewportScroller=current;
+            if(current is not null)current.ScrollChanged+=ViewportScrolled;
+        }
+        private void DetachViewport()
+        {
+            if(_viewportScroller is not null)_viewportScroller.ScrollChanged-=ViewportScrolled;
+            _viewportScroller=null;_realizedBounds=Rect.Empty;
+        }
+        private void ViewportScrolled(object sender,ScrollChangedEventArgs e)
+        {
+            if(UsesViewportVirtualization&&(e.HorizontalChange!=0||e.VerticalChange!=0||e.ViewportWidthChange!=0||e.ViewportHeightChange!=0))
+                QueueViewportRefresh();
+        }
+        private void QueueViewportRefresh()
+        {
+            if(_viewportRefreshQueued)return;
+            _viewportRefreshQueued=true;
+            Dispatcher.BeginInvoke(new Action(()=>
+            {
+                _viewportRefreshQueued=false;
+                if(!UsesViewportVirtualization||_viewportScroller is null)return;
+                if(!_realizedBounds.Contains(VisibleBounds()))Redraw();
+            }),DispatcherPriority.Loaded);
+        }
+#endif
         private void UpdateSize()
         {
             var zoom = _scale.ScaleX;
@@ -584,6 +680,17 @@ namespace NexaEmulator.Desktop.Controls
             var start = new Point(from.X + NodeWidth, from.Y + HeightOf(from) * (index + 1) / (outputs.Count + 1));
             var end = new Point(to.X - 2, to.Y + HeightOf(to) / 2);
 
+#if TESTBENCH_CANVAS
+            // Fast coarse hull check before allocating WPF geometry/brushes. Enlarged
+            // endpoint rectangle contains both the forward Bezier and simplified detours.
+            if(UsesViewportVirtualization)
+            {
+                var coarse=new Rect(new Point(Math.Min(from.X,to.X),Math.Min(from.Y,to.Y)),
+                    new Point(Math.Max(from.X+NodeWidth,to.X+NodeWidth),Math.Max(from.Y+HeightOf(from),to.Y+HeightOf(to))));
+                coarse.Inflate(EdgeRoute.Clearance+index*EdgeRoute.LaneSpread+16,EdgeRoute.Clearance+16);
+                if(!_realizedBounds.IntersectsWith(coarse))return;
+            }
+#endif
             var taken = _ports.TryGetValue(from.Id, out var port) && port == edge.FromPort;
             var stroke = taken ? Brush("Nx.Success") : Brush("Nx.Edge");
 
@@ -597,23 +704,45 @@ namespace NexaEmulator.Desktop.Controls
                 var bend = EdgeRoute.CurveBend(startAt, endAt);
                 var c1 = new Point(start.X + bend, start.Y);
                 var c2 = new Point(end.X - bend, end.Y);
+#if TESTBENCH_CANVAS
+                if(UsesViewportVirtualization&&!RouteVisible(start,c1,c2,end))return;
+#endif
                 figure.Segments.Add(new BezierSegment(c1, c2, end, true));
                 labelAt = Bezier(start, c1, c2, end, 0.35);
             }
             else
             {
+#if TESTBENCH_CANVAS
+                if(UsesViewportVirtualization)
+                {
+                    // The full obstacle-search grid is quadratic at this scale. Retain exact
+                    // endpoints and direction; use a deterministic orthogonal visual-only corridor.
+                    double exit=from.X+NodeWidth+EdgeRoute.Clearance+index*EdgeRoute.LaneSpread;
+                    double entry=to.X-EdgeRoute.Clearance;
+                    double middle=(start.Y+end.Y)/2;
+                    if(Math.Abs(end.Y-start.Y)<HeightOf(from))
+                        middle=Math.Min(from.Y,to.Y)-EdgeRoute.Clearance;
+                    var simple=new[]{start,new Point(exit,start.Y),new Point(exit,middle),new Point(entry,middle),new Point(entry,end.Y),end};
+                    if(!RouteVisible(simple))return;
+                    AddRounded(figure,simple,8);labelAt=new Point(exit,(start.Y+middle)/2);
+                }
+                else
+#endif
+                {
                 var route = EdgeRoute.Detour(BoxOf(from), BoxOf(to), startAt, endAt, _model.Nodes.Select(BoxOf), index)
                     .Select(p => new Point(p.X, p.Y))
                     .ToList();
                 AddRounded(figure, route, 8);
                 // 이름표는 앞 노드 옆의 첫 세로 마디 가운데에 둔다.
                 labelAt = new Point(route[1].X, (route[1].Y + route[2].Y) / 2);
+                }
             }
 
             var geometry = new PathGeometry();
             geometry.Figures.Add(figure);
 #if TESTBENCH_CANVAS
-            Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = taken ? 3 : 2.2 });
+            Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = taken ? 3 : 2.2,
+                Tag=UsesViewportVirtualization?"edge:"+edge.FromNode+":"+edge.ToNode:null });
 #else
             Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = taken ? 2 : 1.5 });
 #endif
@@ -642,6 +771,17 @@ namespace NexaEmulator.Desktop.Controls
             }
         }
 
+#if TESTBENCH_CANVAS
+        private bool RouteVisible(params Point[] points)
+        {
+            // Exact route's control-hull bounds conservatively include all Bezier/rounded
+            // segments and arrows, including crossings with both endpoints offscreen.
+            double minX=points[0].X,maxX=minX,minY=points[0].Y,maxY=minY;
+            foreach(var point in points){minX=Math.Min(minX,point.X);maxX=Math.Max(maxX,point.X);minY=Math.Min(minY,point.Y);maxY=Math.Max(maxY,point.Y);}
+            var bounds=new Rect(new Point(minX,minY),new Point(maxX,maxY));bounds.Inflate(16,16);
+            return _realizedBounds.IntersectsWith(bounds);
+        }
+#endif
         private static NodeBox BoxOf(NodeModel node) => new NodeBox(node.X, node.Y, NodeWidth, HeightOf(node));
 
         /// <summary>꺾은선을 그리되, 꺾이는 곳은 반지름 <paramref name="radius"/>로 둥글린다.</summary>
