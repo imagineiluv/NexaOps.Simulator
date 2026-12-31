@@ -242,6 +242,7 @@ internal static class McpHost
                 Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
+                Tool("tb_label_plan","List isolated combined label simulator cases and expected paths. No execution.",true,["json"],("json","string")),
                 Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows without saving, connecting or executing.", true, ["json"], ("json", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case.", true, ["profile", "mode"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
@@ -254,6 +255,7 @@ internal static class McpHost
                 Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
             ];
             return execution ? [.. items,
+                Tool("tb_label_case","Run one confirmed label simulator case on fresh temporary loopback ports. No physical devices.",false,["json","caseId","confirm"],("json","string"),("caseId","string"),("confirm","boolean")),
                 Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("breakpoints", "array"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
                 Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
@@ -314,6 +316,14 @@ internal static class McpHost
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
+                case "tb_label_plan":
+                case "tb_label_case" when execution:
+                    string writtenLabel = Need(args,"json");
+                    ValidateEntireDraft(writtenLabel,stop);
+                    var suite = new NexaTestBench.Links.LabelSuite(ProfileFile.Read(writtenLabel).Profile!);
+                    if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, timeoutSeconds = 10 };
+                    Confirm(args);
+                    return suite.RunAsync(Need(args,"caseId"),stop).GetAwaiter().GetResult();
                 case "tb_validate_all": return CheckAll(Need(args, "json"), stop);
                 case "tb_validate_draft": return ValidateDraft(args, stop);
                 case "tb_plan":
@@ -369,6 +379,8 @@ internal static class McpHost
                 "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
+                "tb_label_plan" => ["json"],
+                "tb_label_case" => ["json","caseId","confirm"],
                 "tb_validate_all" => ["json"],
                 "tb_validate_draft" => ["json", "mode", "scenario"],
                 "tb_plan" => ["profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds"],

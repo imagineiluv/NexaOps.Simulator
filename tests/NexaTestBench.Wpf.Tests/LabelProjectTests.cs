@@ -1,4 +1,5 @@
 using System.IO;
+using NexaTestBench.Links;
 using NexaTestBench.Core;
 using Xunit;
 

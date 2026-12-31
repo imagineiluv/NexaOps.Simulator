@@ -1,0 +1,133 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using NexaTestBench.Core;
+
+
+
+namespace NexaTestBench.Links;
+
+public sealed record LabelResult(string State, PrintedLabel? Label, string Raw, int Remaining, int Attempt);
+
+public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, string? fixedCode) : IAsyncDisposable
+{
+    private readonly LabelStation station = new() { Trigger = trigger, FixedResponse = fixedCode };
+    private readonly List<ILinkConnection> endpoints = [];
+    private TcpClient? printer, reader;
+    private readonly TaskCompletionSource disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal bool ReconnectAfterPrint { get; init; }
+    private TaskCompletionSource<PrintedLabel>? printed;
+    private volatile LabelEvent? reading;
+    private TaskCompletionSource<LabelEvent>? sent;
+    public string? Misread { set => station.Misread = value; }
+    public event Action<LabelResult>? Updated;
+    public int Remaining => station.Remaining;
+    public ReadMode Mode { set => station.Mode = value; }
+
+    public async Task StartAsync(CancellationToken token)
+    {
+        if (setups.Count == 0 || setups.Any(s => s.Host != "127.0.0.1" || s.Role != LinkRole.Listen ||
+            s.PortNumber == null || s.Link.Id is not ("zpl" or "dmcc")))
+            throw new InvalidDataException("라벨 시험에는 127.0.0.1의 TCP 수신 대기 연결이 필요합니다.");
+        station.Changed += Change;
+        foreach (var setup in setups)
+        {
+            bool print = setup.Link.Id == "zpl";
+            var endpoint = print ? station.Printer(setup) : station.Reader(setup);
+            endpoints.Add(endpoint);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            endpoint.StatusChanged += status =>
+            {
+                if (status.State == ConnectionState.Waiting && !ready.TrySetResult() && !print) disconnected.TrySetResult();
+                if (status.State == ConnectionState.Failed) ready.TrySetException(new IOException(status.Reason));
+            };
+            endpoint.Noted += note => printed?.TrySetException(new InvalidDataException(note));
+            endpoint.Start();
+            await ready.Task.WaitAsync(token);
+            var socket = new TcpClient();
+            if (print) printer = socket;
+            else reader = socket;
+            await socket.ConnectAsync(IPAddress.Loopback, setup.PortNumber!.Value, token);
+        }
+    }
+
+    private void Change(LabelEvent e)
+    {
+        if (e.State == "인쇄 완료" && e.Label != null)
+        {
+            Updated?.Invoke(new(reader == null ? "인쇄 완료" : "판독 대기", e.Label, "", e.Remaining, 0));
+            printed?.TrySetResult(e.Label);
+        }
+        if (e.State is "송신 완료" or "미판독") sent?.TrySetResult(e);
+        if (e.State == "판독 중")
+        {
+            reading = e;
+            Updated?.Invoke(new(e.State,e.Label,"",e.Remaining,e.Attempt));
+        }
+    }
+
+    public async Task RunAsync(string zpl, bool retry, CancellationToken token)
+    {
+        if (station.Misread is { } wrong && (wrong.Length is 0 or > 128 || wrong.Any(c => c < ' ' || c > '~')))
+            throw new InvalidDataException("오독값은 ASCII 1~128자로 입력하세요.");
+        if (printer != null && !retry)
+        {
+            if (!zpl.StartsWith("^XA",StringComparison.Ordinal) || zpl.IndexOf("^XZ",StringComparison.Ordinal) != zpl.Length-3 ||
+                zpl.LastIndexOf("^XA",StringComparison.Ordinal) != 0 || zpl.Any(c => c > 127))
+                throw new InvalidDataException("ASCII ZPL 형식 하나를 입력하세요.");
+            printed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await printer.GetStream().WriteAsync(Encoding.ASCII.GetBytes(zpl),token);
+            await printed.Task.WaitAsync(token);
+        }
+        if (reader == null) return;
+        if (ReconnectAfterPrint && !retry)
+        {
+            reader.Dispose();
+            await disconnected.Task.WaitAsync(token);
+            Updated?.Invoke(new("연결 해제",null,"",Remaining,0));
+            reader = new TcpClient();
+            await reader.ConnectAsync(IPAddress.Loopback,setups.Single(s => s.Link.Id == "dmcc").PortNumber!.Value,token);
+            Updated?.Invoke(new("재접속",null,"",Remaining,0));
+        }
+        var stream = reader.GetStream();
+        reading = null;
+        sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(trigger + "\r\n"),token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        var bytes = new byte[512];
+        int count = 0;
+        try
+        {
+            while (count < 2 || bytes[count-2] != 13 || bytes[count-1] != 10)
+            {
+                if (count == bytes.Length) throw new InvalidDataException("응답 길이 초과");
+                int read = await stream.ReadAsync(bytes.AsMemory(count),timeout.Token);
+                if (read == 0) throw new EndOfStreamException();
+                count += read;
+            }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            Updated?.Invoke(new("시간 초과",reading?.Label,"",Remaining,reading?.Attempt ?? 0));
+            if (station.Mode != ReadMode.Silent) throw new IOException("시간 초과로 시험을 종료합니다.");
+            return;
+        }
+        string raw = Encoding.ASCII.GetString(bytes,0,count);
+        string value = raw[..^2];
+        var current = await sent.Task.WaitAsync(token);
+        var expected = current.Label?.Code ?? fixedCode;
+        string verdict = current.State == "미판독"
+            ? "미판독" : value == expected ? "일치" : "불일치";
+        Updated?.Invoke(new(verdict,current.Label,raw,Remaining,current.Attempt));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        station.Changed -= Change;
+        printer?.Dispose();
+        reader?.Dispose();
+        foreach (var endpoint in endpoints) await endpoint.DisposeAsync();
+    }
+}

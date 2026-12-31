@@ -29,6 +29,32 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task CombinedLabelSuiteExercisesFiveIsolatedBranchesAndRequiresOptIn()
+    {
+        var project = NexaTestBench.Core.BenchProject.Create(_root,"label",[],template:NexaTestBench.Core.LabelTemplate.Combined);
+        var json = File.ReadAllText(NexaTestBench.Core.ProfileFile.BundledPaths(project.Profiles).Single());
+        var args = new JsonObject { ["json"]=json,["caseId"]="normal",["confirm"]=true };
+        await using var read = new Session(_root,false);
+        await read.Initialize();
+        var plan = await read.Call("tb_label_plan",new() { ["json"]=json });
+        Assert.Equal(5,plan["cases"]!.AsArray().Count);
+        Assert.True((bool)(await read.RawCall("tb_label_case",args))["isError"]!);
+        await using var session = new Session(_root,true);
+        await session.Initialize();
+        args["confirm"]=false;
+        Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
+        args["confirm"]=true;
+        var runs = new HashSet<string>();
+        foreach (var item in plan["cases"]!.AsArray())
+        {
+            args["caseId"]=item!["id"]!.DeepClone();
+            var result = await session.Call("tb_label_case",args);
+            Assert.True((bool)result["passed"]!,result.ToJsonString());
+            Assert.True(JsonNode.DeepEquals(item["path"],result["path"]));
+            Assert.True(runs.Add((string)result["runId"]!));
+        }
+    }
+    [Fact]
     public async Task Stdio_initialize_and_tools_list_do_not_run_or_expose_run_by_default()
     {
         using var input = new StringReader("""
