@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -59,6 +60,31 @@ namespace NexaTestBench.Links
             return ReasonToRefuse(answer, address, 1) is string reason ? throw new InvalidOperationException(reason) : PlcFrame.Unpack(answer.AsSpan(11), 1, _swapped)[0];
         }
 
+        internal async Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
+        {
+            address.ValidateWordSpan(count);
+            token.ThrowIfCancellationRequested();
+            TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
+            byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Read, PlcFrame.Words, address, count, Array.Empty<byte>(), AnswerLimit), token).ConfigureAwait(false);
+            if (CodeOf(answer) != 0 || answer.Length != 11 + count * 2)
+                throw new InvalidOperationException($"PLC word read was not confirmed ({address}, end code {CodeOf(answer):X4}).");
+            var words = new ushort[count];
+            for (int i = 0; i < count; i++) words[i] = BinaryPrimitives.ReadUInt16LittleEndian(answer.AsSpan(11 + i * 2, 2));
+            return words;
+        }
+
+        internal async Task WriteWordsAsync(PlcAddress address, ushort[] words, CancellationToken token)
+        {
+            if (words is null) throw new ArgumentNullException(nameof(words));
+            address.ValidateWordSpan(words.Length);
+            token.ThrowIfCancellationRequested();
+            TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
+            byte[] data = new byte[words.Length * 2];
+            for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(i * 2, 2), words[i]);
+            byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Words, address, words.Length, data, AnswerLimit), token).ConfigureAwait(false);
+            if (CodeOf(answer) != 0 || answer.Length != 11)
+                throw new InvalidOperationException($"PLC word write was not confirmed ({address}, end code {CodeOf(answer):X4}).");
+        }
         protected override async Task ServeAsync(TcpSession session, CancellationToken stop)
         {
             Dictionary<string, bool>? last = null;

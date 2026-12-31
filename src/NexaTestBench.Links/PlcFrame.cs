@@ -45,6 +45,13 @@ namespace NexaTestBench.Links
 
         public static bool IsBit(byte device) => Devices.Any(item => item.Code == device);
 
+        internal void ValidateWordSpan(int count)
+        {
+            if (count < 1 || count > Mc3EBinary.MaximumWords || Number < 0 || Number > 0xffffff - (count - 1) ||
+                !McDeviceInfo.TryFromBinaryCode(Device, out McDevice native) || McDeviceInfo.IsBitDevice(native))
+                throw new ArgumentException("Invalid native MC3E word span.");
+        }
+
         /// <summary>사람이 읽는 주소. 모르는 장치면 번호로 적는다.</summary>
         public static string NameOf(byte device, int number)
         {

@@ -50,6 +50,35 @@ namespace NexaTestBench.Links
             lock (_gate) return Task.FromResult(_driver.ReadBit(_signals.First(item => item.Name == signal).Address));
         }
 
+        internal Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            address.ValidateWordSpan(count);
+            lock (_gate)
+            {
+                var (memory, device) = _driver.For(address.Device);
+                return Task.FromResult(memory.ReadWords(device, address.Number, count));
+            }
+        }
+
+        internal Task WriteWordsAsync(PlcAddress address, ushort[] words, CancellationToken token)
+        {
+            if (words is null) throw new ArgumentNullException(nameof(words));
+            return WriteMaskedWordsAsync(address, words, Enumerable.Repeat(ushort.MaxValue, words.Length).ToArray(), token);
+        }
+
+        internal Task WriteMaskedWordsAsync(PlcAddress address, ushort[] words, ushort[] masks, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (words is null || masks is null || words.Length != masks.Length) throw new ArgumentException("Word and mask lengths must agree.");
+            address.ValidateWordSpan(words.Length);
+            lock (_gate)
+            {
+                var (memory, device) = _driver.For(address.Device);
+                memory.WriteWordsMasked(device, address.Number, words, masks);
+                return Task.CompletedTask;
+            }
+        }
         protected override async Task ServeAsync(TcpSession session, CancellationToken stop)
         {
             Report(ConnectionState.Connected);

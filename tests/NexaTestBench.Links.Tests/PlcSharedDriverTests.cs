@@ -174,6 +174,48 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal(new ushort[]{0x3412,0x7856},memory.ReadWords(McDevice.D,400,2));
             Assert.Equal(new[]{400,401},writes.Select(w=>w.StartNumber).Order().ToArray());
         }
+        [Fact]
+        public async Task Typed_word_operations_use_native_server_and_preserve_masked_bits()
+        {
+            int port=Lab.FreePort();
+            await using var observed=new Watched(Lab.Setup(Lab.Pair,"wait","plc",port));
+            var server=Assert.IsType<PlcServerLink>(observed.Link);
+            await using var dial=new Watched(Lab.Setup(Lab.Pair,"dial","plc",port));
+            await dial.Until(ConnectionState.Connected);
+            var client=Assert.IsType<PlcClientLink>(dial.Link);
+            var lot=new PlcAddress((byte)McDevice.D,2001);
+            var status=new PlcAddress((byte)McDevice.W,0x1000);
+            var values=new ushort[]{0x4f4c,0x2d54,0x3030,0x0031,0,0,0,0,0,0};
+            await client.WriteWordsAsync(lot,values,CancellationToken.None);
+            Assert.Equal(values,await server.ReadWordsAsync(lot,10,CancellationToken.None));
+            Assert.Equal(values,server.SharedMemory.ReadWords(McDevice.D,2001,10));
+            await server.WriteWordsAsync(status,new ushort[]{0xaaa0},CancellationToken.None);
+            await server.WriteMaskedWordsAsync(status,new ushort[]{1},new ushort[]{1},CancellationToken.None);
+            Assert.Equal(new ushort[]{0xaaa1},await client.ReadWordsAsync(status,1,CancellationToken.None));
+            await server.WriteMaskedWordsAsync(status,new ushort[]{0},new ushort[]{1},CancellationToken.None);
+            Assert.Equal(new ushort[]{0xaaa0},await client.ReadWordsAsync(status,1,CancellationToken.None));
+            await Assert.ThrowsAnyAsync<Exception>(()=>client.ReadWordsAsync(new PlcAddress((byte)McDevice.D,0xffffff),2,CancellationToken.None));
+            await Assert.ThrowsAnyAsync<Exception>(()=>server.WriteWordsAsync(lot,Array.Empty<ushort>(),CancellationToken.None));
+            Assert.True(await dial.ReadAsync("Ready"));
+        }
+
+        [Fact]
+        public async Task Typed_word_client_operates_against_native_emulator_vendor_server()
+        {
+            await using var native=new MitsubishiMcSimulatorServer(IPAddress.Loopback,0);
+            var memory=native.Stations.Single();
+            await native.StartAsync();
+            await using var dial=new Watched(Lab.Setup(Lab.Pair,"dial","plc",native.LocalEndPoint.Port));
+            await dial.Until(ConnectionState.Connected);
+            var client=Assert.IsType<PlcClientLink>(dial.Link);
+            var lot=new PlcAddress((byte)McDevice.D,1023);
+            var values=new ushort[]{0x4f4c,0x2d54,0x3030,0x0032,0,0,0,0,0,0};
+            await client.WriteWordsAsync(lot,values,CancellationToken.None);
+            Assert.Equal(values,memory.ReadWords(McDevice.D,1023,10));
+            memory.WriteWords(McDevice.D,1023,new ushort[]{0x4552,0x4441,0,0,0,0,0,0,0,0});
+            Assert.Equal(new ushort[]{0x4552,0x4441,0,0,0,0,0,0,0,0},
+                await client.ReadWordsAsync(lot,10,CancellationToken.None));
+        }
         private static byte[] Request(ushort cmd,ushort unit,byte device,int start,int count,params byte[] data)
             =>PlcFrame.Request(cmd,unit,new PlcAddress(device,start),count,data,TimeSpan.FromSeconds(4));
         private static ushort Code(byte[] response)=>(ushort)(response[9]|response[10]<<8);
