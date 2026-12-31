@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using NexaOps.Common.Wpf;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
@@ -99,6 +100,7 @@ namespace NexaTestBench.Desktop
                 _status.Text="점검하지 못함. YAML과 입력한 이름 확인 필요";
             }
         }
+        internal IEnumerable<GridLayout> Remember(LayoutStore store)=>new[]{TableMemory.Keep(_settings,"CheckSettings",store),TableMemory.Keep(_diagnostics,"CheckProblems",store)};
         private static FormFieldWidget NameField(TextBox input,string label,string hint)
         {
             var field=new FormFieldWidget{Label=label,Hint=hint,Content=input,Margin=new Thickness(3,0,8,0)};

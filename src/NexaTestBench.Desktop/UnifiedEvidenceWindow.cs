@@ -65,6 +65,7 @@ namespace NexaTestBench.Desktop
             _traffic=GridOf(("시각",nameof(EvidenceTraffic.At),235),("관측 경과(초)",nameof(EvidenceTraffic.RelativeTime),100),("종류",nameof(EvidenceTraffic.Protocol),75),
                 ("연결",nameof(EvidenceTraffic.Link),90),("보낸 쪽",nameof(EvidenceTraffic.Sender),120),("메시지 / 신호",nameof(EvidenceTraffic.Name),130),
                 ("값",nameof(EvidenceTraffic.Value),250),("상태",nameof(EvidenceTraffic.Status),180),("원본 행",nameof(EvidenceTraffic.Line),75));
+            TableMemory.Follow(this,steps,"EvidenceSteps",keepsSort:false);TableMemory.Follow(this,_traffic,"EvidenceTraffic",keepsSort:false);
             _traffic.SelectionChanged+=(_,_)=>{var row=_traffic.SelectedItem as EvidenceTraffic;_raw.Text=row is null?"":SourceOf(row);_timeline.Selected=row;};
             _timeline.Picked+=Show;
             tracePanel.Children.Add(_traffic);tabs.Items.Add(new TabItem{Header="PLC / SECS 통신 타임라인",Content=tracePanel});
