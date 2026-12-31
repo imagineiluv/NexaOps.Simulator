@@ -243,6 +243,7 @@ internal static class McpHost
                 Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc; for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, [],
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
+                Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,["settings","map","block","address"],("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
                 Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,["json","tag","address"],("json","string"),("tag","string"),("address","string")),
                 Tool("tb_label_plan","List isolated combined label simulator cases and expected paths. No execution.",true,["json"],("json","string")),
                 Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows without saving, connecting or executing.", true, ["json"], ("json", "string")),
@@ -318,6 +319,7 @@ internal static class McpHost
                     return new { valid = read.Profile is not null, problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(),
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
+                case "tb_map_impact": return MapImpact.Preview(workspace,args,stop);
                 case "tb_signal_impact":
                     string sourceText = Need(args,"json");
                     ValidateEntireDraft(sourceText,stop);
@@ -388,6 +390,7 @@ internal static class McpHost
                 "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => [],
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
+                "tb_map_impact" => ["settings","map","block","address","workflows","expect"],
                 "tb_signal_impact" => ["json","tag","address"],
                 "tb_label_plan" => ["json"],
                 "tb_label_case" => ["json","caseId","confirm"],

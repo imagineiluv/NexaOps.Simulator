@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
+    <Compile Include="../NexaEmulator.Core/Tags/PlcBlock.cs" Link="Shared/PlcBlock.cs" />
+    <Compile Include="../NexaEmulator.Core/Tags/PlcMapReader.cs" Link="Shared/PlcMapReader.cs" />
     <Compile Include="../NexaOps.Common/Mc3EBinary.cs" Link="Shared/Mc3EBinary.cs" />
     <Reference Include="NexaLogic.Plc.Simulator"><HintPath>../../lib/NexaLogic/NexaLogic.Plc.Simulator.dll</HintPath><Private>true</Private></Reference>
     <ProjectReference Include="../../build/testbench/private/NexaFramework/components/src/TcpComponent/TcpComponent.csproj" />

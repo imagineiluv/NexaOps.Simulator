@@ -29,6 +29,45 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task MapRelocationIsDeviceScopedChecksRangesAndTraversesCycles()
+    {
+        const string map = """
+            <PLCDriver><BlockMap>
+            <Block Name="Lot" DeviceCode="D" HeadDevice="100" Points="2"><Item Name="Id" Offset="0" Points="1" Representation="I"/></Block>
+            <Block Name="Lots" DeviceCode="D" HeadDevice="1000" Points="2"><Item Name="Id" Offset="0" Points="1" Representation="I"/></Block>
+            </BlockMap></PLCDriver>
+            """;
+        void Put(string name,string text) => File.WriteAllText(Path.Combine(_root,name),text);
+        Put("a.xml",map);
+        Put("b.xml",map);
+        Put("settings.yaml","devices:\n  - {name: A, mapFile: a.xml, workflowFolder: a}\n  - {name: B, mapFile: b.xml, workflowFolder: b}\n");
+        Directory.CreateDirectory(Path.Combine(_root,"a"));
+        Put("a/sub.workflow","""{"nodes":[{"id":"write","properties":{"tag":"Lot"}},{"id":"repeat","typeId":"flow.call","properties":{"workflow":"root"}}]}""");
+        Put("a/root.workflow","""{"nodes":[{"id":"call","typeId":"flow.repeat","properties":{"workflow":"sub"}}]}""");
+        Put("tests.yaml","expectations:\n  - {name: match, device: A, then: Lot.Id = 1}\n  - {name: wrong, device: B, then: Lot.Id = 1}\n  - {name: prefix, device: A, then: Lots.Id = 1}");
+        await using var session = new Session(_root,false);
+        await session.Initialize();
+        var args = new JsonObject { ["settings"]="settings.yaml", ["map"]="a.xml", ["block"]="Lot", ["address"]="D200",
+            ["workflows"]=new JsonArray("a/sub.workflow","a/root.workflow"),["expect"]="tests.yaml" };
+        var report = await session.Call("tb_map_impact",args);
+        Assert.Equal("A",(string?)report["device"]);
+        var move = report["move"]!;
+        Assert.Equal("D100",(string?)move["before"]);
+        Assert.Empty(move["conflicts"]!.AsArray());
+        var hits = report["hits"]!.AsArray();
+        Assert.Equal(4,hits.Count);
+        Assert.Contains(hits,h => (string?)h!["flow"]=="match");
+        Assert.Contains(hits,h => (string?)h!["node"]=="call");
+        args["address"]="D999";
+        var conflict = await session.Call("tb_map_impact",args);
+        Assert.Equal("Lots",(string?)conflict["move"]!["conflicts"]![0]);
+        args["map"]="b.xml";
+        Assert.True((bool)(await session.RawCall("tb_map_impact",args))["isError"]!);
+        Assert.Equal(map,File.ReadAllText(Path.Combine(_root,"a.xml")));
+        Assert.Equal(map,File.ReadAllText(Path.Combine(_root,"b.xml")));
+    }
+
+    [Fact]
     public async Task CombinedLabelSuiteExercisesFiveIsolatedBranchesAndRequiresOptIn()
     {
         var project = NexaTestBench.Core.BenchProject.Create(_root,"label",[],template:NexaTestBench.Core.LabelTemplate.Combined);

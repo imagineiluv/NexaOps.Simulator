@@ -1,0 +1,122 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using NexaTestBench.Links;
+using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
+using YamlDotNet.RepresentationModel;
+
+namespace NexaTestBench.Cli;
+
+internal static class MapImpact
+{
+    private static YamlMappingNode ReadYaml(string text)
+    {
+        var parser = new Parser(new StringReader(text));
+        int depth = 0, events = 0;
+        while (parser.MoveNext())
+        {
+            if (++events > 50000 || parser.Current is AnchorAlias ||
+                parser.Current is NodeEvent n && (!n.Anchor.IsEmpty || !n.Tag.IsEmpty))
+                throw new ArgumentException("Unsupported YAML structure.");
+            if (parser.Current is MappingStart or SequenceStart && ++depth > 32)
+                throw new ArgumentException("YAML nesting limit exceeded.");
+            if (parser.Current is MappingEnd or SequenceEnd) depth--;
+        }
+        var stream = new YamlStream();
+        stream.Load(new StringReader(text));
+        return stream.Documents.Single().RootNode as YamlMappingNode ?? throw new ArgumentException("Expected YAML mapping.");
+    }
+
+    private static string Field(YamlMappingNode node,string name) =>
+        node.Children.TryGetValue(name,out var value) && value is YamlScalarNode scalar ? scalar.Value ?? "" : "";
+
+    public static object Preview(McpWorkspace workspace,JsonObject args,CancellationToken stop)
+    {
+        string Need(string name) => args[name]?.GetValue<string>() is string value && !string.IsNullOrWhiteSpace(value)
+            ? value : throw new ArgumentException("Missing " + name);
+        string map = Need("map"), block = Need("block"), config = Need("settings");
+        var move = MapMove.Analyze(workspace.ReadNativeArtifact(map,".xml").Content,block,Need("address"));
+        var settings = ReadYaml(workspace.ReadNativeArtifact(config,".yaml",".yml").Content);
+        var devices = ((YamlSequenceNode)settings["devices"]).Children.Cast<YamlMappingNode>().ToArray();
+        string Relative(string path)
+        {
+            if (Path.IsPathRooted(path) || path.Contains(':')) throw new ArgumentException("Expected relative paths.");
+            return Path.GetFullPath(Path.Combine(workspace.Root,path));
+        }
+        string Resolve(string child) => Relative(Path.Combine(Path.GetDirectoryName(config) ?? "",child));
+        bool Same(string a,string b) => string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+        var matches = devices.Where(d => Same(Resolve(Field(d,"mapFile")),Relative(map))).ToArray();
+        if (matches.Length != 1) throw new ArgumentException("Select a MAP owned by exactly one configured device.");
+        var device = Field(matches[0],"name");
+        if (device.Length == 0 || devices.Count(d => Same(Field(d,"name"),device)) != 1)
+            throw new ArgumentException("Expected one unique device name.");
+        string folder = Resolve(Field(matches[0],"workflowFolder")).TrimEnd(Path.DirectorySeparatorChar);
+        var hits = new List<object>();
+        var affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var callers = new List<(string File,string Flow,string Node,string Target)>();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var token = new Regex(@"(?<![\w])" + Regex.Escape(block) + @"(?![\w])",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+        var paths = args["workflows"]?.AsArray() ?? [];
+        if (paths.Count > 128) throw new ArgumentException("Select at most 128 workflows.");
+        int total = 0;
+        foreach (var item in paths)
+        {
+            stop.ThrowIfCancellationRequested();
+            var file = item!.GetValue<string>();
+            if (!Same(Path.GetDirectoryName(Relative(file))!,folder))
+                throw new ArgumentException("Workflow is outside the device workflow folder.");
+            string text = workspace.ReadNativeArtifact(file,".workflow").Content;
+            if ((total += text.Length) > 8 * 1024 * 1024) throw new ArgumentException("Workflow inspection limit exceeded.");
+            var doc = JsonNode.Parse(text)!.AsObject();
+            string flow = doc["metadata"]?["id"]?.GetValue<string>() ?? Path.GetFileNameWithoutExtension(file);
+            if (!ids.Add(flow)) throw new ArgumentException("Duplicate workflow ID.");
+            void Record(string node,string kind,bool exact)
+            {
+                hits.Add(new { file,flow,node,kind,exact });
+                if (exact) affected.Add(flow);
+            }
+            void Inspect(JsonObject? props,string node)
+            {
+                if (props == null) return;
+                foreach (var pair in props)
+                {
+                    if (pair.Value is not JsonValue v || !v.TryGetValue<string>(out var s)) continue;
+                    if (pair.Key == "tag" && Same(s,block)) Record(node,"tag",true);
+                    else if (token.IsMatch(s))
+                        Record(node,pair.Key,pair.Key is "writes" or "condition" or "also" && !s.Contains('{'));
+                    else if (pair.Key == "tag" && s.Contains('{')) Record(node,"dynamic",false);
+                }
+            }
+            Inspect(doc["metadata"]?["extensions"]?["nexa.plcemu"]?["trigger"] as JsonObject,"trigger");
+            foreach (var n in (doc["graph"] ?? doc)["nodes"]!.AsArray())
+            {
+                string id = n!["id"]!.GetValue<string>();
+                var props = n["properties"] as JsonObject;
+                Inspect(props,id);
+                if (n["typeId"]?.GetValue<string>() is "flow.call" or "flow.repeat" &&
+                    props?["workflow"]?.GetValue<string>() is string target)
+                    callers.Add((file,flow,id,target));
+            }
+        }
+        var queue = new Queue<string>(affected);
+        while (queue.TryDequeue(out string? target))
+            foreach (var call in callers.Where(c => Same(c.Target,target)))
+            {
+                hits.Add(new { file = call.File,flow = call.Flow,node = call.Node,kind = "calls " + target,exact = true });
+                if (affected.Add(call.Flow)) queue.Enqueue(call.Flow);
+            }
+        if (args["expect"] is JsonValue expectation)
+        {
+            string file = expectation.GetValue<string>();
+            var suite = ReadYaml(workspace.ReadNativeArtifact(file,".yaml",".yml").Content);
+            foreach (var test in ((YamlSequenceNode)suite["expectations"]).Children.Cast<YamlMappingNode>())
+            {
+                if (!Same(Field(test,"device"),device)) continue;
+                foreach (var key in new[]{"when","then"})
+                    if (token.IsMatch(Field(test,key)))
+                        hits.Add(new { file,flow = Field(test,"name"),node = key,kind = "expectation",exact = true });
+            }
+        }
+        return new { device,move,hits,completeProject = false, saved = false, executed = false };
+    }
+}
