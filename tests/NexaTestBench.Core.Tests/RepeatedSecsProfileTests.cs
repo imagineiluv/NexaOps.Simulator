@@ -41,10 +41,50 @@ namespace NexaTestBench.Core.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Native_dynamic_repeat_receive_is_not_silently_narrowed_even_when_values_true(bool values)
+        public void Native_dynamic_repeat_receive_uses_explicit_native_shape_not_concrete_values(bool values)
         {
             string scenario = "name: Repeat test\nstart: manual\nsteps:\n  - receive: Event\n    answer: Ack\n    values: " + (values ? "true" : "false");
             var result = ImportNative(scenario, owner: NativeSecsOwner.TcHost);
+            Assert.True(result.IsSuccess,string.Join("; ",result.Diagnostics.Select(x=>x.Code+" "+x.Message)));
+            Assert.True(result.RequiresReview);
+            Assert.Contains(result.Diagnostics,x=>x.Code=="SECS.REPEAT_DYNAMIC_REVIEW");
+            JsonNode draft=JsonNode.Parse(result.DraftJson!)!;
+            JsonNode step=draft["scenarios"]![0]!["steps"]![0]!;
+            Assert.Equal("nativeShape",(string?)step["secsMatch"]);
+            Assert.Equal(values,(bool?)step["secsValues"]);
+            Assert.Null(step["items"]);
+            Assert.Null(draft["messages"]!["S6F11"]!["vary"]);
+            Assert.Null(draft["messages"]!["S6F11"]!["renew"]);
+            Assert.Equal("host",(string?)draft["links"]![0]!["options"]!.AsArray().Single(x=>(string?)x![0]=="SECS role")![1]);
+            Assert.NotNull(ProfileFile.Read(result.DraftJson!).Profile);
+        }
+
+        [Fact]
+        public void Native_dynamic_reply_is_supported_when_observed_not_sent_by_testbench()
+        {
+            string native=NativeSmd.Replace("<Stream>6</Stream>","<Stream>3</Stream>")
+                .Replace("<Function>11</Function>","<Function>102</Function>")
+                .Replace("<Wait>True</Wait>","<Wait>False</Wait>")
+                .Replace("<Function>12</Function>","<Function>101</Function>");
+            // Only the fixed Ack definition is now an actual primary host request.
+            int ack=native.IndexOf("<Ack>",StringComparison.Ordinal);
+            native=native.Substring(0,ack)+native.Substring(ack).Replace("<Wait>False</Wait>","<Wait>True</Wait>");
+            string scenario="name: Dynamic reply\nstart: manual\nsteps:\n  - send: Ack\n    reply: Event\n    values: false";
+            var result=ImportNative(scenario,native,NativeSecsOwner.TcHost);
+            Assert.True(result.IsSuccess,string.Join("; ",result.Diagnostics.Select(x=>x.Code+" "+x.Message)));
+            JsonNode reply=JsonNode.Parse(result.DraftJson!)!["scenarios"]![0]!["steps"]![1]!;
+            Assert.Equal("S3F102",(string?)reply["msg"]);
+            Assert.Equal("nativeShape",(string?)reply["secsMatch"]);
+            Assert.True((bool)reply["reply"]!);
+            Assert.Null(reply["items"]);
+        }
+
+        [Fact]
+        public void Native_dynamic_surrogate_send_is_not_manufactured_from_exemplar()
+        {
+            const string scenario="name: Dynamic surrogate\nstart: manual\nsteps:\n  - receive: Event\n    answer: Ack\n    values: false";
+            string native=NativeSmd.Replace("H&lt;-E","TEMP-DIRECTION").Replace("H-&gt;E","H&lt;-E").Replace("TEMP-DIRECTION","H-&gt;E");
+            var result=ImportNative(scenario,native,NativeSecsOwner.ClientEquipment);
             Assert.False(result.IsSuccess);
             Assert.Null(result.DraftJson);
             Assert.Contains(result.Diagnostics,x=>x.Code=="SECS.REPEAT_DYNAMIC_UNSUPPORTED");

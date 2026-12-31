@@ -27,6 +27,14 @@ namespace NexaTestBench.Core
         public static MessageContent? Of(Step step, Profile profile)
         {
             if (step.Message is null) return null;
+            if(step.SecsMatch=="nativeShape" && step.NativeSecs is NativeSecsShapeContract native)
+                return new(new KeyValuePair<string,string>[]
+                {
+                    new("메시지",step.Message),new("검사 방식","Native SMD 수신 구조"),
+                    new("반복 범위","수신된 실제 개수 (0~64)"),
+                    new("값 검사",native.Values?"반복 외 명시된 고정값만 검사":"구조만 검사, 실제 값 기록"),
+                    new("SMD 정의",native.Selector)
+                },Array.Empty<KeyValuePair<string,string>>());
             return step.Frame is FrameContent frame ? Of(Frame.Of(step.Message, frame), profile.Messages[step.Message])
                 : step.Json is JsonElement json ? Of(step.Message, json)
                 : new(new KeyValuePair<string, string>[] { new("메시지", step.Message) }.Concat(step.Examples(profile.Messages[step.Message]).Select(example => new KeyValuePair<string, string>(example.Name, example.Value))).ToArray(), Array.Empty<KeyValuePair<string, string>>());

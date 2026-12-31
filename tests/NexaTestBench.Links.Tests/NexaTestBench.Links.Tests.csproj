@@ -85,6 +85,8 @@
     <Compile Include="MqttLinkTests.cs" />
     <Compile Include="NativeSecsReuseTests.cs" />
     <Compile Include="RepeatedSecsNativeTests.cs" />
+    <Compile Include="DynamicSecsNativeTests.cs" />
+    <Compile Include="..\NexaTestBench.Shared\DynamicSecsFixture.cs"><Link>Shared\DynamicSecsFixture.cs</Link></Compile>
     <Compile Include="PlcLinkTests.cs" />
     <Compile Include="PlcSharedDriverTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

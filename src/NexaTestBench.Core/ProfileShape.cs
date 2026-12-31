@@ -43,7 +43,7 @@ namespace NexaTestBench.Core
             MessageFields = Fields("kind:T! title:T! fields:S replyFields:S topic:T vary:S body:? renew:S key:S answer:L"),
             FlowOccurrenceFields = Fields("sourceIndex:N! occurrence:N! outputIndex:N occurrenceId:T! disposition:T! outputRevision:T"),
             ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
-            StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B plcItem:T plcValue:T label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
+            StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B plcItem:T plcValue:T label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B secsMatch:T secsValues:B secsNative:O"),
             PlcItemFields = Fields("address:T! representation:T! points:N! multiplier:N readOnly:B"),
             FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
             SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
@@ -307,6 +307,11 @@ namespace NexaTestBench.Core
             Do = TextByMode(item, "do"), Check = TextByMode(item, "check"), Limit = TextByMode(item, "limit"),
             Since = Get(item, "since")?.GetDouble(), Tone = Text(item, "tone"), Source = Text(item, "src"), SourceNote = Text(item, "srcNote"),
             Items = Get(item, "items") is null ? null : List(item, "items"), Json = Get(item, "json"),
+            SecsMatch = Text(item,"secsMatch"), SecsValues = Get(item,"secsValues") is null ? null : Flag(item,"secsValues"),
+            NativeSecsWritten = Get(item,"secsNative") is not null,
+            NativeSecs = Get(item,"secsNative") is JsonElement native && Get(item,"secsValues") is JsonElement nativeValues &&
+                (nativeValues.ValueKind is JsonValueKind.True or JsonValueKind.False) &&
+                NativeSecsShapeContract.TryRead(native,nativeValues.GetBoolean(),out var contract,out _) ? contract : null,
             Frame = Get(item, "frame") is not JsonElement frame ? null : new FrameContent
             {
                 Direction = Text(frame, "dir")!, Result = Get(frame, "result")!.Value.GetDouble(), Body = Text(frame, "body")!,

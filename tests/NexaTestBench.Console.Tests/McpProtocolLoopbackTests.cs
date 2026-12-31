@@ -155,6 +155,147 @@ namespace NexaTestBench.ConsoleHost.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task DynamicSecs_MCP_scenario_valid_receives_pass_and_malformed_receive_never_ACKs(bool malformed)
+        {
+            string root=TestBcl.TempFolder("work-mcp-dynamic-secs-").FullName;
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var peerMayClose=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task<RunRecord>? peer=null;
+            try
+            {
+                JsonNode receiver=NexaTestBench.Shared.DynamicSecsFixture.DynamicDocument(true);
+                var probe=new TcpListener(IPAddress.Loopback,0);
+                try
+                {
+                    probe.Start();
+                    receiver["links"]![0]!["address"]=$"127.0.0.1:{((IPEndPoint)probe.LocalEndpoint).Port}";
+                }
+                finally{probe.Stop();}
+                // The CLI opens the links before attaching ScenarioRun evidence. The host
+                // initiates this explicit readiness transaction from its running scenario;
+                // the peer may send dynamic events only after receiving it and acknowledging.
+                receiver["messages"]!["S3F101"]=JsonNode.Parse("{\"kind\":\"secs\",\"title\":\"Synthetic readiness request\",\"body\":\"READY:B\"}");
+                receiver["messages"]!["S3F102"]=JsonNode.Parse("{\"kind\":\"secs\",\"title\":\"Synthetic readiness response\",\"body\":\"READY_ACK:B\"}");
+                JsonNode peerDoc=receiver.DeepClone();
+                peerDoc["modes"]![0]!["target"]=new JsonArray("tc");
+                peerDoc["links"]![0]!["options"]=new JsonArray(new JsonArray("SECS role","equipment"));
+                var receiverSteps=receiver["scenarios"]![0]!["steps"]!.AsArray();
+                var peerSteps=peerDoc["scenarios"]![0]!["steps"]!.AsArray();
+                var receiveTemplate=receiverSteps[0]!.DeepClone();
+                var ackTemplate=receiverSteps[1]!.DeepClone();
+                receiverSteps.Clear();peerSteps.Clear();
+                var readiness=JsonNode.Parse("{\"t\":0,\"from\":\"tc\",\"to\":\"client\",\"link\":\"tc\",\"msg\":\"S3F101\",\"items\":[[\"READY\",\"1\"]],\"text\":\"Start dynamic fixture from running host\",\"expect\":\"Ready request\",\"limit\":\"3초\"}")!;
+                var readyAck=JsonNode.Parse("{\"t\":1,\"from\":\"client\",\"to\":\"tc\",\"link\":\"tc\",\"msg\":\"S3F102\",\"items\":[[\"READY_ACK\",\"0\"]],\"reply\":true,\"text\":\"Acknowledge readiness\",\"expect\":\"Ready accepted\",\"limit\":\"3초\"}")!;
+                receiverSteps.Add(readiness);receiverSteps.Add(readyAck);
+                peerSteps.Add(readiness.DeepClone());peerSteps.Add(readyAck.DeepClone());
+                for(int count=0;count<=2;count++)
+                {
+                    JsonNode observation=receiveTemplate.DeepClone(),ack=ackTemplate.DeepClone();
+                    observation["t"]=count*2+2;ack["t"]=count*2+3;
+                    receiverSteps.Add(observation);receiverSteps.Add(ack);
+                    JsonNode outgoing=observation.DeepClone();
+                    foreach(string field in new[]{"secsMatch","secsValues","secsNative"})outgoing.AsObject().Remove(field);
+                    var rows=new JsonArray(new JsonArray("DATAID","1"),new JsonArray("REPORTS.#",count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    for(int i=0;i<count;i++)
+                    {
+                        rows.Add(new JsonArray($"REPORTS[{i+1}].RPTID",(i+1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                        rows.Add(new JsonArray($"REPORTS[{i+1}].VALUE",malformed&&count==1?new string('X',17):"actual"+i));
+                    }
+                    outgoing["items"]=rows;
+                    peerSteps.Add(outgoing);peerSteps.Add(ack.DeepClone());
+                }
+                string json=receiver.ToJsonString();
+                var read=ProfileFile.Read(json);Assert.Empty(read.Problems);
+                var peerRead=ProfileFile.Read(peerDoc.ToJsonString());Assert.Empty(peerRead.Problems);
+                Profile peerProfile=Assert.IsType<Profile>(peerRead.Profile);
+                File.WriteAllText(Path.Combine(root,"dynamic.json"),json);
+
+                await using var mcp=new TestStdio(root,timeout.Token);
+                await mcp.Request("initialize",new(){["protocolVersion"]="2025-06-18"});
+                JsonNode started=await mcp.Call("tb_run_start",new(){["profile"]="dynamic.json",["mode"]="test",["scenario"]="test",["confirm"]=true,["timeoutSeconds"]=40});
+                Assert.Equal("running",(string?)started["state"]);
+                string runId=(string)started["runId"]!;
+                peer=Task.Run(()=>
+                {
+                    var thread=new OneThread();
+                    return thread.Run(async()=>
+                    {
+                        await using var desk=new LinkDesk(new LinkChanges(Path.Combine(root,"peer-unused.json")),action=>thread.Post(_=>action(),null));
+                        TestMode mode=peerProfile.Modes.Single();
+                        foreach(var item in desk.ItemsOf(peerProfile,mode))McpWorkspace.Guard(item.Setup);
+                        var run=new ScenarioRun(desk,new ScenarioPlan(peerProfile,mode,peerProfile.Scenarios.Single())){IsConfirmed=true};
+                        using var registration=timeout.Token.Register(()=>thread.Post(_=>run.Stop(),null));
+                        RunRecord record=await run.RunAsync();
+                        await peerMayClose.Task.WaitAsync(timeout.Token);
+                        return record;
+                    });
+                });
+                JsonNode status;
+                do
+                {
+                    await Task.Delay(100,timeout.Token);
+                    status=await mcp.Call("tb_run_status",new(){["runId"]=runId});
+                }while((string?)status["state"]=="running");
+                string resultPath=Path.Combine(root,(string)status["output"]!);
+                string resultText=File.Exists(resultPath)?File.ReadAllText(resultPath):"(no result)";
+                if(malformed)
+                {
+                    Assert.True((string?)status["state"]=="fail",status+"\n"+resultText);
+                    peerMayClose.TrySetResult(true);
+                    var failedPeer=await peer.WaitAsync(timeout.Token);
+                    Assert.NotEqual(RunVerdict.Pass,failedPeer.Verdict);
+                    JsonNode[] failedWire=File.ReadLines(Path.Combine(Path.GetDirectoryName(resultPath)!,"wire-test.jsonl")).Select(line=>JsonNode.Parse(line)!).ToArray();
+                    var received=failedWire.Where(w=>Is(w,"kind","secs")&&Is(w,"code","S6F11")).ToArray();
+                    var sent=failedWire.Where(w=>Is(w,"kind","secs")&&Is(w,"code","S6F12")).ToArray();
+                    Assert.True(received.Length==2,$"Malformed fixture must first receive two actual primaries. Receiver={resultText}; peer={string.Join(";",failedPeer.Steps.Select(step=>$"{step.Index}:{step.Result}:{step.Why}"))}; wire={string.Join(";",failedWire.Select(w=>w.ToJsonString()))}");
+                    Assert.Single(sent);
+                    Assert.Equal((uint)received[0]["number"]!,(uint)sent[0]["number"]!);
+                    Assert.NotEqual((uint)received[1]["number"]!,(uint)sent[0]["number"]!);
+                    JsonNode diagnosis=await mcp.Call("tb_diagnose",new(){["path"]=(string)status["output"]!,["scenario"]="test"});
+                    Assert.DoesNotContain("<SECSMessage",diagnosis.ToJsonString());
+                    Assert.DoesNotContain(new string('X',17),diagnosis.ToJsonString());
+                    return;
+                }
+                Assert.True((string?)status["state"]=="pass",status+"\n"+resultText);
+                peerMayClose.TrySetResult(true);
+                var peerRecord=await peer.WaitAsync(timeout.Token);
+                Assert.True(peerRecord.Verdict==RunVerdict.Pass,string.Join("; ",peerRecord.Steps.Select(s=>$"{s.Index}:{s.Result}:{s.Why}")));
+                JsonNode result=JsonNode.Parse(resultText)!;
+                var record=JsonNode.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(resultPath)!,(string)result["record"]!)))!;
+                var steps=record["runs"]![0]!["steps"]!.AsArray();
+                for(int count=0;count<=2;count++)
+                {
+                    JsonNode observed=steps.Single(step=>(int)step!["index"]! == count*2+2)!;
+                    Assert.Equal("Pass",(string?)observed["result"]);
+                    JsonArray rows=observed["content"]!["rows"]!.AsArray();
+                    Assert.Equal(count.ToString(System.Globalization.CultureInfo.InvariantCulture),(string?)rows.Single(row=>(string?)row![0]=="REPORTS.#")![1]);
+                    if(count>0)Assert.Equal("actual"+(count-1),(string?)rows.Single(row=>(string?)row![0]==$"REPORTS[{count}].VALUE")![1]);
+                    Assert.Empty(observed["content"]!["raw"]!.AsArray());
+                    Assert.DoesNotContain(observed["checks"]!.AsArray(),check=>(string?)check!["state"]=="Taken"||((string?)check["name"])?.StartsWith("REPORTS[")==true);
+                }
+                JsonNode[] wire=File.ReadLines(Path.Combine(Path.GetDirectoryName(resultPath)!,"wire-test.jsonl")).Select(line=>JsonNode.Parse(line)!).ToArray();
+                var requests=wire.Where(w=>Is(w,"kind","secs")&&Is(w,"code","S6F11")).ToArray();
+                var answers=wire.Where(w=>Is(w,"kind","secs")&&Is(w,"code","S6F12")).ToArray();
+                Assert.Equal(3,requests.Length);Assert.Equal(3,answers.Length);
+                for(int i=0;i<3;i++)
+                {
+                    Assert.False((bool)requests[i]["sent"]!);Assert.True((bool)answers[i]["sent"]!);
+                    Assert.Equal((uint)requests[i]["number"]!,(uint)answers[i]["number"]!);
+                }
+                Assert.DoesNotContain(wire,w=>w.ToJsonString().Contains("<SECSMessage"));
+            }
+            finally
+            {
+                if(peer is { IsCompleted:false })timeout.Cancel();
+                peerMayClose.TrySetResult(true);
+                if(peer is not null)try{await peer.WaitAsync(TimeSpan.FromSeconds(15));}catch when(timeout.IsCancellationRequested){}
+                Directory.Delete(root,true);
+            }
+        }
+
         private static bool Is(JsonNode node, string property, string value) => (string?)node[property] == value;
 
         /// <summary>Injects JSON-RPC requests into the real stdio host, keeping the input open for polling.</summary>

@@ -232,6 +232,11 @@ namespace NexaTestBench.Core
                     participants.Add(new JsonObject { ["id"] = "tc", ["name"] = "TC (TestBench surrogate)" });
                     var link = new JsonObject { ["id"] = "tc", ["name"] = "TC", ["client"] = "tc", ["server"] = "client", ["kind"] = "hsms", ["address"] = Request.SecsAddress };
                     if (Request.SecsT3Seconds is double t3) link["options"] = new JsonArray(new JsonArray("T3", t3.ToString("0.###", CultureInfo.InvariantCulture), "초"));
+                    if(Steps.Any(step=>step?["secsMatch"]?.GetValue<string>()=="nativeShape"))
+                    {
+                        if(link["options"] is not JsonArray options) { options=new JsonArray(); link["options"]=options; }
+                        options.Add(new JsonArray(LinkOptionNames.SecsRole,"host"));
+                    }
                     links.Add(link);
                 }
                 return new JsonObject

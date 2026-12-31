@@ -344,6 +344,8 @@ namespace NexaTestBench.Core
                 if (step.Off && !(step.At is not null && scenario.Steps.Take(index).Any(earlier => earlier.Signal is not null && earlier.On == true)))
                     Say("off는 앞에서 켠 신호를 모두 끄는 at 단계에만 씁니다.");
                 if (step.See is not null) CheckSight(step, step.See, Say);
+                if(step.SecsMatch is not null && scenario.Replay)
+                    Say("Native shape receive cannot be replayed from older evidence.");
                 CheckContent(step, definition, Say);
 
                 foreach (string limit in step.Limit?.Values ?? Array.Empty<string>())
@@ -381,8 +383,26 @@ namespace NexaTestBench.Core
             void CheckContent(Step step, MessageDefinition? definition, Action<string> say)
             {
                 string? need = definition is not null && MessageKinds.TryGetValue(definition.Kind, out var kind) ? kind.Body : null;
+                bool nativeShape = step.SecsMatch == "nativeShape";
+                if(step.SecsMatch is not null || step.SecsValues is not null || step.NativeSecsWritten)
+                {
+                    if(!nativeShape || step.SecsValues is null || step.NativeSecs is not NativeSecsShapeContract native ||
+                        need != "items" || definition is null || !native.CompatibleWith(definition.Body) || native.Code != step.Message)
+                        say("Native shape receive requires one valid selected SMD snapshot, matching SECS message/shape and explicit values policy.");
+                    else if(step.Source is null || step.Source.IndexOf("sha256:"+native.SourceSha256,StringComparison.Ordinal)<0)
+                        say("Native SMD snapshot source digest does not match the step provenance.");
+                    if(step.Items is not null || step.Frame is not null || step.Json is not null ||
+                        definition?.Vary is not null || definition?.Renew is not null || definition?.Key is not null ||
+                        definition?.RawAnswer is not null)
+                        say("Native shape receive does not use exact item rows, capture/renew/key, or automatic answer metadata.");
+                    if(step.NativeSecs is NativeSecsShapeContract incoming && ((incoming.Code is "S1F1" or "S1F13") ||
+                        incoming.Wait && !step.Reply && profile.Messages.GetValueOrDefault($"S{incoming.Stream}F{incoming.Function+1}")?.RawAnswer is not null))
+                        say("Native shape receive cannot use transport handshake or configured automatic replies.");
+                    if(step.Do is not null || step.Ask is not null || step.Skip || step.See is not null)
+                        say("Native shape receive requires a direct automatic wire observation, not a manual, skipped or unrelated check.");
+                }
                 (string Name, bool Written)[] bodies = new (string Name, bool Written)[] { ("frame", step.Frame is not null), ("items", step.Items is not null), ("json", step.Json is not null) };
-                if (need is not null && !bodies.Any(body => body.Name == need && body.Written)) say($"메시지 {step.Message}의 내용을 {need}에 적으세요.");
+                if (need is not null && !(nativeShape && need == "items") && !bodies.Any(body => body.Name == need && body.Written)) say($"메시지 {step.Message}의 내용을 {need}에 적으세요.");
                 foreach ((string name, bool written) in bodies)
                     if (written && name != need)
                         say($"이 단계에서 쓰지 않는 항목입니다({name}). " +
@@ -619,6 +639,19 @@ namespace NexaTestBench.Core
             // 테스터와 시험 대상이 마주 보는 단계만 테스터가 직접 볼 수 있다.
             bool facing = step.At is null && mode.Target.Contains(step.From) != mode.Target.Contains(step.To);
             void Say(string text) => problems.Say($"{ProfileShape.StepName(scenario.Id, index)}({mode.Name})", text);
+            if(step.SecsMatch == "nativeShape")
+            {
+                string[] roles=links.Count==1 ? links[0].OptionsFor(mode).Where(option=>option.Name==LinkOptionNames.SecsRole).Select(option=>option.Value).ToArray()
+                    : Array.Empty<string>();
+                if(kind!=StepKind.Auto || sends || !facing || links.Count!=1 || links[0].Kind!="hsms" || roles.Length!=1 ||
+                    step.NativeSecs?.AllowsIncomingTo(roles[0])!=true)
+                    Say("Native shape receive requires one incoming automatic HSMS observation with an explicit matching local SECS host/equipment role.");
+                if(step.NativeSecs is NativeSecsShapeContract native && native.Wait && !step.Reply &&
+                    !plan.Visible.Any(later=>later>index && scenario.Steps[later] is Step response && response.Reply &&
+                        response.Message==$"S{native.Stream}F{native.Function+1}" && response.From==step.To && response.To==step.From &&
+                        response.Link==step.Link && ScenarioPlan.Sends(response,mode) && response.SecsMatch is null))
+                    Say("Native shape primary with W=true needs an explicit concrete outgoing secondary in this mode.");
+            }
 
             // 명령을 보내는 단계는 사람을 기다리지 않는다. 신호는 do를 적으면 사람이 마쳤다고 답한 뒤에 바꾼다.
             if (sends && (written is not (null or "send") || step.Wait || step.Off))

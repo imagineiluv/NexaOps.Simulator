@@ -216,6 +216,11 @@ namespace NexaTestBench.Core
         public string? Signal { get; init; }
         public string? PlcItem { get; init; }
         public string? PlcValue { get; init; }
+        /// <summary>Explicit receive-only matching of a selected native SMD repeating shape; null keeps exact fixture matching.</summary>
+        public string? SecsMatch { get; init; }
+        public bool? SecsValues { get; init; }
+        public NativeSecsShapeContract? NativeSecs { get; init; }
+        internal bool NativeSecsWritten { get; init; }
         public bool? On { get; init; }
         public string? Label { get; init; }
         public string? Note { get; init; }

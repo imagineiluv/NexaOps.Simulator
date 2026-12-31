@@ -81,6 +81,7 @@ namespace NexaTestBench.Runs
         /// <param name="wantsAnswer">SECS에서 상대에게 답을 요청할지 정한다.</param>
         public LinkMessage Build(Step step, SecsMessage? question, bool wantsAnswer)
         {
+            if(step.SecsMatch=="nativeShape") throw new InvalidOperationException("Native shape receive cannot build an outgoing SECS message.");
             MessageDefinition definition = _profile.Messages[step.Message!];
             Example[] examples = step.Examples(definition).ToArray();
             SecsExpansion? expanded = definition.Body?.Expand(examples);
@@ -103,6 +104,7 @@ namespace NexaTestBench.Runs
         /// <summary>받은 메시지를 기대한 값과 하나씩 비교한다. 시험 대상이 정하는 값은 기억해 뒤 단계에서 쓴다.</summary>
         public IReadOnlyList<ValueCheck> Compare(Step step, LinkMessage message, bool mustAskAnswer)
         {
+            if(step.SecsMatch=="nativeShape") return CompareNative(step,message,mustAskAnswer);
             MessageDefinition definition = _profile.Messages[step.Message!];
             Example[] examples = step.Examples(definition).ToArray();
             SecsExpansion? expanded = definition.Body?.Expand(examples);
@@ -192,6 +194,7 @@ namespace NexaTestBench.Runs
         /// <summary>실제로 주고받은 메시지를 화면에 보일 줄로 푼다.</summary>
         public MessageContent ContentOf(Step step, LinkMessage message)
         {
+            if(step.SecsMatch=="nativeShape") return NativeContent(step,message);
             MessageDefinition definition = _profile.Messages[step.Message!];
             switch (message)
             {
@@ -220,6 +223,63 @@ namespace NexaTestBench.Runs
                     }
                     return new(rows, secs.Root is null ? Array.Empty<KeyValuePair<string, string>>() : new KeyValuePair<string, string>[] { new("SECS", secs.Root.ToString()) });
             }
+        }
+
+        // Native dynamic matching is receive-only and never shares the exact fixture's value
+        // capture/renew dictionary. Local role is immutable metadata from the opened actual HSMS session.
+        private IReadOnlyList<ValueCheck> CompareNative(Step step,LinkMessage message,bool mustAskAnswer)
+        {
+            var checks=new List<ValueCheck>();
+            void Check(string name,string expected,string actual,bool same)=>checks.Add(new(name,expected,actual,same?ValueState.Same:ValueState.Different));
+            if(step.NativeSecs is not NativeSecsShapeContract native || message is not HsmsMessage incoming)
+            {Check("Native SMD","Validated native SECS receive","Missing native contract or SECS body",false);return checks;}
+            SecsMessage secs=incoming.Message;
+            string actualCode=$"S{secs.Stream}F{secs.Function}";
+            Check("Native SMD message",native.Code,actualCode,native.Code==actualCode);
+            Check("HSMS W-bit",native.Wait?"W=true":"W=false",secs.ReplyExpected?"W=true":"W=false",
+                native.Wait==secs.ReplyExpected&&(!mustAskAnswer||secs.ReplyExpected));
+            bool actualSession=incoming.SessionEpoch is Guid epoch&&epoch!=Guid.Empty;
+            Check("Opened HSMS session","Actual received session epoch",actualSession?"Observed":"Missing",actualSession);
+            string? expectedRole=NativeRoleOf(step);
+            bool correctRole=expectedRole is not null&&incoming.LocalSecsRole==expectedRole&&native.AllowsIncomingTo(incoming.LocalSecsRole);
+            Check("Opened local SECS role",expectedRole??"Explicit SECS host/equipment",
+                incoming.LocalSecsRole??"Unknown",correctRole);
+            if(checks.Any(c=>c.State==ValueState.Different))return checks;
+
+            NativeSecsObservation observed=native.Observe(secs.Root);
+            bool structure=observed.Valid||observed.Fields.Count>0;
+            Check("Native SMD receive shape","Bounded native template (actual repeat count 0..64)",
+                structure?"Matched":observed.Problem??"Not matched",structure);
+            foreach(NativeSecsLiteralCheck literal in observed.Literals)
+                Check(literal.Name,literal.Expected,literal.Actual,literal.Matches);
+            if(structure&&!observed.Valid&&observed.Literals.All(l=>l.Matches))
+                Check("Native SMD comparison","Matched",observed.Problem??"Not matched",false);
+            return checks;
+        }
+
+        private MessageContent NativeContent(Step step,LinkMessage message)
+        {
+            var rows=new List<KeyValuePair<string,string>>
+            {
+                new("메시지",step.Message??string.Empty),new("검사 방식","Native SMD 수신 구조")
+            };
+            if(step.NativeSecs is NativeSecsShapeContract native&&message is HsmsMessage incoming&&
+                native.Code==$"S{incoming.Message.Stream}F{incoming.Message.Function}"&&
+                incoming.SessionEpoch is Guid epoch&&epoch!=Guid.Empty&&incoming.LocalSecsRole is string role&&role==NativeRoleOf(step)&&native.AllowsIncomingTo(role))
+            {
+                NativeSecsObservation observed=native.Observe(incoming.Message.Root);
+                rows.AddRange(observed.Fields);
+                if(!observed.Valid)rows.Add(new("Native SMD 검사",observed.Problem??"Not matched"));
+            }
+            return new(rows,Array.Empty<KeyValuePair<string,string>>());
+        }
+
+        private string? NativeRoleOf(Step step)
+        {
+            var links=ScenarioPlan.LinksOf(_profile,_mode,step);
+            if(links.Count!=1||links[0].Kind!="hsms")return null;
+            string[] roles=links[0].OptionsFor(_mode).Where(option=>option.Name==LinkOptionNames.SecsRole).Select(option=>option.Value).ToArray();
+            return roles.Length==1&&(roles[0] is "host" or "equipment") ? roles[0] : null;
         }
 
         private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

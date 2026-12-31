@@ -48,11 +48,11 @@ namespace NexaTestBench.Core
                 // Repeated instances are user-owned examples, not inferable from the template. Preserve existing rows
                 // exactly even if a shape edit makes them invalid; Check() identifies which count/path must be repaired.
                 foreach (JsonObject step in UsesOf(message))
-                    if (step["items"] is null) step["items"] = DefaultRows(newShape);
+                    if (step["items"] is null && TextOf(step,"secsMatch") is null) step["items"] = DefaultRows(newShape);
                 return;
             }
             SecsShape[] values = (ShapeOf(item)?.Values ?? Array.Empty<SecsShape>()).ToArray();
-            foreach (JsonObject step in UsesOf(message)) step["items"] = Moved(step["items"]);
+            foreach (JsonObject step in UsesOf(message)) if(TextOf(step,"secsMatch") is null) step["items"] = Moved(step["items"]);
             if (item["answer"] is JsonNode answer) item["answer"] = Moved(answer);
 
             JsonArray Moved(JsonNode? items)
@@ -126,7 +126,7 @@ namespace NexaTestBench.Core
             switch (TextOf(item, "kind"))
             {
                 case "secs":
-                    step["items"] = Alike("items") ?? DefaultRows(ShapeOf(item));
+                    if(TextOf(step,"secsMatch") is null) step["items"] = Alike("items") ?? DefaultRows(ShapeOf(item));
                     Set(step, "reply", IsAnswer(message));
                     break;
                 case "json":
