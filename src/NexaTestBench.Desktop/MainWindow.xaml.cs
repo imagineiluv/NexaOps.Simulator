@@ -47,6 +47,9 @@ namespace NexaTestBench.Desktop
             // 예전 판의 네 번째 탭은 시뮬레이터 설정이었다. 지금은 연결 화면 안에 있다.
             _connections.Show(_memory.ConnectionSection??(_memory.Tab==3?"plc":ConnectionPage.LinkState));
             Tabs.SelectedIndex=_memory.Tab==3?0:Bcl.Clamp(_memory.Tab,0,2);
+            Tabs.SelectionChanged+=(_,_)=>ShowStop();
+            Model.PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(BenchViewModel.IsRunning))ShowStop();};
+            ShowStop();
             Loaded+=(_,_)=>RestorePlace();
             StateChanged+=(_,_)=>{if(WindowState!=WindowState.Minimized)_lastVisibleState=WindowState;};
             Model.Confirm = (title,text)=>ConfirmDialog.Ask(this,title,text);
@@ -169,6 +172,22 @@ namespace NexaTestBench.Desktop
             StopPreview();await Model.RunRemainingAsync();
         }
         private void StopRun(object sender,RoutedEventArgs e)=>Model.Stop();
+        /// <summary>워크플로우 탭에는 중지 단추가 따로 있으므로 다른 탭에서만 보인다.</summary>
+        private void ShowStop()=>StopAnywhereButton.Visibility=Model.IsRunning&&Tabs.SelectedIndex!=1?Visibility.Visible:Visibility.Collapsed;
+        static MainWindow()=>EventManager.RegisterClassHandler(typeof(Window),PreviewKeyDownEvent,new KeyEventHandler((sender,e)=>
+        {
+            if(e.Key==Key.F5&&Keyboard.Modifiers==ModifierKeys.Shift&&sender is Window window&&StopFrom(window))e.Handled=true;
+        }));
+        /// <summary>다른 창이 덮고 있어도 시험을 멈춘다. 도움말과 질문만 닫고(질문은 취소), 내용을 적는 창은 그대로 둔다.</summary>
+        internal static bool StopFrom(Window window)
+        {
+            Window? at=window.Owner;
+            while(at is not null and not MainWindow)at=at.Owner;
+            if(window is MainWindow||at is not MainWindow main||!main.Model.IsRunning)return false;
+            main.Model.Stop();
+            if(window is HelpWindow or ConfirmDialog)window.Close();
+            return true;
+        }
         private async void TurnOff(object sender,RoutedEventArgs e)=>await Model.TurnOffAsync();
         private void ToggleRecord(object sender,RoutedEventArgs e) {StopPreview();Model.ToggleRecord();}
         private void AnswerPass(object sender,RoutedEventArgs e)=>Answer(StepResult.Pass);

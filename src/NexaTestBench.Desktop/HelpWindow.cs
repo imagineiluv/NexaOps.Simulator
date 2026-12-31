@@ -18,7 +18,7 @@ namespace NexaTestBench.Desktop
         internal static readonly (string Group,(string Keys,string Work)[] Items)[] Shortcuts=
         new (string Group, (string Keys, string Work)[] Items)[] {
             ("화면",new (string Keys,string Work)[]{("Ctrl+1","연결"),("Ctrl+2","워크플로우"),("Ctrl+3","결과"),("Ctrl+4","시뮬레이터 설정"),("Ctrl+O","프로필 열기"),("F1","도움말")}),
-            ("시험",new (string Keys, string Work)[] { ("F5","시험 시작 (워크플로우 화면)"),("Shift+F5","시험 중지"),("1  2  3","맞음, 다름, 확인 못 함"),("←  →","앞 단계, 다음 단계") }),
+            ("시험",new (string Keys, string Work)[] { ("F5","시험 시작 (워크플로우 화면)"),("Shift+F5","시험 중지 (모든 화면)"),("1  2  3","맞음, 다름, 확인 못 함"),("←  →","앞 단계, 다음 단계") }),
         };
 
         internal HelpWindow()

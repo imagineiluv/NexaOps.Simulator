@@ -101,6 +101,40 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void A_test_can_be_stopped_on_every_tab_and_over_an_open_window()=>PreviewTests.OnSta(()=>
+        {
+            using var fixture=new Fixture();var model=fixture.Model;
+            var (window,panel)=Open(model);var tabs=Assert.IsType<TabControl>(window.FindName("Tabs"));
+            var stop=Assert.IsType<ButtonWidget>(window.FindName("StopAnywhereButton"));var own=Assert.IsType<ButtonWidget>(window.FindName("StopRunButton"));
+            model.Confirm=(_,_)=>true;model.Scenario=model.Scenarios.Single(scenario=>scenario.Id=="A1");
+            foreach(int tab in new[]{0,1,2}){tabs.SelectedIndex=tab;Assert.Equal(Visibility.Collapsed,stop.Visibility);}
+            // 화면에 띄우지 않고 핸들만 만들어야 주인 창이 될 수 있다.
+            new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+            var help=new HelpWindow{Owner=window,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-20000,Top=-20000};
+            Assert.False(MainWindow.StopFrom(help));Assert.False(MainWindow.StopFrom(window));
+
+            tabs.SelectedIndex=1;Task run=model.StartAsync();Wait(()=>model.IsAnswering);
+            Assert.Equal(Visibility.Collapsed,stop.Visibility);Assert.True(own.IsEnabled);
+            foreach(int tab in new[]{2,0})
+            {
+                tabs.SelectedIndex=tab;Layout(panel);Assert.True(stop.IsVisibleIn(panel));Capture(panel,$"stop-tab{tab}-light");
+            }
+            Layout(panel,new Size(960,620));Capture(panel,"stop-narrow-light");Assert.True(stop.IsVisibleIn(panel));
+            stop.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Wait(()=>run.IsCompleted);
+            Assert.False(model.IsRunning);Assert.Equal(Visibility.Collapsed,stop.Visibility);
+
+            run=model.StartAsync();Wait(()=>model.IsAnswering);
+            bool closed=false;help.Closed+=(_,_)=>closed=true;
+            Assert.True(MainWindow.StopFrom(help));Assert.True(closed);Wait(()=>run.IsCompleted);Assert.False(model.IsRunning);
+
+            // 내용을 적거나 보던 창은 닫지 않고 시험만 멈춘다.
+            run=model.StartAsync();Wait(()=>model.IsAnswering);
+            var other=new Window{Owner=window};closed=false;other.Closed+=(_,_)=>closed=true;
+            Assert.True(MainWindow.StopFrom(other));Wait(()=>run.IsCompleted);Assert.False(closed);other.Close();
+            window.Close();
+        });
+
+        [Fact]
         public void Scenario_list_keeps_its_surface_while_a_test_runs()=>PreviewTests.OnSta(()=>
         {
             using var fixture=new Fixture();var model=fixture.Model;
