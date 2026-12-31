@@ -26,10 +26,10 @@ Do **not** start the separate native NexaEmulator or NexaSimulator on these same
 3. Read-only profile validation/plan (no sockets):
 
    ```powershell
-   NexaTestBench.Cli.exe samples/testbench/client-plc-tc-demo.json --list
+   NexaTestBench.Console.exe samples/testbench/client-plc-tc-demo.json --list
    ```
 
-4. For a guarded MCP run, start `NexaTestBench.Cli.exe mcp --root <absolute path to Simulator repo> --allow-local-run`, call `tb_validate`, then `tb_plan` or `tb_workflow_export` with `profile=samples/testbench/client-plc-tc-demo.json`, `mode=client`, `scenario=H01`. The export is the canonical Framework document, not a standalone real-device program. After explicit approval, `tb_run_start` takes those fields, `confirm=true`, `timeoutSeconds=60`, and enforces literal loopback (including effective settings); the MCP run does not use machine overrides. Poll `tb_run_status` and inspect `tb_result`/wire evidence. Repeat with the individual H02–H06 IDs, not a parallel run sharing these ports.
+4. For a guarded MCP run, start `NexaTestBench.Console.exe mcp --root <absolute path to Simulator repo> --allow-local-run`, call `tb_validate`, then `tb_plan` or `tb_workflow_export` with `profile=samples/testbench/client-plc-tc-demo.json`, `mode=client`, `scenario=H01`. The export is the canonical Framework document, not a standalone real-device program. After explicit approval, `tb_run_start` takes those fields, `confirm=true`, `timeoutSeconds=60`, and enforces literal loopback (including effective settings); the MCP run does not use machine overrides. Poll `tb_run_status` and inspect `tb_result`/wire evidence. Repeat with the individual H02–H06 IDs, not a parallel run sharing these ports.
 
 ## Synthetic wire contract
 

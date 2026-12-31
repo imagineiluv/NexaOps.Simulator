@@ -45,8 +45,8 @@ Reset is operator attestation; literal loopback is not proof of simulator identi
 
 CLI parity is read-only:
 
-    NexaTestBench.Cli.exe profiles/site.json --mode client --group "Material handoff" --skip-scenario CASE-02 --list
-    NexaTestBench.Cli.exe profiles/site.json --mode client --ungrouped --list
+    NexaTestBench.Console.exe profiles/site.json --mode client --group "Material handoff" --skip-scenario CASE-02 --list
+    NexaTestBench.Console.exe profiles/site.json --mode client --ungrouped --list
 
 The JSON preview uses the same plan fingerprint and source-order membership.
 CLI group selection without --list, or with runtime arguments, is rejected.

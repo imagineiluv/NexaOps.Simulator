@@ -14,14 +14,14 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 #if TESTBENCH_CANVAS
 using NexaEmulator.Workflows;
-using NodeModel = NexaTestBench.Wpf.CanvasNode;
-using EdgeModel = NexaTestBench.Wpf.CanvasEdge;
-using WorkflowModel = NexaTestBench.Wpf.CanvasGraph;
-using TagProblem = NexaTestBench.Wpf.CanvasWarning;
-using IconWidget = NexaTestBench.Wpf.CanvasIcon;
-using Icons = NexaTestBench.Wpf.CanvasIcons;
+using NodeModel = NexaTestBench.Desktop.CanvasNode;
+using EdgeModel = NexaTestBench.Desktop.CanvasEdge;
+using WorkflowModel = NexaTestBench.Desktop.CanvasGraph;
+using TagProblem = NexaTestBench.Desktop.CanvasWarning;
+using IconWidget = NexaTestBench.Desktop.CanvasIcon;
+using Icons = NexaTestBench.Desktop.CanvasIcons;
 
-namespace NexaTestBench.Wpf
+namespace NexaTestBench.Desktop
 #elif SECS_CANVAS
 using NexaFramework.Design.Wpf;
 using NodeModel = NexaSimulator.Desktop.Controls.ScenarioNode;
