@@ -97,6 +97,7 @@
     <Compile Include="Logs\WorkflowLogCommand.cs" />
     <Compile Include="Tags\ItemCodec.cs" />
     <Compile Include="Tags\PlcWordField.cs" />
+    <Compile Include="Tags\PlcBitField.cs" />
     <Compile Include="Tags\PlcBlock.cs" />
     <Compile Include="Tags\PlcMapReader.cs" />
     <Compile Include="Tags\EditorCatalog.cs" />
