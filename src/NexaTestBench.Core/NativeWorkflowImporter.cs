@@ -172,19 +172,8 @@ namespace NexaTestBench.Core
                     Error(diagnostic, "request", "ExplicitStepOrder", "Specify every generated source locator exactly once:\n" + string.Join("\n", names));
                     return;
                 }
-                // The current runtime accepts incoming primaries by SxFy without an occurrence key.
-                // A later same-code primary can otherwise be mistaken for the one being answered.
-                // Legacy concatenation stays unchanged; never expand that ambiguity to the new mode.
-                var pairs = Enumerable.Range(0, Math.Max(0,Steps.Count - 1))
-                    .Where(i => Kinds[i] == "secs-scenario" && Origins[i].Location.EndsWith(".primary", StringComparison.Ordinal) &&
-                        Kinds[i+1] == "secs-scenario" && Origins[i+1].Location == Origins[i].Location.Substring(0,Origins[i].Location.Length-8)+".secondary")
-                    .GroupBy(i => ((string?)Steps[i]!["msg"], (string?)Steps[i]!["from"], (string?)Steps[i]!["to"], (string?)Steps[i]!["link"]));
-                if (pairs.Any(group => group.Count() > 1))
-                {
-                    Error("IMPORT.REPEATED_PAIR_UNSUPPORTED", "request", "ExplicitStepOrder",
-                        "Repeated same-direction SECS primary/reply pairs require verified occurrence correlation. This new interleaving mode does not convert them yet.");
-                    return;
-                }
+                // Exact transaction occurrence correlation is now enforced by the runtime;
+                // retain complete source order and primary/secondary adjacency below.
                 var indices = ordered.Select(name => Array.IndexOf(names, name)).ToArray();
                 foreach (string kind in Kinds.Distinct(StringComparer.Ordinal))
                 {

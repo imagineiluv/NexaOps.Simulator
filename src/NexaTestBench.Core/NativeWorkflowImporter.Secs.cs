@@ -52,13 +52,11 @@ namespace NexaTestBench.Core
                 string counterpart = owner == "tc" ? "client" : "tc";
                 if (start == "connected") AddConnected(state, "start", 30);
                 state.Warn("SECS.HSMS_READY_REVIEW", source, "link", "TestBench HSMS establishes its own communication-ready session; native transport-only handshake/automatic reply settings are not inferred from a scenario file.");
-                int i = 0;
-                foreach (YamlNode node in steps.Children)
+                foreach (var (node, loc, repeated) in ExpandNativeSecsSteps(state, source, steps))
                 {
-                    string loc = $"steps[{i++}]";
                     if (node is not YamlMappingNode step) { state.Error("SECS.STEP", source, loc, "Expected a native step mapping."); continue; }
                     if (new[] { "repeat", "if", "else", "steps", "delay", "while", "link", "ackCode" }.Any(k => YGet(step, k) is not null))
-                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Repeat/branch/delay/multiple-link or explicit ACK-code semantics are not flattened; edit in the native tool or author an explicit TestBench scenario."); continue; }
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Nested repeat/branch/delay/multiple-link or explicit ACK-code semantics are not flattened; edit in the native tool or author an explicit TestBench scenario."); continue; }
                     YKeys(state, source, loc, step, new[] { "send", "reply", "receive", "answer", "set", "values", "within", "wait" });
                     if (new[] { "send", "receive", "reply", "answer", "values", "within", "wait" }.Any(k => YGet(step, k) is YamlNode raw && raw is not YamlScalarNode))
                     { state.Error("SECS.STEP", source, loc, "Native operation fields must be explicit scalars."); continue; }
@@ -76,6 +74,8 @@ namespace NexaTestBench.Core
                         continue;
                     }
                     bool sends = send is not null;
+                    if (repeated && (!values || YText(step, sends ? "reply" : "answer") is null))
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeat children require explicit values:true and a paired reply or answer."); continue; }
                     if (sends && YGet(step, "within") is not null) { state.Error("SECS.WITHIN", source, loc, "A native send uses link T3, not a receive within deadline."); continue; }
                     if (sends && YGet(step, "answer") is not null || !sends && YGet(step, "reply") is not null)
                     { state.Error("SECS.STEP", source, loc, "Reply and answer must belong to their respective send/receive action."); continue; }
@@ -88,6 +88,8 @@ namespace NexaTestBench.Core
                     SmdMessage? secondary = responseRef is null ? null : Smd(state, smd, responseRef, loc + ".response", nativeEmits: !sends, values);
                     if (responseRef is not null && secondary is null) continue;
                     if (primary.Function % 2 == 0) { state.Error("SECS.PRIMARY", source, loc, "A native primary must use an odd function; an unpaired secondary cannot be imported."); continue; }
+                    if (repeated && (!primary.Wait || secondary is null || primary.Dynamic is not null || secondary.Dynamic is not null))
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeat requires a closed, literal W transaction; dynamic receive contracts remain supported only outside this static subset."); continue; }
                     if (primary.Wait != (secondary is not null))
                     { state.Error("SECS.REPLY_REQUIRED", source, loc, "An explicit matching reply/answer is required for W primaries; automatic or unspecified reply semantics are not inferred."); continue; }
                     if (secondary is not null && (secondary.Stream != primary.Stream || secondary.Function != primary.Function + 1 || secondary.Wait || !DirectionAllows(secondary.Direction, sender == "tc" ? "client" : "tc")))
@@ -98,6 +100,8 @@ namespace NexaTestBench.Core
                     if (overrides is null) continue;
                     double? deadline = null;
                     if (!sends && !TryWithin(state, source, loc, YText(step, "within"), 3, out deadline)) continue;
+                    if (repeated && !sends && deadline is null)
+                    { state.Error("SECS.ADVANCED_STEP", source, loc, "Finite repeated receive requires a positive observation deadline."); continue; }
                     // Native receive and reply can match the provided SMD exemplar exactly (values:true),
                     // or just its shape. TestBench captures/renews incoming fields for shape-only matching.
                     if (!sends && sender == "tc" && YGet(step, "within") is not null)
@@ -119,6 +123,42 @@ namespace NexaTestBench.Core
             catch (SmdException) { state.Error("SECS.SMD_FORMAT", state.Request.SecsSmd!.Name, "root", "Selected SMD definition is rejected by the native SMD schema."); }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or OverflowException)
             { state.Error("SECS.FORMAT", source, "root", "Native scenario or SMD contains unsupported structure."); }
+        }
+
+        // The native repeat loop executes its body in order. Only statically bounded, literal
+        // transaction pairs can be translated without inventing round state or retry semantics.
+        private static IEnumerable<(YamlNode Node, string Location, bool Repeated)> ExpandNativeSecsSteps(
+            DraftState state, string source, YamlSequenceNode steps)
+        {
+            const int maxRepeat = 8;
+            for (int i = 0; i < steps.Children.Count; i++)
+            {
+                YamlNode node = steps.Children[i];
+                string loc = $"steps[{i}]";
+                if (node is not YamlMappingNode group || YGet(group, "repeat") is null)
+                { yield return (node, loc, false); continue; }
+
+                if (group.Children.Count != 2 || YGet(group, "steps") is not YamlSequenceNode body ||
+                    !int.TryParse(YText(group, "repeat"), NumberStyles.None, CultureInfo.InvariantCulture, out int count) ||
+                    count < 1 || count > maxRepeat || body.Children.Count == 0 ||
+                    body.Children.Any(child => child is not YamlMappingNode step ||
+                        new[] { "repeat", "if", "else", "steps", "delay", "while", "link", "ackCode", "wait" }.Any(k => YGet(step, k) is not null)))
+                {
+                    state.Error("SECS.ADVANCED_STEP", source, loc, "Only an explicit finite repeat count of 1-8 with nonempty flat send/reply or receive/answer children is supported.");
+                    continue;
+                }
+
+                if ((long)count * body.Children.Count * 2 + state.Steps.Count > MaxSteps)
+                {
+                    state.Error("IMPORT.STEP_LIMIT", source, loc, "Expanded draft exceeds 128 steps.");
+                    continue;
+                }
+
+                state.Warn("SECS.FINITE_REPEAT_REVIEW", source, loc, $"Expanded {count} explicitly declared iterations into uniquely located literal transaction pairs; this is not an automatic retry.");
+                for (int round = 0; round < count; round++)
+                    for (int child = 0; child < body.Children.Count; child++)
+                        yield return (body.Children[child], $"{loc}.repeat[{round}].steps[{child}]", true);
+            }
         }
 
         private static void AddConnected(DraftState state, string loc, double? within)
