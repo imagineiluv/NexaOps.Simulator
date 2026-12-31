@@ -24,6 +24,7 @@ namespace NexaTestBench.Links
         private readonly IReadOnlyDictionary<string, PlcItemDefinition> _fields;
         private readonly (PlcAddress Start, int Count)[] _wordBlocks;
         private readonly ConcurrentDictionary<string, string> _localWrites = new();
+        private readonly SemaphoreSlim _wordGate = new(1, 1);
         private volatile TcpSession? _session;
         private volatile bool _swapped;
 
@@ -73,14 +74,31 @@ namespace NexaTestBench.Links
             return field.Decode(await ReadWordsAsync(new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
         }
 
-        public async Task WriteFieldAsync(string name, string value, CancellationToken token)
+        public async Task<string> WriteFieldAsync(string name, string value, CancellationToken token)
         {
             PlcItemDefinition field = _fields[name];
             if (field.IsWordBit) throw new InvalidOperationException("Remote masked word-bit write requires a native atomic operation. No read-modify-write is attempted.");
             ushort[] words = field.Encode(value);
-            _localWrites[name] = field.Decode(words);
-            try { await WriteWordsAsync(new PlcAddress(field.DeviceCode, field.Start), words, token).ConfigureAwait(false); }
-            catch { _localWrites.TryRemove(name, out _); throw; }
+            TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
+            await _wordGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // Polling and typed writes share this gate in addition to the existing
+                // per-request TCP exchange lock. The pre-write snapshot cannot consume
+                // the suppression marker before the actual command is sent.
+                if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before the typed write; no command sent.");
+                // Retain suppression on unknown outcome until observed/reconnected.
+                _localWrites[name] = field.Decode(words);
+                await WriteWordsAsync(session, new PlcAddress(field.DeviceCode, field.Start), words, token).ConfigureAwait(false);
+                // Confirmation comes from the very same TCP session as the write.
+                // A replacement connection must never prove the outcome of an old write.
+                string actual = field.Decode(await ReadWordsAsync(session, new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
+                if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before write confirmation.");
+                return actual;
+                // If the outcome is unknown, retain suppression conservatively until
+                // observed/reconnected; no local write can become incoming evidence.
+            }
+            finally { _wordGate.Release(); }
         }
         internal async Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
         {
@@ -105,6 +123,12 @@ namespace NexaTestBench.Links
             address.ValidateWordSpan(words.Length);
             token.ThrowIfCancellationRequested();
             TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
+            await WriteWordsAsync(session, address, words, token).ConfigureAwait(false);
+        }
+        private async Task WriteWordsAsync(TcpSession session, PlcAddress address, ushort[] words, CancellationToken token)
+        {
+            address.ValidateWordSpan(words.Length);
+            token.ThrowIfCancellationRequested();
             byte[] data = new byte[words.Length * 2];
             for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(i * 2, 2), words[i]);
             byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Words, address, words.Length, data, AnswerLimit), token).ConfigureAwait(false);
@@ -132,34 +156,39 @@ namespace NexaTestBench.Links
                     for (int offset = 0; offset < count; offset++) bits[new PlcAddress(start.Device, start.Number + offset)] = values[offset];
                 }
 
-                var fieldWords = new Dictionary<PlcAddress, ushort>();
-                foreach ((PlcAddress start, int count) in _wordBlocks)
+                await _wordGate.WaitAsync(stop).ConfigureAwait(false);
+                try
                 {
-                    ushort[] values = await ReadWordsAsync(session, start, count, stop).ConfigureAwait(false);
-                    for (int i = 0; i < count; i++) fieldWords[new PlcAddress(start.Device, start.Number + i)] = values[i];
-                }
-                var fieldValues = new Dictionary<string, string>();
-                foreach (var item in _fields)
-                {
-                    PlcItemDefinition field = item.Value;
-                    try
+                    var fieldWords = new Dictionary<PlcAddress, ushort>();
+                    foreach ((PlcAddress start, int count) in _wordBlocks)
                     {
-                        fieldValues[item.Key] = field.Decode(Enumerable.Range(field.Start, field.WordCount)
-                            .Select(i => fieldWords[new PlcAddress(field.DeviceCode, i)]).ToArray());
+                        ushort[] values = await ReadWordsAsync(session, start, count, stop).ConfigureAwait(false);
+                        for (int i = 0; i < count; i++) fieldWords[new PlcAddress(start.Device, start.Number + i)] = values[i];
                     }
-                    catch (FormatException) { /* invalid raw value is not positive evidence */ }
-                }
-                if (lastFields is not null)
-                    foreach (var field in fieldValues)
+                    var fieldValues = new Dictionary<string, string>();
+                    foreach (var item in _fields)
                     {
-                        // Initial/recovered baseline is not evidence of a new remote write.
-                        // A locally written value must not satisfy a later receive step.
-                        bool ownWrite = _localWrites.TryGetValue(field.Key, out var written) && written == field.Value;
-                        if (ownWrite) _localWrites.TryRemove(field.Key, out _);
-                        if (!ownWrite && lastFields.TryGetValue(field.Key, out var was) && was != field.Value)
-                            FieldObserved?.Invoke(field.Key, field.Value);
+                        PlcItemDefinition field = item.Value;
+                        try
+                        {
+                            fieldValues[item.Key] = field.Decode(Enumerable.Range(field.Start, field.WordCount)
+                                .Select(i => fieldWords[new PlcAddress(field.DeviceCode, i)]).ToArray());
+                        }
+                        catch (FormatException) { /* invalid raw value is not positive evidence */ }
                     }
-                lastFields = fieldValues;
+                    if (lastFields is not null)
+                        foreach (var field in fieldValues)
+                        {
+                            // Initial/recovered baseline is not evidence of a new remote write.
+                            // A locally written value must not satisfy a later receive step.
+                            bool ownWrite = _localWrites.TryGetValue(field.Key, out var written) && written == field.Value;
+                            if (ownWrite) _localWrites.TryRemove(field.Key, out _);
+                            if (!ownWrite && lastFields.TryGetValue(field.Key, out var was) && was != field.Value)
+                                FieldObserved?.Invoke(field.Key, field.Value);
+                        }
+                    lastFields = fieldValues;
+                }
+                finally { _wordGate.Release(); }
                 Dictionary<string, bool> levels = _signals.ToDictionary(item => item.Name, item => bits[item.Address]);
                 if (last is null)
                 {

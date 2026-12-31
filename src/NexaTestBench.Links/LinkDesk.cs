@@ -284,7 +284,7 @@ namespace NexaTestBench.Links
         public Task<string> ReadFieldAsync(LinkItem item, string field, CancellationToken token = default) =>
             item.Connection is ITypedPlcLink typed ? typed.ReadFieldAsync(field, token) : throw new InvalidOperationException("Typed PLC is disconnected.");
 
-        public Task WriteFieldAsync(LinkItem item, string field, string value, CancellationToken token = default) =>
+        public Task<string> WriteFieldAsync(LinkItem item, string field, string value, CancellationToken token = default) =>
             item.Connection is ITypedPlcLink typed ? typed.WriteFieldAsync(field, value, token) : throw new InvalidOperationException("Typed PLC is disconnected.");
         public Task<bool> ReadAsync(LinkItem item, string signal, CancellationToken cancellationToken = default) =>
             item.Connection is ISignalLink link ? link.ReadAsync(signal, cancellationToken) : throw new InvalidOperationException("연결되어 있지 않습니다.");

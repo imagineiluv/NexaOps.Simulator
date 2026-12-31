@@ -59,17 +59,21 @@ namespace NexaTestBench.Links
             return field.Decode(await ReadWordsAsync(new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
         }
 
-        public async Task WriteFieldAsync(string name, string value, CancellationToken token)
+        public Task<string> WriteFieldAsync(string name, string value, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             PlcItemDefinition field = _fields[name];
             var address = new PlcAddress(field.DeviceCode, field.Start);
             ushort[] words = field.Encode(value);
-            if (field.BitOffset is int bit)
-                await WriteMaskedWordsAsync(address, words, new[] { (ushort)(1 << bit) }, token).ConfigureAwait(false);
-            else
-                await WriteWordsAsync(address, words, token).ConfigureAwait(false);
+            address.ValidateWordSpan(words.Length);
+            lock (_gate)
+            {
+                var (memory, device) = _driver.For(address.Device);
+                ushort[] masks = field.BitOffset is int bit ? new[] { (ushort)(1 << bit) } : Enumerable.Repeat(ushort.MaxValue, words.Length).ToArray();
+                memory.WriteWordsMasked(device, address.Number, words, masks);
+                return Task.FromResult(field.Decode(memory.ReadWords(device, address.Number, field.WordCount)));
+            }
         }
-
         private string? FieldValue(PlcItemDefinition field)
         {
             var (memory, device) = _driver.For(field.DeviceCode);

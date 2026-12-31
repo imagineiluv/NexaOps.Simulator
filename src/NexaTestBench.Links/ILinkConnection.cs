@@ -73,6 +73,6 @@ namespace NexaTestBench.Links
     {
         event Action<string, string>? FieldObserved;
         Task<string> ReadFieldAsync(string name, CancellationToken token);
-        Task WriteFieldAsync(string name, string value, CancellationToken token);
+        Task<string> WriteFieldAsync(string name, string value, CancellationToken token);
     }
 }

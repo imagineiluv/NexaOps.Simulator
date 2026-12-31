@@ -260,6 +260,64 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal(0,writes);Assert.Equal(new ushort[]{0xa5a5},memory.ReadWords(McDevice.W,0x1000,1));
         }
 
+        [Fact]
+        public async Task Typed_client_does_not_report_initial_or_own_write_as_peer_evidence()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Lot"":{""address"":""D2001"",""representation"":""A"",""points"":10}}");
+            Profile profile=Assert.IsType<Profile>(ProfileFile.Read(json.ToJsonString()).Profile);
+            await using var native=new MitsubishiMcSimulatorServer(IPAddress.Loopback,0);
+            var memory=native.Stations.Single();
+            memory.WriteWords(McDevice.D,2001,new ushort[]{0x4e49,0x5449,0,0,0,0,0,0,0,0}); // INIT
+            await native.StartAsync();
+            await using var peer=new Watched(Lab.Setup(profile,"dial","plc",native.LocalEndPoint.Port));
+            var typed=Assert.IsAssignableFrom<ITypedPlcLink>(peer.Link);
+            var observations=new System.Collections.Concurrent.ConcurrentQueue<(string Name,string Value)>();
+            typed.FieldObserved+=(name,value)=>observations.Enqueue((name,value));
+            await peer.Until(ConnectionState.Connected);
+            Assert.Empty(observations);
+            await typed.WriteFieldAsync("Lot","LOCAL",CancellationToken.None);
+            Assert.Equal("LOCAL",await typed.ReadFieldAsync("Lot",CancellationToken.None));
+            await Task.Delay(300);
+            Assert.Empty(observations);
+            memory.WriteWords(McDevice.D,2001,new ushort[]{0x4550,0x5245,0,0,0,0,0,0,0,0}); // PEER
+            await Lab.UntilAsync(()=>observations.Count==1,"typed peer transition");
+            Assert.Equal(("Lot","PEER"),Assert.Single(observations));
+        }
+        [Fact]
+        public async Task Typed_client_missing_write_ack_has_unknown_outcome_and_no_resend()
+        {
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText("pair.json"))!.AsObject();
+            json["plcItems"]=System.Text.Json.Nodes.JsonNode.Parse(@"{""Lot"":{""address"":""D2001"",""representation"":""A"",""points"":10}}");
+            Profile profile=Assert.IsType<Profile>(ProfileFile.Read(json.ToJsonString()).Profile);
+            using var listener=new TestListener(IPAddress.Loopback,0);
+            listener.Start(); int port=((IPEndPoint)listener.LocalEndpoint).Port;
+            await using var observed=new Watched(Lab.Setup(profile,"dial","plc",port));
+            using TcpClient raw=await listener.AcceptTcpClientAsync();
+            int writes=0;
+            Task serve=Task.Run(async () =>
+            {
+                var stream=raw.GetStream();
+                while(true)
+                {
+                    var head=new byte[9];await stream.ReadExactlyAsync(head);
+                    var body=new byte[head[7]|(head[8]<<8)];await stream.ReadExactlyAsync(body);
+                    byte[] request=head.Concat(body).ToArray();
+                    if((request[11]|(request[12]<<8))==PlcFrame.Write)
+                    {
+                        Interlocked.Increment(ref writes);raw.Close();return; // outcome deliberately unknown
+                    }
+                    int count=request[19]|(request[20]<<8);
+                    bool bits=(request[13]|(request[14]<<8))==PlcFrame.Bits;
+                    await stream.WriteAsync(PlcFrame.Answer(request,0,new byte[bits?(count+1)/2:count*2]));
+                }
+            });
+            await observed.Until(ConnectionState.Connected);
+            var typed=Assert.IsAssignableFrom<ITypedPlcLink>(observed.Link);
+            await Assert.ThrowsAnyAsync<Exception>(()=>typed.WriteFieldAsync("Lot","LOT-001",CancellationToken.None));
+            Assert.Same(serve,await Task.WhenAny(serve,Task.Delay(3000)));
+            await serve; Assert.Equal(1,writes);
+        }
         private static byte[] Request(ushort cmd,ushort unit,byte device,int start,int count,params byte[] data)
             =>PlcFrame.Request(cmd,unit,new PlcAddress(device,start),count,data,TimeSpan.FromSeconds(4));
         private static ushort Code(byte[] response)=>(ushort)(response[9]|response[10]<<8);

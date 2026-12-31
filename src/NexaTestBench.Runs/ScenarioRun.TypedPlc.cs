@@ -70,15 +70,16 @@ namespace NexaTestBench.Runs
             await ReachAsync(plc);
             await MakeSureAsync(name);
             if (_stop) throw Stopped();
+            long sent = _time.GetTimestamp();
             try
             {
-                await _desk.WriteFieldAsync(plc, name, expected, _over.Token);
-                string actual = await _desk.ReadFieldAsync(plc, name, _over.Token);
+                string actual = await _desk.WriteFieldAsync(plc, name, expected, _over.Token);
                 if (actual != expected)
                     throw new Halt("PLC read-back mismatch", $"Typed PLC field '{name}' did not read back exactly. No automatic resend.");
-                if (IsLost(plc)) throw Broken(plc);
+                if (IsLost(plc) || _lost.GetValueOrDefault(plc, long.MinValue) >= sent) throw Broken(plc);
                 long stamp = _time.GetTimestamp();
-                _floor = (stamp, plc, StepText.NameOf(step, Plan.Profile));
+                // A valid peer can respond while the exact read-back is still in flight.
+                _floor = (sent, plc, StepText.NameOf(step, Plan.Profile));
                 return new(StepResult.Done, stamp) { Checks = new[] { new ValueCheck(name, expected, actual, ValueState.Same) } };
             }
             catch (Exception error) when (error is not Halt)
