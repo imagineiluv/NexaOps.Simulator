@@ -96,6 +96,8 @@ namespace NexaTestBench.Runs.Tests
                 var peerLines = File.ReadLines(Path.Combine(root, "peer-wire.jsonl")).Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
                 VerifyPair(peerLines, "S2F41", "S2F42"); // client receiver-side primary, not pre-send placeholder.
                 VerifyPair(lines, "S6F11", "S6F12");     // TC (TestBench) receiver-side primary.
+                AssertActualResponse(lines,"S2F42");
+                AssertActualResponse(peerLines,"S6F12");
                 Assert.Contains(lines, x => Field(x, "kind") == "signal" && Field(x, "signal") == "Done" && x.GetProperty("on").GetBoolean());
             }
             finally { Directory.Delete(root, true); }
@@ -113,6 +115,17 @@ namespace NexaTestBench.Runs.Tests
             Assert.True(p.GetProperty("wait").GetBoolean());
             Assert.False(s.GetProperty("wait").GetBoolean());
             Assert.Equal(p.GetProperty("number").GetUInt32(), s.GetProperty("number").GetUInt32());
+            Assert.NotEqual(Guid.Empty,p.GetProperty("sessionEpoch").GetGuid());
+            Assert.False(s.TryGetProperty("sessionEpoch",out _));
+            Assert.False(s.TryGetProperty("operationId",out _));
+        }
+
+        private static void AssertActualResponse(JsonElement[] rows,string code)
+        {
+            var response=Assert.Single(rows,row=>Field(row,"kind")=="secs"&&Field(row,"code")==code&&!row.GetProperty("sent").GetBoolean());
+            Assert.NotEqual(Guid.Empty,response.GetProperty("sessionEpoch").GetGuid());
+            Assert.NotEqual(Guid.Empty,response.GetProperty("operationId").GetGuid());
+            Assert.NotEqual(0u,response.GetProperty("number").GetUInt32());
         }
 
         // All following cases use deterministic fake client events with the actual profile and Framework runner.

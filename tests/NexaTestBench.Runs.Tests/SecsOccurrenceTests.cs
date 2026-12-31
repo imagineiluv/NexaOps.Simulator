@@ -242,7 +242,8 @@ namespace NexaTestBench.Runs.Tests
                     var run=scenario.RunAsync();
                     try
                     {
-                        await Until(()=>scenario.Position==0||run.IsCompleted);
+                        // Incoming-first cases must arm the observation. Outgoing-first cases advance immediately; the raw socket itself is the dispatch barrier.
+                        if(!outgoing)await Until(()=>scenario.Position==0||run.IsCompleted);
                         await test(wire,scenario,run,received,sent);
                     }
                     finally

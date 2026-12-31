@@ -89,6 +89,12 @@ namespace NexaTestBench.Runs
             {
                 SignalTurned turned => new { kind = "signal", at, link, signal = turned.Signal, on = turned.On },
                 MessagePassed { Sent: var sent, Message: FrameMessage frame } => new { kind = "frame", at, link, sent, hex = Bcl.ToHexString(frame.Frame.ToBytes()) },
+                // Actual inbound envelopes carry local connection/operation provenance. TX is intentionally
+                // unchanged: a local send attempt may have SystemBytes=0 before the transport allocates it.
+                MessagePassed { Sent: false, Message: HsmsMessage { Message: var secs, SessionEpoch: Guid epoch, OperationId: Guid operation } } =>
+                    new { kind = "secs", at, link, sent = false, code = $"S{secs.Stream}F{secs.Function}", wait = secs.ReplyExpected, number = secs.SystemBytes, body = secs.Root?.ToString() ?? string.Empty, sessionEpoch = epoch, operationId = operation },
+                MessagePassed { Sent: false, Message: HsmsMessage { Message: var secs, SessionEpoch: Guid epoch } } =>
+                    new { kind = "secs", at, link, sent = false, code = $"S{secs.Stream}F{secs.Function}", wait = secs.ReplyExpected, number = secs.SystemBytes, body = secs.Root?.ToString() ?? string.Empty, sessionEpoch = epoch },
                 MessagePassed { Sent: var sent, Message: HsmsMessage { Message: var secs } } =>
                     new { kind = "secs", at, link, sent, code = $"S{secs.Stream}F{secs.Function}", wait = secs.ReplyExpected, number = secs.SystemBytes, body = secs.Root?.ToString() ?? string.Empty },
                 MessagePassed { Sent: var sent, Message: JsonMessage json } => new { kind = "json", at, link, sent, topic = json.Topic, text = json.Text },
