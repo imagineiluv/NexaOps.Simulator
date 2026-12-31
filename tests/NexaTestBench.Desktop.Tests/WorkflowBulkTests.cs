@@ -85,6 +85,29 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void Actual_toolbar_move_applies_group_and_refuses_separating_request_reply() => PreviewTests.OnSta(()=>{
+            var ws=Draft();var editor=new WorkflowEditorWindow(ws,"T2","vendor");string before=ws.Draft.Written;
+            void Up()=>EmulatorShellTests.Descendants((DependencyObject)editor.Content).OfType<Button>()
+                .Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="위로 이동").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            try
+            {
+                editor.SelectSteps(new[]{2,3});
+                Up();
+                Assert.Equal(new[]{1,2},editor.SelectedSteps);
+                Assert.Equal("cim",(string?)ws.Draft.StepsOf(1)[2]["at"]);
+                Assert.True(ws.Draft.Undo());Assert.Equal(before,ws.Draft.Written);
+                editor.SelectScenarioTab(0);
+                editor.SelectSteps(new[]{1});
+                Up();
+                Assert.Equal(before,ws.Draft.Written);
+                Assert.Equal(new[]{1},editor.SelectedSteps);
+                Assert.Contains(EmulatorShellTests.Descendants((DependencyObject)editor.Content).OfType<TextBlock>(),
+                    text=>text.Text.Contains("시간 기준 단계")||text.Text.Contains("응답 단계"));
+            }
+            finally{while(ws.Draft.IsChanged&&ws.Draft.CanUndo)ws.Draft.Undo();editor.Close();}
+        });
+
+        [Fact]
         public void Scenario_tabs_keep_multi_selection_and_dirty_draft() => PreviewTests.OnSta(()=>{
             var ws=Draft();var editor=new WorkflowEditorWindow(ws,"T2","vendor");
             editor.SelectSteps(new[]{2,3});
