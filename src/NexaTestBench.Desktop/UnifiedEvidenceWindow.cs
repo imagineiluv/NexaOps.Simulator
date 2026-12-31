@@ -35,9 +35,11 @@ namespace NexaTestBench.Desktop
             _run=record;_wire=wire;Title="PLC / SECS 실행 근거";Width=1160;Height=780;MinWidth=680;MinHeight=480;
             BenchDialogs.Dress(this);
             var root=new DockPanel{Margin=new Thickness(14)};root.SetResourceReference(BackgroundProperty,"Surface");
+            var help=BenchDialogs.HelpButton(this);help.VerticalAlignment=VerticalAlignment.Top;
+            var top=new DockPanel();DockPanel.SetDock(help,Dock.Right);top.Children.Add(help);
             var header=new StackPanel();header.Children.Add(new TextBlock{Text=record.Plan.Scenario.Name,FontSize=18,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(3,0,3,2)});
             header.Children.Add(BenchDialogs.Muted($"{record.Plan.Profile.Id} · {record.Plan.Mode.Id} · {record.Plan.Scenario.Id} · {record.StartedAt:yyyy-MM-dd HH:mm:ss zzz} · {StepText.Of(record.Verdict)}\n단계 시간은 시나리오 시작 기준, 통신 시간은 기록 파일의 시각과 첫 관측 기준. 두 시간은 서로 맞춘 값이 아님"));
-            DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+            top.Children.Add(header);DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
             var tabs=new TabControl();
             var steps=GridOf(("단계",nameof(EvidenceStep.Number),55),("종류",nameof(EvidenceStep.Protocol),76),("내용",nameof(EvidenceStep.Title),230),
                 ("방향",nameof(EvidenceStep.Direction),140),("계획(s)",nameof(EvidenceStep.PlanTime),78),("실제(s)",nameof(EvidenceStep.ActualTime),78),("사용(s)",nameof(EvidenceStep.Used),78),

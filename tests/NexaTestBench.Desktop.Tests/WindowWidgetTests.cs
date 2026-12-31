@@ -169,7 +169,7 @@ namespace NexaTestBench.Desktop.Tests
         [Fact]
         public void Help_names_the_tabs_and_answers_as_the_window_does()=>WithWindow((window,_,_)=>
         {
-            var keys=HelpWindow.Shortcuts.SelectMany(group=>group.Items).ToDictionary(item=>item.Keys,item=>item.Work);
+            var keys=HelpTopic.Workflow.Keys.ToDictionary(item=>item.Keys,item=>item.Work);
             var tabs=Assert.IsType<TabControl>(window.FindName("Tabs")).Items.Cast<TabItem>().Select(tab=>$"{tab.Header}").ToArray();
             Assert.Equal(tabs,Enumerable.Range(1,tabs.Length).Select(number=>keys[$"Ctrl+{number}"]));
             var answers=new[]{"PassButton","FailButton","UnknownButton"}.Select(name=>$"{Assert.IsType<ButtonWidget>(window.FindName(name)).Content}"[2..]);

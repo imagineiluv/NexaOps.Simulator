@@ -153,7 +153,7 @@ namespace NexaTestBench.Desktop
         private void RefreshStates()
         {
             foreach (LinkRow row in Links) row.Refresh();
-            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(SafetyAlarm),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay));
+            NotifyMany(nameof(ConnectionSummary),nameof(Signals),nameof(SafetyAlarm),nameof(Log),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(ChangeLock),nameof(EditLock));
             NotifyRunState();
         }
 

@@ -30,7 +30,11 @@ namespace NexaTestBench.Desktop
         public string Want=>Item.Want;
         public string Got=>Item.Got;
         public string Limit=>Item.Used;
-        public string Detail=>string.Join("\n",Item.Record.Checks.Select(check=>$"{check.Name}: {check.Expected} → {check.Actual} ({check.State})").Concat(new[]{Item.Record.Note ?? ""}));
+        /// <summary>표에 다 보이지 않는 것. 사유, 다른 값, 확인할 것, 적은 메모.</summary>
+        public string Detail=>string.Join("\n",new[]{Item.Record.Why}
+            .Concat(Item.Record.Checks.Where(check=>check.State==ValueState.Different).Select(check=>$"{check.Name}: 기대 {check.Expected}, 실제 {check.Actual}"))
+            .Concat(new[]{TroubleHelp.Of(Item.Record.Mark) is { } trouble?$"확인할 것: {trouble.Action}":null,Item.Record.Note is { Length:>0 } note?$"메모: {note}":null})
+            .Where(line=>!string.IsNullOrEmpty(line)));
     }
     public sealed partial class BenchViewModel
     {
@@ -50,9 +54,13 @@ namespace NexaTestBench.Desktop
         public IReadOnlyList<ResultChoice> ResultFilters {get;}=ResultTable.Filters.Select(filter=>new ResultChoice(filter)).ToArray();
         public ResultChoice ResultFilter {get=>_resultFilter;set{if(value is null)return;_resultFilter=value;_selectedResult=null;_selectedResultStep=null;RefreshResultView();}}
         public IReadOnlyList<ResultDisplay> Results=>SelectedSession is { } session?ResultTable.RowsOf(session,ResultFilter.Filter).Select(row=>new ResultDisplay(row)).ToArray():Array.Empty<ResultDisplay>();
-        public ResultDisplay? SelectedResult {get=>_selectedResult;set{_selectedResult=value;_selectedResultStep=null;NotifyMany(nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk),nameof(HasSelectedRun));}}
+        public ResultDisplay? SelectedResult {get=>_selectedResult;set{_selectedResult=value;_selectedResultStep=null;NotifyMany(nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk),nameof(HasSelectedRun),nameof(ShowRunLock));}}
         public IReadOnlyList<ResultStepDisplay> ResultSteps=>SelectedResult?.Row.Items.Select(item=>new ResultStepDisplay(item)).ToArray() ?? Array.Empty<ResultStepDisplay>();
         public ResultStepDisplay? SelectedResultStep {get=>_selectedResultStep;set{_selectedResultStep=value;Notify();}}
+        /// <summary>고른 단계나 고른 시험이 OK로 끝나지 않았으면 그 원인과 할 일.</summary>
+        internal Trouble? SelectedTrouble=>TroubleHelp.Of(SelectedResultStep?.Item.Record.Mark) ?? TroubleHelp.Of(SelectedResult?.Row.Last);
+        public string? CompareLock=>CanCompareSession?null:HasSession?"다른 시험 기록 필요":"시험 기록 필요";
+        public string? ShowRunLock=>HasSelectedRun?null:"시험한 시나리오 선택 필요";
         public IReadOnlyList<StepTimes> ResultTimes=>SelectedResult is { } result ? ResultTable.TimesOf(result.Row.Runs):Array.Empty<StepTimes>();
         internal string? SelectedWirePath=> (SelectedResultStep?.Item.Run ?? SelectedResult?.Row.Last) is { } record && _book.WireOf(record) is string path && File.Exists(path)?path:null;
         public string ResultTalk=>SelectedResult?.Row.Last is { } run?string.Join("\n",ResultTable.TalkOf(run)):"";
@@ -85,7 +93,7 @@ namespace NexaTestBench.Desktop
         private void RefreshResultView()
         {
             ScenarioMarks=MarksOf();
-            NotifyMany(nameof(ScenarioMarks),nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),nameof(ResultMark),nameof(HasSession),nameof(CanCompareSession),nameof(HasSelectedRun),
+            NotifyMany(nameof(ScenarioMarks),nameof(SelectedSession),nameof(ResultFilter),nameof(Results),nameof(ResultSummary),nameof(ResultMark),nameof(HasSession),nameof(CanCompareSession),nameof(CompareLock),nameof(ShowRunLock),nameof(HasSelectedRun),
             nameof(SelectedResult),nameof(ResultSteps),nameof(SelectedResultStep),nameof(ResultTimes),nameof(ResultTalk));
         }
         public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";

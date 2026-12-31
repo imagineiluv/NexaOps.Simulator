@@ -18,9 +18,28 @@ namespace NexaTestBench.Desktop
         public RunRecord? Record { get; private set; }
         public bool IsRunning => _run is not null || _series;
         public bool CanStart => Plan is { } plan && CanStartPlan(plan);
-        private bool CanStartPlan(ScenarioPlan plan)=>_run is null && !_turningOff && _left.Count==0 && !_disposing
-            && !(plan.Scenario.Replay && plan.Mode.Caution is not null)
-            && RunLinks(plan).All(item=>_desk.ProblemsOf(item).Count==0 && (plan.Scenario.Fresh || item.Status.State==ConnectionState.Connected));
+        private bool CanStartPlan(ScenarioPlan plan)=>!_disposing && LockOf(plan) is null;
+        /// <summary>시험을 시작할 수 없는 사유. 시작할 수 있으면 null.</summary>
+        private string? LockOf(ScenarioPlan plan)
+        {
+            if(_run is not null)return "시험 중";
+            if(_turningOff)return "신호 OFF 확인 중";
+            if(_left.Count>0)return "남은 신호부터 끄기";
+            if(plan.Scenario.Replay && plan.Mode.Caution is not null)return "실제 설비에는 로그 재생 불가";
+            LinkItem[] links=RunLinks(plan);
+            LinkItem[] wrong=links.Where(item=>_desk.ProblemsOf(item).Count>0).ToArray();
+            if(wrong.Length>0)return $"연결 설정 확인 필요: {Names(wrong)}";
+            LinkItem[] off=plan.Scenario.Fresh?Array.Empty<LinkItem>():links.Where(item=>item.Status.State!=ConnectionState.Connected).ToArray();
+            return off.Length>0?$"연결 필요: {Names(off)}":null;
+            static string Names(LinkItem[] items)=>string.Join(", ",items.Select(item=>item.Setup.Link.Name));
+        }
+        /// <summary>잠긴 실행 단추에 보일 사유.</summary>
+        public string? StartLock=>Plan is not { } plan?"시나리오 선택 필요":_series?"시험 중":LockOf(plan);
+        /// <summary>시험 중에 잠기는 단추에 보일 사유.</summary>
+        public string? ChangeLock=>CanChangeSelection?null:_left.Count>0?"남은 신호부터 끄기":"시험이 끝난 뒤 사용";
+        /// <summary>잠긴 편집 단추에 보일 사유.</summary>
+        public string? EditLock=>CanEditProfile?null:ChangeLock??(Profile is null?"프로필 선택 필요":"연결을 모두 끊은 뒤 사용");
+        public string? TurnOffLock=>CanTurnOff?null:_run is not null?"시험이 끝난 뒤 사용":_turningOff?"신호 OFF 확인 중":"신호를 켠 PLC 연결 필요";
         public bool CanStartButton => CanStart && !_series;
         public bool IsAnswering => _run?.Prompt==RunPrompt.Answer;
         public bool CanFinish => _run?.Prompt==RunPrompt.Finish;
@@ -32,7 +51,7 @@ namespace NexaTestBench.Desktop
         private LinkItem[] RunLinks(ScenarioPlan plan)=>_desk.ItemsOf(plan.Profile,plan.Mode).Where(item=>plan.Links.Contains(item.Setup.Link)).ToArray();
         public string RunStatus => _turningOff ? "신호 OFF 확인 중" : HasResidual ? $"남은 신호: {ResidualText}. 먼저 OFF를 확인하세요."
             : _run is { } run ? $"{(_series?$"회차 {_round} · ":"")}{(run.IsListeningOn ? "NG · 늦게 오는지 확인 중" : $"{run.Todo ?? "시험 중"} · {(run.Position is int index ? run.ElapsedOf(index):0):0.0}초")}"
-            : Record is not null ? StepText.Of(Record.Verdict) : CanStart ? "시험 준비" : "연결과 설정을 확인하세요.";
+            : Record is not null ? StepText.Of(Record.Verdict) : StartLock ?? "시험 준비";
 
         public Task StartAsync() => !_series ? SetOperation(RunOneAsync()) : Task.CompletedTask;
 
@@ -147,7 +166,7 @@ namespace NexaTestBench.Desktop
             NotifyRunState();
         }
 
-        internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),
+        internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),nameof(StartLock),nameof(ChangeLock),nameof(EditLock),nameof(TurnOffLock),
             nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
 
         public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);

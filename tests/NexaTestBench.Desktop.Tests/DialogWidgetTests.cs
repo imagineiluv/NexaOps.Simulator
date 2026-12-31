@@ -28,7 +28,7 @@ namespace NexaTestBench.Desktop.Tests
         public static TheoryData<string,int,int> Windows=>new()
         {
             {"confirm",620,300},{"start",620,560},{"batchstart",620,520},{"prompt",380,170},{"repeat",340,190},{"profile",1040,760},{"profile-narrow",760,510},{"profile-기본",1040,760},{"profile-시험 방식",1040,760},{"profile-연결",1040,760},{"profile-메시지",1040,760},{"profile-시나리오",1040,760},{"rehearsal",1080,680},{"rehearsal-narrow",680,420},
-            {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},{"link",420,620},{"link-short",420,440},{"session",900,520},{"session-narrow",640,360},{"help",440,480},{"batch",760,480},{"batch-narrow",520,320},{"notice",480,300},{"group",420,250},
+            {"compare",1000,680},{"compare-empty",700,420},{"replay",1080,640},{"import",830,720},{"evidence",1160,780},{"flow",1020,740},{"link",420,620},{"link-short",420,440},{"session",900,520},{"session-narrow",640,360},{"help",520,660},{"helpng",520,700},{"batch",760,480},{"batch-narrow",520,320},{"notice",480,300},{"group",420,250},
         };
 
         [Theory]
@@ -307,7 +307,8 @@ namespace NexaTestBench.Desktop.Tests
                     return new SessionCompareWindow(sessions.Skip(1),other=>SessionComparison.Of(sessions[0],other));
                 case "group":
                     var group=new GroupDialog("H01","투입",new[] { "투입","배출" });group.Input.Text=new string('가',GroupDialog.Longest+1);group.Accept();return group;
-                case "help":return new HelpWindow();
+                case "help":return new HelpWindow(HelpTopic.Workflow);
+                case "helpng":return new HelpWindow(HelpTopic.Results,TroubleHelp.Of("늦게 옴"));
                 case "batch" or "batch-narrow":return new BatchSummaryWindow(Batch,id=>id=="A4"?null:$"시나리오 {id}");
                 case "notice":return new NoticeWindow("예상하지 못한 오류",ErrorText,VisualTone.Danger);
                 case "confirm":return new ConfirmDialog("시험 시작 확인",StartText);

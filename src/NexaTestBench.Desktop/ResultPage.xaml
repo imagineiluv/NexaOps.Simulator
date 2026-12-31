@@ -28,7 +28,7 @@
           <ComboBox ItemsSource="{Binding ResultFilters}" SelectedItem="{Binding ResultFilter}" DisplayMemberPath="Name" Width="120" Margin="0,0,10,0" AutomationProperties.Name="결과 필터" ToolTip="마지막 판정으로 거르기"/>
           <nexa:ButtonWidget x:Name="CsvButton" Icon="{x:Static nexa:Icons.Save}" Content="CSV" Margin="0,0,6,0" Click="Csv" IsEnabled="{Binding HasSession}" AutomationProperties.Name="CSV로 저장" ToolTip="보이는 결과를 CSV로 저장"/>
           <nexa:ButtonWidget x:Name="HtmlButton" Icon="{x:Static nexa:Icons.File}" Content="HTML 보고서" Margin="0,0,14,0" Click="Html" IsEnabled="{Binding HasSession}" ToolTip="보이는 결과를 HTML 보고서로 저장"/>
-          <nexa:ButtonWidget x:Name="CompareButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Compare}" Content="기록 비교" Margin="0" Click="Compare" IsEnabled="{Binding CanCompareSession}" ToolTip="다른 시험 기록과 판정 비교. 기록이 두 개 이상일 때 사용"/>
+          <nexa:ButtonWidget x:Name="CompareButton" DisabledReason="{Binding CompareLock}" FillMode="Flat" Icon="{x:Static local:BenchIcons.Compare}" Content="기록 비교" Margin="0" Click="Compare" IsEnabled="{Binding CanCompareSession}" ToolTip="다른 시험 기록과 판정 비교. 기록이 두 개 이상일 때 사용"/>
           <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Compare}" Content="로그 비교" Margin="0" Click="TraceCompare" ToolTip="통신 로그 두 개 비교"/>
         </WrapPanel>
         <local:StateBadge x:Name="ResultBadge" DockPanel.Dock="Left" Mark="{Binding ResultMark}" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -82,8 +82,8 @@
         <TabItem Header="통신 기록"><TextBox Text="{Binding ResultTalk,Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></TabItem>
       </TabControl>
       <DockPanel Grid.Row="5">
-        <Border DockPanel.Dock="Right" IsEnabled="{Binding CanChangeSelection}"><nexa:ButtonWidget x:Name="ShowRunButton" Icon="{x:Static local:BenchIcons.Layout}" Content="워크플로우에서 보기" Margin="0" Click="Chart" IsEnabled="{Binding HasSelectedRun}" ToolTip="고른 시험의 판정을 워크플로우 화면에 표시"/></Border>
-        <TextBlock Text="{Binding SelectedResultStep.Detail}" TextWrapping="Wrap" MaxHeight="90"/>
+        <Border DockPanel.Dock="Right" IsEnabled="{Binding CanChangeSelection}"><nexa:ButtonWidget x:Name="ShowRunButton" VerticalAlignment="Top" DisabledReason="{Binding ShowRunLock}" Icon="{x:Static local:BenchIcons.Layout}" Content="워크플로우에서 보기" Margin="0" Click="Chart" IsEnabled="{Binding HasSelectedRun}" ToolTip="고른 시험의 판정을 워크플로우 화면에 표시"/></Border>
+        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" Margin="0,2,12,0"><TextBlock x:Name="StepDetail" Text="{Binding SelectedResultStep.Detail}" TextWrapping="Wrap"/></ScrollViewer>
       </DockPanel>
     </Grid>
   </Grid>

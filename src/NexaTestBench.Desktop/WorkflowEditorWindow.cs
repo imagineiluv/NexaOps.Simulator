@@ -68,7 +68,7 @@ namespace NexaTestBench.Desktop
             var selectors=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             _scenarios.MaxWidth=215;_modes.MaxWidth=175;
             selectors.Children.Add(_scenarios);selectors.Children.Add(Tool("시나리오 그룹 편집",Icons.Edit,EditGroup));
-            selectors.Children.Add(_modes);selectors.Children.Add(_import);
+            selectors.Children.Add(_modes);selectors.Children.Add(_import);selectors.Children.Add(BenchDialogs.HelpButton(this));
             var headerGrid=new DockPanel();DockPanel.SetDock(selectors,Dock.Right);headerGrid.Children.Add(selectors);headerGrid.Children.Add(title);
             var header=new Border{Child=headerGrid};header.SetResourceReference(StyleProperty,"Nx.HeaderBar");
             DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);

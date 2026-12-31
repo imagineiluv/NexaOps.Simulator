@@ -34,8 +34,8 @@
         <ComboBox Grid.Column="1" Width="190" Margin="14,0,6,0" VerticalAlignment="Center"
                   IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" DisplayMemberPath="Name" AutomationProperties.Name="프로필"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <nexa:ButtonWidget x:Name="OpenProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Margin="0" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="프로필 열기" ToolTip="프로필 열기 (Ctrl+O)"/>
-          <nexa:ButtonWidget x:Name="EditProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Margin="0" Click="EditProfile" IsEnabled="{Binding CanEditProfile}" AutomationProperties.Name="프로필 편집" ToolTip="프로필 편집"/>
+          <nexa:ButtonWidget x:Name="OpenProfileButton" DisabledReason="{Binding ChangeLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Margin="0" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="프로필 열기" ToolTip="프로필 열기 (Ctrl+O)"/>
+          <nexa:ButtonWidget x:Name="EditProfileButton" DisabledReason="{Binding EditLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Margin="0" Click="EditProfile" IsEnabled="{Binding CanEditProfile}" AutomationProperties.Name="프로필 편집" ToolTip="프로필 편집"/>
         </StackPanel>
         <Border Grid.Column="3" Style="{DynamicResource Nx.Pill}" VerticalAlignment="Center" Margin="8,0,12,0" ToolTip="{Binding Profile.Path}">
           <TextBlock Text="{Binding Profile.DisplayPath}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11"/>
@@ -184,9 +184,9 @@
                 <common:ToolRowPanel Margin="-6,0,0,0">
                   <!-- 좁으면 이쪽만 아이콘으로 줄인다. 시험을 시작하고 멈추는 단추는 언제나 글자를 남긴다. -->
                   <StackPanel x:Name="AuthorTools" Orientation="Horizontal" HorizontalAlignment="Left" common:CompactToolbar.IsEnabled="True" common:CompactToolbar.Room="310">
-                  <nexa:ButtonWidget x:Name="ValidateButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Checklist}" Content="검사" Click="ValidateCurrentPlan" IsEnabled="{Binding CanChangeSelection}" ToolTip="지금 연 프로필 검사. 설비 연결 없음"/>
-                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Content="편집" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}" ToolTip="워크플로우 편집기"/>
-                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Branch}" Content="분기 / 반복" Click="OpenBoundedFlow" IsEnabled="{Binding CanEditProfile}" ToolTip="시험 방식별 분기와 제한된 반복을 넣은 별도 초안 작성"/>
+                  <nexa:ButtonWidget x:Name="ValidateButton" DisabledReason="{Binding ChangeLock}" FillMode="Flat" Icon="{x:Static local:BenchIcons.Checklist}" Content="검사" Click="ValidateCurrentPlan" IsEnabled="{Binding CanChangeSelection}" ToolTip="지금 연 프로필 검사. 설비 연결 없음"/>
+                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Content="편집" DisabledReason="{Binding EditLock}" Click="OpenWorkflowEditor" IsEnabled="{Binding CanEditProfile}" ToolTip="워크플로우 편집기"/>
+                  <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Branch}" Content="분기 / 반복" DisabledReason="{Binding EditLock}" Click="OpenBoundedFlow" IsEnabled="{Binding CanEditProfile}" ToolTip="시험 방식별 분기와 제한된 반복을 넣은 별도 초안 작성"/>
                   </StackPanel>
                   <WrapPanel x:Name="RunTools" HorizontalAlignment="Right">
                   <nexa:ButtonWidget x:Name="RunMenuButton" Variant="Secondary" Click="OpenCommandMenu" AutomationProperties.Name="시험 옵션" ToolTip="반복, 이어서, 그룹 전체 시험, 남은 신호 끄기, 배치 결과">
@@ -203,9 +203,9 @@
                       <MenuItem Header="오프라인 리허설 (중단점)" Click="OpenPlanRehearsal" IsEnabled="{Binding CanChangeSelection}"/>
                     </ContextMenu></nexa:ButtonWidget.ContextMenu>
                   </nexa:ButtonWidget>
-                  <nexa:ButtonWidget x:Name="TurnOffButton" Variant="Danger" Icon="{x:Static local:BenchIcons.Power}" Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}" Visibility="{Binding HasResidual,Converter={StaticResource ShowIfTrue}}"/>
+                  <nexa:ButtonWidget x:Name="TurnOffButton" DisabledReason="{Binding TurnOffLock}" Variant="Danger" Icon="{x:Static local:BenchIcons.Power}" Content="남은 신호 끄기" Click="TurnOff" IsEnabled="{Binding CanTurnOff}" Visibility="{Binding HasResidual,Converter={StaticResource ShowIfTrue}}"/>
                   <nexa:ButtonWidget x:Name="StopRunButton" Variant="Danger" FillMode="Outline" Icon="{x:Static local:BenchIcons.Stop}" Content="중지" Click="StopRun" IsEnabled="{Binding IsRunning}" ToolTip="시험 중지 (Shift+F5). 설비의 물리적 정지가 아닙니다"/>
-                  <nexa:ButtonWidget x:Name="StartRunButton" Variant="Primary" Icon="{x:Static nexa:Icons.Play}" Content="실행" Click="StartRun" IsEnabled="{Binding CanStartButton}" ToolTip="현재 시나리오 시험 시작 (F5)"/>
+                  <nexa:ButtonWidget x:Name="StartRunButton" DisabledReason="{Binding StartLock}" Variant="Primary" Icon="{x:Static nexa:Icons.Play}" Content="실행" Click="StartRun" IsEnabled="{Binding CanStartButton}" ToolTip="현재 시나리오 시험 시작 (F5)"/>
                   </WrapPanel>
                 </common:ToolRowPanel>
               </StackPanel>
@@ -223,7 +223,7 @@
                   <WrapPanel DockPanel.Dock="Bottom" Margin="5">
                     <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.First}" Margin="0" IsEnabled="{Binding CanChangeSelection}" Click="First" AutomationProperties.Name="처음 단계" ToolTip="처음 단계"/>
                     <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Previous}" Margin="0" IsEnabled="{Binding CanChangeSelection}" Click="Previous" AutomationProperties.Name="이전 단계" ToolTip="이전 단계"/>
-                    <nexa:ButtonWidget x:Name="PlayButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Play}" Margin="0" IsEnabled="{Binding CanChangeSelection}" Click="Play" AutomationProperties.Name="미리보기 재생" ToolTip="미리보기 재생"/>
+                    <nexa:ButtonWidget x:Name="PlayButton" DisabledReason="{Binding ChangeLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.Play}" Margin="0" IsEnabled="{Binding CanChangeSelection}" Click="Play" AutomationProperties.Name="미리보기 재생" ToolTip="미리보기 재생"/>
                     <nexa:ButtonWidget FillMode="Flat" Icon="{x:Static local:BenchIcons.Next}" Margin="0" IsEnabled="{Binding CanChangeSelection}" Click="Next" AutomationProperties.Name="다음 단계" ToolTip="다음 단계"/>
                     <nexa:ButtonWidget x:Name="SpeedButton" FillMode="Flat" Content="1배" Margin="0" Click="Speed" AutomationProperties.Name="미리보기 속도 1배" ToolTip="미리보기 속도"/>
                     <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" Margin="7"/>

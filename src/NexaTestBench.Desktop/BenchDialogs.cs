@@ -47,6 +47,9 @@ namespace NexaTestBench.Desktop
             return button;
         }
 
+        /// <summary>창의 도움말을 여는 버튼. F1과 같다.</summary>
+        internal static ButtonWidget HelpButton(Window window)=>IconButton("도움말 (F1)",BenchIcons.Help,()=>{if(HelpTopic.Of(window) is { } topic)MainWindow.ShowHelp(window,topic);});
+
         internal static TextBlock Heading(string text)=>new(){Text=text,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(3,0,3,5)};
 
         /// <summary>덜 중요한 설명 한 줄.</summary>

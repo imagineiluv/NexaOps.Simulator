@@ -104,7 +104,10 @@ namespace NexaTestBench.Runs.Tests
             if (Run.IsListeningOn) Pass(ScenarioRun.Overtime.TotalSeconds);
             Assert.True(Running.IsCompleted, $"아직 {Run.Position + 1}단계입니다.");
             SetSynchronizationContext(_before);
-            return Running.GetAwaiter().GetResult();
+            RunRecord record = Running.GetAwaiter().GetResult();
+            // 표시마다 원인과 할 일이 도움말에 있다. 기다리다 넘긴 시간과 SKIP은 문제가 아니다.
+            Assert.All(record.Steps.Where(step => step.Mark is not null and not "SKIP" && !step.Slow), step => Assert.True(TroubleHelp.Of(step.Mark) is not null, $"도움말에 없는 표시: {step.Mark}"));
+            return record;
         }
     }
 }

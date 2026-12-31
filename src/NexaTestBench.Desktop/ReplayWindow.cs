@@ -90,7 +90,7 @@ namespace NexaTestBench.Desktop
                 MaxHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Content = _notice
             });
-            bottom.Children.Add(BenchDialogs.Footer(_close, MakeButton, SaveButton));
+            bottom.Children.Add(BenchDialogs.Footer(BenchDialogs.HelpButton(this), _close, MakeButton, SaveButton));
             DockPanel.SetDock(bottom, Dock.Bottom);
             root.Children.Add(bottom);
             root.Children.Add(Points);

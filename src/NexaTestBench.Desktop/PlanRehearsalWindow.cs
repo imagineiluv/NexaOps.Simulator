@@ -43,7 +43,7 @@ namespace NexaTestBench.Desktop
             _step=BenchDialogs.IconButton("다음 단계 (F10)",BenchIcons.Next,Step);_previous=BenchDialogs.IconButton("이전 단계 (Shift+F10)",BenchIcons.Previous,Previous);
             foreach(var button in new[]{BenchDialogs.IconButton("처음으로",BenchIcons.First,Reset),_previous,_continue,_pause,_step,
                 BenchDialogs.IconButton("중단점 켜기 / 끄기 (F9)",BenchIcons.Breakpoint,Toggle),
-                BenchDialogs.IconButton("중단점 모두 지우기",BenchIcons.BreakpointsOff,()=>{Rehearsal.ClearBreakpoints();Refresh(false);})})toolbar.Children.Add(button);
+                BenchDialogs.IconButton("중단점 모두 지우기",BenchIcons.BreakpointsOff,()=>{Rehearsal.ClearBreakpoints();Refresh(false);}),BenchDialogs.HelpButton(this)})toolbar.Children.Add(button);
             _state.VerticalAlignment=VerticalAlignment.Center;_state.Margin=new Thickness(10,0,0,0);toolbar.Children.Add(_state);
             header.Children.Add(toolbar);
             DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);

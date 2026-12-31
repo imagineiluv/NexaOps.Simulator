@@ -196,7 +196,7 @@ namespace NexaTestBench.Runs
                     if (index is int stopped)
                     {
                         StepRecord prior = Record.Of(stopped) ?? new StepRecord(stopped, StepResult.Stopped, SecondsSince(_start));
-                        Record.Add(prior with { Result = StepResult.Stopped, Mark = "Workflow", Why = "The workflow engine did not complete the run." });
+                        Record.Add(prior with { Result = StepResult.Stopped, Mark = "중단", Why = $"시험을 끝까지 진행하지 못했습니다. {NotCounted}" });
                     }
                 }
             }

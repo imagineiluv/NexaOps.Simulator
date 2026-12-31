@@ -108,7 +108,7 @@ namespace NexaTestBench.Desktop
             Grid.SetColumn(_after,2);inputs.Children.Add(_before);inputs.Children.Add(_after);
             DockPanel.SetDock(inputs,Dock.Top);root.Children.Add(inputs);
             var bottom=new DockPanel{Margin=new Thickness(0,10,0,0)};
-            foreach(var button in new[]{_compare,_save}){DockPanel.SetDock(button,Dock.Right);bottom.Children.Add(button);}
+            foreach(var button in new[]{_compare,_save,BenchDialogs.HelpButton(this)}){DockPanel.SetDock(button,Dock.Right);bottom.Children.Add(button);}
             bottom.Children.Add(_verdict);bottom.Children.Add(_note);DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             _filter.Children.Add(new TextBlock{Text="판정",Margin=new Thickness(3,0,0,0),VerticalAlignment=VerticalAlignment.Center});_filter.Children.Add(_show);
             System.Windows.Automation.AutomationProperties.SetName(_show,"보일 판정");
