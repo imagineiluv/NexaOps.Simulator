@@ -108,6 +108,40 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void Wait_successor_pair_is_not_silently_split_by_move_copy_or_paste()
+        {
+            var ws=Draft();
+            ws.Draft.InsertStep(1,2,new JsonObject{["t"]=0.9,["at"]="eqp",["wait"]=true,["label"]="Wait",["text"]="Wait",["limit"]="3초"});
+            Assert.Empty(ws.Check());
+            string before=ws.Draft.Written;
+            Assert.NotNull(ws.MoveBatch(1,new[]{2},-1,true,out _));
+            Assert.NotNull(ws.CopyBatch(1,new[]{2},out _));
+            Assert.Null(ws.CopyBatch(1,new[]{3},out var solo));
+            Assert.NotNull(ws.PasteBatch(1,2,solo!,out _));
+            Assert.Equal(before,ws.Draft.Written);
+            Assert.Null(ws.CopyBatch(1,new[]{2,3},out var pair));
+            Assert.Null(ws.PasteBatch(1,4,pair!,out var inserted));
+            Assert.Equal(new[]{5,6},inserted);
+            Assert.Equal(0.1,(double)ws.Draft.StepsOf(1)[6]["t"]!-(double)ws.Draft.StepsOf(1)[5]["t"]!,8);
+            Assert.True(ws.Draft.Undo());Assert.Equal(before,ws.Draft.Written);
+            Assert.Null(ws.MoveBatch(1,new[]{2,3},-1,true,out var moved));
+            Assert.Equal(new[]{1,2},moved);
+        }
+
+        [Theory]
+        [InlineData("1.0")]
+        [InlineData("1e0")]
+        public void Integral_numeric_since_is_remapped_without_leaving_stale_index(string number)
+        {
+            var ws=Draft();
+            ws.Draft.InsertStep(1,0,new JsonObject{["t"]=0,["at"]="eqp",["label"]="Manual",["text"]="Check",["ask"]="Done?"});
+            ws.Patch(1,2,new System.Collections.Generic.Dictionary<string,JsonNode?>{["since"]=JsonNode.Parse(number)});
+            Assert.Empty(ws.Check());
+            Assert.Null(ws.MoveBatch(1,new[]{0},1,true,out _));
+            Assert.Equal(0,(int?)ws.Draft.StepsOf(1)[2]["since"]);
+        }
+
+        [Fact]
         public void Scenario_tabs_keep_multi_selection_and_dirty_draft() => PreviewTests.OnSta(()=>{
             var ws=Draft();var editor=new WorkflowEditorWindow(ws,"T2","vendor");
             editor.SelectSteps(new[]{2,3});
