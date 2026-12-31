@@ -50,23 +50,41 @@ namespace NexaSimulator.Secs
         {
             // 인코딩은 XML 선언과 BOM을 보고 정한다. 글로 먼저 읽으면 UTF-8이 아닌 파일의 한글이 깨진다.
             using var stream = File.OpenRead(path);
-            return Read(() => XDocument.Load(stream));
+            return Read(() => XDocument.Load(stream, LoadOptions.PreserveWhitespace));
         }
 
         /// <summary>XML 글에서 읽는다.</summary>
-        public static SmdFile Parse(string xml) => Read(() => XDocument.Parse(xml));
+        public static SmdFile Parse(string xml) => Read(() => XDocument.Parse(xml, LoadOptions.PreserveWhitespace));
 
         private static SmdFile Read(Func<XDocument> load)
         {
             try
             {
-                var file = new SmdFile(load());
+                var document = load();
+                RemoveFormattingWhitespace(document);
+                var file = new SmdFile(document);
                 foreach (var message in file.Messages) message.Validate();
                 return file;
             }
             catch (XmlException ex)
             {
                 throw new SmdException("XML 형식이 아님(" + ex.LineNumber + "행 " + ex.LinePosition + "열).", ex);
+            }
+        }
+
+        // XDocument normally drops whitespace-only text. Keep literal A/J values,
+        // while retaining the previous normalization of structural indentation.
+        private static void RemoveFormattingWhitespace(XDocument document)
+        {
+            foreach (var text in document.DescendantNodes().OfType<XText>().Where(t => !(t is XCData)).ToList())
+            {
+                if (!text.Value.All(c => c == ' ' || c == '\t' || c == '\r' || c == '\n')) continue;
+                var parent = text.Parent;
+                var tag = parent?.Name.LocalName.ToUpperInvariant();
+                if ((tag == "A" || tag == "J") && parent!.Ancestors().Any(e => e.Name == "DataItem")) continue;
+                var space = parent?.AncestorsAndSelf().Select(e => e.Attribute(XNamespace.Xml + "space")).FirstOrDefault(a => a is not null);
+                if (space?.Value == "preserve") continue;
+                text.Remove();
             }
         }
 
@@ -137,7 +155,10 @@ namespace NexaSimulator.Secs
         internal SmdMessage(XElement element)
         {
             Element = element;
-            var root = element.Element("DataItem")?.Elements().FirstOrDefault();
+            var roots = element.Element("DataItem")?.Elements().Take(2).ToList();
+            if (roots is not null && roots.Count > 1)
+                throw new SmdException("DataItem: '" + Name + "' 루트 항목은 최대 하나만 허용됩니다.");
+            var root = roots?.FirstOrDefault();
             Body = root is null ? null : new SmdItem(root, null);
         }
 
@@ -527,6 +548,8 @@ namespace NexaSimulator.Secs
         internal void Validate()
         {
             if (!Formats.Contains(Format)) throw new SmdException("모르는 항목 태그: '" + _element.Name.LocalName + "'.");
+            if (!IsList && _element.HasElements)
+                throw new SmdException(Path + ": " + Format + " 항목에 하위 항목을 넣을 수 없습니다.");
             foreach (var child in Children) child.Validate();
         }
 

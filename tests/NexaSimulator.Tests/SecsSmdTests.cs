@@ -123,6 +123,44 @@ namespace NexaSimulator.Tests
         public void Broken_files_say_what_is_wrong(string xml, string part) =>
             Assert.Contains(part, Assert.Throws<SmdException>(() => SmdFile.Parse(xml)).Message);
 
+        [Theory]
+        [InlineData("<U1>1</U1><U1>2</U1>", "DataItem")]
+        [InlineData("<U1><U1>7</U1></U1>", "U1")]
+        [InlineData("<L><A><U1>7</U1></A></L>", "A")]
+        public void Ambiguous_body_xml_is_rejected_instead_of_silently_changing_the_payload(string body, string part)
+        {
+            var xml = "<SECSMessage><M><Header><MessageName>M</MessageName><Stream>2</Stream><Function>41</Function></Header><DataItem>" + body + "</DataItem></M></SECSMessage>";
+            Assert.Contains(part, Assert.Throws<SmdException>(() => SmdFile.Parse(xml)).Message);
+        }
+
+        [Fact]
+        public void Space_only_ASCII_roundtrips_without_losing_the_wire_value()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                var file = SmdFile.Create();
+                var message = file.Add("M", 2, 41, true, "H->E");
+                message.SetBody(Item.A("   "))!.Fixed = true;
+                file.Save(path);
+                Assert.Equal(Item.A("   "), SmdFile.Load(path).Messages[0].ToSecs().Root);
+                Assert.Equal(Item.A("   "), SmdFile.Parse(file.ToXml()).Messages[0].ToSecs().Root);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public void Valid_nested_and_header_only_bodies_keep_their_meaning_after_formatting()
+        {
+            const string head = "<Header><MessageName>M</MessageName><Stream>2</Stream><Function>41</Function></Header>";
+            var file = SmdFile.Parse("<SECSMessage>\n  <M>" + head + "<DataItem>\n <L Count='2' Fixed='True'>\n <A Count='3' Fixed='True'>   </A>\n <U1>7</U1>\n </L>\n</DataItem></M><Empty>" + head + "<DataItem/> </Empty></SECSMessage>");
+            Assert.Equal(Item.L(Item.A("   "), Item.U1(7)), file.Messages[0].ToSecs().Root);
+            Assert.Null(file.Messages[1].ToSecs().Root);
+            var saved = SmdFile.Parse(file.ToXml());
+            Assert.Equal(file.Messages.Select(m => m.ToSecs().Root), saved.Messages.Select(m => m.ToSecs().Root));
+            var copies = SmdFile.Parse("<SECSMessage><M>" + head + "<DataItem><U1>1</U1></DataItem></M>\n<M>" + head + "\n <DataItem>\n<U1>1</U1>\n </DataItem></M></SECSMessage>");
+            Assert.Single(SmdLint.Check(copies));
+        }
         [Fact]
         public void Check_reports_format_length_and_count()
         {
