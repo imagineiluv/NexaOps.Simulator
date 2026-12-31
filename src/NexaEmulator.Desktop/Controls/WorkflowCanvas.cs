@@ -331,7 +331,7 @@ namespace NexaEmulator.Desktop.Controls
                 VerticalAlignment = VerticalAlignment.Center,
             };
 #if TESTBENCH_CANVAS
-            title.FontSize=Math.Max(14,title.FontSize);
+            title.FontSize=Math.Max(FontOf("Nx.FontSubtitle"),title.FontSize);
 #endif
             var icon = new IconWidget
             {
@@ -410,14 +410,14 @@ namespace NexaEmulator.Desktop.Controls
                 NodeVisualState.Failed=>"실패",NodeVisualState.Warning=>"확인 필요",_=>""
             };
             string positionText=selected?(stateText.Length==0?"선택":stateText+" · 선택"):stateText;
-            var statusText=new TextBlock{Text=positionText,FontSize=12,FontWeight=FontWeights.SemiBold,
+            var statusText=new TextBlock{Text=positionText,FontSize=FontOf("Nx.FontSmall"),FontWeight=FontWeights.SemiBold,
                 Foreground=Brush(failed?"Nx.Danger":state==NodeVisualState.Warning?"Nx.Warning":state==NodeVisualState.Succeeded?"Nx.Success":"Nx.AccentOnSoft"),
                 VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,5,0,0),TextTrimming=TextTrimming.CharacterEllipsis};
             var badgeRow=new DockPanel();
             DockPanel.SetDock(statusText,Dock.Right);
             badgeRow.Children.Add(statusText);badgeRow.Children.Add(badge);
             panel.Children.Add(badgeRow);
-            summary.FontSize=Math.Max(12,summary.FontSize);
+            summary.FontSize=Math.Max(FontOf("Nx.FontSmall"),summary.FontSize);
             summary.LineHeight=17;summary.MaxHeight=duration is null?34:17;
 #else
             panel.Children.Add(badge);
