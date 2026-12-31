@@ -97,7 +97,29 @@ namespace NexaEmulator.Workflows
                 ports[port] = true;
             }
         }
-        private JsonObject? location;
+        private JsonObject? location, firstError;
+
+        public void RecordFailure(RunContext context,string node,string message)
+        {
+            lock (gate)
+            {
+                if (firstError!=null || stop.IsCancellationRequested) return;
+                var variables=new JsonObject();
+                foreach (var pair in context.Variables.Take(32))
+                    variables[pair.Key]=pair.Value.Length>128 ? pair.Value.Substring(0,128) : pair.Value;
+                var stack=new Stack<string>();
+                for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Push(frame.WorkflowId);
+                firstError=new JsonObject {
+                    ["workflow"]=context.WorkflowId, ["node"]=node, ["run"]=context.RunId,
+                    ["message"]=message.Length>1024 ? message.Substring(0,1024) : message,
+                    ["stack"]=new JsonArray(stack.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
+                    ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
+                    ["variables"]=variables
+                };
+                try { firstError["tags"]=ReadWatches(); }
+                catch (Exception) { firstError["tagsUnavailable"]=true; }
+            }
+        }
         private HashSet<string> points = new HashSet<string>(StringComparer.Ordinal);
         public CancellationToken Token => stop.Token;
 
@@ -315,7 +337,7 @@ namespace NexaEmulator.Workflows
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
                     ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),
-                    ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
+                    ["firstError"]=firstError?.DeepClone(), ["location"]=location?.DeepClone(),["fault"]=result?.Fault ?? run.Exception?.GetBaseException().Message }.ToJsonString();
             }
         }
 

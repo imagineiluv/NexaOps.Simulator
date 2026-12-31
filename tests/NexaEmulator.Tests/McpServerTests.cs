@@ -33,16 +33,18 @@ namespace NexaEmulator.Tests
                 "{'id':'dbg','trigger':{'on':'manual'},'nodes':[{'id':'call','type':'flow.call','properties':{'workflow':'subdbg'}},{'id':'finish','type':'log','properties':{'message':'end'}}],'edges':['call.out -> finish']}".Replace((char)39,'"'));
             File.WriteAllText(Path.Combine(dir,"subdbg.workflow"),
                 "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'var.set','properties':{'name':'mode','value':'old'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
+            File.WriteAllText(Path.Combine(dir,"bad.workflow"),
+                "{'id':'bad','trigger':{'on':'manual'},'nodes':[{'id':'init','type':'var.set','properties':{'name':'mode','value':'sample'}},{'id':'badRange','type':'var.random','properties':{'name':'number','min':5,'max':1}}],'edges':['init -> badRange']}".Replace((char)39,'"'));
             await using var mcp=new Harness(folder.Settings);
             string? session=null;
             int pause=0;
-            async Task<JsonNode> Send(string action,string points="",string? runTo=null,bool noDebug=false)
+            async Task<JsonNode> Send(string action,string points="",string? runTo=null,bool noDebug=false,string workflow="dbg")
             {
                 var args=new JsonObject { ["action"]=action,["session"]=session,["pauseId"]=pause };
                 if (action=="start")
                 {
                     args["confirm"]=true;
-                    args["workflow"]="dbg";
+                    args["workflow"]=workflow;
                     args["watches"]="EQ_STATUS.ALARM_CODE";
                     args["noDebug"]=noDebug;
                     args["breakpoints"]=points;
@@ -165,7 +167,15 @@ namespace NexaEmulator.Tests
             await Send("start","dbg/call",noDebug:true);
             await Wait("Succeeded");
             Assert.Equal(0,pause);
+            await Send("start",noDebug:true,workflow:"bad");
+            await Wait("Faulted");
+            var error=(await Send("status"))["firstError"]!;
+            Assert.Equal("badRange",(string?)error["node"]);
+            Assert.Equal("sample",(string?)error["variables"]!["mode"]);
+            Assert.NotNull(error["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            Assert.Equal("bad/init",(string?)error["recent"]![0]);
             await Send("start","subdbg/last");
+            Assert.Null((await Send("status"))["firstError"]);
             await Wait("paused","call");
             await Send("continue");
             await Wait("paused","last");

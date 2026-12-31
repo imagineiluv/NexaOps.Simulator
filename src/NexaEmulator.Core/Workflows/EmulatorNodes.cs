@@ -457,6 +457,7 @@ namespace NexaEmulator.Workflows
             catch (Exception ex)
             {
                 Run.Emit(RunEventKind.NodeFinished, context.NodeId, "실패", ErrorText.Of(ex), Resolved);
+                Run.DebugSession?.RecordFailure(Run,context.NodeId,ErrorText.Of(ex));
                 return WorkflowNodeResult.Failed(ErrorText.Of(ex));
             }
         }
