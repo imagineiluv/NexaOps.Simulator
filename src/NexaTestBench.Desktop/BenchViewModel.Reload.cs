@@ -9,7 +9,6 @@ namespace NexaTestBench.Desktop
 {
     public sealed partial class BenchViewModel
     {
-        private static readonly UTF8Encoding ProfileEncoding = new(false, true);
         private string? _reloadStatus, _observedRevision, _rejectedRevision;
         private bool _applyingReload, _probeAgain;
         private (ProfileSource Source, long Length, DateTime WrittenUtc)? _probe;
@@ -28,7 +27,7 @@ namespace NexaTestBench.Desktop
         {
             if (_reloadStatus == status) return;
             _reloadStatus = status;
-            if (status is not null) Notice = status;
+            if (status is not null) SetProfileLoadNotice(status);
             NotifyMany(nameof(ProfileReloadPending), nameof(ProfileReloadStatus), nameof(CanReloadProfile));
             RefreshStates();
         }
@@ -36,8 +35,8 @@ namespace NexaTestBench.Desktop
         private static string? ReadProfileText(ProfileSource source, out string? text)
         {
             text = null;
-            try { text = File.ReadAllText(source.Path, ProfileEncoding); return null; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            try { text = BoundedProfileText(source.Path); return null; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException or InvalidDataException)
             { return "프로필을 다시 읽을 수 없습니다. 기존 내용 유지: " + error.Message; }
         }
 
@@ -92,7 +91,7 @@ namespace NexaTestBench.Desktop
 
         private void ResetReloadObservationIfPending()
         {
-            bool clearNotice = _reloadStatus is not null && Notice == _reloadStatus;
+            bool clearNotice = _reloadStatus is not null && _profileLoadNotice;
             _observedRevision = _rejectedRevision = null;
             ShowReloadStatus(null);
             if (clearNotice) Notice = "프로필 파일이 현재 내용과 일치합니다.";
@@ -102,7 +101,7 @@ namespace NexaTestBench.Desktop
         {
             ObserveProfileDisk(false);
             if (!ProfileReloadPending) return true;
-            Notice = ProfileReloadStatus;
+            SetProfileLoadNotice(ProfileReloadStatus);
             return false;
         }
 
@@ -115,7 +114,7 @@ namespace NexaTestBench.Desktop
             if (ReadProfileText(source, out string? text) is string error)
             { ShowReloadStatus(error); return false; }
             if (text == source.Profile.Written)
-            { ResetReloadObservationIfPending(); Notice = "프로필 파일 변경 없음."; return true; }
+            { ResetReloadObservationIfPending(); if(_profileLoadNotice||string.IsNullOrEmpty(Notice)) Notice = "프로필 파일 변경 없음."; return true; }
             _observedRevision = text;
             ShowReloadStatus("프로필 파일이 변경되었습니다. 리로드 필요.");
             return TryApplyProfileReload(source, text!, explicitlyRequested: true);
@@ -127,7 +126,7 @@ namespace NexaTestBench.Desktop
         {
             var before=JsonNode.Parse(original)!;
             var after=JsonNode.Parse(candidate)!;
-            return new[] { "id", "participants", "modes", "links", "signals", "signalsOn", "safetyOn" }
+            return new[] { "id", "participants", "modes", "links", "signals", "plcItems", "signalsOn", "safetyOn" }
                 .Any(name=>!JsonNode.DeepEquals(before[name],after[name]));
         }
         private bool TryApplyProfileReload(ProfileSource source, string written, bool explicitlyRequested = false)
@@ -138,6 +137,7 @@ namespace NexaTestBench.Desktop
             {
                 _rejectedRevision = written;
                 ShowReloadStatus("새 프로필에 오류가 있습니다. 기존 내용 유지: " + string.Join("\n", read.Problems));
+                if(explicitlyRequested)OfferProfileRepair(source.Path,written,read);
                 return false;
             }
             if (Profiles.Any(other => !ReferenceEquals(other, source) && other.Profile.Id == read.Profile.Id))
@@ -184,7 +184,7 @@ namespace NexaTestBench.Desktop
                 NotifyMany(nameof(Profiles), nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario),
                     nameof(ProfileReloadPending), nameof(ProfileReloadStatus), nameof(CanReloadProfile), nameof(ReplayStatePath), nameof(HasReplayState));
                 NotifyGroupContext();
-                Notice = "프로필 다시 읽음: " + next.DisplayPath + " (새 계획, 연결은 시작하지 않음)";
+                if(_profileLoadNotice||string.IsNullOrEmpty(Notice))Notice = "프로필 다시 읽음: " + next.DisplayPath + " (새 계획, 연결은 시작하지 않음)";
                 return true;
             }
             finally { _applyingReload = false; }
