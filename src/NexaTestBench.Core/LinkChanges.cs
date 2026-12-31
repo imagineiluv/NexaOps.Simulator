@@ -51,7 +51,7 @@ namespace NexaTestBench.Core
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
             {
-                return $"저장해 둔 연결 설정을 읽지 못해 프로필의 값을 씁니다. {error.Message}";
+                return $"저장해 둔 연결 설정을 읽지 못해 프로필의 값을 씁니다. {FileTrouble.Of(error, "다시 시작", reading: true)}";
             }
         }
 
@@ -86,7 +86,7 @@ namespace NexaTestBench.Core
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                return $"연결 설정을 저장하지 못했습니다. {error.Message}";
+                return $"연결 설정을 저장하지 못했습니다. {FileTrouble.Of(error, "다시 저장")}";
             }
         }
 

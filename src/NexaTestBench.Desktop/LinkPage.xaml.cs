@@ -36,7 +36,7 @@ namespace NexaTestBench.Desktop
             var dialog=new SaveFileDialog { Filter="CSV (*.csv)|*.csv",FileName="connection-log.csv" };
             if(dialog.ShowDialog(Window.GetWindow(this))!=true) return;
             try { File.WriteAllText(dialog.FileName,"\uFEFF"+CsvText.Build(new string?[]{"시각","연결","내용"},Model.Log.Select(entry=>new[]{entry.At.ToString("O"),entry.Who,entry.Text}))); }
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { BenchDialogs.Tell(Window.GetWindow(this),"저장 실패",ex.Message,VisualTone.Danger); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { BenchDialogs.Tell(Window.GetWindow(this),"저장 실패",FileTrouble.Of(ex,"다시 저장",elsewhere:true),VisualTone.Danger); }
         }
         private void Edit(object sender,RoutedEventArgs e)
         {

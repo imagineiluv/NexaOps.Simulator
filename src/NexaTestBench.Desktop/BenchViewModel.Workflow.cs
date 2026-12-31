@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaTestBench.Core;
 using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
@@ -27,7 +28,7 @@ namespace NexaTestBench.Desktop
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-            { ShowNotice("워크플로우 저장 실패: " + ex.Message); return false; }
+            { ShowNotice("워크플로우 저장 실패: " + FileTrouble.Of(ex, "다시 저장", elsewhere: true)); return false; }
             finally
             {
                 try { if (temp is not null && File.Exists(temp)) File.Delete(temp); }

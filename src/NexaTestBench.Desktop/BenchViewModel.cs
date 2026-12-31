@@ -136,7 +136,7 @@ namespace NexaTestBench.Desktop
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Notice = ex.Message;
+                Notice = $"프로필 열기 실패({Path.GetFileName(path)}): {FileTrouble.Of(ex, "다시 열기", reading: true)}";
                 return false;
             }
         }

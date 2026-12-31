@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using NexaTestBench.Core;
 
 namespace NexaTestBench.Desktop
 {
@@ -25,7 +26,7 @@ namespace NexaTestBench.Desktop
                 ConfigureWorkflowEditor(editor);
                 if(editor.ShowDialog()==true&&editor.SavedPath is { } path)Model.Open(path);
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){Model.ShowNotice(error.Message);}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){Model.ShowNotice("워크플로우 편집기 열기 실패: "+FileTrouble.Of(error,"다시 열기",reading:true));}
         }
 
         private void OpenUnifiedEvidence(object sender,RoutedEventArgs e)

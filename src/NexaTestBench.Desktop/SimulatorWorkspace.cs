@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaTestBench.Core;
 
 namespace NexaTestBench.Desktop
 {
@@ -132,7 +133,7 @@ namespace NexaTestBench.Desktop
                 if(HasReparse(path,includeFile:true))return "바로가기 및 재분석 경로는 선택할 수 없습니다.";
                 return null;
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return FileTrouble.Of(error,"다시 확인",reading:true);}
         }
         internal static string? LocalFolder(string path)
         {
@@ -143,7 +144,7 @@ namespace NexaTestBench.Desktop
                 if(HasReparse(path,includeFile:false))return "바로가기 및 재분석 경로는 선택할 수 없습니다.";
                 return null;
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return FileTrouble.Of(error,"다시 확인",reading:true);}
         }
         private static string? LocalPath(string path)
         {
@@ -199,14 +200,14 @@ namespace NexaTestBench.Desktop
                 return null;
             }
             catch(DecoderFallbackException){return "UTF-8 YAML 파일만 편집할 수 있습니다.";}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return FileTrouble.Of(error,"다시 읽기",reading:true);}
         }
         private string? DiskProblem()
         {
             if(ConfigProblem() is string problem)return problem;
             if(_baseline is null)return "먼저 YAML을 읽으세요.";
             try { return ReadFile(Paths.YamlPath).AsSpan().SequenceEqual(_baseline)?null:"다른 프로그램에서 YAML이 변경되었습니다. 다시 읽고 비교하세요."; }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return FileTrouble.Of(error,"다시 읽기",reading:true);}
         }
         /// <summary>Read-only snapshot for offline compatibility inspection; never loads, saves or launches anything.</summary>
         internal string? SnapshotForInspection(out string text)
@@ -251,7 +252,7 @@ namespace NexaTestBench.Desktop
                 return null;
             }
             catch(EncoderFallbackException){return "UTF-8로 저장할 수 없는 문자가 있습니다.";}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){return FileTrouble.Of(error,"다시 저장");}
             finally {try {if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
         }
         private SimulatorProcessSpec Spec(string executable,IReadOnlyList<string> args)=>new(Path.GetFullPath(executable),Path.GetDirectoryName(Path.GetFullPath(executable))!,args);

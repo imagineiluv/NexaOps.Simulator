@@ -45,7 +45,7 @@ namespace NexaTestBench.Desktop
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
-                return new(null, ex.Message, false);
+                return new(null, FileTrouble.Of(ex, "다시 변환", reading: true), false);
             }
         }
 

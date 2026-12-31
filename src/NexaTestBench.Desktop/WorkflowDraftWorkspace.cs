@@ -161,7 +161,7 @@ namespace NexaTestBench.Desktop
                 return null;
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or DecoderFallbackException)
-            {return error.Message;}
+            {return FileTrouble.Of(error,"다시 저장",elsewhere:true);}
             finally{if(temp is not null)try{File.Delete(temp);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){}}
         }
         private static bool Equal(byte[]? a,byte[]? b)=>a is null?b is null:b is not null&&a.AsSpan().SequenceEqual(b);

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using NexaFramework.Design;
+using NexaTestBench.Core;
 using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
@@ -33,7 +34,7 @@ namespace NexaTestBench.Desktop
             var dialog=new SaveFileDialog{Filter=filter,FileName=name};
             if(dialog.ShowDialog(Owner)!=true)return;
             try{File.WriteAllText(dialog.FileName,text);}
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){BenchDialogs.Tell(Owner,"저장 실패",ex.Message,VisualTone.Danger);}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){BenchDialogs.Tell(Owner,"저장 실패",FileTrouble.Of(ex,"다시 저장",elsewhere:true),VisualTone.Danger);}
         }
         private void Chart(object sender,RoutedEventArgs e)
         {

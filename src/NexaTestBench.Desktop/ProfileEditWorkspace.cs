@@ -49,7 +49,7 @@ namespace NexaTestBench.Desktop
                 _sourceWritten=Draft.Written;_sourcePath=SavedPath=path;Draft.MarkSaved();
                 DiscardDraft();return null;
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return FileTrouble.Of(error,"다시 저장",elsewhere:true);}
         }
 
         private static bool HasReparse(string path)
@@ -73,7 +73,7 @@ namespace NexaTestBench.Desktop
         public string? KeepDraft()
         {
             try{Directory.CreateDirectory(_draftFolder);return ProfileFile.Save(DraftPath,Draft.Written);}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return error.Message;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return FileTrouble.Of(error,"다시 저장");}
         }
 
         public void DiscardDraft()

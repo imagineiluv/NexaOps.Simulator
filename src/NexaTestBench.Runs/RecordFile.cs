@@ -80,7 +80,7 @@ namespace NexaTestBench.Runs
             }
             catch (Exception error) when (error is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
-                return (null, $"파일을 읽을 수 없습니다. {error.Message}");
+                return (null, $"파일을 읽을 수 없습니다. {FileTrouble.Of(error, "다시 열기", reading: true)}");
             }
 
             if (data is null || data.Schema != Schema) return (null, $"시험 기록 파일이 아니거나 형식({data?.Schema})이 다릅니다.");

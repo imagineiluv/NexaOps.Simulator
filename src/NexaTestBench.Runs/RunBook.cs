@@ -143,7 +143,7 @@ namespace NexaTestBench.Runs
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
             {
-                return $"시험 기록을 삭제하지 못했습니다. {error.Message}";
+                return $"시험 기록을 삭제하지 못했습니다. {FileTrouble.Of(error, "다시 삭제")}";
             }
 
             _sessions.Remove(session);

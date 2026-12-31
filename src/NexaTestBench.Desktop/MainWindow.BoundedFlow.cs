@@ -58,7 +58,7 @@ namespace NexaTestBench.Desktop
                     Model.ShowNotice("검증한 분기 / 반복 초안을 따로 저장했습니다. 단계와 연결을 확인한 뒤 새 시험을 시작하세요.");
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-            { Model.ShowNotice(error.Message); }
+            { Model.ShowNotice("분기 / 반복 초안 저장 실패: " + FileTrouble.Of(error, "다시 저장", elsewhere: true)); }
         }
     }
 }
