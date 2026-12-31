@@ -105,6 +105,12 @@ namespace NexaTestBench.Desktop
                 ("분기 추가","시험 방식에 따라 다른 단계 묶음 선택"),
                 ("검증","통과해야 초안 열기 가능. 원본 단계는 바뀌지 않음"),
             },Close),
+            NativeSettingsImportWindow=>new("MAP / SMD 가져오기",new[]
+            {
+                ("읽기","YAML, MAP 또는 SMD에서 가져올 설정과 항목 확인"),
+                ("미리보기","연결 대상과 가져올 항목 선택 후 새 프로필 검증"),
+                ("새 이름으로 저장","기존 프로필을 덮어쓰거나 설비에 연결하지 않음"),
+            },Join(new[]{("Ctrl+F","태그 / 메시지 검색")},Close)),
             NativeWorkflowImportWindow=>new("PLC / SECS 원본 가져오기",new[]
             {
                 ("파일","PLC 워크플로우와 MAP, SECS 시나리오와 SMD 선택"),

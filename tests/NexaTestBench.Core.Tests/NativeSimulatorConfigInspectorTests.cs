@@ -53,6 +53,22 @@ remote:
     sendS1F13: true";
 
         [Fact]
+        public void Single_protocol_import_uses_native_address_and_crossed_role_without_changing_strict_preflight()
+        {
+            var method=typeof(NativeSimulatorConfigInspector).GetMethod("InspectSingle");
+            Assert.NotNull(method);
+            var single=(NativeConfigInspection)method!.Invoke(null,new object[]{Secs.Replace("mode: active","mode: passive").Replace("127.0.0.1","10.0.0.8"),false,"chosen-secs"})!;
+            Assert.Null(single.Plc);
+            Assert.NotNull(single.Hsms);
+            Assert.Equal("10.0.0.8",single.Hsms!.Address);
+            Assert.Equal(LinkRole.Listen,single.Hsms.Role);
+            Assert.Equal("host",single.Hsms.EquipmentRole);
+            Assert.False(single.CanMapTransport); // ordinary two-source preflight remains separate
+            Assert.DoesNotContain(single.Diagnostics,d=>d.Severity!=NativeConfigSeverity.Warning);
+            var disabled=(NativeConfigInspection)method.Invoke(null,new object[]{Emu.Replace("port: 57930","port: 57930\n    enabled: false"),true,"chosen"})!;
+            Assert.Null(disabled.Plc);
+        }
+        [Fact]
         public void Selected_transport_is_typed_but_native_behavior_is_not_imported()
         {
             object result = Inspect();
@@ -112,10 +128,11 @@ remote:
         }
 
         [Fact]
-        public void Crossed_hsms_role_mode_disabled_selection_and_shared_port_block_mapping()
+        public void Disabled_selection_and_shared_port_block_mapping_but_crossed_role_is_supported()
         {
+            Assert.True(Get<bool>(Inspect(secs:Secs.Replace("mode: active","mode: passive")),"CanMapTransport"));
             foreach (var result in new[] {
-                Inspect(secs:Secs.Replace("mode: active","mode: passive")),
+
                 Inspect(Emu.Replace("port: 57930","port: 57930\n    enabled: false")),
                 Inspect(secs:Secs.Replace("port: 57931","port: 57930"))
             })

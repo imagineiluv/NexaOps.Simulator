@@ -63,15 +63,33 @@ namespace NexaTestBench.Core
             return inspect.Read(emulatorYaml, simulatorYaml, deviceName, linkName);
         }
 
+        /// <summary>Independent native configuration import. Offline draft only: no connection or artifact reads.</summary>
+        public static NativeConfigInspection InspectSingle(string yaml, bool plc, string name)
+            => new Inspector(import:true).Read(plc ? yaml : null, plc ? null : yaml, plc ? name : "", plc ? "" : name);
+
+        public static IReadOnlyList<string> SourceNames(string yaml, bool plc)
+            => new Inspector(import:true).Names(yaml, plc);
+
         private sealed class Inspector
         {
+            private readonly bool _import;
+            internal Inspector(bool import=false) => _import=import;
             private readonly List<NativeSetting> _settings = new();
             private readonly List<NativeConfigDiagnostic> _diagnostics = new();
             private bool Failed => _diagnostics.Any(d => d.Severity != NativeConfigSeverity.Warning);
 
-            public NativeConfigInspection Read(string emulator, string simulator, string device, string link)
+            internal IReadOnlyList<string> Names(string yaml, bool plc)
             {
-                YamlMappingNode? plcRoot = Parse(emulator, PlcSource), secsRoot = Parse(simulator, SecsSource);
+                string source=plc?PlcSource:SecsSource;
+                var root=Parse(yaml,source);
+                if(root is null) return Array.Empty<string>();
+                var entries=Entries(root,source,plc?"devices":"secs",plc?"PLC":"SECS",plc?PlcFields:HsmsFields);
+                return Failed?Array.Empty<string>():entries.Select(e=>e.Name).ToArray();
+            }
+
+            public NativeConfigInspection Read(string? emulator, string? simulator, string device, string link)
+            {
+                YamlMappingNode? plcRoot = emulator is null?null:Parse(emulator, PlcSource), secsRoot = simulator is null?null:Parse(simulator, SecsSource);
                 NativePlcMapping? plc = null;
                 NativeHsmsMapping? hsms = null;
                 if (plcRoot is not null)
@@ -210,11 +228,12 @@ namespace NexaTestBench.Core
                 native.LinkTest = test;
                 native.SendS1F13 = first;
                 var options = new List<LinkOption> { new(LinkOptionNames.Session,Num(id),null) };
+                options.Add(new(LinkOptionNames.SecsRole,role,null));
                 var mapped = NativeSettingStatus.MappedTransport;
                 var reference = NativeSettingStatus.ReferenceOnly;
                 var unsupported = NativeSettingStatus.Unsupported;
                 Add(e,selected,"name",e.Name,mapped,"항목을 고를 때만 쓰는 이름");
-                Add(e,selected,"role",role,mapped,"TestBench는 Passive를 장비로, Active를 호스트로 봄");
+                Add(e,selected,"role",role,mapped,"Host/Equipment 역할을 Active/Passive와 독립적으로 사용");
                 Add(e,selected,"mode",mode,mapped,"역할이 맞을 때만 TestBench의 대기(Passive)나 접속(Active)으로 사용");
                 Add(e,selected,"address",address,mapped,"이 PC(127.0.0.1)만 가능");
                 Add(e,selected,"port",Num(port),mapped,"정해진 포트만 가능");
@@ -246,8 +265,6 @@ namespace NexaTestBench.Core
                 if (selected)
                 {
                     Endpoint(address,port,enabled,p,"address");
-                    if ((role == "equipment") != (mode == "passive"))
-                        Problem("hsms-role-mode-unsupported",p,"시뮬레이터에서는 역할과 Active/Passive를 따로 정하지만 TestBench는 Passive를 장비로, Active를 호스트로만 연결함",NativeConfigSeverity.Blocker);
                     Warning("hsms-behavior-subset",p,"SMD와 시나리오는 참고로만 표시함. 자동 응답, Linktest 주기, 먼저 보내는 S1F13, 오류 동작은 가져오지 않음");
                 }
                 return new(e.Name,address,port,mode=="passive"?LinkRole.Listen:LinkRole.Dial,role,id,
@@ -257,8 +274,8 @@ namespace NexaTestBench.Core
             private void Endpoint(string address,int port,bool enabled,string path,string addressField)
             {
                 // Match the existing guarded MCP run's exact endpoint policy, not DNS resolution / broad loopback aliases.
-                if (!string.Equals(address,"127.0.0.1",StringComparison.Ordinal))
-                    Problem("endpoint-not-literal-loopback",path+"."+addressField,"주소가 127.0.0.1인 항목만 사용 가능",NativeConfigSeverity.Blocker);
+                if (_import ? !(IPAddress.TryParse(address,out var literal) && literal.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork && literal.ToString()==address) : !string.Equals(address,"127.0.0.1",StringComparison.Ordinal))
+                    Problem(_import?"endpoint-invalid-ipv4":"endpoint-not-literal-loopback",path+"."+addressField,_import?"Select a literal IPv4 address for import.":"주소가 127.0.0.1인 항목만 사용 가능",NativeConfigSeverity.Blocker);
                 if (port < 1 || port > 65535)
                     Problem("endpoint-port-not-fixed",path+".port","1~65535 사이의 정해진 포트 필요",NativeConfigSeverity.Blocker);
                 if (!enabled) Problem("selection-disabled",path+".enabled","고른 항목이 사용 안 함 상태",NativeConfigSeverity.Blocker);

@@ -37,7 +37,7 @@ namespace NexaTestBench.Desktop
         public string Direction => $"{Item.Setup.Profile.NameOf(Item.Setup.Link.Client)} → {Item.Setup.Profile.NameOf(Item.Setup.Link.Server)}";
         /// <summary>테스터가 양쪽을 모두 대신하는 연결에는 주소가 없다.</summary>
         public string Address => Item.Setup.Role == LinkRole.None ? "없음" : Item.Setup.Address;
-        public string Role => LinkText.RoleOf(Item.Setup);
+        public string Role => LinkText.RoleOf(Item.Setup)+(Item.Setup.Link.Kind=="hsms"&&Item.Setup.Role!=LinkRole.None?$" ({Item.Setup.ValueOf(LinkOptionNames.SecsRole)}, {(Item.Setup.Role==LinkRole.Listen?"Passive":"Active")})":"");
         public string State => Item.Setup.Role == LinkRole.None ? "필요 없음" : Item.Status.State switch
         {
             ConnectionState.Connected => "연결됨",
@@ -157,35 +157,38 @@ namespace NexaTestBench.Desktop
             NotifyRunState();
         }
 
-        internal bool CanConnectLink(LinkRow row) => !_disposing && _run is null && !_turningOff && !_series && (_left.Count==0 || row.Item.Setup.Link.Signals);
+        internal bool CanConnectLink(LinkRow row) => !_disposing && _run is null && !_turningOff && !_series && (_left.Count==0 ? !ProfileReloadPending : row.Item.Setup.Link.Signals);
         public bool CanEdit(LinkRow row) => CanChangeSelection && Links.Contains(row) && row.Item.Setup.Role!=LinkRole.None && !row.Item.Status.IsOpen;
 
         public bool ApplySettings(LinkRow row, IReadOnlyDictionary<string,string> values)
-        {
-            if (!CanEdit(row)) return false;
-            foreach (var pair in values) row.Item.Setup.Set(pair.Key,pair.Value);
-            if (_desk.Edited(row.Item) is string problem) Notice=problem;
-            RefreshStates();
-            return true;
-        }
+            => EditSettings(row,()=>{foreach(var pair in values)row.Item.Setup.Set(pair.Key,pair.Value);});
 
-        public bool ResetSettings(LinkRow row)
+        public bool ResetSettings(LinkRow row)=>EditSettings(row,row.Item.Setup.Reset);
+
+        private bool EditSettings(LinkRow row,Action change)
         {
-            if (!CanEdit(row)) return false;
-            row.Item.Setup.Reset();
-            if (_desk.Edited(row.Item) is string problem) Notice=problem;
-            RefreshStates();
-            return true;
+            if(!CanEdit(row))return false;
+            var prior=row.Item.Setup.Changes.ToArray();
+            change();
+            var invalid=_desk.ProblemsOf(row.Item);
+            string? failure=invalid.Count>0?string.Join("\n",invalid.Select(p=>p.Text)):_desk.Edited(row.Item);
+            if(failure is not null)
+            {
+                row.Item.Setup.Reset();foreach(var item in prior)row.Item.Setup.Set(item.Key,item.Value);
+                Notice=failure; RefreshStates();return false;
+            }
+            RefreshStates();return true;
         }
 
         public void Connect(LinkRow row)
         {
             if (!Links.Contains(row) || !row.CanConnect || Profile is null || Mode is null) return;
+            if (_left.Count==0 && !CheckFreshProfile()) return;
             var problems=_desk.ProblemsOf(row.Item);
             if (problems.Count>0) { Notice=string.Join("\n",problems.Select(problem=>problem.Text)); return; }
             var away=ReplayGuard.AwayToConnect(Profile.Profile,Mode,new[] { row.Item.Setup }).ToArray();
             if (away.Length>0 && !Confirm("다른 PC 연결 확인",$"로그 재생 프로필의 대상: {string.Join(", ",away.Select(link=>link.Address))}\n실제 설비가 아닌 시험용 대상인지 확인하세요.")) return;
-            if (!row.CanConnect) return;
+            if (!row.CanConnect || (_left.Count==0 && !CheckFreshProfile())) return;
             _desk.Connect(row.Item);
         }
 
@@ -197,7 +200,20 @@ namespace NexaTestBench.Desktop
 
         public void ConnectAll()
         {
-            foreach (LinkRow row in Links) Connect(row);
+            if(Profile is null||Mode is null||(_left.Count==0&&!CheckFreshProfile()))return;
+            var source=Profile;var mode=Mode;
+            var candidates=Links.Where(row=>row.CanConnect).ToArray();
+            bool Check()
+            {
+                var problems=candidates.SelectMany(row=>_desk.ProblemsOf(row.Item).Select(problem=>row.Name+": "+problem.Text)).ToArray();
+                if(problems.Length==0)return true;
+                Notice=string.Join("\n",problems);return false;
+            }
+            if(!Check())return;
+            var away=ReplayGuard.AwayToConnect(source.Profile,mode,candidates.Select(row=>row.Item.Setup)).ToArray();
+            if(away.Length>0&&!Confirm("다른 PC 연결 확인","로그 재생 프로필의 대상: "+string.Join(", ",away.Select(row=>row.Address))+"\n실제 설비가 아닌 시험용 대상인지 확인하세요."))return;
+            if(Profile!=source||Mode!=mode||candidates.Any(row=>!Links.Contains(row)||!row.CanConnect)||!Check()||(_left.Count==0&&!CheckFreshProfile()))return;
+            foreach(var row in candidates)_desk.Connect(row.Item);
         }
 
         public void DisconnectAll()

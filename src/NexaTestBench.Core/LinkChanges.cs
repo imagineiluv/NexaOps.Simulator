@@ -66,22 +66,24 @@ namespace NexaTestBench.Core
         public string? Save(LinkSetup setup)
         {
             IReadOnlyDictionary<string, string> changes = setup.Changes;
+            var candidate = new Dictionary<string,Dictionary<string,string>>(_changes);
             if (changes.Count == 0)
             {
-                if (!_changes.Remove(setup.Key)) return null;
+                if (!candidate.Remove(setup.Key)) return null;
             }
             else
             {
                 if (_changes.TryGetValue(setup.Key, out Dictionary<string, string>? saved) && saved.Count == changes.Count && !saved.Except(changes).Any()) return null;
-                _changes[setup.Key] = changes.ToDictionary(item => item.Key, item => item.Value);
+                candidate[setup.Key] = changes.ToDictionary(item => item.Key, item => item.Value);
             }
 
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
                 string written = _path + ".new";
-                File.WriteAllText(written, JsonSerializer.Serialize(_changes.ToDictionary(item => item.Key, item => Sealed(item.Value)), Options));
+                File.WriteAllText(written, JsonSerializer.Serialize(candidate.ToDictionary(item => item.Key, item => Sealed(item.Value)), Options));
                 Bcl.Replace(written, _path);
+                _changes=candidate;
                 return null;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)

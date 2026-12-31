@@ -106,6 +106,143 @@ namespace NexaTestBench.Desktop.Tests
             window.Close();
         });
 
+
+        [Fact]
+        public void Native_settings_import_has_a_visible_entrypoint_in_connection_workspace()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var (window,page,panel)=place.Open();
+            var button=page.FindName("NativeSettingsImportButton") as ButtonWidget;
+            Assert.NotNull(button);
+            Assert.True(button!.IsEnabled);
+            window.Close();
+        });
+
+
+        [Fact]
+        public void Map_catalog_reuses_native_offsets_and_preserves_unsupported_word_rows()
+        {
+            const string map=@"<PLCDriver><BlockMap><Block Name=""Status"" DeviceCode=""M"" HeadDevice=""900"" Points=""10""><Item Name=""Ready"" Offset=""2"" Points=""1"" Representation=""BIT""/></Block><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""100"" Points=""4""><Item Name=""LOT_ID"" Offset=""0"" Points=""2"" Representation=""A""/></Block></BlockMap></PLCDriver>";
+            var catalog=NativeSettingsCatalog.Plc(map,null,null);
+            var bit=Assert.Single(catalog.Rows.Where(r=>r.CanImport));
+            Assert.Equal("Status.Ready",bit.Name);Assert.Equal("M902",bit.Address);
+            Assert.Contains(catalog.Rows,r=>r.Name=="Data.LOT_ID"&&!r.CanImport&&r.Address=="D100");
+            var profile=ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.json"))).Profile!;
+            var draft=NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,new[]{bit}));
+            var saved=ProfileFile.Read(draft.Written).Profile!;
+            Assert.NotEqual(profile.Id,saved.Id);
+            Assert.Equal("M902",saved.Signals["Status.Ready"]);
+            Assert.Equal(profile.Scenarios.Count,saved.Scenarios.Count);
+            Assert.False(profile.Signals.ContainsKey("Status.Ready"));
+            Assert.Throws<InvalidDataException>(()=>NativeSettingsDraft.Build(profile,profile.Modes.Single(),new("plc",true,true,"127.0.0.1","57930",null,new[]{bit with{Address="M100"}})));
+        }
+
+        [Fact]
+        public void Smd_catalog_and_yaml_apply_to_real_profile_link_without_touching_original()
+        {
+            const string smd=@"<SECSMessage><Request><Header><MessageName>NewReq</MessageName><Stream>2</Stream><Function>17</Function><Direction>H-&gt;E</Direction><Wait>True</Wait><AutoReply>False</AutoReply></Header><DataItem/></Request><Reply><Header><MessageName>NewAnswer</MessageName><Stream>2</Stream><Function>18</Function><Direction>H&lt;-E</Direction><Wait>False</Wait></Header><DataItem><A ItemName=""TIME"" Count=""16"" Fixed=""False"">DEMO</A></DataItem></Reply></SECSMessage>";
+            const string yaml="secs:\n  - name: native\n    role: equipment\n    mode: passive\n    address: 127.0.0.1\n    port: 57932\n    deviceId: 7\n    t3: 8\n    smdFile: sample.smd\n";
+            var catalog=NativeSettingsCatalog.Secs(smd);Assert.Equal(2,catalog.Rows.Count);Assert.All(catalog.Rows,r=>Assert.True(r.CanImport));
+            Assert.Contains(catalog.Rows,r=>r.Address=="S2F17"&&r.Type.Contains("W"));
+            var settings=NativeSimulatorConfigInspector.InspectSingle(yaml,false,"native");
+            var profile=ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","client-plc-tc-demo.json"))).Profile!;
+            var selection=new NativeSettingsSelection("tc",false,false,"127.0.0.1","57932",settings,catalog.Rows);
+            var draft=NativeSettingsDraft.Build(profile,profile.Modes.Single(),selection);
+            var saved=ProfileFile.Read(draft.Written).Profile!;
+            var link=LinkSetup.For(saved,saved.Modes.Single()).Single(s=>s.Link.Id=="tc");
+            Assert.Equal("127.0.0.1:57932",link.Address);Assert.Equal("7",link.ValueOf(LinkOptionNames.Session));
+            Assert.Equal("8",link.ValueOf("T3"));Assert.Equal("host",link.ValueOf(LinkOptionNames.SecsRole));
+            Assert.True(saved.Messages.ContainsKey("S2F17"));Assert.True(saved.Messages.ContainsKey("S2F18"));
+            Assert.False(profile.Messages.ContainsKey("S2F17"));
+            Assert.Throws<InvalidDataException>(()=>NativeSettingsDraft.Build(profile,profile.Modes.Single(),selection with{ReplaceNative=true}));
+        }
+
+        [Fact]
+        public void Source_snapshot_rejects_changed_definition_and_external_xml_resolution()
+        {
+            using var place=new Place();
+            string path=Path.Combine(place.Folder,"local.xml");
+            File.WriteAllText(path,"<PLCDriver/>");
+            var snapshot=NativeSourceSnapshot.Read(path,".xml");
+            Assert.True(snapshot.Current());File.WriteAllText(path,"<PLCDriver>change</PLCDriver>");Assert.False(snapshot.Current());
+            Assert.Throws<System.Xml.XmlException>(()=>NativeSettingsCatalog.Plc("<!DOCTYPE PLCDriver SYSTEM 'file:///unread.xml'><PLCDriver/>",null,null));
+        }
+
+
+        [Fact]
+        public void Connect_all_stops_before_opening_any_socket_when_a_link_setting_is_invalid()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="my-cim");
+            var active=model.Links.Where(row=>row.Item.Setup.Role!=LinkRole.None).ToArray();
+            Assert.True(active.Length>1);
+            active.Last().Item.Setup.Set(LinkSetup.PortField,"0");
+            model.ConnectAll(); // fixture throws if any link opens
+            Assert.All(active,row=>Assert.False(row.Item.Status.IsOpen));
+            Assert.NotEmpty(model.Notice);
+        });
+
+        [Fact]
+        public void Link_settings_save_failure_retains_prior_value_and_does_not_close_dialog()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            var row=model.Links.First(r=>r.CanEdit);string prior=row.Item.Setup.Port;
+            Directory.CreateDirectory(Path.Combine(place.Folder,"links.json"));
+            Assert.False(model.ApplySettings(row,new Dictionary<string,string>{{LinkSetup.PortField,"55777"}}));
+            Assert.Equal(prior,row.Item.Setup.Port);
+        });
+
+
+        [Fact]
+        public void Native_import_dialog_reads_existing_yaml_and_previews_selected_definition_on_sta()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
+            File.WriteAllText(Path.Combine(place.Folder,"demo.map.xml"),@"<PLCDriver><BlockMap><Block Name=""Status"" DeviceCode=""M"" HeadDevice=""900"" Points=""10""><Item Name=""Ready"" Offset=""2"" Points=""1"" Representation=""BIT""/></Block></BlockMap></PLCDriver>");
+            var plc=new SimulatorWorkspace(SimulatorKind.Plc,place.Runner);plc.Configure(new(place.Folder,place.PlcPath));
+            var secs=new SimulatorWorkspace(SimulatorKind.Secs,place.Runner);
+            var dialog=new NativeSettingsImportWindow(model,model.Profile!,model.Mode!,plc,secs);
+            // The modal import window owns Ctrl+F, never the background connection log.
+            Assert.True(System.Windows.Input.ApplicationCommands.Find.CanExecute(null,dialog));
+            Assert.Contains(dialog.InputBindings.OfType<System.Windows.Input.KeyBinding>(),binding=>
+                binding.Key==System.Windows.Input.Key.F&&binding.Modifiers==System.Windows.Input.ModifierKeys.Control&&binding.Command==System.Windows.Input.ApplicationCommands.Find);
+            var search=Assert.IsType<TextBox>(dialog.Search);
+            search.Text="Ready";search.SelectionLength=0;
+            System.Windows.Input.ApplicationCommands.Find.Execute(null,dialog);
+            Assert.Equal(search.Text.Length,search.SelectionLength);
+            search.Clear();
+            Assert.Contains(HelpTopic.Of(dialog)!.Keys,key=>key.Keys=="Ctrl+F");
+            var item=Assert.Single(dialog.CatalogGrid.Items.OfType<NativeCatalogRow>());
+            dialog.CatalogGrid.SelectedItem=item;
+            Click(dialog.PreviewButton);
+            Assert.True(dialog.SaveButton.IsEnabled,dialog.ImportStatus);
+            Assert.Contains("M902",dialog.PreviewDraft!.Written);
+            string output=Path.Combine(place.Folder,"imported.json");
+            Assert.True(dialog.SaveTo(output),dialog.ImportStatus);
+            Assert.True(File.Exists(output));Assert.False(dialog.SaveTo(output));
+            File.AppendAllText(Path.Combine(place.Folder,"demo.map.xml"),"<!-- changed -->");
+            Click(dialog.PreviewButton);
+            Assert.False(dialog.SaveButton.IsEnabled);
+            Assert.False(dialog.SaveTo(Path.Combine(place.Folder,"stale.json")));
+            Assert.True(model.Open(output));
+            Assert.Equal("127.0.0.1:57930",model.Links.Single(r=>r.Item.Setup.Link.Id=="plc").Address);
+            Assert.Equal("M902",model.Profile!.Profile.Signals["Status.Ready"]);
+            Assert.Equal(0,place.Runner.Calls);
+            dialog.Close();
+        });
+
+
+        [Fact]
+        public void Native_import_save_new_is_create_only_and_keeps_existing_bytes()
+        {
+            using var place=new Place();
+            string path=Path.Combine(place.Folder,"already.json");
+            File.WriteAllText(path,"existing bytes");
+            var workspace=new ProfileEditWorkspace(null,place.Model.Profile!.Profile.Written,place.Model.ProfileFolder,Path.Combine(place.Folder,"draft"));
+            Assert.NotNull(workspace.SaveNew(path));
+            Assert.Equal("existing bytes",File.ReadAllText(path));
+            Assert.Null(workspace.SavedPath);
+        }
+
         private sealed class Runner:ISimulatorProcessRunner
         {
             public int Calls {get;private set;}

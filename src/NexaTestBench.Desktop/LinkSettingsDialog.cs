@@ -18,6 +18,7 @@ namespace NexaTestBench.Desktop
         private readonly BenchViewModel _model;
         private readonly LinkRow _row;
         private readonly List<(string Field,Func<string> Value)> _fields=new();
+        private readonly TextBlock _error=new(){TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed,Margin=new Thickness(0,6,0,5)};
         internal ButtonWidget SaveButton{get;}
 
         internal LinkSettingsDialog(BenchViewModel model,LinkRow row)
@@ -39,7 +40,16 @@ namespace NexaTestBench.Desktop
             }
             Text(LinkSetup.HostField,"주소",setup.Host);
             Text(LinkSetup.PortField,"포트",setup.Port);
-            foreach(var option in setup.Options)Text(option.Name,option.Label,option.Value);
+            foreach(var option in setup.Options)
+            {
+                if(option.Name==LinkOptionNames.SecsRole)
+                {
+                    var roleChoice=new ComboBox{ItemsSource=new[]{"host","equipment"},SelectedItem=option.Value};
+                    Add("SECS Host / Equipment",roleChoice);
+                    _fields.Add((option.Name,()=>roleChoice.SelectedItem as string??""));
+                }
+                else Text(option.Name,option.Label,option.Value);
+            }
             if(setup.CanLogIn)
             {
                 Text(LinkSetup.UserField,"사용자",setup.User);
@@ -55,11 +65,19 @@ namespace NexaTestBench.Desktop
             var root=new DockPanel{Margin=new Thickness(18)};
             DockPanel.SetDock(actions,Dock.Bottom);root.Children.Add(actions);
             var role=BenchDialogs.Muted(row.Role);DockPanel.SetDock(role,Dock.Top);root.Children.Add(role);
+            DockPanel.SetDock(_error,Dock.Bottom);root.Children.Add(_error);
+            _error.SetResourceReference(TextBlock.ForegroundProperty,"Nx.Danger");
+            AutomationProperties.SetName(_error,"연결 설정 오류");
             root.Children.Add(new ScrollViewer{Content=form,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
             Content=root;
         }
 
-        internal bool Apply()=>_model.ApplySettings(_row,_fields.ToDictionary(item=>item.Field,item=>item.Value()));
+        internal bool Apply()
+        {
+            bool saved=_model.ApplySettings(_row,_fields.ToDictionary(item=>item.Field,item=>item.Value()));
+            _error.Text=saved?"":_model.Notice;_error.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
+            return saved;
+        }
 
         private void Reset()
         {
