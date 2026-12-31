@@ -49,6 +49,10 @@ steps:
             var profile = Assert.IsType<Profile>(ProfileFile.Read(result.DraftJson!).Profile);
             Assert.Equal(2, profile.Links.Count);
             Assert.Equal(4, profile.Scenarios.Single().Steps.Count);
+            var interleaved = NativeImportAdapter.Convert(selection with { Order=3, ExplicitStepOrderText="plc-workflow:metadata.extensions.nexa.plcemu.trigger\nsecs-scenario:steps[0].primary\nsecs-scenario:steps[0].secondary\nplc-workflow:node:ready" });
+            Assert.NotNull(interleaved.DraftJson);
+            Assert.Equal("S2F41",ProfileFile.Read(interleaved.DraftJson!).Profile!.Scenarios[0].Steps[1].Message);
+            Assert.Null(NativeImportAdapter.Convert(selection with { Order=3, ExplicitStepOrderText="plc-workflow:node:ready" }).DraftJson);
             Assert.Null(NativeImportAdapter.Convert(selection with { Order = 0 }).DraftJson);
             Assert.Null(NativeImportAdapter.Convert(selection with { SecsT3 = "NaN" }).DraftJson);
             Assert.Null(NativeImportAdapter.Convert(selection with { PlcAddress = "192.0.2.1:57930" }).DraftJson);

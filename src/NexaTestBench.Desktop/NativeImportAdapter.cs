@@ -29,6 +29,7 @@ namespace NexaTestBench.Desktop
                     SecsScenario = Read(selection.SecsScenario, ".yaml", ".yml"),
                     SecsSmd = Read(selection.SecsSmd, ".smd", ".xml"),
                     Order = selection.Order switch { 1 => NativeImportOrder.PlcThenSecs, 2 => NativeImportOrder.SecsThenPlc, _ => NativeImportOrder.Unspecified },
+                    ExplicitStepOrder = selection.Order == 3 || !string.IsNullOrWhiteSpace(selection.ExplicitStepOrderText) ? selection.ExplicitStepOrderText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).Where(line => line.Length > 0).ToArray() : null,
                     SecsOwner = selection.SecsOwner switch { 1 => NativeSecsOwner.TcHost, 2 => NativeSecsOwner.ClientEquipment, _ => null },
                     PlcAddress = selection.PlcAddress.Trim(), SecsAddress = selection.SecsAddress.Trim(), SecsT3Seconds = t3
                 };

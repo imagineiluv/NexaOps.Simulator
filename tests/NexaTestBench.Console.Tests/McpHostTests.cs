@@ -409,6 +409,17 @@ steps:
             var unordered = await session.Call("tb_import_native", args);
             Assert.False((bool)unordered["valid"]!);
             Assert.Null(unordered["draftJson"]);
+            args["explicitStepOrder"]=new JsonArray();
+            var locations=await session.Call("tb_import_native",args);
+            Assert.False((bool)locations["valid"]!);
+            Assert.Equal(4,locations["requiredStepOrder"]!.AsArray().Count);
+            args["explicitStepOrder"]=new JsonArray("plc-workflow:metadata.extensions.nexa.plcemu.trigger","secs-scenario:steps[0].primary","secs-scenario:steps[0].secondary","plc-workflow:node:ready");
+            var interleaved=await session.Call("tb_import_native",args);
+            Assert.True((bool)interleaved["valid"]!,interleaved.ToJsonString());
+            Assert.Equal("S2F41",ProfileFile.Read((string)interleaved["draftJson"]!).Profile!.Scenarios[0].Steps[1].Message);
+            args["order"]="plcThenSecs";
+            Assert.False((bool)(await session.Call("tb_import_native",args))["valid"]!);
+            args.Remove("explicitStepOrder");
             args["order"]="plcThenSecs";
             args["secsAddress"]="192.0.2.20:5000";
             var remote = await session.Call("tb_import_native", args);
