@@ -25,7 +25,7 @@ namespace NexaTestBench.Desktop
     {
         private WorkflowDraftWorkspace _workspace;
         private readonly ComboBox _scenarios=new(){MinWidth=180},_modes=new(){MinWidth=140};
-        private readonly ListBox _cards=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        private readonly ListBox _cards=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch,SelectionMode=SelectionMode.Extended};
         private readonly WorkflowCanvas _canvas=new();
         private readonly StackPanel _fields=new();
         private readonly ListBox _problems=new(){MaxHeight=115};
@@ -72,11 +72,15 @@ namespace NexaTestBench.Desktop
             var headerGrid=new DockPanel();DockPanel.SetDock(selectors,Dock.Right);headerGrid.Children.Add(selectors);headerGrid.Children.Add(title);
             var header=new Border{Child=headerGrid};header.SetResourceReference(StyleProperty,"Nx.HeaderBar");
             DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+            DockPanel.SetDock(_scenarioTabs,Dock.Top);root.Children.Add(_scenarioTabs);
             var toolbar=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
             toolbar.Children.Add(_template);toolbar.Children.Add(Act("단계 추가",Icons.Add,Add,"고른 단계 뒤에 추가"));toolbar.Children.Add(Divider());
             toolbar.Children.Add(Tool("위로 이동",BenchIcons.Up,()=>Move(-1),"위로 이동 (Ctrl+↑)"));toolbar.Children.Add(Tool("아래로 이동",BenchIcons.Down,()=>Move(1),"아래로 이동 (Ctrl+↓)"));
             toolbar.Children.Add(Tool("단계 삭제",Icons.Delete,Remove));
-            toolbar.Children.Add(_keepSlots);toolbar.Children.Add(Divider());toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);toolbar.Children.Add(Divider());
+            toolbar.Children.Add(Act("복사",null,()=>CopySelected(false),"Ctrl+C: 내부 복사"));toolbar.Children.Add(Act("붙여넣기",null,()=>PasteSelected(false),"Ctrl+V: 내부 붙여넣기"));
+            toolbar.Children.Add(Act("복제",null,DuplicateSelected,"선택 단계 복제"));toolbar.Children.Add(Act("시간",null,BulkTimeout,"선택 단계 제한 시간 일괄 변경"));
+            toolbar.Children.Add(Act("클립보드",null,ClipboardMenu,"시스템 클립보드 복사/붙여넣기 (명시적 선택)"));
+            toolbar.Children.Add(_selectionStatus);toolbar.Children.Add(_keepSlots);toolbar.Children.Add(Divider());toolbar.Children.Add(_undo);toolbar.Children.Add(_redo);toolbar.Children.Add(Divider());
             var rehearse=Act("오프라인 리허설",Icons.Play,RehearseDraft,"설비 연결 없이 초안의 단계 순서 확인");rehearse.FillMode=WidgetFillMode.Flat;toolbar.Children.Add(rehearse);
             var canvasTools=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             var toolRow=new DockPanel{Margin=new Thickness(8,3,8,3)};DockPanel.SetDock(canvasTools,Dock.Right);toolRow.Children.Add(canvasTools);toolRow.Children.Add(toolbar);
@@ -140,10 +144,15 @@ namespace NexaTestBench.Desktop
             DockPanel.SetDock(editTop,Dock.Top);right.Children.Add(editTop);
             right.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=_fields});
             var propertyPanel=new Border{Child=right,BorderThickness=new Thickness(1,0,0,0)};propertyPanel.SetResourceReference(BackgroundProperty,"Nx.Surface");propertyPanel.SetResourceReference(BorderBrushProperty,"Nx.Border");Grid.SetColumn(propertyPanel,4);grid.Children.Add(propertyPanel);root.Children.Add(grid);Content=root;
+            _scenarioTabs.SelectionChanged+=(_,e)=>{if(e.Source==_scenarioTabs&&!_refreshing)SelectScenarioTab(_scenarioTabs.SelectedIndex);};
             _cards.SelectionChanged+=(_,_)=>SelectCard();_scenarios.SelectionChanged+=(_,_)=>SelectScenario();_modes.SelectionChanged+=(_,_)=>SelectMode();
             _problems.MouseDoubleClick+=(_,_)=>JumpProblem();
+            _fields.AddHandler(TextBox.TextChangedEvent,new TextChangedEventHandler((_,_)=>UpdateCurrentScenarioHeader()));
+            _fields.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,new SelectionChangedEventHandler((_,_)=>UpdateCurrentScenarioHeader()));
+            _fields.AddHandler(System.Windows.Controls.Primitives.ToggleButton.CheckedEvent,new RoutedEventHandler((_,_)=>UpdateCurrentScenarioHeader()));
+            _fields.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,new RoutedEventHandler((_,_)=>UpdateCurrentScenarioHeader()));
             PreviewKeyDown+=Keys;
-            FillChoices(scenarioId,modeId);Refresh();
+            CaptureScenarioSaved();FillChoices(scenarioId,modeId);Refresh();
         }
 
         public void MatchTheme(Window owner)
@@ -179,7 +188,7 @@ namespace NexaTestBench.Desktop
             _scenarios.SelectedIndex=scenarios.Length==0?-1:_scenario;
             _modes.SelectedIndex=modes.Length==0?-1:Math.Max(0,Array.FindIndex(modes,choice=>choice.Id==modeId));
             AutomationProperties.SetName(_template,"추가할 단계 종류");AutomationProperties.SetName(_scenarios,"시나리오");AutomationProperties.SetName(_modes,"시험 방식");
-            _refreshing=false;_index=-1;
+            FillScenarioTabs(scenarios);_refreshing=false;_index=-1;_selected=Array.Empty<int>();
         }
         private int StepCount=>_scenario>=0&&_scenario<_workspace.Draft.ItemsOf(DraftList.Scenarios).Count?_workspace.Draft.StepsOf(_scenario).Count:0;
         private bool Pending=>_inputs.Values.Any(input=>input.Read()!=input.Before);
@@ -191,8 +200,7 @@ namespace NexaTestBench.Desktop
         private void SelectScenario()
         {
             if(_refreshing)return;
-            if(!ConfirmPending()){_refreshing=true;_scenarios.SelectedIndex=_scenario;_refreshing=false;return;}
-            _scenario=_scenarios.SelectedIndex;_index=-1;Refresh();
+            SelectScenarioTab(_scenarios.SelectedIndex);
         }
         private void SelectMode()
         {
@@ -204,8 +212,9 @@ namespace NexaTestBench.Desktop
         private void SelectCard()
         {
             if(_refreshing)return;
-            if(!ConfirmPending()){_refreshing=true;_cards.SelectedIndex=_index;_refreshing=false;SyncDraftCanvasSelection();return;}
-            _index=_cards.SelectedIndex;RenderInspector();SyncDraftCanvasSelection();
+            var next=_cards.SelectedItems.Cast<object>().Select(item=>_cards.Items.IndexOf(item)).OrderBy(i=>i).ToArray();
+            if(Pending&&!ApplyInspector()){_refreshing=true;ApplySelection(_selected);_refreshing=false;SyncDraftCanvasSelection();return;}
+            SelectSteps(next);
         }
         private void Refresh(int? index=null)
         {
@@ -217,11 +226,14 @@ namespace NexaTestBench.Desktop
                 foreach(var card in cards)_cards.Items.Add(Card(card,card.Index<cards.Count-1));
                 _canvas.Model=CanvasGraph.ForDraft(cards);
                 _canvas.SetWarnings(cards.Where(c=>c.Invalid).Select(c=>new CanvasWarning("step:"+c.Index,"검증 오류")));
-                _index=Bcl.Clamp(index??_index,0,StepCount-1);_cards.SelectedIndex=_index;
+                _index=Bcl.Clamp(index??_index,0,StepCount-1);
+                var wanted=index is not null?new[]{_index}:_selected.Where(i=>i>=0&&i<StepCount).ToArray();
+                if(wanted.Length==0)wanted=new[]{_index};
+                ApplySelection(wanted);
                 _cards.ScrollIntoView(_cards.SelectedItem);
             }
-            else {_index=-1;_canvas.Model=CanvasGraph.ForDraft(Array.Empty<WorkflowCard>());}
-            _refreshing=false;SyncDraftCanvasSelection();RenderInspector();RefreshValidation();
+            else {_index=-1;_selected=Array.Empty<int>();_canvas.Model=CanvasGraph.ForDraft(Array.Empty<WorkflowCard>());}
+            _refreshing=false;SyncDraftCanvasSelection();RenderInspector();RefreshValidation();UpdateSelectionStatus();
         }
         private void ResetDraftCanvasLayout()
         {
@@ -299,10 +311,11 @@ namespace NexaTestBench.Desktop
             catch(JsonException){_notice.Text="JSON 또는 숫자 입력 형식을 확인하세요.";return false;}
         }
 
-        private void Add(){if(_scenario<0||!ConfirmPending())return;Refresh(_workspace.Add(_scenario,_index,(_template.SelectedItem as StepTemplate)?.Id??"Manual"));}
+        private void Add(){if(_scenario<0||!ConfirmPending())return;Refresh(_workspace.Add(_scenario,SelectedSteps.Length==0?_index:SelectedSteps.Last(),(_template.SelectedItem as StepTemplate)?.Id??"Manual"));}
         private void Remove()
         {
             if(_index<0||!ConfirmPending())return;
+            if(SelectedSteps.Length>1){_notice.Text="삭제는 한 단계씩 선택하세요.";return;}
             if(!BenchDialogs.Ask(this,$"단계 {_index+1} 삭제","시간 참조(since)와 타이머도 바뀔 수 있습니다.","삭제",destructive:true))return;
             _notice.Text=_workspace.Remove(_scenario,_index)??"단계 삭제 완료";Refresh();
         }
@@ -310,19 +323,20 @@ namespace NexaTestBench.Desktop
         private void Undo(bool redo)
         {
             if(!ConfirmPending())return;
-            var scenarioId=(_scenarios.SelectedItem as Choice)?.Id;var mode=ModeId;int index=_index;
-            if(redo?_workspace.Draft.Redo():_workspace.Draft.Undo()){FillChoices(scenarioId,mode);Refresh(index);}
+            var scenarioId=(_scenarios.SelectedItem as Choice)?.Id;var mode=ModeId;int index=_index;var selected=SelectedSteps;
+            if(redo?_workspace.Draft.Redo():_workspace.Draft.Undo()){FillChoices(scenarioId,mode);Refresh(index);if(selected.Any(i=>i<StepCount))SelectSteps(selected);}
         }
         private void RefreshValidation()
         {
             var problems=_workspace.Check();_problems.Visibility=problems.Count>0?Visibility.Visible:Visibility.Collapsed;_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
             _undo.IsEnabled=_workspace.Draft.CanUndo;_redo.IsEnabled=_workspace.Draft.CanRedo;_useSaved.IsEnabled=_workspace.SavedPath is not null;
             _path.Text=(_workspace.SourcePath??"새 초안 (미저장)")+( _workspace.Draft.IsChanged||_imported?"  ·  변경됨":"")+"   |   "+(problems.Count==0?"검증 통과":$"검증 오류 {problems.Count}개");
+            UpdateScenarioHeaders();
         }
         private void JumpProblem()
         {
             if(_problems.SelectedItem is not DraftProblem problem||problem.List!=DraftList.Scenarios||problem.Item<0||problem.Step<0||!ConfirmPending())return;
-            _refreshing=true;_scenario=problem.Item;_scenarios.SelectedIndex=_scenario;_refreshing=false;Refresh(problem.Step);
+            _refreshing=true;_scenario=problem.Item;_scenarios.SelectedIndex=_scenario;_scenarioTabs.SelectedIndex=_scenario;_refreshing=false;Refresh(problem.Step);
         }
         private void Save(bool asCopy)
         {
@@ -338,7 +352,7 @@ namespace NexaTestBench.Desktop
             bool replace=File.Exists(path)&&!StringComparer.OrdinalIgnoreCase.Equals(_workspace.SourcePath,path);
             if(replace&&!BenchDialogs.Ask(this,"덮어쓰기 확인",$"{path}\n지금 파일은 백업한 뒤 덮어씁니다.","덮어쓰기",destructive:true))return;
             _notice.Text=_workspace.Save(path,replace)??"저장 완료. TestBench에서 열거나 편집을 계속하세요.";
-            if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged)_imported=false;
+            if(_workspace.SavedPath==path&&!_workspace.Draft.IsChanged){_imported=false;CaptureScenarioSaved();}
             RefreshValidation();
         }
         private void EditGroup()
@@ -385,7 +399,7 @@ namespace NexaTestBench.Desktop
             if(_nativeImport is null)return;
             string? json=_nativeImport(this);if(json is null)return;
             if((Pending||_workspace.Draft.IsChanged||_imported)&&!BenchDialogs.Ask(this,"가져온 초안 열기","현재 초안을 버리고 가져온 새 초안을 엽니다.","버리고 열기",destructive:true,cancel:"계속 편집"))return;
-            try{_workspace=new WorkflowDraftWorkspace(null,json,_workspace.BundledFolder);_imported=true;FillChoices(null,null);Refresh();_notice.Text="가져온 초안입니다. 검증 후 별도 파일로 저장하세요.";}
+            try{_workspace=new WorkflowDraftWorkspace(null,json,_workspace.BundledFolder);_imported=true;_scenarioSelections.Clear();CaptureScenarioSaved();FillChoices(null,null);Refresh();_notice.Text="가져온 초안입니다. 검증 후 별도 파일로 저장하세요.";}
             catch(InvalidDataException error){_notice.Text=error.Message;}
         }
         protected override void OnClosing(CancelEventArgs e)
@@ -398,7 +412,7 @@ namespace NexaTestBench.Desktop
             if((Keyboard.Modifiers&ModifierKeys.Control)==0)return;
             if(e.Key==Key.S){Save(false);e.Handled=true;return;}
             if(Keyboard.FocusedElement is TextBox)return;
-            switch(e.Key){case Key.Z:Undo(false);break;case Key.Y:Undo(true);break;case Key.Up:Move(-1);break;case Key.Down:Move(1);break;default:return;}
+            switch(e.Key){case Key.Z:Undo(false);break;case Key.Y:Undo(true);break;case Key.Up:Move(-1);break;case Key.Down:Move(1);break;case Key.C:CopySelected(false);break;case Key.V:PasteSelected(false);break;case Key.D:DuplicateSelected();break;default:return;}
             e.Handled=true;
         }
     }

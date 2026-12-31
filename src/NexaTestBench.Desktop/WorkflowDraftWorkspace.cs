@@ -17,7 +17,7 @@ namespace NexaTestBench.Desktop
     }
 
     /// <summary>A purely offline edit of the existing profile document. No link desk, runner or new graph syntax.</summary>
-    internal sealed class WorkflowDraftWorkspace
+    internal sealed partial class WorkflowDraftWorkspace
     {
         private static readonly UTF8Encoding Utf8=new(false,true);
         private byte[]? _sourceBytes;

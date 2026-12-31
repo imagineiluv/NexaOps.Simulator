@@ -42,10 +42,47 @@ namespace NexaTestBench.Desktop.Tests
             var ws=Draft();string before=ws.Draft.Written;
             Assert.NotNull(ws.TimeoutBatch(1,new[]{0,1},"invalid"));
             Assert.Equal(before,ws.Draft.Written);
-            Assert.Null(ws.TimeoutBatch(1,new[]{0,1},"10"));
-            Assert.All(ws.Draft.StepsOf(1).Take(2),s=>Assert.Equal("10",(string?)s["limit"]));
+            Assert.Null(ws.CopyBatch(0,new[]{0,1},out var clip));Assert.Null(ws.PasteBatch(0,1,clip!,out _));
+            before=ws.Draft.Written;
+            Assert.Null(ws.TimeoutBatch(0,new[]{1,3},"10"));
+            Assert.All(new[]{1,3},i=>Assert.Equal("10초",(string?)ws.Draft.StepsOf(0)[i]["limit"]));
             Assert.True(ws.Draft.Undo());Assert.Equal(before,ws.Draft.Written);
         }
+
+        [Fact]
+        public void Invalid_reference_or_changed_definition_does_not_mutate_draft()
+        {
+            var ws=Draft();string before=ws.Draft.Written;
+            Assert.NotNull(ws.MoveBatch(0,new[]{1},-1,true,out _));
+            Assert.Equal(before,ws.Draft.Written);
+            Assert.NotNull(ws.CopyBatch(0,new[]{1},out _));
+            Assert.Null(ws.CopyBatch(0,new[]{0,1},out var clip));
+            ws.Draft.Change(()=>ws.Draft.Root["messages"]!["STAT"]!["title"]="Changed");
+            before=ws.Draft.Written;
+            Assert.NotNull(ws.PasteBatch(0,1,clip!,out _));
+            Assert.Equal(before,ws.Draft.Written);
+        }
+
+        [Fact]
+        public void Pending_inspector_edit_is_applied_to_its_tab_and_invalid_input_blocks_switch() => PreviewTests.OnSta(()=>{
+            var ws=Draft();var editor=new WorkflowEditorWindow(ws,"T2","vendor");
+            TextBox Field(string key)=>EmulatorShellTests.Descendants((DependencyObject)editor.Content).OfType<TextBox>()
+                .Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)==StepDetail.Fields.Single(f=>f.Key==key).Label);
+            editor.SelectSteps(new[]{2});
+            var text=Field("text");text.Text="Edited pending";
+            editor.SelectScenarioTab(0);
+            Assert.Equal("Edited pending",(string?)ws.Draft.StepsOf(1)[2]["text"]);
+            Assert.True(ws.Draft.IsChanged);
+            Assert.Contains(EmulatorShellTests.Descendants((DependencyObject)editor.Content).OfType<TabItem>(),tab=>tab.Header?.ToString()=="T2 *");
+            editor.SelectScenarioTab(1);
+            Assert.Equal(new[]{2},editor.SelectedSteps);
+            Assert.Equal("Edited pending",Field("text").Text);
+            var time=Field("t");string before=time.Text;time.Text="{bad";
+            editor.SelectScenarioTab(0);
+            Assert.Equal(1,editor.SelectedScenario);Assert.Equal("{bad",Field("t").Text);
+            time.Text=before;Assert.True(ws.Draft.Undo());Assert.False(ws.Draft.IsChanged);
+            editor.Close();
+        });
 
         [Fact]
         public void Scenario_tabs_keep_multi_selection_and_dirty_draft() => PreviewTests.OnSta(()=>{
