@@ -110,16 +110,19 @@ namespace NexaTestBench.Desktop
             return false;
         }
 
+        // A successful profile switch retires only profile-owned diagnostic notices; generic connection/run notices retain their lifetime.
+        internal void ShowProfileDiagnostic(string text)=>SetProfileLoadNotice(text);
+
         // Preview never admits new MAP bytes or starts a connection. Stale source requires a separate explicit reload.
         internal bool ValidateCurrentPlan()
         {
             if(!CanChangeSelection||Profile is not { } source||Plan is null)return false;
             if(!CheckFreshProfile())return false;
             var read=source.Profile.NativeMapBindings is null?ProfileFile.Read(source.Profile.Written):ProfileFile.ReadAtPath(source.Profile.Written,source.Path);
-            if(read.Profile is null){ShowNotice(string.Join(" | ",read.Problems));return false;}
+            if(read.Profile is null){ShowProfileDiagnostic(string.Join(" | ",read.Problems));return false;}
             if(read.Profile.EffectiveBindingRevision!=source.Profile.EffectiveBindingRevision||!ProfileFile.IsSourceCurrent(source.Profile,source.Path))
             {ShowReloadStatus("원본 MAP 또는 프로필이 바뀌었습니다. 연결 설정에서 차이를 확인한 뒤 다시 읽으세요.");return false;}
-            ShowNotice("프로필 검사 통과. 시험과 설비 연결은 하지 않았습니다.");return true;
+            ShowProfileDiagnostic("프로필 검사 통과. 시험과 설비 연결은 하지 않았습니다.");return true;
         }
 
         internal bool ReloadProfile()

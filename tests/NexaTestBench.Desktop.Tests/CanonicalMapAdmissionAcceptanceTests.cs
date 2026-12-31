@@ -218,6 +218,31 @@ namespace NexaTestBench.Desktop.Tests
             finally{dialog.Close();}
         });
 
+        [Fact]
+        public void Profile_specific_validation_notice_clears_on_new_valid_draft_but_runtime_notice_is_preserved()=>WithProfile((model,path,map,fake)=>
+        {
+            var bound=model.Profile!;
+            var draft=System.Text.Json.Nodes.JsonNode.Parse(Raw)!.AsObject();draft["id"]="new-draft";
+            draft.Remove("nativePlcBindings");draft["signals"]=new System.Text.Json.Nodes.JsonObject{["Ready.RUN"]="M100"};
+            draft["links"]![0]!.AsObject().Remove("nativeDefinition");
+            string other=Path.Combine(Path.GetDirectoryName(path)!,"new-draft.json");File.WriteAllText(other,draft.ToJsonString());
+            Assert.True(model.ValidateCurrentPlan());Assert.Contains("프로필 검사 통과",model.Notice);
+            Assert.True(model.Open(other));Assert.Equal("new-draft",model.Profile!.Profile.Id);
+            Assert.DoesNotContain("프로필 검사 통과",model.Notice);
+            model.Profile=bound;File.WriteAllText(map,Map("101"));
+            Assert.False(model.ValidateCurrentPlan());Assert.True(model.ProfileReloadPending);Assert.Contains("MAP",model.Notice);
+            var staleNotice=model.Notice;
+            string invalid=Path.Combine(Path.GetDirectoryName(path)!,"invalid-new-draft.json");File.WriteAllText(invalid,"{invalid");
+            Assert.False(model.Open(invalid));Assert.Same(bound,model.Profile);
+            Assert.Contains("invalid-new-draft.json",model.Notice);Assert.True(model.ProfileReloadPending);
+            Assert.True(model.Open(other));Assert.False(model.ProfileReloadPending);
+            Assert.NotEqual(staleNotice,model.Notice);Assert.DoesNotContain("invalid-new-draft.json",model.Notice);
+            // Notices from a connection or other operation are not erased by changing the selected profile.
+            model.ShowNotice("통신 오류: 이전 작업 실패");model.Profile=bound;
+            Assert.Equal("통신 오류: 이전 작업 실패",model.Notice);
+            Assert.False(model.ValidateCurrentPlan());Assert.Same(bound,model.Profile);Assert.Equal(0,fake.Opens);Assert.Equal(0,fake.Sends);
+        });
+
         private static void WithProfile(Action<BenchViewModel,string,string,CountingSignalFake> action)=>PreviewTests.OnSta(()=>
         {
             string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

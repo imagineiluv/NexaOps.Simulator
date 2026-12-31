@@ -41,7 +41,7 @@ namespace NexaTestBench.Desktop
             if (!Model.CanEditProfile || Model.Profile is not { } source ||
                 Model.Mode is not { } mode || Model.Scenario is not { } scenario) return;
             if(source.Profile.NativeMapBindings is not null)
-            {Model.ShowNotice("MAP 단일 참조 프로필의 분기 / 반복 자동 확장은 아직 지원하지 않습니다. 원본 MAP 참조를 유지한 워크플로우 편집을 사용하세요.");return;}
+            {Model.ShowProfileDiagnostic("MAP 단일 참조 프로필의 분기 / 반복 자동 확장은 아직 지원하지 않습니다. 원본 MAP 참조를 유지한 워크플로우 편집을 사용하세요.");return;}
             StopPreview();
             string Current() => Model.Profile == source && Model.Mode == mode && Model.Scenario == scenario
                 ? BoundedFlowSave.CurrentSource(source.Path) : string.Empty;
