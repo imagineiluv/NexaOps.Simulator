@@ -83,6 +83,10 @@
       <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F14}</Project>
       <Name>NexaTestBench.Traces</Name>
     </ProjectReference>
+    <ProjectReference Include="..\..\src\NexaEmulator.Core\NexaEmulator.Core.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F01}</Project>
+      <Name>NexaEmulator.Core</Name>
+    </ProjectReference>
     <ProjectReference Include="..\..\src\NexaTestBench.Desktop\NexaTestBench.Desktop.csproj">
       <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F15}</Project>
       <Name>NexaTestBench.Desktop</Name>
