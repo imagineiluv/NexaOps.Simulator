@@ -861,6 +861,18 @@ namespace NexaEmulator.Runtime
             console.Write(null, null, "기대 시험 " + file.DisplayName + ": 기대 " + file.Expectations.Count + "개" +
                 (file.Client.Count > 0 ? ", 클라이언트 단계 " + file.Client.Count + "개" : string.Empty) + ", 길어도 " + DurationText.Format(limit) + " 본다(Ctrl+C로 멈춘다).");
             var report = await runner.RunAsync(options.Duration, stop).ConfigureAwait(false);
+            // A final PLC write can satisfy the observer before the workflow records completion.
+            // Only drain successful isolated tests. Cyclic workflows still have a bounded shutdown.
+            if (options.FreePorts && report.Passed && !report.Stopped)
+            {
+                var drain = System.Diagnostics.Stopwatch.StartNew();
+                while (drain.ElapsedMilliseconds < 250 && !stop.IsCancellationRequested &&
+                    host.Devices.Any(d => d.Engine?.RunningCount > 0))
+                {
+                    try { await Task.Delay(10,stop).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                }
+            }
             foreach (var result in report.Results)
             {
                 console.Write(result.Device, result.Passed ? null : "실패", result.Summary);

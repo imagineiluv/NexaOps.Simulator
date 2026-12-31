@@ -94,7 +94,7 @@ internal static class Specification
         }
         if (issues.Count > 0) return Result();
         validate(result.DraftJson!,token);
-        var expectation = $"device: '{device}'\nexpectations:\n  - name: '{id}'\n    when: '{input} = 1'\n    then: '{assignment}'\nclient:\n  - write: '{input} = 1'\n";
+        var expectation = $"device: '{device}'\nexpectations:\n  - name: '{id}'\n    when: '{input} = 1'\n    then: '{assignment}'\nclient:\n  - write: '{input} = 1'\n  - wait: '{assignment}'\n";
         var settings = $"devices:\n  - name: '{device}'\n    listenAddress: 127.0.0.1\n    port: {port}\n    mapFile: map.xml\n    workflowFolder: workflows\n";
         return Result(workflow,result.DraftJson,expectation,result.Diagnostics,settings);
     }

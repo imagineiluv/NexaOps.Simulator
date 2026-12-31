@@ -34,7 +34,7 @@ public sealed class McpHostTests : IDisposable
         Assert.True((bool)report["workflowValid"]!,report.ToJsonString());
         var profile = ProfileFile.Read((string)report["draft"]!).Profile!;
         Assert.Equal(2,profile.Signals.Count);
-        Assert.Contains("STATUS.READY = 1",(string?)report["expectation"]);
+        Assert.Contains("  - wait: 'STATUS.READY = 1'",(string?)report["expectation"]);
         var copy = first.DeepClone();
         copy["source"]="manual.pdf";
         copy["location"]="p.3";
