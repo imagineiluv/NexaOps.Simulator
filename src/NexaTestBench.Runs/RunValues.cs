@@ -14,16 +14,51 @@ internal sealed class RunValues
     public string? Find(string name, string example) => _real.GetValueOrDefault(KeyOf(name, example));
 
     /// <summary>처음 나온 값만 기억한다.</summary>
-    public void Keep(string name, string example, string real)
+    public void Keep(string name, string example, string real, bool dynamicField = false)
     {
         string key = KeyOf(name, example);
-        _real.TryAdd(key, real);
+        bool added = _real.TryAdd(key, real);
         if (Watch == null) return;
+        if (added && dynamicField) _dynamic.Add(key);
+        if (_keys.TryGetValue(name,out var previous) && previous != key) _ambiguous.Add(name);
+        _keys[name] = key;
         string actual = _real[key];
         if (bool.TryParse(actual,out bool flag)) Watch[name] = flag ? 1 : 0;
         else if (decimal.TryParse(actual,NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture,out decimal number)) Watch[name] = number;
         else Watch.Remove(name);
+    }
+
+    private readonly Dictionary<string,string> _keys = [];
+    private readonly HashSet<string> _dynamic = [], _ambiguous = [];
+
+    internal string? WritableType(string name)
+    {
+        if (_ambiguous.Contains(name) || !_keys.TryGetValue(name,out var key) || !_dynamic.Contains(key)) return null;
+        string current = _real[key];
+        if (bool.TryParse(current,out _)) return "bool";
+        return current.Length is > 0 and <= 9 && current.All(char.IsAsciiDigit) ? "uint" + current.Length : null;
+    }
+
+    internal bool TrySet(string name, decimal expected, int value)
+    {
+        if (Watch == null || !Watch.TryGetValue(name,out var actual) || actual != expected ||
+            WritableType(name) is not string type || value < 0) return false;
+        string key = _keys[name];
+        if (type == "bool")
+        {
+            if (value > 1) return false;
+            _real[key] = value == 1 ? "true" : "false";
+        }
+        else
+        {
+            string text = value.ToString(CultureInfo.InvariantCulture);
+            int width = _real[key].Length;
+            if (text.Length > width) return false;
+            _real[key] = text.PadLeft(width,'0');
+        }
+        Watch[name] = value;
+        return true;
     }
 
     internal Dictionary<string,decimal>? Watch { get; set; }

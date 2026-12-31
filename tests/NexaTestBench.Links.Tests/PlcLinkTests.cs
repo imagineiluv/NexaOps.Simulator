@@ -6,6 +6,25 @@ namespace NexaTestBench.Links.Tests;
 public sealed class PlcLinkTests
 {
     [Fact]
+    public async Task Debug_compare_and_set_is_local_to_the_virtual_plc()
+    {
+        int port = Lab.FreePort();
+        await using var plc = new Watched(Lab.Setup(Lab.Pair,"wait","plc",port));
+        await Task.Delay(200);
+        await using var cim = new Watched(Lab.Setup(Lab.Pair,"dial","plc",port));
+        await cim.Until(ConnectionState.Connected);
+        await Lab.UntilAsync(() => cim.Levels != null,"initial");
+        var local = Assert.IsType<PlcServerLink>(plc.Link);
+        Assert.IsNotType<PlcServerLink>(cim.Link);
+        Assert.True(local.TryDebugSet("Start",false,true));
+        await Lab.UntilAsync(() => cim.Levels!["Start"],"debug set");
+        Assert.False(local.TryDebugSet("Start",false,false));
+        Assert.True(await local.ReadAsync("Start",default));
+        Assert.True(local.TryDebugSet("Start",true,false));
+        await Lab.UntilAsync(() => !cim.Levels!["Start"],"debug clear");
+    }
+
+    [Fact]
     public async Task Both_roles_share_signals()
     {
         int port = Lab.FreePort();

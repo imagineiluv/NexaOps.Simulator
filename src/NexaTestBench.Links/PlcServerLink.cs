@@ -31,6 +31,18 @@ internal sealed class PlcServerLink : SocketLink, ISignalLink
 
     protected override string FormatHint => "MC 프로토콜 3E 프레임의 바이너리 형식인지 확인하세요. ASCII 형식은 지원하지 않습니다.";
 
+    internal bool TryDebugSet(string name, bool expected, bool value)
+    {
+        lock (_gate)
+        {
+            var address = _signals.First(s => s.Name == name).Address;
+            if (_driver.ReadBit(address) != expected) return false;
+            _driver.SetBit(address,value);
+            TellSignals();
+            return true;
+        }
+    }
+
     public Task SetAsync(string signal, bool on, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

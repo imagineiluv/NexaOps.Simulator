@@ -78,8 +78,27 @@ public sealed partial class ScenarioRun
     public event Action? Changed;
 
     /// <summary>Optional debugger barrier before a visible step can perform any action.</summary>
-    public Func<int, Task>? BeforeStep { get; init; }
+    public Func<ScenarioRun,int, Task>? BeforeStep { get; init; }
     public Action<IReadOnlyDictionary<string,decimal>>? WatchChanged { get; init; }
+
+    private PlcServerLink? VirtualPlc => SignalLink is { Setup.Role: LinkRole.Listen, Setup.Host: "127.0.0.1",
+        Connection: PlcServerLink plc } item && item.OpenedAddress == item.Setup.Address ? plc : null;
+
+    public string? WritableType(string target)
+    {
+        if (WatchChanged == null || BeforeStep == null) return null;
+        if (target.StartsWith("tag.",StringComparison.Ordinal) && VirtualPlc != null &&
+            SignalLink?.Signals?.ContainsKey(target[4..]) == true) return "bool";
+        return target.StartsWith("var.",StringComparison.Ordinal) ? _values.WritableType(target[4..]) : null;
+    }
+
+    public bool TryDebugSet(string target, decimal expected, int value)
+    {
+        if (_stop || WritableType(target) == null) return false;
+        if (target.StartsWith("tag.",StringComparison.Ordinal))
+            return value is 0 or 1 && VirtualPlc!.TryDebugSet(target[4..],expected == 1,value == 1);
+        return _values.TrySet(target[4..],expected,value);
+    }
 
     private void PublishWatch()
     {
@@ -324,7 +343,7 @@ public sealed partial class ScenarioRun
             PublishWatch();
             if (BeforeStep != null)
             {
-                await BeforeStep(index);
+                await BeforeStep(this,index);
                 if (_stop) throw Stopped();
             }
             if (step.Skip)

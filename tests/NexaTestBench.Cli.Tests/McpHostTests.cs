@@ -279,6 +279,63 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Debug_write_is_versioned_idempotent_and_changes_only_the_running_snapshot()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        listener.Start();
+        var profile = JsonNode.Parse(Sample(listener.LocalEndpoint.ToString()!))!;
+        var definition = profile["messages"]!["STAT"]!;
+        definition["vary"] = new JsonArray("Command");
+        definition["renew"] = new JsonArray("Command");
+        var steps = profile["scenarios"]![0]!["steps"]!.AsArray();
+        steps[0]!["frame"]!["body"] = "123";
+        steps[1]!["frame"]!["body"] = "123";
+        steps.Insert(1,steps[0]!.DeepClone());
+        string sample = profile.ToJsonString();
+        string path = Path.Combine(_root,"debug.json");
+        File.WriteAllText(path,sample);
+        await using var session = new Session(_root,true);
+        await session.Initialize();
+        var validation = await session.Call("tb_validate_all",new() { ["json"]=sample });
+        string revision = (string)validation["profileRevision"]!;
+        var run = await session.Call("tb_run_start",new() { ["profile"]="debug.json", ["mode"]="test", ["scenario"]="T1",
+            ["confirm"]=true, ["profileRevision"]=revision, ["breakpoints"]=new JsonArray("1","2:var.Command == 42") });
+        string id = (string)run["runId"]!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+        async Task<JsonNode> Wait(Func<JsonNode,bool> ready)
+        {
+            while (true)
+            {
+                await Task.Delay(20,timeout.Token);
+                var status = await session.Call("tb_run_status",new() { ["runId"]=id });
+                Assert.Equal("running",(string?)status["state"]);
+                if (ready(status)) return status;
+            }
+        }
+        var paused = await Wait(s => (bool)s["paused"]!);
+        var write = new JsonObject { ["runId"]=id, ["profileRevision"]=revision, ["requestId"]=Guid.NewGuid().ToString("N"),
+            ["pauseId"]=paused["pauseId"]!.DeepClone(), ["target"]="var.Command", ["value"]=1000,
+            ["version"]=paused["versions"]!["var.Command"]!.DeepClone(), ["confirm"]=true };
+        Assert.True((bool)(await session.RawCall("tb_debug_write",write))["isError"]!);
+        write["value"]=42;
+        await session.Call("tb_debug_write",write);
+        var changed = await Wait(s => s["lastEdit"] != null);
+        Assert.Equal(42,(int)changed["watch"]!["var.Command"]!);
+        Assert.Equal(1,(int)(await session.Call("tb_debug_write",write))["lastEdit"]!["sequence"]!);
+        write["requestId"]=Guid.NewGuid().ToString("N");
+        Assert.True((bool)(await session.RawCall("tb_debug_write",write))["isError"]!);
+        await session.Call("tb_debug_control",new() { ["runId"]=id, ["action"]="continue", ["pauseId"]=paused["pauseId"]!.DeepClone() });
+        var second = await Wait(s => (bool)s["paused"]! && (int)s["currentStepIndex"]! == 2);
+        Assert.True((bool)second["evaluation"]!["hit"]!);
+        var bytes = new byte[46];
+        await peer.GetStream().ReadExactlyAsync(bytes,timeout.Token);
+        Assert.Equal("042",Encoding.ASCII.GetString(bytes,43,3));
+        Assert.Equal(sample,File.ReadAllText(path));
+        await session.Call("tb_run_cancel",new() { ["runId"]=id });
+    }
+
+    [Fact]
     public async Task Local_run_cancels_and_does_not_report_pass()
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);

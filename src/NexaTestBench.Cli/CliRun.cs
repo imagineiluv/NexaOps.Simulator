@@ -13,7 +13,7 @@ namespace NexaTestBench.Cli;
 /// <summary>시나리오를 차례로 시험하고, 화면에 진행을 적고, 결과를 폴더 하나에 남긴다.</summary>
 /// <remarks>물을 사람이 없으므로 실제 설비에 보내는 시험 방식은 시작하지 않고, 사람이 볼 단계는 확인 못 함으로 적는다.</remarks>
 /// <param name="linkFile">창에서 바꾼 연결 주소를 저장한 파일. 읽기만 한다.</param>
-internal sealed class CliRun(TextWriter output, TextWriter error, string linkFile, CancellationToken stop, bool mcpLocalOnly = false, Action<int?, StepRecord?>? progress = null, Func<int, Task>? beforeStep = null, Action<IReadOnlyDictionary<string,decimal>>? watch = null)
+internal sealed class CliRun(TextWriter output, TextWriter error, string linkFile, CancellationToken stop, bool mcpLocalOnly = false, Action<int?, StepRecord?>? progress = null, Func<ScenarioRun,int, Task>? beforeStep = null, Action<IReadOnlyDictionary<string,decimal>>? watch = null)
 {
     public const int AllPassed = 0, SomeFailed = 1, SomeOpen = 2, Failed = 3, PersonLeft = 4;
 

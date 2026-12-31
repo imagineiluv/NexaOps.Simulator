@@ -153,6 +153,8 @@ internal static class McpHost
         private sealed record GroupBinding(ScenarioGroupSelector Selector, string[] Skipped, string Fingerprint);
         // Do not evict an existing preview and silently weaken group admission.
         private readonly Dictionary<(string Path, string Mode), GroupBinding> groups = [];
+        private sealed record DebugEdit(string RequestId, string Target, int Version, decimal Before, int Value);
+
         private sealed class Run(string id, string folder, CancellationTokenSource stop)
         {
             public string Id { get; } = id;
@@ -171,6 +173,21 @@ internal static class McpHost
             public HashSet<int>? Breakpoints { get; init; }
             public Dictionary<int,DebugCondition> Conditions { get; set; } = [];
             public IReadOnlyDictionary<string,decimal>? Watch { get; set; }
+            public Dictionary<string,int> Versions { get; } = [];
+            public Dictionary<string,string> Writable { get; } = [];
+            public Dictionary<string,DebugEdit> Requests { get; } = [];
+            public DebugEdit? Pending { get; set; }
+            public object? LastEdit { get; set; }
+            public TaskCompletionSource EditReady { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void Observe(IReadOnlyDictionary<string,decimal> values)
+            {
+                foreach (var pair in values)
+                    if (Watch == null || !Watch.TryGetValue(pair.Key,out var old) || old != pair.Value)
+                        Versions[pair.Key] = Versions.GetValueOrDefault(pair.Key) + 1;
+                Watch = values;
+            }
+
             public object? Evaluation { get; set; }
             public int EvaluationId { get; set; }
             public required int[] Visible { get; init; }
@@ -211,6 +228,9 @@ internal static class McpHost
                 Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("breakpoints", "array"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
                 Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
+                Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
+                    ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
+                    ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
                 Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. breakpoints replaces the visible index set without resuming. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, ["runId","action"], ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("breakpoints","array")),
                 Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
             ] : items;
@@ -305,6 +325,7 @@ internal static class McpHost
                         notes = draft.Notes.Select(n => new { n.Blocks }).ToArray(), candidateScenarios = draft.Json is null ? null : ProfileFile.Read(draft.Json).Profile?.Scenarios.Select(s => new { s.Id, steps = s.Steps.Count, s.Replay }).ToArray(), containsRawPayload = false };
                 case "tb_run_start" when execution: return StartRun(args, stop);
                 case "tb_run_retest" when execution: return RetestRun(args, stop);
+                case "tb_debug_write" when execution: return WriteDebug(args);
                 case "tb_debug_control" when execution: return Control(args);
                 case "tb_run_status" when execution: return Status(args, false);
                 case "tb_run_cancel" when execution: return Status(args, true);
@@ -331,6 +352,7 @@ internal static class McpHost
                 "tb_replay_preview" => ["profile", "mode", "log"],
                 "tb_run_start" => ["profile", "mode", "scenario", "confirm", "profileRevision", "breakpoints", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
                 "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
+                "tb_debug_write" => ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
                 "tb_debug_control" => ["runId","action","pauseId","targetIndex","breakpoints"],
                 "tb_run_status" or "tb_run_cancel" => ["runId"],
                 _ => throw new ArgumentException("Unknown or disabled tool.")
@@ -825,8 +847,8 @@ internal static class McpHost
                     {
                         string resultFolder = Path.Combine(folder, "result");
                         int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true,
-                            watch: breakpoints == null ? null : values => { lock (gate) run.Watch = values; },
-                            beforeStep: breakpoints == null ? null : index => BeforeStep(run,index),
+                            watch: breakpoints == null ? null : values => { lock (gate) run.Observe(values); },
+                            beforeStep: breakpoints == null ? null : (engine,index) => BeforeStep(run,engine,index),
                             progress: (position, step) =>
                             {
                                 lock (gate)
@@ -878,11 +900,65 @@ internal static class McpHost
             return result;
         }
 
-        private Task BeforeStep(Run run, int index)
+        private object WriteDebug(JsonObject args)
+        {
+            Confirm(args);
+            int Number(string key) => args[key] is JsonValue n && n.TryGetValue<int>(out int v) ? v : throw new ArgumentException("Invalid " + key);
+            string id = Need(args,"requestId"), target = Need(args,"target");
+            int version = Number("version"), value = Number("value");
+            lock (gate)
+            {
+                if (latest is not Run run || run.Id != Need(args,"runId") || run.Revision != Need(args,"profileRevision") ||
+                    run.State != "running" || run.Breakpoints == null || run.Stop.IsCancellationRequested ||
+                    !Guid.TryParseExact(id,"N",out _)) throw new ArgumentException("Invalid debug run or request.");
+                if (run.Requests.TryGetValue(id,out var previous))
+                {
+                    if (previous.Target != target || previous.Version != version || previous.Value != value)
+                        throw new ArgumentException("Request ID already used.");
+                    return Status(args,false);
+                }
+                if (run.Barrier == null && run.Current == run.Visible.LastOrDefault())
+                    throw new ArgumentException("No remaining step boundary.");
+                if (run.Requests.Count >= 256 || run.Pending != null ||
+                    Number("pauseId") != (run.Barrier == null ? 0 : run.PauseId) ||
+                    !run.Writable.TryGetValue(target,out var type) || run.Watch == null ||
+                    !run.Watch.TryGetValue(target,out var before) || run.Versions[target] != version ||
+                    value < 0 || (type == "bool" ? value > 1 : value.ToString(System.Globalization.CultureInfo.InvariantCulture).Length > type[^1]-'0'))
+                    throw new ArgumentException("Stale, busy, read-only or out-of-range debug value.");
+                var edit = new DebugEdit(id,target,version,before,value);
+                run.Requests.Add(id,edit);
+                run.Pending = edit;
+                run.EditReady.TrySetResult();
+                return Status(args,false);
+            }
+        }
+
+        private static void ApplyEdit(Run run, ScenarioRun engine)
+        {
+            if (run.Pending is not DebugEdit edit) return;
+            run.Pending = null;
+            run.EditReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool applied = run.Watch != null && run.Versions.GetValueOrDefault(edit.Target) == edit.Version &&
+                engine.TryDebugSet(edit.Target,edit.Before,edit.Value);
+            if (applied)
+            {
+                run.Watch = new Dictionary<string,decimal>(run.Watch!) { [edit.Target] = edit.Value };
+                run.Versions[edit.Target]++;
+            }
+            run.LastEdit = new { edit.RequestId, edit.Target, edit.Before, after = applied ? edit.Value : run.Watch?.GetValueOrDefault(edit.Target),
+                applied, sequence = run.Requests.Count, index = run.Current };
+        }
+
+        private async Task BeforeStep(Run run, ScenarioRun engine, int index)
         {
             lock (gate)
             {
                 run.Stop.Token.ThrowIfCancellationRequested();
+                run.Writable.Clear();
+                if (run.Watch != null)
+                    foreach (string key in run.Watch.Keys)
+                        if (engine.WritableType(key) is string type) run.Writable[key] = type;
+                ApplyEdit(run,engine);
                 bool hit = run.Breakpoints!.Contains(index);
                 if (hit && run.Conditions.TryGetValue(index,out var condition))
                 {
@@ -892,12 +968,23 @@ internal static class McpHost
                     catch (KeyNotFoundException ex) { hit = false; error = ex.Message; }
                     run.Evaluation = new { sequence = ++run.EvaluationId, index, condition = condition.Text, hit, error, snapshot };
                 }
-                if (!run.PauseNext && run.RunTo != index && !hit) return Task.CompletedTask;
+                if (!run.PauseNext && run.RunTo != index && !hit) return;
                 run.RunTo = null;
                 run.PauseNext = false;
                 run.PauseId++;
                 run.Barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                return run.Barrier.Task.WaitAsync(run.Stop.Token);
+            }
+            while (true)
+            {
+                Task wake;
+                lock (gate)
+                {
+                    run.Stop.Token.ThrowIfCancellationRequested();
+                    if (run.Barrier == null) return;
+                    ApplyEdit(run,engine);
+                    wake = Task.WhenAny(run.Barrier.Task,run.EditReady.Task);
+                }
+                await wake.WaitAsync(run.Stop.Token);
             }
         }
 
@@ -922,6 +1009,7 @@ internal static class McpHost
                 }
                 else
                 {
+                    if (run.Pending != null) throw new ArgumentException("Wait for pending edit.");
                     if (action is not ("continue" or "step" or "runTo") || run.Barrier == null ||
                         args["pauseId"] is not JsonValue value || !value.TryGetValue<int>(out var pauseId) || pauseId != run.PauseId)
                         throw new ArgumentException("Expected step, continue or runTo with the current pauseId.");
@@ -949,6 +1037,8 @@ internal static class McpHost
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
                 return new { runId = run.Id, profileRevision = run.Revision,
                     currentStepIndex = run.State == "running" ? run.Current : null,
+                    writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
+                    unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,
                     watch = run.Watch, evaluation = run.Evaluation, conditions = run.Conditions.ToDictionary(p => p.Key,p => p.Value.Text),
                     breakpoints = run.Breakpoints?.Order().ToArray(), runTo = run.RunTo,
                     pauseId = run.PauseId, paused = run.State == "running" && run.Barrier != null && !run.Stop.IsCancellationRequested,

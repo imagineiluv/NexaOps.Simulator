@@ -169,7 +169,7 @@ internal sealed class MessageWork(Profile profile, TestMode mode, RunValues valu
     private string ValueToSend(Example example, MessageDefinition definition)
     {
         string value = values.Find(example.Name, example.Value) ?? (definition.Renew?.Contains(example.Name) == true ? RunValues.Renumber(example.Value) : example.Value);
-        values.Keep(example.Name, example.Value, value);
+        values.Keep(example.Name, example.Value, value, definition.Renew?.Contains(example.Name) == true);
         return value;
     }
 
@@ -180,7 +180,7 @@ internal sealed class MessageWork(Profile profile, TestMode mode, RunValues valu
         if (definition.Vary?.Contains(example.Name) == true)
         {
             if (actual.Length == 0) return new(example.Name, "빈 값이 아님", shown, ValueState.Different);
-            values.Keep(example.Name, example.Value, actual);
+            values.Keep(example.Name, example.Value, actual, dynamicField: true);
             return new(example.Name, "받은 값 사용", shown, ValueState.Taken);
         }
 
