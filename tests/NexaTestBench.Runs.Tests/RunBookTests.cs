@@ -17,6 +17,33 @@ namespace NexaTestBench.Runs.Tests
         private static readonly DateTimeOffset Noon = new(2026, 12, 17, 12, 0, 0, TimeSpan.FromHours(9));
 
         [Fact]
+        public void Result_table_and_exports_show_recorded_values_even_when_they_match()
+        {
+            var run=Passed("S01",Noon);
+            int index=run.Plan.Visible.First(i=>run.Plan.KindOf(i)==StepKind.Auto);
+            run.Add(new StepRecord(index,StepResult.Pass,0.5)
+            {
+                Checks=new[] { new ValueCheck("Count","42","42",ValueState.Same),
+                    new ValueCheck("LOT_ID","받은 값 사용","LOT-042",ValueState.Taken),
+                    new ValueCheck("Code","011","011",ValueState.Same),
+                    new ValueCheck("Empty","","",ValueState.Same) }
+            });
+            var book=new RunBook(Folder());
+            var session=book.Add(run);
+            var item=ResultTable.RowsOf(session,ResultFilter.All).Single(row=>row.Scenario.Id=="S01").Items.Single(i=>i.Index==index);
+            Assert.Contains("42",item.Want);
+            Assert.Contains("42",item.Got);
+            Assert.Contains("LOT-042",item.Got);
+            Assert.Contains("011",item.Got);
+            Assert.Contains("빈 값",item.Got);
+            var csv=ResultTable.CsvRows(session,ResultFilter.All).Single(row=>row[0]=="S01" && row[4]==item.Position.ToString());
+            Assert.Equal(item.Want,csv[6]);
+            Assert.Equal(item.Got,csv[7]);
+            Assert.Contains("LOT-042",ResultReport.Html(session,ResultFilter.All));
+            Assert.Equal(StepResult.Pass,item.Result);
+        }
+
+        [Fact]
         public void Results_are_saved_and_read_back_with_the_profile_they_used()
         {
             string folder = Folder();
