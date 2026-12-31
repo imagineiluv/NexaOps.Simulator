@@ -127,7 +127,7 @@ namespace NexaTestBench.Desktop
                     dc.DrawRectangle(Accent, null, new Rect(0,y,3,RowHeight));
                 }
                 dc.DrawLine(thin, new Point(0,y+RowHeight), new Point(ActualWidth,y+RowHeight));
-                Label(dc, $"{row.Number} {row.Time:0.0}s", new Point(4,y+12), Ink, 11, Side-5);
+                Label(dc, $"{row.Number} {row.Time:0.0}초", new Point(4,y+12), Ink, 11, Side-5);
                 Brush color = row.Verdict == "Fail" ? Bad : row.Verdict == "Pass" ? Good : Accent;
                 if (row.Step.At is string actor)
                 {
@@ -277,7 +277,7 @@ namespace NexaTestBench.Desktop
             {
                 double x=X(end*i/4);
                 dc.DrawLine(guide,new Point(x,Header),new Point(x,bottom));
-                Label(dc,$"{end*i/4:0.#}s",new Point(x-13,bottom),Ink,10,42);
+                Label(dc,$"{end*i/4:0.#}초",new Point(x-30,bottom),Ink,10,60,center:true);
             }
             for(int i=0;i<signals.Count;i++)
             {
@@ -321,7 +321,7 @@ namespace NexaTestBench.Desktop
                 var pen=new Pen(Accent,1){DashStyle=actual?DashStyles.Solid:DashStyles.Dash};
                 dc.DrawLine(pen,new Point(a,y),new Point(b,y));
                 dc.DrawLine(pen,new Point(a,y-4),new Point(a,y+4));dc.DrawLine(pen,new Point(b,y-4),new Point(b,y+4));
-                Label(dc,$"{interval.Name} {(actual?finish.Time-start.Time:finish.Step.Time-start.Step.Time):0.0}s",new Point(a+3,y-15),Ink,10,120);
+                Label(dc,$"{interval.Name} {(actual?finish.Time-start.Time:finish.Step.Time-start.Step.Time):0.0}초",new Point(a+3,y-15),Ink,10,120);
             }
         }
     }

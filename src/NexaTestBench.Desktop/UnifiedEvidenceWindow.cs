@@ -20,6 +20,7 @@ namespace NexaTestBench.Desktop
     {
         private readonly RunRecord _run;
         private readonly string? _wire;
+        private bool _read;
         private readonly DataGrid _traffic;
         private readonly TextBlock _notice=new(){TextWrapping=TextWrapping.Wrap},_raw=new(){TextWrapping=TextWrapping.Wrap};
         private readonly EvidenceTimeline _timeline=new(){MinHeight=140};
@@ -42,14 +43,14 @@ namespace NexaTestBench.Desktop
             top.Children.Add(header);DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
             var tabs=new TabControl();
             var steps=GridOf(("단계",nameof(EvidenceStep.Number),55),("종류",nameof(EvidenceStep.Protocol),76),("내용",nameof(EvidenceStep.Title),230),
-                ("방향",nameof(EvidenceStep.Direction),140),("계획(s)",nameof(EvidenceStep.PlanTime),78),("실제(s)",nameof(EvidenceStep.ActualTime),78),("사용(s)",nameof(EvidenceStep.Used),78),
+                ("방향",nameof(EvidenceStep.Direction),140),("계획(초)",nameof(EvidenceStep.PlanTime),78),("실제(초)",nameof(EvidenceStep.ActualTime),78),("사용(초)",nameof(EvidenceStep.Used),78),
                 ("판정",nameof(EvidenceStep.Verdict),90),("근거",nameof(EvidenceStep.Evidence),260),("값 비교",nameof(EvidenceStep.Checks),240));
             steps.ItemsSource=UnifiedEvidence.StepRows(record);
             tabs.Items.Add(new TabItem{Header="단계 계획 / 실제",Content=steps});
             var tracePanel=new DockPanel{Margin=new Thickness(6)};
             var controls=new WrapPanel();
             var read=ReadButton;read.IsEnabled=wire is not null;read.DisabledReason=wire is null?"저장된 통신 기록 없음":null;
-            read.Click+=async(_,_)=>{read.IsLoading=true;read.IsEnabled=false;try{var loaded=await Task.Run(()=>UnifiedEvidence.Read(_run.Plan,_wire!));if(_closed)return;_events=loaded.Rows;UpdateTraffic();
+            read.Click+=async(_,_)=>{read.IsLoading=true;read.IsEnabled=false;try{var loaded=await Task.Run(()=>UnifiedEvidence.Read(_run.Plan,_wire!));if(_closed)return;_events=loaded.Rows;_read=true;UpdateTraffic();
                 _notice.Text=$"관측 {loaded.Rows.Count:N0}건 · 읽지 못한 항목 {loaded.Unread.Count}건"+(loaded.Unread.Count>0?"\n"+string.Join("\n",loaded.Unread.Take(5)):"");}
                 catch(Exception error){if(!_closed)_notice.Text="통신 기록 읽기 실패: "+FileTrouble.Of(error,"다시 읽기",reading:true);}
                 finally{if(!_closed){read.IsLoading=false;read.IsEnabled=_wire is not null;}}};
@@ -61,13 +62,14 @@ namespace NexaTestBench.Desktop
             DockPanel.SetDock(_timeline,Dock.Top);tracePanel.Children.Add(_timeline);
             var detail=new ScrollViewer{Content=_raw,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=110};
             DockPanel.SetDock(detail,Dock.Bottom);tracePanel.Children.Add(detail);
-            _traffic=GridOf(("시각",nameof(EvidenceTraffic.At),235),("관측 경과(s)",nameof(EvidenceTraffic.RelativeTime),100),("종류",nameof(EvidenceTraffic.Protocol),75),
+            _traffic=GridOf(("시각",nameof(EvidenceTraffic.At),235),("관측 경과(초)",nameof(EvidenceTraffic.RelativeTime),100),("종류",nameof(EvidenceTraffic.Protocol),75),
                 ("연결",nameof(EvidenceTraffic.Link),90),("보낸 쪽",nameof(EvidenceTraffic.Sender),120),("메시지 / 신호",nameof(EvidenceTraffic.Name),130),
                 ("값",nameof(EvidenceTraffic.Value),250),("상태",nameof(EvidenceTraffic.Status),180),("원본 행",nameof(EvidenceTraffic.Line),75));
             _traffic.SelectionChanged+=(_,_)=>{var row=_traffic.SelectedItem as EvidenceTraffic;_raw.Text=row is null?"":SourceOf(row);_timeline.Selected=row;};
             _timeline.Picked+=Show;
             tracePanel.Children.Add(_traffic);tabs.Items.Add(new TabItem{Header="PLC / SECS 통신 타임라인",Content=tracePanel});
             _protocol.SelectionChanged+=(_,_)=>UpdateTraffic();
+            UpdateTraffic();
             root.Children.Add(tabs);Content=root;Closed+=(_,_)=>_closed=true;
         }
         private static DataGrid GridOf(params (string Header,string Path,double Width)[] columns)
@@ -101,6 +103,8 @@ namespace NexaTestBench.Desktop
             string kind=Kinds[Math.Max(0,_protocol.SelectedIndex)].Key;
             var filtered=_events.Where(row=>kind.Length==0||row.Protocol==kind).ToArray();
             _timeline.Selected=null;_timeline.Rows=filtered;_timeline.InvalidateVisual();_traffic.ItemsSource=filtered.Take(TableLimit).ToArray();
+            // 아직 읽지 않은 기록을 없다고 하지 않는다.
+            TableAppearance.SetEmptyText(_traffic,_wire is null?"통신 기록 없음":!_read?"통신 기록 읽기를 누르면 표시":kind.Length==0?"관측 기록 없음":"고른 종류의 기록 없음");
             _raw.Text=filtered.Length>TableLimit?$"표는 처음 {TableLimit:N0}건만, 타임라인은 고른 종류 전체 표시":"";
         }
     }
@@ -138,7 +142,7 @@ namespace NexaTestBench.Desktop
             var rows=RowsAt(at);
             if(rows.Count==0)return null;
             var row=rows[0];
-            string text=$"{row.At:HH:mm:ss.fff} (+{row.RelativeTime:0.###}s)\n{row.Sender} · {row.Name} {row.Value}\n{row.Status}";
+            string text=$"{row.At:HH:mm:ss.fff} (+{row.RelativeTime:0.###}초)\n{row.Sender} · {row.Name} {row.Value}\n{row.Status}";
             return rows.Count>1?$"{text}\n같은 자리에 {rows.Count-1:N0}건 더 있음. 다시 누르면 다음 기록":text;
         }
 
@@ -170,8 +174,9 @@ namespace NexaTestBench.Desktop
             {
                 double y=First+lane*Lane;Text(UnifiedEvidenceWindow.Kinds.First(kind=>kind.Key==Lanes[lane]).Name,5,y-10);drawing.DrawLine(new Pen(border,1),new Point(Start,y),new Point(Start+width,y));
             }
-            if(Rows.Count==0){Text("관측 기록 없음",Start,12);return;}
-            Text("첫 관측 +0s",Start,4);Text($"+{max:0.###}s",Math.Max(Start,ActualWidth-85),4);
+            // 비어 있는 이유는 아래의 표가 말한다.
+            if(Rows.Count==0)return;
+            Text("첫 관측 +0초",Start,4);Text($"+{max:0.###}초",Math.Max(Start,ActualWidth-85),4);
             // Coalesce only identical screen pixels for painting efficiency; the table retains individual rows.
             foreach(var row in Rows)
             {
