@@ -44,6 +44,7 @@ namespace NexaTestBench.Desktop
         internal TextBox Search=>_filter;
         internal ButtonWidget PreviewButton{get;}
         internal ButtonWidget CopyCatalogButton{get;}
+        internal ButtonWidget AliasButton{get;}
         internal Action<string> WriteClipboard{get;set;}=Clipboard.SetText;
         internal string PreviewText=>_preview.Text;
         internal ButtonWidget SaveButton=>_save;
@@ -69,6 +70,8 @@ namespace NexaTestBench.Desktop
             transport.Children.Add(BenchDialogs.Button("정의 읽기 / 다시 읽기",Icons.Refresh,ReadCatalog));top.Children.Add(transport);
             var filterBar=new DockPanel{Margin=new Thickness(0,4,0,4)};
             var all=BenchDialogs.Button("실행 가능 항목만 선택",null,()=>{_rows.SelectedItems.Clear();foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(r=>r.CanImport).Take(5000))_rows.SelectedItems.Add(row);});
+            AliasButton=BenchDialogs.Button("선택 항목 읽기 전용 별칭 설정/해제",null,ToggleAliases);
+            DockPanel.SetDock(AliasButton,Dock.Right);filterBar.Children.Add(AliasButton);
             CopyCatalogButton=BenchDialogs.Button("전체 카탈로그 복사",Icons.Copy,CopyCatalog);
             DockPanel.SetDock(CopyCatalogButton,Dock.Right);filterBar.Children.Add(CopyCatalogButton);
             DockPanel.SetDock(all,Dock.Right);filterBar.Children.Add(all);filterBar.Children.Add(Field("태그 / 메시지 검색",_filter));top.Children.Add(filterBar);
@@ -115,6 +118,7 @@ namespace NexaTestBench.Desktop
             {
                 _yaml=null;_settings=null;_device.ItemsSource=null;_definitionPath.Clear();_ioPath.Clear();_host.Clear();_port.Clear();
                 _ioRow.Visibility=Plc?Visibility.Visible:Visibility.Collapsed;
+                AliasButton.Visibility=Plc?Visibility.Visible:Visibility.Collapsed;
                 _link.ItemsSource=_model.Links.Where(r=>r.Item.Setup.Link.Kind==(Plc?"mc3e":"hsms")&&r.Item.Setup.Role!=LinkRole.None).ToArray();
                 if(_model.SelectedLink is { } selected&&_link.Items.Contains(selected))_link.SelectedItem=selected;else _link.SelectedIndex=_link.Items.Count==1?0:-1;
                 _yamlPath.Text=(Plc?_plcWorkspace:_secsWorkspace).Paths.YamlPath;
@@ -238,6 +242,38 @@ namespace NexaTestBench.Desktop
             string q=_filter.Text.Trim();
             _rows.ItemsSource=_catalog?.Rows.Where(r=>q.Length==0||r.Name.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||r.Address.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||r.Type.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||r.Detail.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
         }
+        private void ToggleAliases()
+        {
+            if(!Plc||_catalog is not { } catalog)return;
+            if(!Fresh()){Invalidate();_status.Text="Source revision changed. Reload before marking aliases.";return;}
+            var chosen=_rows.SelectedItems.OfType<NativeCatalogRow>().ToArray();
+            if(chosen.Length==0||chosen.Any(row=>(!row.CanImport&&!row.DuplicateAddress)||row.PlcItemJson is null))
+            { _status.Text="읽기 전용 별칭은 선택한 PLC 데이터 항목에만 설정할 수 있습니다."; return; }
+            bool readOnly=!chosen.All(row=>row.ReadOnlyAlias);
+            var replacements=new Dictionary<NativeCatalogRow,NativeCatalogRow>();
+            foreach(var row in chosen)
+            {
+                var definition=System.Text.Json.Nodes.JsonNode.Parse(row.PlcItemJson!)!.AsObject();
+                if(readOnly)definition["readOnly"]=true;else definition.Remove("readOnly");
+                replacements[row]=row with{ReadOnlyAlias=readOnly,PlcItemJson=definition.ToJsonString()};
+            }
+            var rows=catalog.Rows.Select(row=>replacements.TryGetValue(row,out var next)?next:row).ToArray();
+            // Keep ambiguous writable duplicates reference-only until the user
+            // explicitly assigns every other entry as a read-only alias.
+            var owners=rows.Where(row=>row.DuplicateAddress&&!row.ReadOnlyAlias).GroupBy(row=>row.Address)
+                .ToDictionary(group=>group.Key,group=>group.Count());
+            for(int i=0;i<rows.Length;i++)
+            {
+                var row=rows[i];if(!row.DuplicateAddress)continue;
+                bool allowed=row.ReadOnlyAlias||owners.TryGetValue(row.Address,out int count)&&count==1;
+                rows[i]=row with{CanImport=allowed,ReferenceReason=allowed?null:"중복 주소: 읽기 전용 별칭 설정 필요"};
+            }
+            var selectedKeys=chosen.Select(row=>(row.Name,row.Address)).ToHashSet();
+            _catalog=catalog with{Rows=rows};
+            Filter();
+            foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(row=>selectedKeys.Contains((row.Name,row.Address))))_rows.SelectedItems.Add(row);
+            _status.Text=readOnly?"읽기 전용 별칭을 명시적으로 설정했습니다. 값 쓰기는 실행 전에 차단됩니다.":"선택한 별칭의 읽기 전용 설정을 해제했습니다. 주소 중복은 미리보기에서 검사합니다.";
+        }
         private bool Fresh()
         {
             if(!_model.CanEditProfile||_model.Profile!=_source||_model.Mode!=_mode)return false;
@@ -286,7 +322,7 @@ namespace NexaTestBench.Desktop
                 if(Plc)
                 {
                     int bitCount=selected.Count(row=>row.PlcItemJson is null),typedCount=selected.Length-bitCount;
-                    string typed=string.Join("\n",selected.Where(row=>row.PlcItemJson is not null).Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type}"));
+                    string typed=string.Join("\n",selected.Where(row=>row.PlcItemJson is not null).Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type}"+(row.ReadOnlyAlias?" / 읽기 전용 별칭":"")));
                     string excluded=string.Join("\n",references.Take(50).Select(row=>$"{row.Name} / {row.Address} / {row.Type} / {row.Support}"));
                     _preview.Text+=$"\n비트 신호 {bitCount}개 / PLC 데이터 {typedCount}개 / 참고 전용 {references.Length}개.";
                     if(typed.Length>0)_preview.Text+="\n"+typed+(typedCount>50?"\n(추가 항목은 전체 카탈로그 참조)":"")+

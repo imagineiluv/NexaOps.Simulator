@@ -23,7 +23,9 @@ namespace NexaTestBench.Links
         private readonly TimeSpan _interval;
         private readonly IReadOnlyDictionary<string, PlcItemDefinition> _fields;
         private readonly (PlcAddress Start, int Count)[] _wordBlocks;
-        private readonly ConcurrentDictionary<string, string> _localWrites = new();
+        private readonly (PlcAddress Start, int Count)[] _bitFieldBlocks;
+        private readonly ConcurrentDictionary<string, string> _localBaselines = new();
+        private readonly ConcurrentDictionary<string, byte> _unknownFields = new();
         private readonly SemaphoreSlim _wordGate = new(1, 1);
         private volatile TcpSession? _session;
         private volatile bool _swapped;
@@ -33,7 +35,8 @@ namespace NexaTestBench.Links
             _signals = setup.Profile.Signals.Select(signal => (signal.Key, PlcAddress.Parse(signal.Value))).Select(item => ((string Name, PlcAddress Address))item).ToArray();
             _blocks = BlocksOf(_signals.Select(signal => signal.Address)).ToArray();
             _fields = setup.Profile.PlcItems.ToDictionary(x => x.Key, x => x.Value);
-            _wordBlocks = WordBlocksOf(_fields.Values).ToArray();
+            _wordBlocks = WordBlocksOf(_fields.Values.Where(field => !field.IsBitDevice)).ToArray();
+            _bitFieldBlocks = BitBlocksOf(_fields.Values.Where(field => field.IsBitDevice)).ToArray();
             _interval = Seconds(LinkOptionNames.Poll, 0.1);
         }
 
@@ -56,8 +59,20 @@ namespace NexaTestBench.Links
         {
             TcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
             PlcAddress address = _signals.First(item => item.Name == signal).Address;
-            byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Bits, address, 1, PlcFrame.Pack(new[] { on }, _swapped), AnswerLimit), cancellationToken).ConfigureAwait(false);
+            await _wordGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var aliases = _fields.Where(x => x.Value.IsBitDevice && x.Value.OverlapsSpan(address.Device, address.Number, 1)).Select(x => x.Key).ToArray();
+            try
+            {
+                if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before write.");
+                foreach (string alias in aliases) _localBaselines.TryRemove(alias, out _);
+                byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Bits, address, 1, PlcFrame.Pack(new[] { on }, _swapped), AnswerLimit), cancellationToken).ConfigureAwait(false);
             if (CodeOf(answer) is not 0 and ushort code) throw new InvalidOperationException($"PLC가 {Korean.Josa(address.ToString(), "을", "를")} 쓰지 못하게 합니다(오류 {code:X4}).");
+                if (aliases.Length > 0 && (answer.Length != 11 || !ReferenceEquals(_session, session)))
+                    throw new InvalidOperationException("PLC bit write was not confirmed.");
+                await CaptureAliasBaselinesAsync(session, aliases, cancellationToken).ConfigureAwait(false);
+            }
+            catch { if (ReferenceEquals(_session, session)) foreach (string alias in aliases) _unknownFields[alias] = 0; throw; }
+            finally { _wordGate.Release(); }
         }
 
         public async Task<bool> ReadAsync(string signal, CancellationToken cancellationToken)
@@ -71,14 +86,19 @@ namespace NexaTestBench.Links
         public async Task<string> ReadFieldAsync(string name, CancellationToken token)
         {
             PlcItemDefinition field = _fields[name];
-            return field.Decode(await ReadWordsAsync(new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
+            TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
+            string result = await ReadFieldAsync(session, field, token).ConfigureAwait(false);
+            if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before read confirmation.");
+            return result;
         }
 
         public async Task<string> WriteFieldAsync(string name, string value, CancellationToken token)
         {
             PlcItemDefinition field = _fields[name];
+            if (field.ReadOnly) throw new InvalidOperationException("PLC read-only alias cannot be written.");
             if (field.IsWordBit) throw new InvalidOperationException("Remote masked word-bit write requires a native atomic operation. No read-modify-write is attempted.");
-            ushort[] words = field.Encode(value);
+            if (field.CanonicalValue(value) != value) throw new FormatException("Expected canonical PLC value.");
+            var affected = _fields.Where(x => x.Value.Overlaps(field)).Select(x => x.Key).ToArray();
             TcpSession session = _session ?? throw new InvalidOperationException("PLC is disconnected.");
             await _wordGate.WaitAsync(token).ConfigureAwait(false);
             try
@@ -88,17 +108,61 @@ namespace NexaTestBench.Links
                 // the suppression marker before the actual command is sent.
                 if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before the typed write; no command sent.");
                 // Retain suppression on unknown outcome until observed/reconnected.
-                _localWrites[name] = field.Decode(words);
-                await WriteWordsAsync(session, new PlcAddress(field.DeviceCode, field.Start), words, token).ConfigureAwait(false);
+                foreach (string alias in affected) _localBaselines.TryRemove(alias, out _);
+                var address = new PlcAddress(field.DeviceCode, field.Start);
+                if (field.IsBitDevice) await WriteBitsAsync(session, address, field.EncodeBits(value), token).ConfigureAwait(false);
+                else await WriteWordsAsync(session, address, field.Encode(value), token).ConfigureAwait(false);
                 // Confirmation comes from the very same TCP session as the write.
                 // A replacement connection must never prove the outcome of an old write.
-                string actual = field.Decode(await ReadWordsAsync(session, new PlcAddress(field.DeviceCode, field.Start), field.WordCount, token).ConfigureAwait(false));
+                string actual = await ReadFieldAsync(session, field, token).ConfigureAwait(false);
                 if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before write confirmation.");
+                _localBaselines[name] = actual;
+                await CaptureAliasBaselinesAsync(session, affected.Where(alias => alias != name), token).ConfigureAwait(false);
+                if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed before alias confirmation.");
                 return actual;
                 // If the outcome is unknown, retain suppression conservatively until
                 // observed/reconnected; no local write can become incoming evidence.
             }
+            catch { if (ReferenceEquals(_session, session)) foreach (string alias in affected) _unknownFields[alias] = 0; throw; }
             finally { _wordGate.Release(); }
+        }
+        private async Task CaptureAliasBaselinesAsync(TcpSession session, IEnumerable<string> aliases, CancellationToken token)
+        {
+            foreach (string alias in aliases)
+            {
+                // Read the alias after the same-session confirmed write. Its first
+                // poll compares against this actual baseline, never a stale prewrite value.
+                try
+                {
+                    string baseline = await ReadFieldAsync(session, _fields[alias], token).ConfigureAwait(false);
+                    if (!ReferenceEquals(_session, session)) throw new InvalidOperationException("PLC session changed during alias readback.");
+                    _localBaselines[alias] = baseline;
+                }
+                catch (FormatException) { if (ReferenceEquals(_session, session)) _unknownFields[alias] = 0; }
+            }
+        }
+        private async Task<string> ReadFieldAsync(TcpSession session, PlcItemDefinition field, CancellationToken token)
+        {
+            var address = new PlcAddress(field.DeviceCode, field.Start);
+            return field.IsBitDevice ? field.DecodeBits(await ReadBitsAsync(session, address, field.Points, token).ConfigureAwait(false)) :
+                field.Decode(await ReadWordsAsync(session, address, field.WordCount, token).ConfigureAwait(false));
+        }
+        private async Task<bool[]> ReadBitsAsync(TcpSession session, PlcAddress address, int count, CancellationToken token)
+        {
+            byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Read, PlcFrame.Bits, address, count, Array.Empty<byte>(), AnswerLimit), token).ConfigureAwait(false);
+            if (CodeOf(answer) != 0 || answer.Length != 11 + (count + 1) / 2)
+                throw new InvalidOperationException("PLC bit read was not confirmed.");
+            bool swapped = PlcFrame.IsSwapped(answer);
+            bool[] bits = PlcFrame.Unpack(answer.AsSpan(11), count, swapped);
+            if (!answer.AsSpan(11).SequenceEqual(PlcFrame.Pack(bits, swapped)))
+                throw new InvalidOperationException("PLC bit read returned noncanonical data.");
+            return bits;
+        }
+        private async Task WriteBitsAsync(TcpSession session, PlcAddress address, bool[] bits, CancellationToken token)
+        {
+            byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Bits, address, bits.Length, PlcFrame.Pack(bits, _swapped), AnswerLimit), token).ConfigureAwait(false);
+            if (CodeOf(answer) != 0 || answer.Length != 11)
+                throw new InvalidOperationException("PLC bit write was not confirmed.");
         }
         internal async Task<ushort[]> ReadWordsAsync(PlcAddress address, int count, CancellationToken token)
         {
@@ -159,11 +223,17 @@ namespace NexaTestBench.Links
                 await _wordGate.WaitAsync(stop).ConfigureAwait(false);
                 try
                 {
-                    var fieldWords = new Dictionary<PlcAddress, ushort>();
+                    var fieldBits = new List<(PlcAddress Start, bool[] Values)>();
+                    foreach ((PlcAddress start, int count) in _bitFieldBlocks)
+                    {
+                        bool[] values = await ReadBitsAsync(session, start, count, stop).ConfigureAwait(false);
+                        fieldBits.Add((start, values));
+                    }
+                    var fieldWords = new List<(PlcAddress Start, ushort[] Values)>();
                     foreach ((PlcAddress start, int count) in _wordBlocks)
                     {
                         ushort[] values = await ReadWordsAsync(session, start, count, stop).ConfigureAwait(false);
-                        for (int i = 0; i < count; i++) fieldWords[new PlcAddress(start.Device, start.Number + i)] = values[i];
+                        fieldWords.Add((start, values));
                     }
                     var fieldValues = new Dictionary<string, string>();
                     foreach (var item in _fields)
@@ -171,8 +241,8 @@ namespace NexaTestBench.Links
                         PlcItemDefinition field = item.Value;
                         try
                         {
-                            fieldValues[item.Key] = field.Decode(Enumerable.Range(field.Start, field.WordCount)
-                                .Select(i => fieldWords[new PlcAddress(field.DeviceCode, i)]).ToArray());
+                            fieldValues[item.Key] = field.IsBitDevice ? field.DecodeBits(WholeField(fieldBits, field, field.Points)) :
+                                field.Decode(WholeField(fieldWords, field, field.WordCount));
                         }
                         catch (FormatException) { /* invalid raw value is not positive evidence */ }
                     }
@@ -181,9 +251,8 @@ namespace NexaTestBench.Links
                         {
                             // Initial/recovered baseline is not evidence of a new remote write.
                             // A locally written value must not satisfy a later receive step.
-                            bool ownWrite = _localWrites.TryGetValue(field.Key, out var written) && written == field.Value;
-                            if (ownWrite) _localWrites.TryRemove(field.Key, out _);
-                            if (!ownWrite && lastFields.TryGetValue(field.Key, out var was) && was != field.Value)
+                            bool known = _localBaselines.TryRemove(field.Key, out var baseline) || lastFields.TryGetValue(field.Key, out baseline);
+                            if (!_unknownFields.ContainsKey(field.Key) && known && baseline != field.Value)
                                 FieldObserved?.Invoke(field.Key, field.Value);
                         }
                     lastFields = fieldValues;
@@ -202,7 +271,7 @@ namespace NexaTestBench.Links
             }
         }
 
-        protected override void Left(TcpSession session) { _session = null; _localWrites.Clear(); }
+        protected override void Left(TcpSession session) { _session = null; _localBaselines.Clear(); _unknownFields.Clear(); }
 
         private async Task<byte[]> AskAsync(TcpSession session, byte[] request, CancellationToken stop)
         {
@@ -226,11 +295,39 @@ namespace NexaTestBench.Links
         {
             PlcAddress? first = null;
             int end = 0;
-            foreach (var field in fields.OrderBy(x => x.DeviceCode).ThenBy(x => x.Start))
+            foreach (var field in fields.Where(x => !x.IsBitDevice).OrderBy(x => x.DeviceCode).ThenBy(x => x.Start))
             {
                 int fieldEnd = field.Start + field.WordCount;
                 if (first is PlcAddress start && (start.Device != field.DeviceCode || field.Start - end > MaximumGap ||
                     Math.Max(end, fieldEnd) - start.Number > PlcFrame.MaximumWords))
+                {
+                    yield return (start, end - start.Number);
+                    first = null;
+                }
+                if (first is null) { first = new PlcAddress(field.DeviceCode, field.Start); end = fieldEnd; }
+                else end = Math.Max(end, fieldEnd);
+            }
+            if (first is PlcAddress final) yield return (final, end - final.Number);
+        }
+        internal static T[] WholeField<T>(IEnumerable<(PlcAddress Start, T[] Values)> blocks, PlcItemDefinition field, int count)
+        {
+            // An overlapping alias can force a second read at the MC3E size limit.
+            // Never assemble one field out of two different wire snapshots.
+            var block = blocks.First(x => x.Start.Device == field.DeviceCode && x.Start.Number <= field.Start &&
+                (long)x.Start.Number + x.Values.Length >= (long)field.Start + count);
+            var value = new T[count];
+            Array.Copy(block.Values, field.Start - block.Start.Number, value, 0, count);
+            return value;
+        }
+        internal static IEnumerable<(PlcAddress Start, int Count)> BitBlocksOf(IEnumerable<PlcItemDefinition> fields)
+        {
+            PlcAddress? first = null;
+            int end = 0;
+            foreach (var field in fields.Where(x => x.IsBitDevice).OrderBy(x => x.DeviceCode).ThenBy(x => x.Start))
+            {
+                int fieldEnd = field.Start + field.Points;
+                if (first is PlcAddress start && (start.Device != field.DeviceCode || field.Start - end > MaximumGap ||
+                    Math.Max(end, fieldEnd) - start.Number > PlcFrame.MaximumBits))
                 {
                     yield return (start, end - start.Number);
                     first = null;
