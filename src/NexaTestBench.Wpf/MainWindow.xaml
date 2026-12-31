@@ -35,10 +35,11 @@
                   IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" DisplayMemberPath="Name" AutomationProperties.Name="프로필"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <nexa:ButtonWidget x:Name="OpenProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Margin="0" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="프로필 열기" ToolTip="프로필 열기 (Ctrl+O)"/>
+          <nexa:ButtonWidget x:Name="ReloadProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Refresh}" Margin="0" Click="ReloadProfile" IsEnabled="{Binding CanReloadProfile}" AutomationProperties.Name="프로필 다시 읽기" ToolTip="프로필 다시 읽기 (Ctrl+R)"/>
           <nexa:ButtonWidget x:Name="EditProfileButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Margin="0" Click="EditProfile" IsEnabled="{Binding CanEditProfile}" AutomationProperties.Name="프로필 편집" ToolTip="프로필 편집"/>
         </StackPanel>
         <Border Grid.Column="3" Style="{DynamicResource Nx.Pill}" VerticalAlignment="Center" Margin="8,0,12,0" ToolTip="{Binding Profile.Path}">
-          <TextBlock Text="{Binding Profile.DisplayPath}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11"/>
+          <DockPanel LastChildFill="True"><TextBlock DockPanel.Dock="Right" Text="변경됨" Margin="6,0,0,0" FontWeight="SemiBold" Visibility="{Binding ProfileReloadPending,Converter={StaticResource ShowIfTrue}}" ToolTip="{Binding ProfileReloadStatus}"/><TextBlock Text="{Binding Profile.DisplayPath}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nx.TextMuted}" FontSize="11"/></DockPanel>
         </Border>
         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
           <nexa:ButtonWidget x:Name="ThemeButton" FillMode="Flat" Margin="0" Click="ToggleTheme"/>

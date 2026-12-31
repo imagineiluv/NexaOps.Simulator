@@ -25,6 +25,7 @@ namespace NexaTestBench.Wpf
         private readonly WindowPrefs _memory;
         private readonly string _memoryPath;
         private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
+        private readonly DispatcherTimer _profileClock = new() { Interval=TimeSpan.FromSeconds(2) };
         private double _speed = 1;
         private readonly ConnectionPage _connections;
         /// <summary>시험에서 검사 프로그램을 실제로 띄우지 않게 바꾼다. 스레드마다 따로다.</summary>
@@ -53,6 +54,8 @@ namespace NexaTestBench.Wpf
             Model.ConfirmStart = question=>ConfirmDialog.Ask(this,question);
             _clock.Tick+=(_,_)=>{if(Model.IsRunning)Model.NotifyRunState();Model.Pulse();};
             _clock.Start();
+            _profileClock.Tick+=(_,_)=>Model.PollProfileDisk(IsActive&&IsEnabled&&!_closing);
+            Loaded+=(_,_)=>_profileClock.Start();
             Closing+=CloseWindow;
             PreviewKeyDown+=HandleKeys;
             _play.Tick += (_, _) =>
@@ -62,7 +65,7 @@ namespace NexaTestBench.Wpf
             };
             Model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchViewModel.Plan)) {StopPreview();UpdateWave();} };
             UpdateWave();
-            Closed += (_, _) => { _play.Stop();_clock.Stop(); };
+            Closed += (_, _) => { _play.Stop();_clock.Stop();_profileClock.Stop(); };
             AllowDrop = true;
             DragEnter+=(_,e)=>{e.Effects=Model.CanChangeSelection&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
             Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
@@ -74,6 +77,7 @@ namespace NexaTestBench.Wpf
             if (picker.ShowDialog(this) == true) Model.Open(picker.FileName);
         }
 
+        private void ReloadProfile(object sender,RoutedEventArgs e) { StopPreview();Model.ReloadProfile(); }
         private void FoldWave(object sender,RoutedEventArgs e) {_waveOpen=!_waveOpen;UpdateWave();}
         private void UpdateWave()
         {
@@ -212,6 +216,8 @@ namespace NexaTestBench.Wpf
             if(e.Key==Key.F1){Help();e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
             {if(e.Key==Key.D1)ShowLinks();else if(e.Key==Key.D4)ShowSimulatorSettings();else Tabs.SelectedIndex=e.Key==Key.D2?1:2;e.Handled=true;return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.R && Model.CanReloadProfile)
+            {ReloadProfile(sender,e);e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
             {OpenProfile(sender,e);e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Shift && e.Key==Key.F5)
