@@ -95,7 +95,7 @@ namespace NexaTestBench.Wpf
 
         private bool CanStartBatch(IReadOnlyList<Scenario> requested)
         {
-            if(!CanChangeSelection||requested.Count==0||Profile is null||Mode is null)return false;
+            if(ProfileReloadPending||!CanChangeSelection||requested.Count==0||Profile is null||Mode is null)return false;
             var first=requested.FirstOrDefault(scenario=>!IsScenarioSkipped(scenario.Id));
             // The all-excluded selection can report omission without creating a run.
             return first is null||CanStartPlan(new ScenarioPlan(Profile.Profile,Mode,first));
@@ -104,7 +104,7 @@ namespace NexaTestBench.Wpf
         public Task RunRemainingAsync()=>StartScenarioBatch(RemainingScenarios(),"현재 단계부터 이어서: "+GroupFilter.Display);
         private Task StartScenarioBatch(Scenario[] requested,string scope)
         {
-            if(!CanStartBatch(requested)||Profile is not { } profile||Mode is not { } mode)return Task.CompletedTask;
+            if(!CheckFreshProfile()||!CanStartBatch(requested)||Profile is not { } profile||Mode is not { } mode)return Task.CompletedTask;
             scope=$"{profile.Profile.Id} / {mode.Id} · {scope}";
             var skipped=requested.Where(scenario=>IsScenarioSkipped(scenario.Id)).Select(scenario=>scenario.Id).ToArray();
             var candidates=requested.Where(scenario=>!IsScenarioSkipped(scenario.Id)).ToArray();
@@ -128,7 +128,7 @@ namespace NexaTestBench.Wpf
             if(candidates.Any(s=>s.Fresh))warnings.Add($"연결을 새로 여는 시나리오({string.Join(", ",candidates.Where(s=>s.Fresh).Select(s=>s.Id))}): {FreshText}");
             if(!AskStart(new("배치 실행 확인",scope,null,groups,warnings))||_stopSeries||!CanChangeSelection||!ReferenceEquals(Profile,profile)||!ReferenceEquals(Mode,mode)||
                 !ReferenceEquals(Scenario,selected)||GroupFilter!=filter||_batchContextVersion!=version||!requested.Where(s=>IsScenarioSkipped(s.Id)).Select(s=>s.Id).SequenceEqual(skipped)||
-                !CanStartBatch(requested))return Task.CompletedTask;
+                !CheckFreshProfile()||!CanStartBatch(requested))return Task.CompletedTask;
             return SetOperation(RunScenarioBatchAsync(scope,ids,skipped,candidates));
         }
 

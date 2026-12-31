@@ -118,6 +118,7 @@
     <Compile Include="BenchViewModel.Canvas.cs" />
     <Compile Include="BenchViewModel.cs" />
     <Compile Include="BenchViewModel.Editor.cs" />
+    <Compile Include="BenchViewModel.Reload.cs" />
     <Compile Include="BenchViewModel.Groups.cs" />
     <Compile Include="BenchViewModel.Links.cs" />
     <Compile Include="BenchViewModel.Memory.cs" />

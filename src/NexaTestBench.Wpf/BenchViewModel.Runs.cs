@@ -18,7 +18,7 @@ namespace NexaTestBench.Wpf
         public RunRecord? Record { get; private set; }
         public bool IsRunning => _run is not null || _series;
         public bool CanStart => Plan is { } plan && CanStartPlan(plan);
-        private bool CanStartPlan(ScenarioPlan plan)=>_run is null && !_turningOff && _left.Count==0 && !_disposing
+        private bool CanStartPlan(ScenarioPlan plan)=>!ProfileReloadPending && _run is null && !_turningOff && _left.Count==0 && !_disposing
             && !(plan.Scenario.Replay && plan.Mode.Caution is not null)
             && RunLinks(plan).All(item=>_desk.ProblemsOf(item).Count==0 && (plan.Scenario.Fresh || item.Status.State==ConnectionState.Connected));
         public bool CanStartButton => CanStart && !_series;
@@ -60,12 +60,12 @@ namespace NexaTestBench.Wpf
 
         private async Task<bool> RunOneAsync()
         {
-            if(!CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
+            if(!CheckFreshProfile() || !CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
             bool asked=false;
             if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
             {
                 if(!AskStart(QuestionFor(plan)) ||
-                   !ReferenceEquals(Plan,plan) || !CanStart || _series&&_stopSeries) return false;
+                   !ReferenceEquals(Plan,plan) || !CheckFreshProfile() || !CanStart || _series&&_stopSeries) return false;
                 asked=true;
             }
 
@@ -148,7 +148,7 @@ namespace NexaTestBench.Wpf
         }
 
         internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),
-            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
+            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReloadProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
 
         public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);
         public void Finish() => _run?.Finish();

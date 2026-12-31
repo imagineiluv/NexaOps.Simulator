@@ -1,0 +1,193 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json.Nodes;
+using NexaTestBench.Core;
+
+namespace NexaTestBench.Wpf
+{
+    public sealed partial class BenchViewModel
+    {
+        private static readonly UTF8Encoding ProfileEncoding = new(false, true);
+        private string? _reloadStatus, _observedRevision, _rejectedRevision;
+        private bool _applyingReload, _probeAgain;
+        private (ProfileSource Source, long Length, DateTime WrittenUtc)? _probe;
+        private int _probeTicks;
+        public bool ProfileReloadPending => _reloadStatus is not null;
+        public string ProfileReloadStatus => _reloadStatus ?? "";
+        public bool CanReloadProfile => CanEditProfile;
+
+        private void ResetReloadObservation()
+        {
+            _observedRevision = _rejectedRevision = _reloadStatus = null;
+            _probe = null; _probeAgain = false; _probeTicks = 0;
+        }
+
+        private void ShowReloadStatus(string? status)
+        {
+            if (_reloadStatus == status) return;
+            _reloadStatus = status;
+            if (status is not null) Notice = status;
+            NotifyMany(nameof(ProfileReloadPending), nameof(ProfileReloadStatus), nameof(CanReloadProfile));
+            RefreshStates();
+        }
+
+        private static string? ReadProfileText(ProfileSource source, out string? text)
+        {
+            text = null;
+            try { text = File.ReadAllText(source.Path, ProfileEncoding); return null; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            { return "프로필을 다시 읽을 수 없습니다. 기존 내용 유지: " + error.Message; }
+        }
+
+        // Normal timer ticks compare cheap metadata; periodically compare the contents too
+        // (same-size/timestamp replacements), and always compare before new operations.
+        internal void PollProfileDisk(bool allowAutomatic)
+        {
+            if (_disposing || _applyingReload || Profile is not { } source) return;
+            bool changed = true;
+            try
+            {
+                var file = new FileInfo(source.Path);
+                var stamp = (Source: source, Length: file.Exists ? file.Length : -1L, WrittenUtc: file.LastWriteTimeUtc);
+                changed = !_probe.HasValue || !_probe.Value.Equals(stamp);
+                _probe = stamp;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _probe = null; }
+            bool periodic = ++_probeTicks >= 5;
+            bool ready = allowAutomatic && ProfileReloadPending && _rejectedRevision is null &&
+                CanReloadProfile && Record is null && _book.Unsaved.Count == 0;
+            if (!changed && !periodic && !_probeAgain && !ready) return;
+            _probeTicks = 0;
+            _probeAgain = false;
+            ObserveProfileDisk(allowAutomatic);
+            _probeAgain = (changed || periodic) && ProfileReloadPending && _rejectedRevision is null;
+        }
+
+        // Called by the UI timer and synchronously before any new connection/run.
+        // Two identical external reads are needed before an idle auto-reload.
+        internal void ObserveProfileDisk(bool allowAutomatic)
+        {
+            if (_disposing || _applyingReload || Profile is not { } source) return;
+            if (ReadProfileText(source, out string? text) is string error)
+            {
+                _observedRevision = _rejectedRevision = null;
+                ShowReloadStatus(error);
+                return;
+            }
+            if (text == source.Profile.Written)
+            {
+                ResetReloadObservationIfPending();
+                return;
+            }
+            bool stable = text == _observedRevision;
+            _observedRevision = text;
+            if (text != _rejectedRevision)
+                ShowReloadStatus("프로필 파일이 변경되었습니다. 리로드 필요 (연결·시험 중에는 기존 내용 유지).");
+            if (allowAutomatic && stable && text != _rejectedRevision && CanReloadProfile &&
+                Record is null && _book.Unsaved.Count == 0)
+                TryApplyProfileReload(source, text!);
+        }
+
+        private void ResetReloadObservationIfPending()
+        {
+            bool clearNotice = _reloadStatus is not null && Notice == _reloadStatus;
+            _observedRevision = _rejectedRevision = null;
+            ShowReloadStatus(null);
+            if (clearNotice) Notice = "프로필 파일이 현재 내용과 일치합니다.";
+        }
+
+        private bool CheckFreshProfile()
+        {
+            ObserveProfileDisk(false);
+            if (!ProfileReloadPending) return true;
+            Notice = ProfileReloadStatus;
+            return false;
+        }
+
+        internal bool ReloadProfile()
+        {
+            if (Profile is not { } source || !CanReloadProfile)
+            { Notice = "연결과 시험을 종료한 뒤 프로필을 다시 읽으세요."; return false; }
+            if (_book.Unsaved.Count > 0)
+            { Notice = "저장하지 못한 시험 결과가 있습니다. 먼저 결과를 보존하세요."; return false; }
+            if (ReadProfileText(source, out string? text) is string error)
+            { ShowReloadStatus(error); return false; }
+            if (text == source.Profile.Written)
+            { ResetReloadObservationIfPending(); Notice = "프로필 파일 변경 없음."; return true; }
+            _observedRevision = text;
+            ShowReloadStatus("프로필 파일이 변경되었습니다. 리로드 필요.");
+            return TryApplyProfileReload(source, text!, explicitlyRequested: true);
+        }
+
+        // New endpoints, identities, signal mappings and safety definitions must
+        // never be silently adopted by a poll, even when all links are closed.
+        private static bool RequiresConnectionReview(string original, string candidate)
+        {
+            var before=JsonNode.Parse(original)!;
+            var after=JsonNode.Parse(candidate)!;
+            return new[] { "id", "participants", "modes", "links", "signals", "signalsOn", "safetyOn" }
+                .Any(name=>!JsonNode.DeepEquals(before[name],after[name]));
+        }
+        private bool TryApplyProfileReload(ProfileSource source, string written, bool explicitlyRequested = false)
+        {
+            if (!ReferenceEquals(Profile, source) || !CanReloadProfile || _book.Unsaved.Count > 0) return false;
+            var read = ProfileFile.Read(written);
+            if (read.Profile is null)
+            {
+                _rejectedRevision = written;
+                ShowReloadStatus("새 프로필에 오류가 있습니다. 기존 내용 유지: " + string.Join("\n", read.Problems));
+                return false;
+            }
+            if (Profiles.Any(other => !ReferenceEquals(other, source) && other.Profile.Id == read.Profile.Id))
+            {
+                _rejectedRevision = written;
+                ShowReloadStatus("다른 파일과 프로필 ID가 중복됩니다. 기존 내용 유지: " + read.Profile.Id);
+                return false;
+            }
+            bool review=RequiresConnectionReview(source.Profile.Written,written);
+            if (review)
+            {
+                _rejectedRevision=written;
+                ShowReloadStatus("연결·시험 방식·신호 설정이 변경되었습니다. 확인 후 다시 읽으세요.");
+                if (!explicitlyRequested) return false;
+            }
+            if (explicitlyRequested && (review || Record is not null) &&
+                !Confirm("프로필 다시 읽기", review
+                    ? "연결 대상 또는 안전/시험 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다."
+                    : "현재 결과 표시는 새 프로필의 계획으로 바뀝니다. 저장된 시험 기록은 유지됩니다. 계속할까요?")) return false;
+            if (!ReferenceEquals(Profile,source) || !CanReloadProfile || _book.Unsaved.Count > 0 ||
+                ReadProfileText(source, out string? latest) is not null || latest != written)
+            {
+                _observedRevision = null;
+                ShowReloadStatus("읽는 동안 파일이 다시 변경되었습니다. 다음 확인에서 다시 읽습니다.");
+                return false;
+            }
+            var next = new ProfileSource(source.Path, read.Profile);
+            string? modeId = Mode?.Id, scenarioId = Scenario?.Id;
+            _applyingReload = true;
+            try
+            {
+                // Only disconnected old items reach this point. The existing desk
+                // replacement releases old cached plan objects and does not start links.
+                _profiles = Profiles.Select(other => ReferenceEquals(other, source) ? next : other).ToArray();
+                _profile = next;
+                _mode = next.Profile.Modes.FirstOrDefault(mode => mode.Id == modeId) ?? next.Profile.Modes.FirstOrDefault();
+                ResetGroupContext();
+                _scenario = Scenarios.FirstOrDefault(scenario => scenario.Id == scenarioId) ?? Scenarios.FirstOrDefault();
+                _replayProfileId = _replayScenarioId = null;
+                ReplayStatePath = null;
+                ResetReloadObservation();
+                _desk.Replace(source.Profile, next.Profile);
+                ChangePlan();
+                NotifyMany(nameof(Profiles), nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario),
+                    nameof(ProfileReloadPending), nameof(ProfileReloadStatus), nameof(CanReloadProfile), nameof(ReplayStatePath), nameof(HasReplayState));
+                NotifyGroupContext();
+                Notice = "프로필 다시 읽음: " + next.DisplayPath + " (새 계획, 연결은 시작하지 않음)";
+                return true;
+            }
+            finally { _applyingReload = false; }
+        }
+    }
+}
