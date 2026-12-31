@@ -348,7 +348,7 @@
           </Border>
         </Grid>
       </TabItem>
-      <TabItem Header="결과"><local:ResultPage/></TabItem>
+      <TabItem Header="결과"><local:ResultPage x:Name="ResultView"/></TabItem>
     </TabControl>
   </DockPanel>
 </Window>

@@ -22,7 +22,7 @@ namespace NexaTestBench.Desktop
             ("연결 실패","시험 대상의 실행, 주소와 포트, 방화벽 확인"),
             ("안전 신호","정상은 ON. OFF면 비정상 OFF로 표시. 시험 전에 설비 확인"),
             ("연결 기록","접속, 주고받은 메시지, 바뀐 신호. 날마다 파일로 저장하고 30일 보관"),
-        },Everywhere){Safety=true};
+        },Join(new[]{("Ctrl+F","연결 기록 찾기")},Everywhere)){Safety=true};
 
         internal static readonly HelpTopic Settings=new("시뮬레이터 설정",new[]
         {
@@ -40,7 +40,7 @@ namespace NexaTestBench.Desktop
             ("SKIP","시험하지 않고 건너뛰기. SKIP은 통과가 아님"),
             ("미리보기","재생과 단계 이동. 통신 없음"),
             ("중단","연결이나 테스터의 문제로 끝난 시험. 시험 대상의 NG로 세지 않음"),
-        },Join(new[]{("F5","시험 시작"),("1  2  3","맞음, 다름, 확인 못 함"),("←  →","앞 단계, 다음 단계")},Everywhere)){Safety=true};
+        },Join(new[]{("F5","시험 시작"),("1  2  3","맞음, 다름, 확인 못 함"),("←  →","앞 단계, 다음 단계"),("Ctrl+F","시나리오 찾기")},Everywhere)){Safety=true};
 
         internal static readonly HelpTopic Results=new("결과",new[]
         {
@@ -49,7 +49,8 @@ namespace NexaTestBench.Desktop
             ("기록 비교","같은 시험 방식의 다른 기록과 판정, 시간 비교"),
             ("로그 비교","정상이던 때의 통신 로그와 시험한 로그 비교"),
             ("NG와 중단","아래 표에서 단계를 고르면 원인과 확인할 것 표시"),
-        },Everywhere){Safety=true};
+            ("표","열 제목을 눌러 정렬. 오른쪽 단추로 정렬 해제와 열 숨기기"),
+        },Join(new[]{("Ctrl+F","시험 기록 찾기")},Everywhere)){Safety=true};
 
         /// <summary>창의 도움말. 물음 창처럼 도움말이 따로 없는 창이면 null.</summary>
         internal static HelpTopic? Of(Window window)=>window switch

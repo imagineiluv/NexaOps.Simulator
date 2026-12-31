@@ -42,7 +42,7 @@
           <TextBlock DockPanel.Dock="Left" Text="연결 기록" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
           <TextBox x:Name="LogSearch" nexa:Appearance.Placeholder="연결 이름이나 내용" Text="{Binding LogFilter,UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" AutomationProperties.Name="기록 검색" />
         </DockPanel>
-        <DataGrid ItemsSource="{Binding Log}" AutomationProperties.Name="연결 기록" EnableRowVirtualization="True">
+        <DataGrid x:Name="LogList" ItemsSource="{Binding Log}" AutomationProperties.Name="연결 기록" EnableRowVirtualization="True">
           <DataGrid.Columns>
             <DataGridTextColumn Header="시각" Binding="{Binding At,StringFormat=HH:mm:ss.fff}" Width="105"/>
             <DataGridTextColumn Header="연결" Binding="{Binding Who}" Width="125"/>
@@ -53,11 +53,11 @@
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="5"/>
       <DockPanel Grid.Column="2" Margin="8,0,0,0">
         <TextBlock DockPanel.Dock="Top" Text="PLC 현재 신호" FontWeight="Bold" Margin="0,13"/>
-        <DataGrid ItemsSource="{Binding Signals}" AutomationProperties.Name="PLC 현재 신호" EnableRowVirtualization="True">
+        <DataGrid x:Name="SignalList" ItemsSource="{Binding Signals}" AutomationProperties.Name="PLC 현재 신호" EnableRowVirtualization="True">
           <DataGrid.Columns>
             <DataGridTextColumn Header="신호" Binding="{Binding Name}" Width="*" MinWidth="140"/>
             <DataGridTextColumn Header="주소" Binding="{Binding Address}" Width="90"/>
-            <DataGridTemplateColumn Header="값" Width="120">
+            <DataGridTemplateColumn Header="값" SortMemberPath="Text" Width="120">
               <DataGridTemplateColumn.CellTemplate><DataTemplate>
                 <!-- 읽지 않은 값은 경고도 OFF도 아니므로 바탕 없이 글만 흐리게 적는다. -->
                 <Border x:Name="SignalPill" ToolTip="{Binding Tip}" CornerRadius="4" Margin="4,2" Padding="8,2" HorizontalAlignment="Left">

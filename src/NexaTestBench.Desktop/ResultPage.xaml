@@ -43,32 +43,32 @@
         <TextBox Text="{Binding SelectedSession.Memo}" Width="200" Margin="6,0,12,0"/>
         <nexa:ButtonWidget x:Name="SaveSessionButton" Icon="{x:Static nexa:Icons.Save}" Content="저장" Margin="0" Click="SaveMetadata" ToolTip="설비 번호, 시험자, 메모 저장"/>
       </WrapPanel></Border>
-      <DataGrid Grid.Row="2" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="시나리오 결과">
+      <DataGrid x:Name="ResultList" Grid.Row="2" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="시나리오 결과">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="번호" Binding="{Binding Id}" Width="70"/>
+          <DataGridTextColumn Header="번호" Binding="{Binding Id}" SortMemberPath="Order" Width="70"/>
           <DataGridTextColumn Header="시나리오" Binding="{Binding Name}" Width="260"/>
           <nexa:TableStatusColumn Header="판정" Binding="{Binding Verdict}" ToneBinding="{Binding Tone}" ElementStyle="{StaticResource VerdictCell}" Width="120"/>
-          <DataGridTextColumn Header="시간" Binding="{Binding Time}" Width="100"/>
+          <DataGridTextColumn Header="시간" Binding="{Binding Time}" SortMemberPath="Seconds" Width="100"/>
           <DataGridTextColumn Header="상세" Binding="{Binding Reason}" Width="*" MinWidth="240"/>
         </DataGrid.Columns>
       </DataGrid>
       <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch"/>
       <TabControl Grid.Row="4" Background="{DynamicResource Panel}" Margin="0,7">
         <TabItem Header="단계 결과">
-          <DataGrid ItemsSource="{Binding ResultSteps}" SelectedItem="{Binding SelectedResultStep}" AutomationProperties.Name="단계 결과">
+          <DataGrid x:Name="StepList" ItemsSource="{Binding ResultSteps}" SelectedItem="{Binding SelectedResultStep}" AutomationProperties.Name="단계 결과">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="회차" Binding="{Binding Round}" Width="60"/>
+              <DataGridTextColumn Header="회차" Binding="{Binding Round}" SortMemberPath="Item.Round" Width="60"/>
               <DataGridTextColumn Header="단계" Binding="{Binding Number}" Width="60"/>
               <DataGridTextColumn Header="내용" Binding="{Binding Name}" Width="220"/>
               <nexa:TableStatusColumn Header="판정" Binding="{Binding Verdict}" ToneBinding="{Binding Tone}" ElementStyle="{StaticResource VerdictCell}" Width="165"/>
               <DataGridTextColumn Header="기대" Binding="{Binding Want}" Width="*" MinWidth="160"/>
               <DataGridTextColumn Header="실제" Binding="{Binding Got}" Width="*" MinWidth="160"/>
-              <DataGridTextColumn Header="시간" Binding="{Binding Limit}" Width="85"/>
+              <DataGridTextColumn Header="시간" Binding="{Binding Limit}" SortMemberPath="Item.Record.Used" Width="85"/>
             </DataGrid.Columns>
           </DataGrid>
         </TabItem>
         <TabItem Header="반복 시간">
-          <DataGrid ItemsSource="{Binding ResultTimes}">
+          <DataGrid x:Name="TimeList" ItemsSource="{Binding ResultTimes}">
             <DataGrid.Columns>
               <DataGridTextColumn Header="단계" Binding="{Binding Position}" Width="60"/>
               <DataGridTextColumn Header="횟수" Binding="{Binding Count}" Width="60"/>

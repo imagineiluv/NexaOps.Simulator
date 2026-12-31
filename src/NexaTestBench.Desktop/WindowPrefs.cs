@@ -27,6 +27,10 @@ namespace NexaTestBench.Desktop
         public double LowerRatio {get;set;}=1d/3;
         public bool EvidenceExpanded {get;set;}
         public int Presentation {get;set;}
+        /// <summary>결과 화면에서 고른 판정의 이름.</summary>
+        public string? ResultFilter {get;set;}
+        /// <summary>표마다 고른 정렬과 열 너비, 순서, 숨김. LayoutStore의 글.</summary>
+        public string? Tables {get;set;}
 
         public static WindowPrefs Load(string path)
         {
