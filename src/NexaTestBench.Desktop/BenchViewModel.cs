@@ -59,13 +59,14 @@ namespace NexaTestBench.Desktop
             get => _profile;
             set
             {
-                if (_profile == value || !CanChangeSelection) return;
+                if (_applyingReload || _profile == value || !CanChangeSelection) return;
                 _profile = value;
+                ResetReloadObservation();
                 _mode = value?.Profile.Modes.FirstOrDefault();
                 ResetGroupContext();
                 _scenario = Scenarios.FirstOrDefault();
                 ChangePlan();
-                NotifyMany(nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario));
+                NotifyMany(nameof(Profile), nameof(Modes), nameof(Mode), nameof(Scenarios), nameof(Scenario), nameof(ProfileReloadPending), nameof(ProfileReloadStatus), nameof(CanReloadProfile));
                 NotifyGroupContext();
             }
         }

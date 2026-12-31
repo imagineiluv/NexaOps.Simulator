@@ -29,6 +29,7 @@ namespace NexaTestBench.Desktop
         private readonly LayoutStore _tables;
         private readonly GridLayout[] _tableLayouts;
         private readonly DispatcherTimer _clock = new() { Interval=TimeSpan.FromMilliseconds(100) };
+        private readonly DispatcherTimer _profileClock = new() { Interval=TimeSpan.FromSeconds(2) };
         private double _speed = 1;
         private readonly ConnectionPage _connections;
         /// <summary>시험에서 검사 프로그램을 실제로 띄우지 않게 바꾼다. 스레드마다 따로다.</summary>
@@ -40,6 +41,19 @@ namespace NexaTestBench.Desktop
             Model = model;
             InitializeComponent();
             ConnectionHost.Content = _connections = new ConnectionPage(Model.DataFolder,SimulatorRunner);
+            _connections.NativeImportRequested=(plc,secs)=>
+            {
+                if(!Model.CanEditProfile||Model.Profile is not { } source||Model.Mode is not { } mode)
+                {Model.ShowNotice("연결과 시험을 종료한 뒤 프로필을 선택하세요.");return;}
+                StopPreview();
+                var dialog=new NativeSettingsImportWindow(Model,source,mode,plc,secs){Owner=this};
+                if(dialog.ShowDialog()==true&&dialog.SavedPath is string saved&&Model.Open(saved))
+                {
+                    Model.Mode=Model.Modes.FirstOrDefault(m=>m.Id==dialog.ModeId)??Model.Mode;
+                    _connections.Show(ConnectionPage.LinkState);
+                    Model.ShowNotice("정의와 설정이 새 프로필에 반영되었습니다. 연결은 별도로 시작하세요.");
+                }
+            };
             Title=$"NexaTestBench {TesterVersion.Current} — 통합 테스트벤치";
             _memoryPath=Path.Combine(model.DataFolder,"window-wpf.json");
             _memory=WindowPrefs.Load(_memoryPath);
@@ -62,6 +76,8 @@ namespace NexaTestBench.Desktop
             Model.ConfirmStart = question=>ConfirmDialog.Ask(this,question);
             _clock.Tick+=(_,_)=>{if(Model.IsRunning)Model.NotifyRunState();Model.Pulse();};
             _clock.Start();
+            _profileClock.Tick+=(_,_)=>Model.PollProfileDisk(IsActive&&IsEnabled&&!_closing);
+            Loaded+=(_,_)=>_profileClock.Start();
             Closing+=CloseWindow;
             PreviewKeyDown+=HandleKeys;
             _play.Tick += (_, _) =>
@@ -71,7 +87,7 @@ namespace NexaTestBench.Desktop
             };
             Model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchViewModel.Plan)) {StopPreview();UpdateWave();} };
             UpdateWave();
-            Closed += (_, _) => { _play.Stop();_clock.Stop(); };
+            Closed += (_, _) => { _play.Stop();_clock.Stop();_profileClock.Stop(); };
             AllowDrop = true;
             DragEnter+=(_,e)=>{e.Effects=Model.CanChangeSelection&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
             Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!Model.OpenDropped(file))break; };
@@ -83,6 +99,7 @@ namespace NexaTestBench.Desktop
             if (picker.ShowDialog(this) == true) Model.Open(picker.FileName);
         }
 
+        private void ReloadProfile(object sender,RoutedEventArgs e) { StopPreview();Model.ReloadProfile(); }
         private void FoldWave(object sender,RoutedEventArgs e) {_waveOpen=!_waveOpen;UpdateWave();}
         private void UpdateWave()
         {
@@ -239,6 +256,8 @@ namespace NexaTestBench.Desktop
             if(e.Key==Key.F1){Help();e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
             {if(e.Key==Key.D1)ShowLinks();else if(e.Key==Key.D4)ShowSimulatorSettings();else Tabs.SelectedIndex=e.Key==Key.D2?1:2;e.Handled=true;return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.R && Model.CanReloadProfile)
+            {ReloadProfile(sender,e);e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.O && Model.CanChangeSelection)
             {OpenProfile(sender,e);e.Handled=true;return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.F && SearchNow() is { IsEnabled:true } search)

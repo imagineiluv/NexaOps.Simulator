@@ -138,13 +138,14 @@ namespace NexaTestBench.Links
             }
 
             PeerCame();
+            Report(ConnectionState.Waiting,"HSMS Select 완료. S1F13/F14 통신 수립 중.");
             var established = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task reading = ReadAsync(connection, session, established, lost.Token);
             try
             {
                 if (await EstablishAsync(connection, established.Task, lost.Token).ConfigureAwait(false) is string refused) return refused;
                 (_open, _connected) = (connection, true);
-                Report(ConnectionState.Connected);
+                Report(ConnectionState.Connected,"HSMS Selected / S1F13-F14 통신 수립 완료");
                 await reading.ConfigureAwait(false);
             }
             catch (Exception error) when (!stop.IsCancellationRequested && error is OperationCanceledException or SecsException)
@@ -200,7 +201,12 @@ namespace NexaTestBench.Links
         }
 
         /// <summary>S1F13과 S1F14에 적을 이름. 상위(접속하는 쪽)는 빈 목록을 보내는 것이 규격이다.</summary>
-        private EquipmentRole IdentityRole => Role == LinkRole.Listen ? EquipmentRole.Equipment : EquipmentRole.Host;
+        private EquipmentRole IdentityRole => Option(LinkOptionNames.SecsRole) switch
+        {
+            "host" => EquipmentRole.Host,
+            "equipment" => EquipmentRole.Equipment,
+            _ => Role == LinkRole.Listen ? EquipmentRole.Equipment : EquipmentRole.Host,
+        };
         private Item WhoAmI() => ReplyFinder.Identity(IdentityRole, Model, Revision);
 
         /// <summary>다른 프로그램이 쓰는 포트면 까닭을 돌려준다. 통신 부품은 쓰고 있는 포트도 함께 열어 버려 먼저 확인한다.</summary>

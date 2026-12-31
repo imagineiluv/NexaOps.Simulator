@@ -13,6 +13,23 @@ namespace NexaTestBench.Core.Tests
     {
         private static readonly string Minimal = File.ReadAllText(Path.Combine("profiles", "sample-minimal.json")).ReplaceLineEndings("\n");
 
+
+        [Fact]
+        public void Explicit_secs_identity_is_independent_of_transport_and_legacy_defaults_remain()
+        {
+            string json=File.ReadAllText(Path.Combine("profiles","client-plc-tc-demo.json"));
+            var draft=ProfileDraft.Read(json)!;
+            var hsms=draft.Root["links"]!.AsArray().Single(x=>(string?)x!["kind"]=="hsms")!;
+            hsms["options"]!.AsArray().Add(new System.Text.Json.Nodes.JsonArray("SECS role","equipment"));
+            var read=ProfileFile.Read(draft.Written);
+            Assert.Empty(read.Problems);
+            var setup=LinkSetup.For(read.Profile!,read.Profile!.Modes.Single()).Single(x=>x.Link.Kind=="hsms");
+            Assert.Equal(LinkRole.Dial,setup.Role);
+            Assert.Equal("equipment",setup.ValueOf("SECS role"));
+            hsms["options"]!.AsArray().Last()![1]="invalid";
+            Assert.Null(ProfileFile.Read(draft.Written).Profile);
+        }
+
         [Theory]
         [InlineData("indexer")]
         [InlineData("sample-conveyor")]

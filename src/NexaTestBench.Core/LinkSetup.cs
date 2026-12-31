@@ -63,6 +63,8 @@ namespace NexaTestBench.Core
             int colon = address.LastIndexOf(':');
             (_firstHost, _firstPort) = colon < 0 ? (address, string.Empty) : (address[..colon], address[(colon + 1)..]);
             _firstOptions = link.OptionsFor(mode);
+            if(link.Kind=="hsms" && Role!=LinkRole.None && !_firstOptions.Any(o=>o.Name==LinkOptionNames.SecsRole))
+                _firstOptions=_firstOptions.Concat(new[]{new LinkOption(LinkOptionNames.SecsRole,Role==LinkRole.Listen?"equipment":"host",null)}).ToArray();
             (Host, Port, Options) = (_firstHost, _firstPort, _firstOptions);
         }
 
@@ -171,7 +173,9 @@ namespace NexaTestBench.Core
 
             foreach ((LinkOption now, LinkOption first) in Options.Zip(_firstOptions))
             {
-                if (now.Unit is not null)
+                if (now.Name == LinkOptionNames.SecsRole && now.Value is not ("host" or "equipment"))
+                    problems.Add(new(now.Name, "SECS role must be host or equipment."));
+                else if (now.Unit is not null)
                 {
                     if (now.Number is not > 0) problems.Add(new(now.Name, "0보다 큰 수로 적으세요."));
                 }

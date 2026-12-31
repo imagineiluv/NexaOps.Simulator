@@ -14,6 +14,7 @@ namespace NexaTestBench.Desktop
             .SelectMany(mode=>_desk.ItemsOf(Profile.Profile,mode)).Any(item=>item.Status.IsOpen);
         internal ProfileEditWorkspace? Editor(bool fresh)
         {
+            if(!CheckFreshProfile() && !fresh)return null;
             if(!CanEditProfile || Profile is not { } source){Notice="연결과 시험을 종료한 뒤 편집하세요.";return null;}
             try
             {

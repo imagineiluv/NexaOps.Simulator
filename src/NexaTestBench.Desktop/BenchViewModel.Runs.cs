@@ -25,6 +25,7 @@ namespace NexaTestBench.Desktop
             if(_run is not null)return "시험 중";
             if(_turningOff)return "신호 OFF 확인 중";
             if(_left.Count>0)return "남은 신호부터 끄기";
+            if(ProfileReloadPending)return ProfileReloadStatus;
             if(plan.Scenario.Replay && plan.Mode.Caution is not null)return "실제 설비에는 로그 재생 불가";
             LinkItem[] links=RunLinks(plan);
             LinkItem[] wrong=links.Where(item=>_desk.ProblemsOf(item).Count>0).ToArray();
@@ -79,12 +80,12 @@ namespace NexaTestBench.Desktop
 
         private async Task<bool> RunOneAsync()
         {
-            if(!CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
+            if(!CheckFreshProfile() || !CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
             bool asked=false;
             if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
             {
                 if(!AskStart(QuestionFor(plan)) ||
-                   !ReferenceEquals(Plan,plan) || !CanStart || _series&&_stopSeries) return false;
+                   !ReferenceEquals(Plan,plan) || !CheckFreshProfile() || !CanStart || _series&&_stopSeries) return false;
                 asked=true;
             }
 
@@ -167,7 +168,7 @@ namespace NexaTestBench.Desktop
         }
 
         internal void NotifyRunState() => NotifyMany(nameof(IsRunning),nameof(CanStart),nameof(CanStartButton),nameof(StartLock),nameof(ChangeLock),nameof(EditLock),nameof(TurnOffLock),
-            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
+            nameof(IsAnswering),nameof(CanFinish),nameof(CanMiss),nameof(HasResidual),nameof(CanTurnOff),nameof(ResidualText),nameof(RunStatus),nameof(CanChangeSelection),nameof(CanEditProfile),nameof(CanReloadProfile),nameof(CanReplay),nameof(CanStartGroupBatch),nameof(CanStartRemaining),nameof(CanRepeatButton),nameof(CanClearScenarioSkips));
 
         public void Answer(StepResult result,string? note=null) => _run?.Answer(result,note);
         public void Finish() => _run?.Finish();
