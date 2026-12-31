@@ -37,18 +37,23 @@ namespace NexaTestBench.Desktop
             NativeMapSourceState.Historical=>"과거 기록용 MAP (실행 금지)",
             _=>"MAP 단일 참조 프로필 아님"
         };
-        internal static string RevisionDetails(NativeMapSourceInspection value)
+        internal static string RevisionDetails(NativeMapSourceInspection value,int limit=30)
         {
             var lines=new System.Collections.Generic.List<string>{StateText(value.State),
                 "승인 MAP SHA256: "+(value.StoredMapSha256??"확인 불가"),"현재 MAP SHA256: "+(value.ObservedMapSha256??"확인 불가"),
                 "승인 바인딩: "+(value.StoredBindingRevision??"확인 불가"),"현재 바인딩: "+(value.ObservedBindingRevision??"확인 불가")};
-            foreach(var change in System.Linq.Enumerable.Take(value.Changes,30))lines.Add(change.Alias+": "+change.Before+" → "+change.After);
-            if(value.Changes.Count>30)lines.Add("외 "+(value.Changes.Count-30)+"개 변경 항목");
+            foreach(var change in System.Linq.Enumerable.Take(value.Changes,limit))lines.Add(change.Alias+": "+change.Before+" → "+change.After);
+            if(value.Changes.Count>limit)lines.Add("외 "+(value.Changes.Count-limit)+"개 변경 항목 (전체는 연결 설정에서 확인)");
             return string.Join("\n",lines);
         }
         // Full paths are local display only: never copied to profile, logs, or exported evidence.
-        internal string CanonicalDetailsText()=>"프로필: "+_profilePath+"\n원본 MAP: "+EffectivePath+
-            "\n프로필 및 MAP 현재성: "+(ProfileFile.IsSourceCurrent(_profile,_profilePath!)?"일치":"변경/읽기 오류 (검토 필요)")+"\n"+RevisionDetails(CanonicalInspection());
+        internal string CanonicalDetailsText()
+        {
+            var snapshot=CanonicalInspection();
+            bool current=snapshot.State==NativeMapSourceState.Current&&ProfileFile.IsSourceCurrent(_profile,_profilePath!);
+            return "프로필: "+_profilePath+"\n원본 MAP: "+EffectivePath+
+                "\n프로필 및 MAP 현재성: "+(current?"일치":"변경/읽기 오류 (검토 필요)")+"\n"+RevisionDetails(snapshot,5000);
+        }
         internal bool IsCanonicalCompanion(string selected)=>_canonical&&string.Equals(Path.GetFullPath(selected),Path.GetFullPath(EffectivePath),StringComparison.OrdinalIgnoreCase);
 
         internal string SelectedPath
