@@ -31,7 +31,9 @@ namespace NexaTestBench.Desktop
         private readonly TextBox _preview=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,Height=91,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         private readonly DataGrid _rows=new(){IsReadOnly=true,AutoGenerateColumns=false,SelectionMode=DataGridSelectionMode.Extended,SelectionUnit=DataGridSelectionUnit.FullRow,
             CanUserAddRows=false,CanUserDeleteRows=false,EnableRowVirtualization=true,EnableColumnVirtualization=true,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
-        private readonly ButtonWidget _save; private readonly FrameworkElement _ioRow;
+        private readonly ButtonWidget _save,_canonicalSave;
+        private readonly TextBox _canonicalDevice=new(){MinWidth=120};
+        private CanonicalMapDraft? _canonical; private readonly FrameworkElement _ioRow;
         private NativeSourceSnapshot? _yaml,_definition,_io;
         private NativeConfigInspection? _settings;
         private NativeCatalog? _catalog;
@@ -48,6 +50,8 @@ namespace NexaTestBench.Desktop
         internal Action<string> WriteClipboard{get;set;}=Clipboard.SetText;
         internal string PreviewText=>_preview.Text;
         internal ButtonWidget SaveButton=>_save;
+        internal ButtonWidget CanonicalPreviewButton{get;}
+        internal ButtonWidget CanonicalSaveButton=>_canonicalSave;
         internal ProfileDraft? PreviewDraft=>_draft;
         internal string ImportStatus=>_status.Text;
         internal NativeSettingsImportWindow(BenchViewModel model,ProfileSource source,TestMode mode,SimulatorWorkspace plc,SimulatorWorkspace secs)
@@ -67,6 +71,7 @@ namespace NexaTestBench.Desktop
             top.Children.Add(PathRow("MAP / SMD",_definitionPath,()=>BrowseDefinition(),null));
             _ioRow=PathRow("IOConfig (PLC 선택)",_ioPath,()=>BrowseIo(),null);top.Children.Add(_ioRow);
             var transport=new WrapPanel();transport.Children.Add(Field("적용 주소",_host));transport.Children.Add(Field("포트",_port));
+            transport.Children.Add(Field("MAP 장치 식별자",_canonicalDevice));
             transport.Children.Add(BenchDialogs.Button("정의 읽기 / 다시 읽기",Icons.Refresh,ReadCatalog));top.Children.Add(transport);
             var filterBar=new DockPanel{Margin=new Thickness(0,4,0,4)};
             var all=BenchDialogs.Button("실행 가능 항목만 선택",null,()=>{_rows.SelectedItems.Clear();foreach(var row in _rows.Items.OfType<NativeCatalogRow>().Where(r=>r.CanImport).Take(5000))_rows.SelectedItems.Add(row);});
@@ -79,7 +84,12 @@ namespace NexaTestBench.Desktop
             var bottom=new StackPanel();bottom.Children.Add(_status);bottom.Children.Add(_preview);
             _save=BenchDialogs.Button("복사 저장 후 사용",Icons.Save,Save,ButtonVariant.Primary);_save.IsEnabled=false;
             var cancel=BenchDialogs.Button("취소");cancel.IsCancel=true;
-            PreviewButton=BenchDialogs.Button("적용 미리보기",BenchIcons.Checklist,Preview);bottom.Children.Add(BenchDialogs.Footer(cancel,PreviewButton,_save));
+            PreviewButton=BenchDialogs.Button("적용 미리보기",BenchIcons.Checklist,Preview);
+            CanonicalPreviewButton=BenchDialogs.Button("MAP 단일 참조 미리보기",BenchIcons.Checklist,CanonicalPreview);
+            _canonicalSave=BenchDialogs.Button("MAP 참조 사본 저장",Icons.Save,CanonicalSave,ButtonVariant.Primary);_canonicalSave.IsEnabled=false;
+            var nativeActions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+            nativeActions.Children.Add(CanonicalPreviewButton);nativeActions.Children.Add(_canonicalSave);bottom.Children.Add(nativeActions);
+            bottom.Children.Add(BenchDialogs.Footer(cancel,PreviewButton,_save));
             DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             foreach(var (header,property,width) in new[]{("이름",nameof(NativeCatalogRow.Name),240),("주소 / SxFy",nameof(NativeCatalogRow.Address),110),("타입 / 방향",nameof(NativeCatalogRow.Type),130),("구조 / 설명",nameof(NativeCatalogRow.Detail),250),("지원",nameof(NativeCatalogRow.Support),185)})
                 _rows.Columns.Add(new DataGridTextColumn{Header=header,Binding=new Binding(property),Width=width});
@@ -94,6 +104,7 @@ namespace NexaTestBench.Desktop
             _relationship.SelectionChanged+=(_,_)=>Invalidate();
             _applyTransport.Checked+=(_,_)=>Invalidate();_applyTransport.Unchecked+=(_,_)=>Invalidate();
             _host.TextChanged+=(_,_)=>Invalidate();_port.TextChanged+=(_,_)=>Invalidate();
+            _canonicalDevice.TextChanged+=(_,_)=>Invalidate();
             _filter.TextChanged+=(_,_)=>Filter();_rows.SelectionChanged+=(_,_)=>Invalidate();
             SwitchProtocol();
         }
@@ -109,7 +120,7 @@ namespace NexaTestBench.Desktop
             if(read is not null){var again=BenchDialogs.Button("읽기",Icons.Refresh,read);DockPanel.SetDock(again,Dock.Right);row.Children.Add(again);}
             row.Children.Add(box);return Field(label,row);
         }
-        private void Invalidate(){_draft=null;_save.IsEnabled=false;_preview.Clear();}
+        private void Invalidate(){_draft=null;_canonical=null;_save.IsEnabled=false;_canonicalSave.IsEnabled=false;_preview.Clear();}
         private void ClearCatalog(){_catalog=null;_definition=null;_io=null;_rows.ItemsSource=null;Invalidate();}
         private void SwitchProtocol()
         {
@@ -118,6 +129,7 @@ namespace NexaTestBench.Desktop
             {
                 _yaml=null;_settings=null;_device.ItemsSource=null;_definitionPath.Clear();_ioPath.Clear();_host.Clear();_port.Clear();
                 _ioRow.Visibility=Plc?Visibility.Visible:Visibility.Collapsed;
+                CanonicalPreviewButton.Visibility=_canonicalSave.Visibility=Plc?Visibility.Visible:Visibility.Collapsed;
                 AliasButton.Visibility=Plc?Visibility.Visible:Visibility.Collapsed;
                 _link.ItemsSource=_model.Links.Where(r=>r.Item.Setup.Link.Kind==(Plc?"mc3e":"hsms")&&r.Item.Setup.Role!=LinkRole.None).ToArray();
                 if(_model.SelectedLink is { } selected&&_link.Items.Contains(selected))_link.SelectedItem=selected;else _link.SelectedIndex=_link.Items.Count==1?0:-1;
@@ -335,7 +347,70 @@ namespace NexaTestBench.Desktop
             }
             catch(Exception ex) when(Expected(ex)){_status.Text=Safe(ex);}
         }
-        private void Save()
+        private NativeMapBindingSource CanonicalSource(string linkId,string device)
+        {
+            if(_definition is not { } definition)throw new InvalidDataException("원본 MAP XML을 선택하고 읽으세요.");
+            var row=_link.SelectedItem as LinkRow??throw new InvalidDataException("PLC 링크를 선택하세요.");
+            if(StringComparer.OrdinalIgnoreCase.Equals(definition.Path,_model.NativeDefinitions(row).DefaultPath))
+                throw new InvalidDataException("생성된 기본 MAP은 사용할 수 없습니다. 원본 MAP을 직접 선택하세요.");
+            return new NativeMapBindingSource(linkId,device,Path.GetFileName(definition.Path),NativeImportFileReader.ReadRaw(definition.Path,".xml"));
+        }
+        private void CanonicalPreview()
+        {
+            Invalidate();
+            try
+            {
+                if(!Plc||!Fresh()||_catalog is not { } catalog||_link.SelectedItem is not LinkRow link)
+                    throw new InvalidDataException("PLC 원본 MAP과 현재 프로필을 다시 읽으세요.");
+                string device=_canonicalDevice.Text.Trim();
+                if(device.Length==0)
+                {
+                    device=_device.SelectedItem as string??link.Item.Setup.Link.Id;
+                    _canonicalDevice.Text=device;
+                }
+                var source=CanonicalSource(link.Item.Setup.Link.Id,device);
+                var chosen=_rows.SelectedItems.OfType<NativeCatalogRow>().ToArray();
+                var draft=CanonicalMapMigration.Build(_source.Profile,link.Item.Setup.Link.Id,source,catalog,chosen);
+                _canonical=draft;_canonicalSave.IsEnabled=true;
+                var fields=draft.Profile.NativeMapBindings!.Fields;
+                string rows=string.Join("\n",fields.Take(80).Select(f=>$"{f.Alias} → {f.Block}.{f.Item} / {f.Address} / {f.Representation} × {f.Points}"+(f.ReadOnly?" / 읽기 전용":"")));
+                var aliases=fields.Select(f=>f.Alias).ToHashSet(StringComparer.Ordinal);
+                var affected=draft.Profile.Scenarios.Where(s=>s.Steps.Any(step=>step.Signal is string sig&&aliases.Contains(sig)||step.PlcItem is string item&&aliases.Contains(item)||step.See?.Signals.Any(aliases.Contains)==true)||s.Wave?.Any(aliases.Contains)==true).Select(s=>s.Id).ToArray();
+                _preview.Text=$"원본 MAP: {source.MapIdentity} / 장치: {source.DeviceId}\n주소·타입·크기는 MAP에서만 관리합니다. 기존 연결 주소는 그대로 유지합니다. 같은 폴더에 새 JSON을 저장하세요.\n{rows}"+(fields.Count>80?"\n추가 항목 있음":"")+$"\n영향 시나리오: {string.Join(", ",affected)} / 미실행 · 재검토 필요";
+                _status.Text=$"단일 MAP 참조 {fields.Count}개 검증 완료. 원본과 기존 프로필은 변경하지 않습니다.";
+            }
+            catch(Exception ex) when(Expected(ex)){_canonical=null;_canonicalSave.IsEnabled=false;_status.Text=Safe(ex);}
+        }
+        private bool CanonicalFresh(CanonicalMapDraft draft)
+        {
+            if(!Fresh()||_link.SelectedItem is not LinkRow row)return false;
+            try{return draft.Profile.NativeMapBindings!.IsCurrent(new[]{CanonicalSource(row.Item.Setup.Link.Id,_canonicalDevice.Text.Trim())});}
+            catch(Exception ex) when(Expected(ex)){return false;}
+        }
+        private void CanonicalSave()
+        {
+            if(_canonical is null||!CanonicalFresh(_canonical)){Invalidate();_status.Text="MAP이 변경되었습니다. 다시 미리보기 하세요.";return;}
+            var picker=new SaveFileDialog{Title="MAP 참조 전용 프로필 사본 저장",Filter="JSON (*.json)|*.json",FileName="native-map-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json",
+                InitialDirectory=Path.GetDirectoryName(_definition!.Path),AddExtension=true,OverwritePrompt=false};
+            if(picker.ShowDialog(this)==true&&SaveCanonicalTo(picker.FileName))DialogResult=true;
+        }
+        internal bool SaveCanonicalTo(string path)
+        {
+            if(_canonical is not { } draft||!CanonicalFresh(draft)){Invalidate();_status.Text="Canonical MAP preview is stale.";return false;}
+            try
+            {
+                path=Path.GetFullPath(path);
+                if(!string.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(Path.GetFullPath(_definition!.Path)),StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("원본 MAP과 같은 폴더에 저장해야 합니다. MAP 사본을 만들지 않습니다.");
+                var workspace=new ProfileEditWorkspace(null,draft.Draft.Written,_model.ProfileFolder,Path.Combine(_model.DataFolder,"native-import-drafts"));
+                if(workspace.IsBundled(path)||File.Exists(path)||SimulatorWorkspace.LocalFolder(Path.GetDirectoryName(path)!) is not null)
+                    throw new InvalidDataException("새로운 로컬 JSON 이름을 선택하세요.");
+                PreserveNativeReferences(draft.Profile,path);
+                if(workspace.SaveNewBound(path,draft.Profile,()=>CanonicalFresh(draft)) is string error)throw new InvalidDataException(error);
+                SavedPath=workspace.SavedPath;return true;
+            }
+            catch(Exception ex) when(Expected(ex)){_status.Text=Safe(ex);return false;}
+        }        private void Save()
         {
             if(_draft is null||!Fresh()){Invalidate();_status.Text="원본이 변경되었습니다. 다시 읽고 미리보기 하세요.";return;}
             var dialog=new SaveFileDialog{Title="새 TestBench 프로필 저장",Filter="프로필 (*.json)|*.json",FileName="native-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json",AddExtension=true,OverwritePrompt=true};
@@ -371,6 +446,7 @@ namespace NexaTestBench.Desktop
                 var originalSetups=LinkSetup.For(_source.Profile,originalMode);
                 foreach(var setup in LinkSetup.For(profile,mode).Where(s=>s.Role!=LinkRole.None&&(s.Link.Kind is "mc3e" or "hsms")))
                 {
+                    if(setup.Link.Kind=="mc3e"&&profile.NativeMapBindings is not null)continue;
                     var target=new NativeDefinitionWorkspace(_model.DataFolder,setup,destination);
                     if(mode.Id==_mode.Id&&_link.SelectedItem is LinkRow selected&&setup.Link.Id==selected.Item.Setup.Link.Id&&_definition is { } chosen)
                     {

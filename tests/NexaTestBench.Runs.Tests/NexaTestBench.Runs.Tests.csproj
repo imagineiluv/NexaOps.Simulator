@@ -94,6 +94,7 @@
     <Compile Include="MqttRunTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RunBookTests.cs" />
+    <Compile Include="CanonicalMapEvidenceAcceptanceTests.cs" />
     <Compile Include="SafeSendingTests.cs" />
     <Compile Include="SecsOccurrenceTests.cs" />
     <Compile Include="SafeStepSkipRunTests.cs" />

@@ -68,12 +68,13 @@ namespace NexaTestBench.Links
     {
         private readonly LinkChanges _changes;
         private readonly Action<Action> _post;
+        private readonly Func<Profile,bool>? _nativeMapAdmission;
 
-        public LinkDesk(LinkChanges changes, Action<Action> post, Func<LinkSetup, ILinkConnection>? open = null, TimeProvider? time = null)
+        public LinkDesk(LinkChanges changes, Action<Action> post, Func<LinkSetup, ILinkConnection>? open = null, TimeProvider? time = null,Func<Profile,bool>? nativeMapAdmission=null)
         {
             _changes = changes;
             _post = post;
-            _open = open ?? LinkConnections.Open;
+            _open = open ?? LinkConnections.Open;_nativeMapAdmission=nativeMapAdmission;
             Time = time ?? TimeProvider.System;
         }
 
@@ -165,9 +166,16 @@ namespace NexaTestBench.Links
             return error;
         }
 
+        public bool CanAdmitNativeMap(Profile profile)
+        {
+            if(profile.IsHistoricalNativeMapSnapshot)return false;
+            if(profile.NativeMapBindings is null)return true;
+            try {return _nativeMapAdmission?.Invoke(profile)==true;}
+            catch(Exception){return false;} // admission failures never open a transport
+        }
         public void Connect(LinkItem item)
         {
-            if (_closed || item.Setup.Role == LinkRole.None || item.Status.IsOpen || ProblemsOf(item).Count > 0) return;
+            if (!CanAdmitNativeMap(item.Setup.Profile) || _closed || item.Setup.Role == LinkRole.None || item.Status.IsOpen || ProblemsOf(item).Count > 0) return;
             if (item.Setup.Role == LinkRole.Listen && TwinOf(item) is LinkItem twin)
             {
                 string where = twin.Setup.Profile == item.Setup.Profile ? twin.Setup.Mode.Name : $"{twin.Setup.Profile.Name} {twin.Setup.Mode.Name}";
@@ -178,6 +186,7 @@ namespace NexaTestBench.Links
             Close(item);
             Task closing = Task.WhenAll(_items.Values.SelectMany(list => list).Select(each => each.Closing));
             string openedAddress = item.Setup.Address;
+            if(!CanAdmitNativeMap(item.Setup.Profile))return;
             ILinkConnection connection = _open(item.Setup);
             item.Connection = connection;
             item.OpenedAddress = openedAddress;
@@ -236,6 +245,12 @@ namespace NexaTestBench.Links
             {
                 // 같은 포트를 바로 다시 쓸 수 있게 앞의 연결이 완전히 닫힌 뒤에 연다.
                 await closing.ConfigureAwait(false);
+                if(!CanAdmitNativeMap(item.Setup.Profile))
+                {
+                    await connection.DisposeAsync();
+                    Post(connection,(owner,_)=>Update(owner,new(ConnectionState.Failed,"Canonical MAP changed before transport start.")));
+                    return;
+                }
                 connection.Start();
             }
         }
@@ -341,7 +356,7 @@ namespace NexaTestBench.Links
             was.Role == now.Role && was.Link.Kind == now.Link.Kind && was.Address == now.Address && was.Options.SequenceEqual(now.Options) &&
             was.User == now.User && was.Password == now.Password && was.UsesTls == now.UsesTls &&
             was.Link.Via == now.Link.Via && was.Link.Topic == now.Link.Topic && was.Link.Signals == now.Link.Signals && was.Link.Ready == now.Link.Ready &&
-            (!was.Link.Signals || (was.Profile.Signals.SequenceEqual(now.Profile.Signals) && was.Profile.SignalsOn.SequenceEqual(now.Profile.SignalsOn) && was.Profile.PlcItems.SequenceEqual(now.Profile.PlcItems)));
+            (!was.Link.Signals || (was.Profile.EffectiveBindingRevision==now.Profile.EffectiveBindingRevision && was.Profile.Signals.SequenceEqual(now.Profile.Signals) && was.Profile.SignalsOn.SequenceEqual(now.Profile.SignalsOn) && was.Profile.PlcItems.SequenceEqual(now.Profile.PlcItems)));
 
         /// <summary>다른 프로그램이나 시험 방식에서 같은 포트로 기다리는 연결.</summary>
         private LinkItem? TwinOf(LinkItem item) => _items.Values.SelectMany(list => list).FirstOrDefault(other =>

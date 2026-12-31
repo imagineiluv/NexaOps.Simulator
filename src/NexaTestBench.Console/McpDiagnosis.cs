@@ -39,6 +39,7 @@ namespace NexaTestBench.ConsoleHost
         public string RecordStatus { get; private set; } = "unavailable";
         public string? Fingerprint { get; private set; }
         public string? ProfileRevision { get; private set; }
+        public string? EffectiveBindingRevision {get;private set;}
         public ScenarioEvidence[] Evidence { get; private set; } = Array.Empty<ScenarioEvidence>();
 
         // Only an unambiguous, completed single FAIL is a candidate. No unknown/unchecked/stopped/residual state.
@@ -107,11 +108,20 @@ namespace NexaTestBench.ConsoleHost
                 string recordPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(canonical) ?? "", recordName);
                 byte[] recordBytes = workspace.ReadBytes(recordPath);
                 JsonObject record = Parse(recordBytes);
-                if (Text(record, "schema") != "nexa-scenario-record/0.1" || Text(record, "mode") != mode
+                if (Text(record, "schema") is not ("nexa-scenario-record/0.1" or "nexa-scenario-record/0.2") || Text(record, "mode") != mode
                     || !SameDate(Text(result, "startedAt"), Text(record, "createdAt")))
                 { diagnosis.RecordStatus = "mismatch"; return diagnosis; }
                 string written = RequiredText(record, "profile", McpWorkspace.MaximumFileBytes);
-                ProfileReadResult parsed = ProfileFile.Read(written);
+                bool bound=Text(record,"schema")=="nexa-scenario-record/0.2";
+                NativeMapBindingEvidence? binding=null;
+                if(bound)
+                {
+                    var jsonOptions=new JsonSerializerOptions{PropertyNameCaseInsensitive=true,Converters={new System.Text.Json.Serialization.JsonStringEnumConverter()}};
+                    binding=record["nativeMapBinding"]?.Deserialize<NativeMapBindingEvidence>(jsonOptions);
+                    if(binding is null){diagnosis.RecordStatus="mismatch";return diagnosis;}
+                }
+                else if(record["nativeMapBinding"] is not null){diagnosis.RecordStatus="mismatch";return diagnosis;}
+                ProfileReadResult parsed = binding is null?ProfileFile.Read(written):ProfileFile.ReadHistoricalMap(written,binding);
                 if (parsed.Profile is not Profile profile || profile.Id != profileId
                     || profile.Modes.SingleOrDefault(m => m.Id == mode) is not TestMode testMode)
                 { diagnosis.RecordStatus = "mismatch"; return diagnosis; }
@@ -146,6 +156,7 @@ namespace NexaTestBench.ConsoleHost
                 diagnosis.RecordStatus = "matched";
                 diagnosis.Fingerprint = Digest(summaryBytes) + ":" + Digest(recordBytes);
                 diagnosis.ProfileRevision = Digest(System.Text.Encoding.UTF8.GetBytes(written));
+                diagnosis.EffectiveBindingRevision=profile.EffectiveBindingRevision;
                 return diagnosis;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException)

@@ -36,7 +36,7 @@ namespace NexaTestBench.Core
     internal static class ProfileShape
     {
         private static readonly ProfileField[]
-            ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O plcItems:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
+            ProfileFields = Fields("schema:T! id:T! name:T! version:T equipment:T participants:L! modes:L! links:L signals:O plcItems:O nativePlcBindings:O signalsOn:S safetyOn:S signalNote:T flowSourceRevision:T flowSourceStepCount:N flowOccurrences:L messages:O scenarios:L!"),
             ParticipantFields = Fields("id:T! name:T! sub:T"),
             ModeFields = Fields("id:T! name:T! target:S! hide:S! note:T caution:?"),
             LinkFields = Fields("id:T! name:T! client:T! server:T! kind:? kindName:T via:T topic:T address:T* options:L* match:L* note:T signals:B ready:T nativeDefinition:T"),
@@ -56,7 +56,7 @@ namespace NexaTestBench.Core
         };
 
         /// <summary>모양이 맞으면 프로필을, 아니면 null을 돌려주고 이유를 <paramref name="problems"/>에 적는다.</summary>
-        public static Profile? Read(JsonElement root, ProblemList problems)
+        public static Profile? Read(JsonElement root, ProblemList problems,NativeMapBindingSnapshot? snapshot=null,bool historical=false)
         {
             if (root.ValueKind != JsonValueKind.Object)
             {
@@ -121,7 +121,7 @@ namespace NexaTestBench.Core
                 }
             }
 
-            return problems.Count > 0 ? null : Build(root);
+            return problems.Count > 0 ? null : Build(root,snapshot,historical);
 
             void CheckList(string name, ProfileField[] fields, string word, string titleField)
             {
@@ -234,7 +234,7 @@ namespace NexaTestBench.Core
             : value.ValueKind != JsonValueKind.Object ? new ByMode<T>(read(value))
             : new ByMode<T>(value.EnumerateObject().ToDictionary(mode => mode.Name, mode => read(mode.Value)));
 
-        private static Profile Build(JsonElement root)
+        private static Profile Build(JsonElement root,NativeMapBindingSnapshot? snapshot,bool historical)
         {
             var signals = new OrderedDictionary<string, string>();
             foreach (JsonProperty signal in Map(root, "signals")) signals.Add(signal.Name, signal.Value.GetString()!);
@@ -242,6 +242,13 @@ namespace NexaTestBench.Core
             foreach (JsonProperty plc in Map(root, "plcItems"))
                 plcItems.Add(plc.Name, new PlcItemDefinition(Text(plc.Value, "address")!, Text(plc.Value, "representation")!,
                     Get(plc.Value, "points")!.Value.GetInt32(), Get(plc.Value, "multiplier")?.GetDouble() ?? 1, Get(plc.Value, "readOnly")?.GetBoolean() ?? false));
+            if(snapshot is not null)
+            {
+                foreach(var field in snapshot.Fields)
+                    if(field.Kind==NativeMapBindingKind.Signal)signals.Add(field.Alias,field.Address);
+                    else plcItems.Add(field.Alias,field.TypedDefinition!);
+                signals.Freeze();plcItems.Freeze();
+            }
             var messages = new OrderedDictionary<string, MessageDefinition>();
             foreach (JsonProperty message in Map(root, "messages"))
                 messages.Add(message.Name, new MessageDefinition
@@ -260,7 +267,7 @@ namespace NexaTestBench.Core
                     Get(row, "sourceIndex")!.Value.GetInt32(), Get(row, "occurrence")!.Value.GetInt32(), Get(row, "outputIndex")?.GetInt32(),
                     Text(row, "occurrenceId")!, (ScenarioFlowDisposition)Enum.Parse(typeof(ScenarioFlowDisposition), Text(row, "disposition")!))
                     { OutputRevision = Text(row, "outputRevision") }).ToArray(),
-                Signals = signals, PlcItems = plcItems, Messages = messages,
+                Signals = signals, PlcItems = plcItems, NativeMapBindings=snapshot, IsHistoricalNativeMapSnapshot=historical, Messages = messages,
                 Participants = List(root, "participants").Select(item => new Participant
                 {
                     Id = Text(item, "id")!, Name = Text(item, "name")!, Sub = Text(item, "sub"),

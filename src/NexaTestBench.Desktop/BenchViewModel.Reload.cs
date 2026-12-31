@@ -75,6 +75,11 @@ namespace NexaTestBench.Desktop
                 ShowReloadStatus(error);
                 return;
             }
+            if (source.Profile.NativeMapBindings is not null&&!ProfileFile.IsNativeMapCurrent(source.Profile,source.Path))
+            {
+                ShowReloadStatus("Canonical MAP changed or unavailable. Disconnect and explicitly reload/review before a new operation.");
+                return;
+            }
             if (text == source.Profile.Written)
             {
                 ResetReloadObservationIfPending();
@@ -113,7 +118,7 @@ namespace NexaTestBench.Desktop
             { Notice = "저장하지 못한 시험 결과가 있습니다. 먼저 결과를 보존하세요."; return false; }
             if (ReadProfileText(source, out string? text) is string error)
             { ShowReloadStatus(error); return false; }
-            if (text == source.Profile.Written)
+            if (text == source.Profile.Written && ProfileFile.IsNativeMapCurrent(source.Profile,source.Path))
             { ResetReloadObservationIfPending(); if(_profileLoadNotice||string.IsNullOrEmpty(Notice)) Notice = "프로필 파일 변경 없음."; return true; }
             _observedRevision = text;
             ShowReloadStatus("프로필 파일이 변경되었습니다. 리로드 필요.");
@@ -126,13 +131,13 @@ namespace NexaTestBench.Desktop
         {
             var before=JsonNode.Parse(original)!;
             var after=JsonNode.Parse(candidate)!;
-            return new[] { "id", "participants", "modes", "links", "signals", "plcItems", "signalsOn", "safetyOn" }
+            return new[] { "id", "participants", "modes", "links", "signals", "plcItems", "nativePlcBindings", "signalsOn", "safetyOn" }
                 .Any(name=>!JsonNode.DeepEquals(before[name],after[name]));
         }
         private bool TryApplyProfileReload(ProfileSource source, string written, bool explicitlyRequested = false)
         {
             if (!ReferenceEquals(Profile, source) || !CanReloadProfile || _book.Unsaved.Count > 0) return false;
-            var read = ProfileFile.Read(written);
+            var read = ProfileFile.ReadAtPath(written,source.Path);
             if (read.Profile is null)
             {
                 _rejectedRevision = written;
@@ -146,7 +151,7 @@ namespace NexaTestBench.Desktop
                 ShowReloadStatus("다른 파일과 프로필 ID가 중복됩니다. 기존 내용 유지: " + read.Profile.Id);
                 return false;
             }
-            bool review=RequiresConnectionReview(source.Profile.Written,written);
+            bool review=RequiresConnectionReview(source.Profile.Written,written)||source.Profile.EffectiveBindingRevision!=read.Profile.EffectiveBindingRevision;
             if (review)
             {
                 _rejectedRevision=written;
@@ -158,7 +163,7 @@ namespace NexaTestBench.Desktop
                     ? "연결 대상 또는 안전/시험 설정이 변경되었습니다. 새 설정을 확인한 뒤 연결하세요. 지금은 연결하지 않습니다."
                     : "현재 결과 표시는 새 프로필의 계획으로 바뀝니다. 저장된 시험 기록은 유지됩니다. 계속할까요?")) return false;
             if (!ReferenceEquals(Profile,source) || !CanReloadProfile || _book.Unsaved.Count > 0 ||
-                ReadProfileText(source, out string? latest) is not null || latest != written)
+                ReadProfileText(source, out string? latest) is not null || latest != written || !ProfileFile.IsNativeMapCurrent(read.Profile,source.Path))
             {
                 _observedRevision = null;
                 ShowReloadStatus("읽는 동안 파일이 다시 변경되었습니다. 다음 확인에서 다시 읽습니다.");

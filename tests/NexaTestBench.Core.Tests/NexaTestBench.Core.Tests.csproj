@@ -82,6 +82,8 @@
     <Compile Include="ProfileFileTests.cs" />
     <Compile Include="RepeatedSecsProfileTests.cs" />
     <Compile Include="PlcItemProfileTests.cs" />
+    <Compile Include="NativeMapBindingTests.cs" />
+    <Compile Include="CanonicalMapProfileAcceptanceTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SafeStepSkipTests.cs" />
     <Compile Include="ScenarioFlowDraftTests.cs" />

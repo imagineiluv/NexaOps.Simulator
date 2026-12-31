@@ -22,6 +22,7 @@ namespace NexaTestBench.Desktop
         /// <summary>시험을 시작할 수 없는 사유. 시작할 수 있으면 null.</summary>
         private string? LockOf(ScenarioPlan plan)
         {
+            if(plan.Profile.IsHistoricalNativeMapSnapshot)return "Historical MAP evidence is not executable.";
             if(_run is not null)return "시험 중";
             if(_turningOff)return "신호 OFF 확인 중";
             if(_left.Count>0)return "남은 신호부터 끄기";
@@ -83,7 +84,7 @@ namespace NexaTestBench.Desktop
         {
             if(!CheckFreshProfile() || !CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
             bool asked=false;
-            if(plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
+            if(plan.Profile.NativeMapBindings is not null || plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
             {
                 if(!AskStart(QuestionFor(plan)) ||
                    !ReferenceEquals(Plan,plan) || !CheckFreshProfile() || !CanStart || _series&&_stopSeries) return false;

@@ -42,7 +42,12 @@ namespace NexaTestBench.ConsoleHost
         private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new ShortNumbers() } };
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-        public int Start(IReadOnlyList<string> args)
+                public int Start(IReadOnlyList<string> args)=>StartCore(args,null,null);
+        internal int StartPrepared(IReadOnlyList<string> args,Profile immutableProfile,Func<bool> fresh)=>
+            StartCore(args,immutableProfile,fresh);
+        private static string ProfileRevision(Profile profile)=>Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(profile.Written))).ToLowerInvariant();
+        private static bool SourceCurrent(Profile profile,string path)=>ProfileFile.IsSourceCurrent(profile,path);
+        private int StartCore(IReadOnlyList<string> args,Profile? preparedProfile,Func<bool>? preparedFresh)
         {
             if (args.Count > 0 && args[0] == "compare") return new CompareCommand(_output, _error, "NexaTestBench.Console").Run(args.Skip(1).ToArray());
             if (args.Count > 0 && args[0] == "replay") return new ReplayCommand(_output, _error, "NexaTestBench.Console").Run(args.Skip(1).ToArray());
@@ -54,7 +59,7 @@ namespace NexaTestBench.ConsoleHost
 
             (CliOptions? options, string? problem) = CliOptions.Read(args);
             if (options is null) return Refuse($"{problem}\n\n{CliOptions.Usage}");
-            ProfileReadResult read = ProfileFile.Open(options.Profile);
+            ProfileReadResult read = preparedProfile is null?ProfileFile.Open(options.Profile):new ProfileReadResult(preparedProfile,Array.Empty<string>());
             if (read.Profile is not Profile profile) return Refuse($"프로필을 열지 못했습니다: {options.Profile}\n{string.Join("\n", read.Problems)}");
             if (options.List && !options.HasGroup) return List(profile);
 
@@ -73,6 +78,12 @@ namespace NexaTestBench.ConsoleHost
                 }
                 catch (ArgumentException ex) { return Refuse(ex.Message); }
             }
+            Func<bool> fresh=preparedFresh??(()=>SourceCurrent(profile,options.Profile));
+            if(profile.NativeMapBindings is not null&&
+                (profile.IsHistoricalNativeMapSnapshot||preparedProfile is null&&(options.ProfileRevision!=ProfileRevision(profile)||options.BindingRevision!=profile.EffectiveBindingRevision)||!fresh()))
+                return Refuse("Canonical MAP source/approval changed or missing. Use --list, review profile and binding revisions, and explicitly confirm both.");
+            if(profile.NativeMapBindings is null&&(options.ProfileRevision is not null||options.BindingRevision is not null))
+                return Refuse("Binding revision arguments require a canonical MAP profile.");
             if (mode.Caution is not null) return Refuse($"{mode.Name}: 실제 설비에 보내는 시험 방식이라 명령줄로 시험하지 않습니다. 창에서 시험하세요.");
 
             Scenario[] all = profile.ScenariosOf(mode).ToArray();
@@ -95,15 +106,15 @@ namespace NexaTestBench.ConsoleHost
             }
 
             var thread = new OneThread();
-            return thread.Run(() => RunAsync(thread, options, profile, mode, chosen, folder, now));
+            return thread.Run(() => RunAsync(thread, options, profile, mode, chosen, folder, now,fresh));
         }
 
-        private async Task<int> RunAsync(OneThread thread, CliOptions options, Profile profile, TestMode mode, Scenario[] chosen, string folder, DateTimeOffset now)
+        private async Task<int> RunAsync(OneThread thread, CliOptions options, Profile profile, TestMode mode, Scenario[] chosen, string folder, DateTimeOffset now,Func<bool> fresh)
         {
             var changes = new LinkChanges(_linkFile, _mcpLocalOnly ? null : new WindowsSecrets());
             if (changes.Load() is string unread) _error.WriteLine(unread);
             // 통신 스레드에서 온 일은 이 스레드에서 처리한다.
-            var desk = new LinkDesk(changes, action => thread.Post(_ => action(), null), _mcpLocalOnly ? setup => { McpWorkspace.Guard(setup); return LinkConnections.Open(setup); } : null);
+            var desk = new LinkDesk(changes, action => thread.Post(_ => action(), null), _mcpLocalOnly ? setup => { McpWorkspace.Guard(setup); return LinkConnections.Open(setup); } : null,nativeMapAdmission:p=>ReferenceEquals(profile,p)&&fresh());
             if (_mcpLocalOnly)
                 foreach (var item in desk.ItemsOf(profile, mode)) McpWorkspace.Guard(item.Setup);
             using var log = new LogFile(Path.Combine(folder, "links.log"));
@@ -136,7 +147,9 @@ namespace NexaTestBench.ConsoleHost
                         desk.ItemsOf(profile, mode).Any(item => plan.Links.Contains(item.Setup.Link) &&
                         (item.Setup.Host != LinkSetup.ThisComputer || item.Status.IsOpen && item.OpenedAddress != item.Setup.Address)))
                         why = "SKIP이 있는 시나리오는 모든 연결의 주소가 127.0.0.1이고 바뀌지 않았을 때만 실행합니다. 연결을 시작하지 않았습니다.";
+                    if(why is null&&profile.NativeMapBindings is not null&&!fresh())why=halted="Canonical MAP changed before connection.";
                     if (why is null && await ReachAsync(desk, plan, options.Wait) is string unreached) why = halted = unreached;
+                    if(why is null&&profile.NativeMapBindings is not null&&!fresh())why=halted="Canonical MAP changed before scenario execution.";
                     if (why is not null)
                     {
                         _output.WriteLine($"  미실행: {why}");
@@ -170,7 +183,7 @@ namespace NexaTestBench.ConsoleHost
 
         private async Task<(RunRecord Record, string? Wrong)> RunOneAsync(OneThread thread, LinkDesk desk, ScenarioPlan plan, TimeSpan wait, string folder)
         {
-            var run = new ScenarioRun(desk, plan) { Alone = wait };
+            var run = new ScenarioRun(desk, plan) { Alone = wait,IsConfirmed=plan.Profile.NativeMapBindings is not null };
             using var wire = new WireRecord(Path.Combine(folder, WireRecord.NameOf(plan.Scenario)), desk, run);
             int told = 0;
             bool late = false;
@@ -249,6 +262,7 @@ namespace NexaTestBench.ConsoleHost
         private int List(Profile profile)
         {
             _output.WriteLine(profile.Name);
+            if(profile.EffectiveBindingRevision is string binding){_output.WriteLine("profileRevision: "+ProfileRevision(profile));_output.WriteLine("effectiveBindingRevision: "+binding);}
             foreach (TestMode mode in profile.Modes)
             {
                 _output.WriteLine($"\n{mode.Id} · {mode.Name}{(mode.Caution is null ? string.Empty : " · 실제 설비에 보내므로 명령줄로 시험하지 않음")}");

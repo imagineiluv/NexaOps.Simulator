@@ -174,6 +174,7 @@ namespace NexaTestBench.ConsoleHost
             private sealed record GroupBinding(ScenarioGroupSelector Selector, string[] Skipped, string Fingerprint);
             // Do not evict an existing preview and silently weaken group admission.
             private readonly Dictionary<(string Path, string Mode), GroupBinding> groups = new();
+            private readonly Dictionary<(string Path,string Mode,string Scenario),(string Profile,string Binding)> mapPreviews=new();
             private sealed class Run
             {
                 public Run(string id, string folder, CancellationTokenSource stop)
@@ -210,16 +211,16 @@ namespace NexaTestBench.ConsoleHost
                         ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("explicitStepOrder", "array"), ("secsOwner", "string"),
                         ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                     Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, new[] { "json", "mode", "scenario" }, ("json", "string"), ("mode", "string"), ("scenario", "string")),
-                    Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case.", true, new[] { "profile", "mode" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
+                    Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case. Canonical MAP plans also require exact profileRevision and effectiveBindingRevision for execution.", true, new[] { "profile", "mode" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
                     Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, new[] { "profile", "mode", "scenario" }, ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                     Tool("tb_create_draft", "With explicit user approval, create a schema- and canonical-workflow-validated JSON profile at a new project-relative path. Never overwrites or runs.", false, new[] { "path", "json", "confirm" }, ("path", "string"), ("json", "string"), ("confirm", "boolean")),
                     Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_diagnose", "Read bounded result.json and matching sibling run record. Structured observed failures, missing/slow/manual/stopped steps and residual counts; no payloads or invented root cause.", true, new[] { "path" }, ("path", "string"), ("scenario", "string")),
-                    Tool("tb_retest_plan", "Recommend a fresh isolated test after diagnosing a prior failure. If group preview exists, pass its exact group selector and planFingerprint. Never runs or retries.", true, new[] { "priorResult", "profile", "mode", "scenario" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
+                    Tool("tb_retest_plan", "Recommend a fresh isolated test after diagnosing a prior failure. If group preview exists, pass its exact group selector and planFingerprint. Never runs or retries.", true, new[] { "priorResult", "profile", "mode", "scenario" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")),
                     Tool("tb_trace_compare", "Compare two local trace files with existing Work comparison engine. No output files or connections.", true, new[] { "profile", "mode", "baseline", "actual" }, ("profile", "string"), ("mode", "string"), ("baseline", "string"), ("actual", "string")),
                     Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, new[] { "profile", "mode", "log" }, ("profile", "string"), ("mode", "string"), ("log", "string"))
                 };
-                return _execution ? items.Concat(new[] { Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
+                return _execution ? items.Concat(new[] { Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
             }
 
             public object Call(string name, JsonObject args, CancellationToken stop)
@@ -239,11 +240,17 @@ namespace NexaTestBench.ConsoleHost
                     case "tb_plan":
                         if (HasGroupArguments(args)) return GroupPlan(args, stop);
                         var plan = Plan(args);
-                        return new { profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
+                        var planView = new { profileRevision=ProfileRevision(plan.Profile),effectiveBindingRevision=plan.Profile.EffectiveBindingRevision,profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
                             replay = plan.Scenario.Replay, links = LinkSetup.For(plan.Profile, plan.Mode).Where(s => plan.Links.Contains(s.Link))
                                 .Select(s => new { s.Link.Id, protocol = s.Link.Kind, role = s.Role.ToString(), localOnly = McpWorkspace.IsLocalHost(s.Host), s.Port }),
                             steps = plan.Visible.Select(i => new { index = i, kind = plan.KindOf(i).ToString(), plan.Scenario.Steps[i].Message, plan.Scenario.Steps[i].Signal, plan.Scenario.Steps[i].PlcItem,
-                                plan.Scenario.Steps[i].From, plan.Scenario.Steps[i].To, skip = plan.Scenario.Steps[i].Skip, limitSeconds = plan.LimitOf(i)?.Seconds }).ToArray() };
+                                plan.Scenario.Steps[i].From, plan.Scenario.Steps[i].To, skip = plan.Scenario.Steps[i].Skip, limitSeconds = plan.LimitOf(i)?.Seconds }).ToArray(),
+                            nativeMapFields=plan.Profile.NativeMapBindings?.Fields.Where(f=>plan.Visible.Any(i=>plan.Scenario.Steps[i].Signal==f.Alias||plan.Scenario.Steps[i].PlcItem==f.Alias))
+                                .Select(f=>new{alias=SafeNativeLabel(f.Alias),link=SafeNativeLabel(f.LinkId),device=SafeNativeLabel(f.DeviceId),map=SafeNativeLabel(f.MapIdentity),
+                                    f.Address,f.Representation,f.Points,f.ReadOnly,f.MapSha256}).ToArray() };
+                        if(plan.Profile.NativeMapBindings is not null&&JsonSerializer.Serialize(planView,Json).Length>MaxResult)
+                            throw new ArgumentException("Canonical MAP preview exceeds bounded result; choose a smaller scenario.");
+                        RememberMapPreview(args,plan);return planView;
                     case "tb_workflow_export": return WorkflowExport(Plan(args), stop);
                     case "tb_create_draft":
                         Confirm(args);
@@ -293,11 +300,11 @@ namespace NexaTestBench.ConsoleHost
                     "tb_create_draft" => new[] { "path", "json", "confirm" },
                     "tb_result" => new[] { "path" },
                     "tb_diagnose" => new[] { "path", "scenario" },
-                    "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint" },
+                    "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_trace_compare" => new[] { "profile", "mode", "baseline", "actual" },
                     "tb_replay_preview" => new[] { "profile", "mode", "log" },
-                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed" },
-                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint" },
+                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision", "resetConfirmed" },
+                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_run_status" or "tb_run_cancel" => new[] { "runId" },
                     _ => throw new ArgumentException("Unknown or disabled tool.")
                 };
@@ -657,7 +664,7 @@ namespace NexaTestBench.ConsoleHost
                 try
                 {
                     Profile? current = _workspace.ReadProfile(Need(args, "profile")).Profile;
-                    if (current is null || current.Written != plan.Profile.Written || current.Modes.SingleOrDefault(m => m.Id == plan.Mode.Id) is not TestMode mode)
+                    if (current is null || !current.SameRevision(plan.Profile) || current.Modes.SingleOrDefault(m => m.Id == plan.Mode.Id) is not TestMode mode)
                         return "Current profile changed before group admission; preview the group again.";
                     var fresh = ScenarioGroupPreview.Build(current, mode, binding.Selector, binding.Skipped);
                     if (fresh.Fingerprint != binding.Fingerprint) return "Group plan/profile revision has drifted; preview again.";
@@ -670,6 +677,34 @@ namespace NexaTestBench.ConsoleHost
                 { return "Group plan could not be revalidated; preview again."; }
             }
 
+            private static string ProfileRevision(Profile profile)=>Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(profile.Written))).ToLowerInvariant();
+            private (string Path,string Mode,string Scenario) MapKey(JsonObject args,ScenarioPlan plan)=>
+                (_workspace.File(Need(args,"profile")).ToUpperInvariant(),plan.Mode.Id,plan.Scenario.Id);
+            private void RememberMapPreview(JsonObject args,ScenarioPlan plan)
+            {
+                if(plan.Profile.EffectiveBindingRevision is not string revision)return;
+                lock(gate)
+                {
+                    var key=MapKey(args,plan);
+                    if(!mapPreviews.ContainsKey(key)&&mapPreviews.Count>=128)throw new ArgumentException("Too many active canonical MAP previews.");
+                    mapPreviews[key]=(ProfileRevision(plan.Profile),revision);
+                }
+            }
+            private bool MapCurrent(JsonObject args,Profile profile)=>_workspace.NativeMapCurrent(Need(args,"profile"),profile);
+            // Caller holds gate. Match a same-session preview and exact two revisions, then
+            // compare raw source hashes again. Do not re-resolve a new binding for execution.
+            private string? MapAdmissionProblem(JsonObject args,ScenarioPlan plan,ScenarioGroupPreview? group)
+            {
+                if(plan.Profile.EffectiveBindingRevision is not string binding)
+                    return args.ContainsKey("profileRevision")||args.ContainsKey("effectiveBindingRevision")?"Canonical MAP revision arguments require a bound profile.":null;
+                string raw=ProfileRevision(plan.Profile);
+                if(Text(args,"profileRevision")!=raw||Text(args,"effectiveBindingRevision")!=binding)
+                    return "Canonical MAP approval revisions differ. Preview again.";
+                if(group is null&&(!mapPreviews.TryGetValue(MapKey(args,plan),out var preview)||preview.Profile!=raw||preview.Binding!=binding))
+                    return "A matching canonical MAP preview in this session is required.";
+                if(group is not null&&group.EffectiveBindingRevision!=binding)return "Canonical MAP group binding drifted.";
+                return MapCurrent(args,plan.Profile)?null:"Canonical MAP source changed before admission. Preview again.";
+            }
             private object RetestPlan(JsonObject args, CancellationToken stop)
             {
                 var prior = McpDiagnosis.Read(_workspace, Need(args, "priorResult"), stop);
@@ -678,13 +713,15 @@ namespace NexaTestBench.ConsoleHost
                 lock (gate)
                 {
                     string[] blockers = RetestBlockers(prior, plan);
-                    if (GroupAdmissionProblem(args, plan, requireReset: false, out _) is not null)
+                    if (GroupAdmissionProblem(args, plan, requireReset: false, out var boundGroup) is not null)
                         blockers = blockers.Concat(new[] { "group-preview-binding-required" }).ToArray();
+                    if(MapAdmissionProblem(args,plan,boundGroup) is not null)blockers=blockers.Concat(new[]{"canonical-map-preview-required"}).ToArray();
                     string revision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
                     return new
                     {
                         eligible = blockers.Length == 0, blockers, priorRecordStatus = prior.RecordStatus,
-                        candidateRevisionChanged = prior.ProfileRevision is not null && prior.ProfileRevision != revision,
+                        candidateRevisionChanged = prior.ProfileRevision is not null && prior.ProfileRevision != revision || prior.EffectiveBindingRevision!=plan.Profile.EffectiveBindingRevision,
+                        profileRevision=revision,effectiveBindingRevision=plan.Profile.EffectiveBindingRevision,
                         requiresOwnerApproval = true, requiresVerifiedSimulatorReset = true,
                         freshRun = true, automaticRetry = false, resend = false, overwritesPrior = false,
                         recommendation = blockers.Length == 0 ? "Obtain explicit owner approval and confirm isolated simulator reset before tb_run_retest."
@@ -724,6 +761,7 @@ namespace NexaTestBench.ConsoleHost
                     request.ThrowIfCancellationRequested();
                     if (GroupAdmissionProblem(args, plan, requireReset: true, out ScenarioGroupPreview? boundGroup) is string groupProblem)
                         throw new ArgumentException(groupProblem);
+                    if(MapAdmissionProblem(args,plan,boundGroup) is string mapProblem)throw new ArgumentException(mapProblem);
                     string? priorRunId = null;
                     if (prior is not null)
                     {
@@ -744,7 +782,7 @@ namespace NexaTestBench.ConsoleHost
                     {
                         string receipt = Path.Combine(folder, "group-plan.json");
                         using var stream = new FileStream(receipt, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                        JsonSerializer.Serialize(stream, new { planFingerprint = boundGroup.Fingerprint, boundGroup.ProfileRevision,
+                        JsonSerializer.Serialize(stream, new { planFingerprint = boundGroup.Fingerprint, boundGroup.ProfileRevision,boundGroup.EffectiveBindingRevision,
                             group = boundGroup.Selector, scenario = plan.Scenario.Id, boundGroup.SelectedIds, boundGroup.SkippedIds, resetConfirmed = true }, Json);
                     }
                     var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(_lifetime)) { PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
@@ -755,8 +793,10 @@ namespace NexaTestBench.ConsoleHost
                         try
                         {
                             string resultFolder = Path.Combine(folder, "result");
-                            int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true)
-                                .Start(new[] { snapshot, "--mode", plan.Mode.Id, "--scenario", plan.Scenario.Id, "--out", resultFolder, "--wait", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+                            var cli=new CliRun(TextWriter.Null,TextWriter.Null,Path.Combine(folder,"unused-links.json"),run.Stop.Token,mcpLocalOnly:true);
+                            var cliArgs=new[]{snapshot,"--mode",plan.Mode.Id,"--scenario",plan.Scenario.Id,"--out",resultFolder,"--wait",seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)};
+                            int code=plan.Profile.NativeMapBindings is null?cli.Start(cliArgs):
+                                cli.StartPrepared(cliArgs,plan.Profile,()=>MapCurrent(args,plan.Profile));
                             string? fingerprint = null;
                             if (code == 1 && !run.Stop.IsCancellationRequested)
                             {
@@ -776,7 +816,7 @@ namespace NexaTestBench.ConsoleHost
                         }
                         catch (Exception) { lock (gate) run.State = run.Stop.IsCancellationRequested ? (run.UserCancelled || _lifetime.IsCancellationRequested ? "cancelled" : "timed-out") : "failed"; }
                     });
-                    return new { runId = id, priorRunId, planFingerprint = boundGroup?.Fingerprint, scenario = plan.Scenario.Id, state = "running", output = PathTools.Relative(_workspace.Root, Path.Combine(folder, "result", "result.json")) };
+                    return new { runId = id, priorRunId, planFingerprint = boundGroup?.Fingerprint, profileRevision=ProfileRevision(plan.Profile),effectiveBindingRevision=plan.Profile.EffectiveBindingRevision,scenario = plan.Scenario.Id, state = "running", output = PathTools.Relative(_workspace.Root, Path.Combine(folder, "result", "result.json")) };
                 }
             }
 

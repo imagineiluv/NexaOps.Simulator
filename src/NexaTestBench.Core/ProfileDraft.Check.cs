@@ -23,7 +23,7 @@ namespace NexaTestBench.Core
     public sealed partial class ProfileDraft
     {
         private static readonly string[]
-            ProfileNames = new[] { "id", "name", "version", "equipment", "signalNote", "plcItems", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences" },
+            ProfileNames = new[] { "id", "name", "version", "equipment", "signalNote", "plcItems", "nativePlcBindings", "signalsOn", "safetyOn", "flowSourceRevision", "flowSourceStepCount", "flowOccurrences" },
             ParticipantNames = new[] { "id", "name", "sub" },
             ModeNames = new[] { "id", "name", "target", "hide", "note", "caution" },
             LinkNames = new[] { "id", "name", "client", "server", "kind", "via", "topic", "address", "options", "match", "note", "signals" },
@@ -36,9 +36,9 @@ namespace NexaTestBench.Core
             };
 
         /// <summary>고칠 곳. 하나도 없으면 시험에 쓸 수 있다.</summary>
-        public IReadOnlyList<DraftProblem> Check()
+        public IReadOnlyList<DraftProblem> Check(Func<string,ProfileReadResult>? read=null)
         {
-            IReadOnlyList<string> problems = ProfileFile.Read(Written).Problems;
+            IReadOnlyList<string> problems = (read?.Invoke(Written)??ProfileFile.Read(Written)).Problems;
             // "S1"보다 "S1의 2단계"를 먼저 견준다.
             Place[] places = problems.Count == 0 ? Array.Empty<Place>() : Places().OrderByDescending(place => place.Label.Length).ToArray();
             DraftProblem[] found = problems.Select(problem => Find(problem, places)).ToArray();

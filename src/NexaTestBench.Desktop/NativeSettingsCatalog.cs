@@ -37,7 +37,7 @@ namespace NexaTestBench.Desktop
         }
     }
 
-    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null,bool ReadOnlyAlias=false,bool DuplicateAddress=false)
+    internal sealed record NativeCatalogRow(string Name,string Address,string Type,string Detail,bool CanImport,string? DefinitionJson=null,string? ReferenceReason=null,string? PlcItemJson=null,bool ReadOnlyAlias=false,bool DuplicateAddress=false,string? MapBlock=null,string? MapItem=null)
     {
         public string Support=>ReadOnlyAlias?"읽기 전용 별칭":CanImport?(PlcItemJson is not null?"PLC 데이터 / 값":"가져오기 가능"):"참고 전용: "+(ReferenceReason??"현재 실행 기능 미지원");
     }
@@ -93,7 +93,7 @@ namespace NexaTestBench.Desktop
                         }
                     }
                     rows.Add(new(block.Name+"."+item.Name,address,item.RepresentationText,
-                        "Offset "+item.OffsetText+" / Points "+item.PointsText+" / Multiplier "+item.Multiplier.ToString("G",CultureInfo.InvariantCulture)+(aliases.Length>0?" / IO: "+aliases:""),bit||typed is not null,ReferenceReason:reason,PlcItemJson:typed));
+                        "Offset "+item.OffsetText+" / Points "+item.PointsText+" / Multiplier "+item.Multiplier.ToString("G",CultureInfo.InvariantCulture)+(aliases.Length>0?" / IO: "+aliases:""),bit||typed is not null,ReferenceReason:reason,PlcItemJson:typed,MapBlock:block.Name,MapItem:item.Name));
                     if(rows.Count>50000)throw new InvalidDataException("MAP 항목 50,000개 제한을 초과했습니다.");
                 }
             }

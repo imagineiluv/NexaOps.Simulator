@@ -16,6 +16,16 @@ namespace NexaTestBench.Desktop
 
         internal static (string Name, string Content) Read(string path, params string[] extensions)
         {
+            string name=Path.GetFileName(path);byte[] bytes=ReadRaw(path,extensions);
+            int start = bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }) ? 3 : 0;
+            try { return (name, StrictUtf8.GetString(bytes, start, bytes.Length - start)); }
+            catch (DecoderFallbackException error)
+            {
+                throw new InvalidDataException("UTF-8 원본 파일이 필요합니다. 인코딩을 확인하세요.", error);
+            }
+        }
+        internal static byte[] ReadRaw(string path,params string[] extensions)
+        {
             if (SimulatorWorkspace.LocalFile(path, null) is string problem)
                 throw new InvalidDataException(problem);
             string name = Path.GetFileName(path);
@@ -32,12 +42,7 @@ namespace NexaTestBench.Desktop
             file.ReadExactly(bytes);
             if (file.ReadByte() != -1)
                 throw new InvalidDataException("파일을 읽는 중 원본 크기가 변경되었습니다.");
-            int start = bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }) ? 3 : 0;
-            try { return (name, StrictUtf8.GetString(bytes, start, bytes.Length - start)); }
-            catch (DecoderFallbackException error)
-            {
-                throw new InvalidDataException("UTF-8 원본 파일이 필요합니다. 인코딩을 확인하세요.", error);
-            }
+            return bytes;
         }
     }
 }

@@ -130,6 +130,7 @@
     <Compile Include="ConnectionPageTests.cs" />
     <Compile Include="DialogWidgetTests.cs" />
     <Compile Include="EditorTests.cs" />
+    <Compile Include="CanonicalMapAdmissionAcceptanceTests.cs" />
     <Compile Include="EmulatorShellTests.cs" />
     <Compile Include="FindAndSortTests.cs" />
     <Compile Include="TableMemoryTests.cs" />

@@ -120,8 +120,8 @@ namespace NexaTestBench.Desktop
         {
             "from" or "to" or "at" or "client" or "server"=>Named(DraftList.Participants).ToArray(),
             "link"=>Named(DraftList.Links).ToArray(),
-            "sig"=>Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id)).ToArray(),
-            "plcItem"=>(Draft.Root["plcItems"] as JsonObject)?.Select(pair=>new Pick(pair.Key,pair.Key+" / "+(string?)pair.Value?["address"])).ToArray()??Array.Empty<Pick>(),
+            "sig"=>_workspace.NativeMapBindings is { } map?map.Fields.Where(f=>f.Kind==NativeMapBindingKind.Signal).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address)).ToArray():Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id)).ToArray(),
+            "plcItem"=>_workspace.NativeMapBindings is { } native?native.Fields.Where(f=>f.Kind==NativeMapBindingKind.Typed).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address+" / "+f.Representation)).ToArray():(Draft.Root["plcItems"] as JsonObject)?.Select(pair=>new Pick(pair.Key,pair.Key+" / "+(string?)pair.Value?["address"])).ToArray()??Array.Empty<Pick>(),
             "msg"=>Draft.ItemsOf(DraftList.Messages).Select(message=>new Pick(message.Id,$"{ProfileDraft.TextOf(message.Node,"title")} ({message.Id})")).ToArray(),
             "kind"=>new Pick[]{new("frame","TCP 전문"),new("secs","SECS"),new("json","JSON")},
             "check"=>new Pick[]{new("auto","테스터가 판정"),new("manual","사람이 확인"),new("self","테스터가 대신 처리"),new("send","송신"),new("wait","대기"),new("none","판정하지 않음")},
@@ -318,7 +318,7 @@ namespace NexaTestBench.Desktop
         /// <summary>고칠 곳을 아래에 모아 보이고, 지금 보이는 칸의 것은 그 칸 아래에도 적는다.</summary>
         private void Validate()
         {
-            var problems=Draft.Check();
+            var problems=_workspace.Check();
             _problems.Text=problems.Count==0?"검증 통과":string.Join("\n",problems.Select(problem=>$"{problem.Where} · {EditorText.Of(problem)}"));
             foreach(var (key,field) in _shown)
             {

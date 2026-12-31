@@ -24,6 +24,7 @@ NexaTestBench.Console <프로필.json> [--mode <시험 방식>] [--scenario <번
                         적지 않으면 그런 일이 있는 시나리오는 시험하지 않습니다.
   --allow <주소>        로그 재생을 이 PC가 아닌 곳으로 보낼 때, 보내도 되는 주소. 여러 번 적습니다.
   --go-on               NG가 나와도 다음 시나리오로 넘어갑니다.
+  --profile-revision <sha> --binding-revision <sha>  Required explicit revisions for canonical MAP execution.
   --group <name> --list  Read-only named group preview; does not execute.
   --ungrouped --list    Read-only preview of cases with no group.
   --skip-scenario <ids> Exclude exact comma-separated case IDs from group preview.
@@ -52,6 +53,8 @@ NexaTestBench.Console <프로필.json> [--mode <시험 방식>] [--scenario <번
         public IReadOnlyList<string> Allowed { get; private init; } = Array.Empty<string>();
 
         public bool List { get; private init; }
+        public string? ProfileRevision {get;private init;}
+        public string? BindingRevision {get;private init;}
         public string? Group { get; private init; }
         public bool Ungrouped { get; private init; }
         public bool HasGroup => Group != null || Ungrouped;
@@ -77,7 +80,7 @@ NexaTestBench.Console <프로필.json> [--mode <시험 방식>] [--scenario <번
                     continue;
                 }
 
-                if (name is not ("--mode" or "--scenario" or "--out" or "--wait" or "--allow" or "--group" or "--skip-scenario")) return (null, $"모르는 옵션입니다: {name}");
+                if (name is not ("--mode" or "--scenario" or "--out" or "--wait" or "--allow" or "--group" or "--skip-scenario" or "--profile-revision" or "--binding-revision")) return (null, $"모르는 옵션입니다: {name}");
                 if (at + 1 >= args.Count || args[at + 1].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[at + 1])) return (null, $"{name} 뒤에 값을 적으세요.");
                 string value = args[++at];
                 switch (name)
@@ -85,6 +88,12 @@ NexaTestBench.Console <프로필.json> [--mode <시험 방식>] [--scenario <번
                     case "--mode":
                         options = options with { Mode = value };
                         break;
+                    case "--profile-revision":
+                        if(options.ProfileRevision is not null)return (null,"Specify one profile revision.");
+                        options=options with {ProfileRevision=value};break;
+                    case "--binding-revision":
+                        if(options.BindingRevision is not null)return (null,"Specify one binding revision.");
+                        options=options with {BindingRevision=value};break;
                     case "--group":
                         if (options.Group is not null) return (null, "Specify one --group.");
                         options = options with { Group = value };

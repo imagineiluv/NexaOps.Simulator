@@ -170,7 +170,7 @@ namespace NexaTestBench.Desktop
             if (choose && !CanChangeSelection) return false;
             try
             {
-                string original=BoundedProfileText(path); ProfileReadResult read = ProfileFile.Read(original);
+                string original=BoundedProfileText(path); ProfileReadResult read = ProfileFile.ReadAtPath(original,path);
                 if (read.Profile is null)
                 {
                     if(choose)OfferProfileRepair(path,original,read);
@@ -181,6 +181,12 @@ namespace NexaTestBench.Desktop
                 ProfileSource? previous = Profiles.FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) || p.Profile.Id==source.Profile.Id);
                 if (previous is not null && previous.Profile.Modes.SelectMany(mode => _desk.ItemsOf(previous.Profile,mode)).Any(item=>item.Status.IsOpen))
                 { Notice = "연결을 먼저 끊어 주세요."; return false; }
+                if(choose&&previous?.Profile.NativeMapBindings is not null&&
+                    previous.Profile.EffectiveBindingRevision!=source.Profile.EffectiveBindingRevision&&
+                    !Confirm("Native MAP revision changed","The effective MAP binding changed. Review the new source before adopting it. No connection is started."))
+                    return false;
+                if(source.Profile.NativeMapBindings is not null&&!ProfileFile.IsNativeMapCurrent(source.Profile,source.Path))
+                {SetProfileLoadNotice("Canonical MAP source changed while opening. Reopen and review the profile.");return false;}
                 _profiles = Profiles.Where(p => !StringComparer.OrdinalIgnoreCase.Equals(p.Path, source.Path) && p.Profile.Id!=source.Profile.Id).Concat(new[] { source }).ToArray();
                 Notify(nameof(Profiles));
                 if (choose) { Profile = source; ClearProfileLoadNotice(source); }

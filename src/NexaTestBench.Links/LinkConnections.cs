@@ -13,7 +13,7 @@ namespace NexaTestBench.Links
     public static class LinkConnections
     {
         /// <summary>아직 접속하지 않은 연결을 만든다. 설정은 만들 때의 값으로 고정된다.</summary>
-        public static ILinkConnection Open(LinkSetup setup) => (setup.Link.Kind, setup.Role) switch
+        public static ILinkConnection Open(LinkSetup setup) => setup.Profile.IsHistoricalNativeMapSnapshot ? throw new InvalidOperationException("Historical MAP evidence is not executable.") : (setup.Link.Kind, setup.Role) switch
         {
             (_, LinkRole.None) => throw new ArgumentException("연결하지 않는 사이입니다.", nameof(setup)),
             ("tcp", _) => new TcpLink(setup),

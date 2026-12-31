@@ -12,10 +12,10 @@ namespace NexaTestBench.Desktop
     internal sealed class NativeDefinitionWorkspace
     {
         private readonly string _root,_folder,_selection,_default; private readonly string? _profilePath,_reference; private const string DefaultChoice="@default";
-        private readonly bool _plc;
+        private readonly bool _plc,_canonical;
         internal NativeDefinitionWorkspace(string dataFolder,LinkSetup setup,string? profilePath=null)
         {
-            _plc=setup.Link.Kind=="mc3e";
+            _plc=setup.Link.Kind=="mc3e";_canonical=_plc&&setup.Profile.NativeMapBindings is not null;
             if(!_plc&&setup.Link.Kind!="hsms")throw new ArgumentException("PLC/SECS only",nameof(setup));
             _root=Path.GetFullPath(dataFolder); _profilePath=profilePath; _reference=setup.Link.NativeDefinition;
             var key=Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(setup.Key)));
@@ -36,6 +36,7 @@ namespace NexaTestBench.Desktop
         {
             get
             {
+                if(_canonical)return Path.Combine(Path.GetDirectoryName(_profilePath!)!,_reference!);
                 var selected=SelectedPath;
                 if(selected==DefaultChoice)return _default;
                 if(selected.Length>0)return selected;
@@ -93,6 +94,7 @@ namespace NexaTestBench.Desktop
         }
         internal void Select(string path)
         {
+            if(_canonical)throw new InvalidDataException("Canonical MAP is defined by the profile; an override is not allowed.");
             // A malformed existing local selection remains selected. Only an explicit reset may use a default.
             if(SimulatorWorkspace.LocalFile(path,null) is string problem)throw new InvalidDataException(problem);
             WriteSelection(path);
@@ -116,6 +118,7 @@ namespace NexaTestBench.Desktop
         }
         internal void UseDefault()
         {
+            if(_canonical)throw new InvalidDataException("Canonical MAP requires its explicit companion, not a default.");
             EnsureDefault(); WriteSelection(DefaultChoice);
         }
     }

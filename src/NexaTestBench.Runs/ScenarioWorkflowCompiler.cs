@@ -29,7 +29,7 @@ namespace NexaTestBench.Runs
         /// <summary>Only the approved Work adapter node is available; the exported graph cannot invoke arbitrary assemblies.</summary>
         public static INodeCatalog CreateCatalog()
         {
-            using var schema = JsonDocument.Parse("{\"type\":\"object\",\"required\":[\"index\",\"profileRevision\",\"plan\"],\"properties\":{\"index\":{\"type\":\"integer\",\"minimum\":-1},\"profileRevision\":{\"type\":\"string\"},\"plan\":{\"type\":\"string\"}},\"additionalProperties\":false}");
+            using var schema = JsonDocument.Parse("{\"type\":\"object\",\"required\":[\"index\",\"profileRevision\",\"plan\"],\"properties\":{\"index\":{\"type\":\"integer\",\"minimum\":-1},\"profileRevision\":{\"type\":\"string\"},\"plan\":{\"type\":\"string\"},\"effectiveBindingRevision\":{\"type\":\"string\"}},\"additionalProperties\":false}");
             var builder = new NodeCatalogBuilder();
             builder.Add(new NodeDescriptor(StepTypeId, typeof(ScenarioWorkflowNode),
                 new[] { new NodePortDescriptor("in", PortDirection.Input), new NodePortDescriptor("out", PortDirection.Output) }, schema.RootElement));
@@ -49,13 +49,18 @@ namespace NexaTestBench.Runs
             IReadOnlyList<int> indices = plan.Visible.Count == 0 ? new[] { -1 } : plan.Visible;
             string planId = $"{plan.Profile.Id}/{plan.Mode.Id}/{plan.Scenario.Id}";
             string profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
-            var nodes = indices.Select(index => new WorkflowNodeDefinition(NodeId(index), StepTypeId, Ports,
-                new Dictionary<string, JsonElement>
+            var nodes = indices.Select(index =>
+            {
+                var props=new Dictionary<string,JsonElement>
                 {
-                    ["index"] = JsonSerializer.SerializeToElement(index),
-                    ["profileRevision"] = JsonSerializer.SerializeToElement(profileRevision),
-                    ["plan"] = JsonSerializer.SerializeToElement(planId),
-                })).ToArray();
+                    ["index"]=JsonSerializer.SerializeToElement(index),
+                    ["profileRevision"]=JsonSerializer.SerializeToElement(profileRevision),
+                    ["plan"]=JsonSerializer.SerializeToElement(planId),
+                };
+                if(plan.Profile.EffectiveBindingRevision is string nativeRevision)
+                    props["effectiveBindingRevision"]=JsonSerializer.SerializeToElement(nativeRevision);
+                return new WorkflowNodeDefinition(NodeId(index),StepTypeId,Ports,props);
+            }).ToArray();
             var edges = nodes.Zip(nodes.Skip(1), (from, to) => new WorkflowEdgeDefinition($"{from.Id}-to-{to.Id}",
                 new WorkflowEndpoint(from.Id, "out"), new WorkflowEndpoint(to.Id, "in"))).ToArray();
             var definition = new WorkflowDefinition(new WorkflowGraphDefinition(nodes, edges),

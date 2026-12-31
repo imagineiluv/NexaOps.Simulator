@@ -41,7 +41,69 @@ namespace NexaTestBench.Core
 
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-        public static ProfileReadResult Read(string json)
+        public static ProfileReadResult Read(string json)=>ReadCore(json,null,null,null);
+        public static ProfileReadResult ReadWithNativeMap(string json,IEnumerable<NativeMapBindingSource> sources)=>ReadCore(json,sources,null,null);
+        public static ProfileReadResult ReadAtPath(string json,string profilePath)=>ReadCore(json,null,profilePath,null);
+        public static ProfileReadResult ReadHistoricalMap(string json,NativeMapBindingEvidence evidence)=>ReadCore(json,null,null,evidence);
+        public static string? RequiredNativeMapIdentity(string json)
+        {
+            using var doc=JsonDocument.Parse(json,Options);
+            return NativeMapProfileManifest.Read(doc.RootElement)?.Identity;
+        }
+        // Bounded workspace adapters supply already-authorized exact bytes, not an arbitrary path.
+        public static ProfileReadResult ReadWithNativeMapBytes(string json,string identity,byte[] bytes)
+        {
+            try
+            {
+                using var doc=JsonDocument.Parse(json,Options);
+                var manifest=NativeMapProfileManifest.Read(doc.RootElement);
+                if(manifest is null||manifest.Identity!=identity)throw new InvalidOperationException("Exact native MAP identity required.");
+                return ReadWithNativeMap(json,new[]{new NativeMapBindingSource(manifest.LinkId,manifest.DeviceId,identity,bytes)});
+            }
+            catch(Exception e) when(e is ArgumentException or JsonException or InvalidOperationException)
+            {return new ProfileReadResult(null,new[]{"Canonical MAP companion is invalid."});}
+        }
+        public static bool IsNativeMapCurrentFromBytes(Profile profile,string identity,byte[] bytes)
+        {
+            if(profile.IsHistoricalNativeMapSnapshot||profile.NativeMapBindings is not { } snapshot)return false;
+            try
+            {
+                using var doc=JsonDocument.Parse(profile.Written,Options);
+                var m=NativeMapProfileManifest.Read(doc.RootElement);
+                return m is not null&&m.Identity==identity&&snapshot.IsCurrent(new[]{new NativeMapBindingSource(m.LinkId,m.DeviceId,identity,bytes)});
+            }
+            catch(Exception e) when(e is ArgumentException or JsonException or InvalidOperationException){return false;}
+        }
+        public static bool IsSourceCurrent(Profile profile,string profilePath)
+        {
+            try
+            {
+                // Fail before profile byte I/O if the companion or profile path itself has become linked, remote, or stale.
+                if(profile.NativeMapBindings is not null&&!IsNativeMapCurrent(profile,profilePath))return false;
+                using var input=new FileStream(profilePath,FileMode.Open,FileAccess.Read,FileShare.Read);
+                const int maximum=16*1024*1024;
+                if(input.Length<1||input.Length>maximum)return false;
+                var bytes=new byte[checked((int)input.Length)];input.ReadExactly(bytes);
+                if(input.ReadByte()!=-1)return false;
+                int offset=bytes.AsSpan().StartsWith(new byte[]{0xef,0xbb,0xbf})?3:0;
+                return Utf8.GetString(bytes,offset,bytes.Length-offset)==profile.Written&&IsNativeMapCurrent(profile,profilePath);
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return false;}
+        }
+        public static bool IsNativeMapCurrent(Profile profile,string profilePath)
+        {
+            if(profile.IsHistoricalNativeMapSnapshot)return false;
+            if(profile.NativeMapBindings is not { } snapshot)return true;
+            try
+            {
+                using var doc=JsonDocument.Parse(profile.Written,Options);
+                var manifest=NativeMapProfileManifest.Read(doc.RootElement);
+                return manifest is not null&&snapshot.IsCurrent(new[]{manifest.ReadLocal(profilePath)});
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
+            {return false;}
+        }
+        private static ProfileReadResult ReadCore(string json,IEnumerable<NativeMapBindingSource>? sources,string? profilePath,NativeMapBindingEvidence? historical)
         {
             if (json is null) throw new ArgumentNullException(nameof(json));
             JsonElement root;
@@ -56,15 +118,35 @@ namespace NexaTestBench.Core
                 return new ProfileReadResult(null, new[] { $"파일: {where}JSON 형식이 맞지 않거나 같은 이름을 두 번 적었습니다." });
             }
 
+            NativeMapBindingSnapshot? snapshot=null;
+            NativeMapProfileManifest? manifest=null;
+            try
+            {
+                manifest=NativeMapProfileManifest.Read(root);
+                if(manifest is not null)
+                {
+                    snapshot=historical is not null?NativeMapBindingResolver.Restore(historical):
+                        sources is not null?manifest.Capture(sources):
+                        profilePath is not null?manifest.Capture(new[]{manifest.ReadLocal(profilePath)}):
+                        throw new InvalidOperationException("Canonical MAP source required; open the local profile and its explicit companion XML.");
+                    if(!manifest.Matches(snapshot))throw new InvalidOperationException("Native MAP evidence differs from the exact profile references.");
+                }
+                else if(historical is not null)throw new InvalidOperationException("Historical MAP evidence requires a canonical profile.");
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+            {
+                // Never return system paths or raw XML/customer details from file-access failures.
+                return new ProfileReadResult(null,new[]{error is InvalidOperationException?error.Message:"Canonical MAP companion is unavailable or invalid."});
+            }
             var problems = new ProblemList();
-            Profile? profile = ProfileShape.Read(root, problems);
+            Profile? profile = ProfileShape.Read(root, problems,snapshot,historical is not null);
             if (profile is not null)
             {
                 profile.Written = json;
                 ProfileRules.Check(profile, problems);
             }
 
-            return new ProfileReadResult(problems.Count == 0 ? profile : null, problems) { CanRepair = profile is not null && problems.Count > 0 };
+            return new ProfileReadResult(problems.Count == 0 ? profile : null, problems) { CanRepair = manifest is null && profile is not null && problems.Count > 0 };
         }
 
         /// <summary>프로필을 저장한다. 있던 파일은 이름 끝에 .bak을 붙여 하나 남긴다. 저장하지 못하면 까닭을 돌려주고 있던 파일은 그대로 둔다.</summary>
@@ -98,7 +180,7 @@ namespace NexaTestBench.Core
         {
             try
             {
-                return Read(File.ReadAllText(path, Utf8));
+                return ReadAtPath(File.ReadAllText(path, Utf8),path);
             }
             catch (DecoderFallbackException)
             {

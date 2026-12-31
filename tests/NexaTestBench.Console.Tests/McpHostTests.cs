@@ -676,6 +676,43 @@ steps:
             Assert.Single(Directory.GetDirectories(Path.Combine(_root, "mcp-results")));
         }
 
+        [Fact]
+        public async Task Canonical_map_preview_requires_both_revisions_and_refuses_changed_bytes_without_network()
+        {
+            using var listener=new TestListener(System.Net.IPAddress.Loopback,0);
+            listener.Start();
+            int port=((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            string profile=Path.Combine(_root,"bound.json"),map=Path.Combine(_root,"native.xml");
+            var node=JsonNode.Parse(Sample("127.0.0.1:"+port))!.AsObject();
+            var link=node["links"]![0]!.AsObject();
+            link["kind"]="mc3e";link["signals"]=true;link["nativeDefinition"]="native.xml";
+            node["nativePlcBindings"]=JsonNode.Parse(@"{""version"":1,""references"":[{""alias"":""Data.Quantity"",""linkId"":""cmd"",""deviceId"":""EQ01"",""block"":""Data"",""item"":""Quantity"",""kind"":""typed""}]}");
+            node["messages"]=new JsonObject();
+            node["scenarios"]![0]!["steps"]=JsonNode.Parse(@"[{""t"":0,""from"":""cim"",""to"":""eqp"",""plcItem"":""Data.Quantity"",""plcValue"":""42"",""text"":""Quantity""},{""t"":1,""at"":""eqp"",""label"":""Verify"",""text"":""Verify"",""ask"":""OK?""}]");
+            File.WriteAllText(profile,node.ToJsonString());
+            const string xml=@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""1""><Item Name=""Quantity"" Offset=""0"" Points=""1"" Representation=""I""/></Block></BlockMap></PLCDriver>";
+            File.WriteAllText(map,xml);
+            await using var session=new Session(_root,true);await session.Initialize();
+            var args=new JsonObject {["profile"]="bound.json",["mode"]="test",["scenario"]="T1"};
+            var preview=await session.Call("tb_plan",args);
+            Assert.Equal("D18608",(string?)preview["nativeMapFields"]![0]!["address"]);
+            Assert.Equal(64,((string)preview["profileRevision"]!).Length);
+            Assert.Equal(64,((string)preview["effectiveBindingRevision"]!).Length);
+            args["confirm"]=true;
+            Assert.True((bool)(await session.RawCall("tb_run_start",args))["isError"]!);
+            args["profileRevision"]=preview["profileRevision"]!.DeepClone();
+            args["effectiveBindingRevision"]=preview["effectiveBindingRevision"]!.DeepClone();
+            DateTime timestamp=File.GetLastWriteTimeUtc(map);
+            File.WriteAllText(map,xml.Replace("18608","18609"));File.SetLastWriteTimeUtc(map,timestamp);
+            Assert.True((bool)(await session.RawCall("tb_run_start",args))["isError"]!);
+            Assert.False(listener.Pending());
+            Assert.False(Directory.Exists(Path.Combine(_root,"mcp-results")));
+            args.Remove("confirm");args.Remove("profileRevision");args.Remove("effectiveBindingRevision");
+            var fresh=await session.Call("tb_plan",args);
+            Assert.Equal((string?)preview["profileRevision"],(string?)fresh["profileRevision"]);
+            Assert.NotEqual((string?)preview["effectiveBindingRevision"],(string?)fresh["effectiveBindingRevision"]);
+            Assert.Equal("D18609",(string?)fresh["nativeMapFields"]![0]!["address"]);
+        }
         private static string[] Strings(JsonNode value, string key) => value[key]!.AsArray().Select(v => (string)v!).ToArray();
 
         private static string Sample(string address) => @"{

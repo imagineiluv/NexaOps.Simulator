@@ -315,7 +315,7 @@ namespace NexaTestBench.Desktop
         }
         private void RefreshValidation()
         {
-            var problems=_workspace.Draft.Check();_problems.Visibility=problems.Count>0?Visibility.Visible:Visibility.Collapsed;_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
+            var problems=_workspace.Check();_problems.Visibility=problems.Count>0?Visibility.Visible:Visibility.Collapsed;_problems.ItemsSource=problems;_problems.DisplayMemberPath=nameof(DraftProblem.Text);
             _undo.IsEnabled=_workspace.Draft.CanUndo;_redo.IsEnabled=_workspace.Draft.CanRedo;_useSaved.IsEnabled=_workspace.SavedPath is not null;
             _path.Text=(_workspace.SourcePath??"새 초안 (미저장)")+( _workspace.Draft.IsChanged||_imported?"  ·  변경됨":"")+"   |   "+(problems.Count==0?"검증 통과":$"검증 오류 {problems.Count}개");
         }
@@ -328,7 +328,7 @@ namespace NexaTestBench.Desktop
         {
             if(!ApplyInspector())return;
             RefreshValidation();
-            if(_workspace.Draft.Check().Count>0){_notice.Text="검증 오류를 먼저 수정하세요.";return;}
+            if(_workspace.Check().Count>0){_notice.Text="검증 오류를 먼저 수정하세요.";return;}
             string? path=_workspace.SourcePath;
             if(asCopy||path is null||_workspace.IsBundled(path))
             {
@@ -365,8 +365,8 @@ namespace NexaTestBench.Desktop
         private void RehearseDraft()
         {
             if(!ApplyInspector())return;
-            if(_workspace.Draft.Check().Count>0){_notice.Text="리허설 전에 초안 검증 오류를 수정하세요.";return;}
-            var profile=ProfileFile.Read(_workspace.Draft.Written).Profile;
+            if(_workspace.Check().Count>0){_notice.Text="리허설 전에 초안 검증 오류를 수정하세요.";return;}
+            var profile=_workspace.ReadDraft(_workspace.Draft.Written).Profile;
             if(profile is null||_scenario<0||_scenario>=profile.Scenarios.Count||profile.Modes.FirstOrDefault(mode=>mode.Id==ModeId) is not { } selected)
             {_notice.Text="리허설할 시나리오와 시험 방식을 선택하세요.";return;}
             var scenario=profile.Scenarios[_scenario];
