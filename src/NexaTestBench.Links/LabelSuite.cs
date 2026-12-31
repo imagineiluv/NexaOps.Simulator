@@ -21,6 +21,13 @@ public sealed class LabelSuite
         new("reconnect","인쇄 후 리더 재접속","일치",0,["판독 대기","연결 해제","재접속","판독 중","일치"])
     ];
 
+    public static IReadOnlyList<LabelCase> ExtendedCases { get; } =
+    [
+        new("retry-no-read","미판독 후 같은 라벨 재시도","일치",0,["판독 대기","판독 중","미판독","판독 중","일치"]),
+        new("retry-timeout","시간 초과 후 같은 라벨 재시도","일치",0,["판독 대기","판독 중","시간 초과","판독 중","일치"]),
+        new("repeat-print","독립 인쇄 및 판독 2회","일치",0,["판독 대기","판독 중","일치","판독 대기","판독 중","일치"])
+    ];
+
     public LabelSuite(Profile source)
     {
         profile = source;
@@ -45,7 +52,7 @@ public sealed class LabelSuite
 
     public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
     {
-        var test = Cases.SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown label case.");
+        var test = Cases.Concat(ExtendedCases).SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown label case.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         var token = limit.Token;
@@ -66,7 +73,7 @@ public sealed class LabelSuite
         string wrong = code == "BAD001" ? "BAD002" : "BAD001";
         await using var session = new LabelSession(setups,trigger,null)
         {
-            Mode = id switch { "no-read" => ReadMode.NoRead, "timeout" => ReadMode.Silent, _ => ReadMode.Normal },
+            Mode = id switch { "no-read" or "retry-no-read" => ReadMode.NoRead, "timeout" or "retry-timeout" => ReadMode.Silent, _ => ReadMode.Normal },
             Misread = id == "misread" ? wrong : null, ReconnectAfterPrint = id == "reconnect"
         };
         var events = new System.Collections.Concurrent.ConcurrentQueue<LabelResult>();
@@ -74,11 +81,25 @@ public sealed class LabelSuite
         await session.StartAsync(token);
         await session.RunAsync(zpl,false,token);
         token.ThrowIfCancellationRequested();
+        bool verified = true;
+        if (id is "retry-no-read" or "retry-timeout" or "repeat-print")
+        {
+            var first = events.Last();
+            bool retry = id != "repeat-print";
+            verified = first.Label?.Code == code && first.Remaining == (retry ? 1 : 0) &&
+                first.Raw == (id switch { "retry-no-read" => "NO READ\r\n", "retry-timeout" => "", _ => code + "\r\n" });
+            session.Mode = ReadMode.Normal;
+            await session.RunAsync(zpl,retry,token);
+            token.ThrowIfCancellationRequested();
+            var second = events.Last();
+            verified &= first.Label != null && second.Label != null &&
+                (retry ? first.Label.Job == second.Label.Job : first.Label.Job != second.Label.Job);
+        }
         var path = events.Select(e => e.State).ToArray();
         var last = events.Last();
         string expectedRaw = id switch { "timeout" => "", "no-read" => "NO READ\r\n",
             "misread" => wrong + "\r\n", _ => code + "\r\n" };
-        bool passed = path.SequenceEqual(test.Path) && last.State == test.Expected &&
+        bool passed = verified && path.SequenceEqual(test.Path) && last.State == test.Expected &&
             last.Label?.Code == code && last.Raw == expectedRaw && last.Remaining == test.Remaining;
         return new(id,passed,last.State,last.Remaining,path,Guid.NewGuid().ToString("N"));
     }

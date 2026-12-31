@@ -334,7 +334,7 @@ internal static class McpHost
                     string writtenLabel = Need(args,"json");
                     ValidateEntireDraft(writtenLabel,stop);
                     var suite = new NexaTestBench.Links.LabelSuite(ProfileFile.Read(writtenLabel).Profile!);
-                    if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, timeoutSeconds = 10 };
+                    if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, extendedCases = NexaTestBench.Links.LabelSuite.ExtendedCases, timeoutSeconds = 10 };
                     Confirm(args);
                     return suite.RunAsync(Need(args,"caseId"),stop).GetAwaiter().GetResult();
                 case "tb_validate_all": return CheckAll(Need(args, "json"), stop);

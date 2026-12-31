@@ -103,7 +103,7 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
-    public async Task CombinedLabelSuiteExercisesFiveIsolatedBranchesAndRequiresOptIn()
+    public async Task CombinedLabelSuiteExercisesRecoveryAndRepeatedPrintsAndRequiresOptIn()
     {
         var project = NexaTestBench.Core.BenchProject.Create(_root,"label",[],template:NexaTestBench.Core.LabelTemplate.Combined);
         var json = File.ReadAllText(NexaTestBench.Core.ProfileFile.BundledPaths(project.Profiles).Single());
@@ -119,7 +119,8 @@ public sealed class McpHostTests : IDisposable
         Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
         args["confirm"]=true;
         var runs = new HashSet<string>();
-        foreach (var item in plan["cases"]!.AsArray())
+        Assert.Equal(3,plan["extendedCases"]!.AsArray().Count);
+        foreach (var item in plan["cases"]!.AsArray().Concat(plan["extendedCases"]!.AsArray()))
         {
             args["caseId"]=item!["id"]!.DeepClone();
             var result = await session.Call("tb_label_case",args);
