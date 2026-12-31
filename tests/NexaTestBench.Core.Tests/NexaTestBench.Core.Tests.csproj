@@ -80,6 +80,7 @@
     <Compile Include="ProfileDraftTests.cs" />
     <Compile Include="FileTroubleTests.cs" />
     <Compile Include="ProfileFileTests.cs" />
+    <Compile Include="RepeatedSecsProfileTests.cs" />
     <Compile Include="PlcItemProfileTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SafeStepSkipTests.cs" />
@@ -87,6 +88,7 @@
     <Compile Include="SecsOutlineTests.cs" />
     <Compile Include="ShortNumbersTests.cs" />
     <Compile Include="TesterFolderTests.cs" />
+    <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\TestBcl.cs">
       <Link>Shared\TestBcl.cs</Link>
     </Compile>

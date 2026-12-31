@@ -98,11 +98,13 @@
     <Compile Include="SafeStepSkipRunTests.cs" />
     <Compile Include="ScenarioFlowDraftRunTests.cs" />
     <Compile Include="ScenarioRunTests.cs" />
+    <Compile Include="RepeatedSecsRunTests.cs" />
     <Compile Include="ScenarioWorkflowTests.cs" />
     <Compile Include="Stage.cs" />
     <Compile Include="StageParts.cs" />
     <Compile Include="StartGuardTests.cs" />
     <Compile Include="WireRecordTests.cs" />
+    <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>
     <Compile Include="..\NexaTestBench.Shared\TestBcl.cs">
       <Link>Shared\TestBcl.cs</Link>
     </Compile>

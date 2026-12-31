@@ -57,8 +57,9 @@ namespace NexaTestBench.Runs
                     actual = frame.Body.Split('|').ElementAtOrDefault(column);
                     break;
                 case HsmsMessage { Message: SecsMessage secs } when secs.Function != 0 && definition.Body is SecsShape body:
-                    SecsShape shape = body.Values.First(value => value.Name == example.Name);
-                    actual = SecsBody.Find(body, secs.Root, example.Name) is Item found ? SecsBody.TextOf(found) : null;
+                    SecsShape concrete = body.Expand(step.Examples(definition).ToArray()).Body;
+                    SecsShape shape = concrete.Values.First(value => value.Name == example.Name);
+                    actual = SecsBody.Find(concrete, secs.Root, example.Name) is Item found ? SecsBody.TextOf(found) : null;
                     plain = value => SecsBody.Plain(shape, value);
                     break;
                 case JsonMessage { Text: string text } when ReadObject(text) is JsonElement received:
@@ -82,6 +83,8 @@ namespace NexaTestBench.Runs
         {
             MessageDefinition definition = _profile.Messages[step.Message!];
             Example[] examples = step.Examples(definition).ToArray();
+            SecsExpansion? expanded = definition.Body?.Expand(examples);
+            if (expanded is not null) examples = expanded.WireExamples.ToArray();
             string[] sent = examples.Select(example => ValueToSend(example, definition)).ToArray();
             if (step.Frame is FrameContent content) return new FrameMessage(Frame.Of(step.Message!, content) with { Body = string.Join("|", sent) });
             if (step.Json is JsonElement json)
@@ -92,7 +95,7 @@ namespace NexaTestBench.Runs
                 return new JsonMessage(written.ToJsonString(Plain), StepText.TopicOf(step, _profile, _mode));
             }
 
-            Item? body = definition.Body is SecsShape shape ? SecsBody.Build(shape, value => sent[Array.FindIndex(examples, example => example.Name == value.Name)]) : null;
+            Item? body = expanded is not null ? SecsBody.Build(expanded.Body, value => sent[Array.FindIndex(examples, example => example.Name == value.Name)]) : null;
             (byte stream, byte function) = SecsName.Of(step.Message!);
             return new HsmsMessage(question?.CreateReply(body) ?? new SecsMessage(stream, function, wantsAnswer, body));
         }
@@ -102,6 +105,8 @@ namespace NexaTestBench.Runs
         {
             MessageDefinition definition = _profile.Messages[step.Message!];
             Example[] examples = step.Examples(definition).ToArray();
+            SecsExpansion? expanded = definition.Body?.Expand(examples);
+            if (expanded is not null) examples = expanded.WireExamples.ToArray();
             var checks = new List<ValueCheck>();
             void Check(string name, string expected, string actual, bool same) => checks.Add(new(name, expected, actual, same ? ValueState.Same : ValueState.Different));
             void Value(Example example, string actual, Func<string, bool> isSame) => checks.Add(CheckValue(example, definition, actual, isSame));
@@ -127,13 +132,32 @@ namespace NexaTestBench.Runs
                     }
 
                     if (mustAskAnswer) Check("답 요청(W-bit)", "있음", secs.ReplyExpected ? "있음" : "없음", secs.ReplyExpected);
-                    if (definition.Body is not SecsShape shape)
+                    if (expanded is null)
                     {
                         if (secs.Root is { Count: > 0 }) Check("본문", "본문 없음", SecsBody.Outline(secs.Root), same: false);
                     }
-                    else if (SecsBody.Read(shape, secs.Root) is not { } read) Check("본문의 구조", SecsBody.Outline(shape), SecsBody.Outline(secs.Root), same: false);
+                    else if (SecsBody.Read(expanded.Body, secs.Root, definition.Body!.HasRepeats) is not { } read)
+                    {
+                        bool repeat = definition.Body!.HasRepeats;
+                        Check("본문의 구조", repeat ? SecsBody.RepeatOutline(expanded.Body) : SecsBody.Outline(expanded.Body),
+                            repeat ? SecsBody.RepeatOutline(secs.Root) : SecsBody.Outline(secs.Root), same: false);
+                    }
                     else
                     {
+                        // A malformed repeated report cannot capture any of its varying values.
+                        if (definition.Body!.HasRepeats)
+                        {
+                            foreach (((SecsShape part, Item item), Example example) in read.Zip(examples))
+                            {
+                                string actual = SecsBody.TextOf(item);
+                                string? known = example.Values.Count == 1 ? _values.Find(example.Name, example.Value) : null;
+                                bool varies = definition.Vary?.Contains(example.Name) == true;
+                                bool accepted = known is not null ? SecsBody.IsSame(part, item, known)
+                                    : varies ? actual.Length > 0 : example.Values.Any(value => SecsBody.IsSame(part, item, value));
+                                if (!accepted) Check(example.Name, known ?? (varies ? "빈 값이 아님" : string.Join(" 또는 ", example.Values)), actual, false);
+                            }
+                            if (checks.Any(check => check.State == ValueState.Different)) break;
+                        }
                         foreach (((SecsShape part, Item item), Example example) in read.Zip(examples))
                         {
                             string type = SecsBody.TypeOf(item);
@@ -177,7 +201,17 @@ namespace NexaTestBench.Runs
                 default:
                     SecsMessage secs = ((HsmsMessage)message).Message;
                     var rows = new List<KeyValuePair<string, string>> { new("메시지", $"S{secs.Stream}F{secs.Function}") };
-                    if (definition.Body is SecsShape shape && SecsBody.Read(shape, secs.Root) is { } read) rows.AddRange(read.Select(item => new KeyValuePair<string, string>(item.Shape.Name!, SecsBody.TextOf(item.Item))));
+                    if (definition.Body is SecsShape shape)
+                    {
+                        var examples = step.Examples(definition).ToArray();
+                        SecsExpansion expanded = shape.Expand(examples);
+                        if (SecsBody.Read(expanded.Body, secs.Root, shape.HasRepeats) is { } read)
+                        {
+                            var fields = read.ToDictionary(item => item.Shape.Name!, item => SecsBody.TextOf(item.Item));
+                            rows.AddRange(examples.Select(example => new KeyValuePair<string, string>(example.Name,
+                                shape.HasRepeats && SecsShape.IsCountField(example.Name) ? example.Value : fields[example.Name])));
+                        }
+                    }
                     return new(rows, secs.Root is null ? Array.Empty<KeyValuePair<string, string>>() : new KeyValuePair<string, string>[] { new("SECS", secs.Root.ToString()) });
             }
         }

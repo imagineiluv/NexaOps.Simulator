@@ -16,7 +16,10 @@ namespace NexaTestBench.Core
     {
         /// <summary>SECS 본문에 든 값의 이름과 형식. 본문이 없거나 읽을 수 없으면 비어 있다.</summary>
         public static IReadOnlyList<(string Name, string Type)> ValuesOf(JsonNode? message) =>
-            ShapeOf(message) is SecsShape shape ? shape.Values.Select(value => (value.Name!, value.Type!)).Select(item => ((string Name, string Type))item).ToArray() : Array.Empty<(string Name, string Type)>();
+            ShapeOf(message) is SecsShape shape
+                ? shape.HasRepeats ? shape.DefaultRepeatRows().Select(row => (row.Name, SecsShape.IsCountField(row.Name) ? "repeat count" : "repeat field")).ToArray()
+                : shape.Values.Select(value => (value.Name!, value.Type!)).Select(item => ((string Name, string Type))item).ToArray()
+                : Array.Empty<(string Name, string Type)>();
 
         /// <summary>메시지의 종류를 바꾼다. 새 종류에서 쓰지 않는 항목을 지우고, 쓰는 단계의 내용도 새로 채운다.</summary>
         /// <remarks>되돌릴 수 있게 <see cref="Change"/> 안에서 부른다.</remarks>
@@ -36,8 +39,18 @@ namespace NexaTestBench.Core
         public void SetBody(string message, JsonNode? body)
         {
             JsonObject item = MessageOf(message)!;
+            bool wasRepeat = ShapeOf(item)?.HasRepeats == true;
             if (body is null) item.Remove("body");
             else item["body"] = body;
+            SecsShape? newShape = ShapeOf(item);
+            if (wasRepeat || newShape?.HasRepeats == true)
+            {
+                // Repeated instances are user-owned examples, not inferable from the template. Preserve existing rows
+                // exactly even if a shape edit makes them invalid; Check() identifies which count/path must be repaired.
+                foreach (JsonObject step in UsesOf(message))
+                    if (step["items"] is null) step["items"] = DefaultRows(newShape);
+                return;
+            }
             SecsShape[] values = (ShapeOf(item)?.Values ?? Array.Empty<SecsShape>()).ToArray();
             foreach (JsonObject step in UsesOf(message)) step["items"] = Moved(step["items"]);
             if (item["answer"] is JsonNode answer) item["answer"] = Moved(answer);
@@ -66,7 +79,14 @@ namespace NexaTestBench.Core
             }
 
             JsonArray? used = UsesOf(message).Select(step => step["items"]).OfType<JsonArray>().FirstOrDefault();
-            item["answer"] = new JsonArray((ShapeOf(item)?.Values ?? Array.Empty<SecsShape>()).Select(value =>
+            SecsShape? shape = ShapeOf(item);
+            if (shape?.HasRepeats == true)
+            {
+                item["answer"] = used is null ? DefaultRows(shape) : new JsonArray(used.OfType<JsonArray>().Where(cells => cells.Count > 1)
+                    .Select(cells => (JsonNode?)new JsonArray(cells[0]?.DeepClone(), cells[1]?.DeepClone())).ToArray());
+                return;
+            }
+            item["answer"] = new JsonArray((shape?.Values ?? Array.Empty<SecsShape>()).Select(value =>
                 used?.OfType<JsonArray>().FirstOrDefault(cells => cells.Count > 1 && cells[0]?.ToString() == value.Name) is JsonArray cells ? new JsonArray(value.Name, cells[1]?.DeepClone()) : ExampleOf(value)).Cast<JsonNode?>().ToArray());
         }
 
@@ -106,7 +126,7 @@ namespace NexaTestBench.Core
             switch (TextOf(item, "kind"))
             {
                 case "secs":
-                    step["items"] = Alike("items") ?? new JsonArray((ShapeOf(item)?.Values ?? Array.Empty<SecsShape>()).Select(ExampleOf).Cast<JsonNode?>().ToArray());
+                    step["items"] = Alike("items") ?? DefaultRows(ShapeOf(item));
                     Set(step, "reply", IsAnswer(message));
                     break;
                 case "json":
@@ -129,6 +149,10 @@ namespace NexaTestBench.Core
 
         private static SecsShape? ShapeOf(JsonNode? message) =>
             (message as JsonObject)?["body"] is JsonNode body ? SecsShape.Read(JsonSerializer.SerializeToElement(body)) : null;
+
+        private static JsonArray DefaultRows(SecsShape? shape) => shape?.HasRepeats == true
+            ? new JsonArray(shape.DefaultRepeatRows().Select(row => (JsonNode?)new JsonArray(row.Name, row.Value)).ToArray())
+            : new JsonArray((shape?.Values ?? Array.Empty<SecsShape>()).Select(ExampleOf).Cast<JsonNode?>().ToArray());
 
         private static JsonArray ExampleOf(SecsShape value) =>
             new(value.Name, value.Type![0] == 'A' ? "VALUE1"[..Math.Min(6, value.Length ?? 6)] : value.Type == "BOOLEAN" ? "true" : "1");
