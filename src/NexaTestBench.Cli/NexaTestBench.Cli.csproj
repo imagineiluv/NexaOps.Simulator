@@ -5,6 +5,7 @@
     <ApplicationIcon>../NexaTestBench.WinForms/app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../NexaEmulator.Core/Workflows/BranchJoins.cs" Link="Shared/BranchJoins.cs" />
     <Content Include="NexaTestBench.Mcp.v1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
     <ProjectReference Include="../NexaTestBench.Links/NexaTestBench.Links.csproj" />

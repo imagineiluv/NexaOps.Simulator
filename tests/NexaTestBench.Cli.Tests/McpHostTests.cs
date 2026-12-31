@@ -52,6 +52,53 @@ public sealed class McpHostTests : IDisposable
         }
         Assert.Single(Directory.GetFiles(_root));
     }
+    [Fact]
+    public async Task WorkflowQualitySeparatesImpossibleJoinsFromConditionalHazards()
+    {
+        await using var session = new Session(_root,false);
+        await session.Initialize();
+        var nodes = new JsonArray();
+        var edges = new JsonArray();
+        void Node(string id,string type,string tag) => nodes.Add(new JsonObject {
+            ["id"]=id,["typeId"]=type,["properties"]=new JsonObject { ["tag"]=tag } });
+        void Edge(string a,string b,string port="out") => edges.Add(new JsonObject {
+            ["from"]=new JsonObject { ["nodeId"]=a,["portId"]=port },["to"]=new JsonObject { ["nodeId"]=b } });
+        var graph = new JsonObject { ["nodes"]=nodes,["edges"]=edges };
+        async Task<JsonArray> Inspect()
+        {
+            var result = await session.Call("tb_workflow_quality",new() { ["json"]=graph.ToJsonString() });
+            Assert.False((bool)result["executed"]!);
+            return result["findings"]!.AsArray();
+        }
+        Node("a","plc.wait","X"); Node("b","plc.wait","Y");
+        Node("x","plc.write","X"); Node("y","plc.write","Y"); Node("z","plc.write","X");
+        Edge("a","y","matched"); Edge("b","x","matched"); Edge("a","z","timeout");
+        var hazards = await Inspect();
+        Assert.Contains(hazards,f=>(string?)f!["rule"]=="PLC.MUTUAL_WAIT" && f["nodes"]!.AsArray().Count==4);
+        Assert.Contains(hazards,f=>(string?)f!["rule"]=="PLC.WRITE_RACE");
+        Assert.Contains(hazards,f=>(string?)f!["rule"]=="PLC.TIMEOUT" && (string?)f["nodes"]![0]=="b");
+        Assert.All(hazards,f=>Assert.Equal("review",(string?)f!["severity"]));
+        Node("join","end",""); Edge("y","join"); Edge("z","join");
+        Assert.Contains(await Inspect(),f=>(string?)f!["rule"]=="PLC.JOIN");
+        nodes[5]!["joinPolicy"]="any";
+        Assert.DoesNotContain(await Inspect(),f=>(string?)f!["rule"]=="PLC.JOIN");
+        nodes.Clear(); edges.Clear();
+        Node("check","plc.check",""); Node("yes","plc.write","X"); Node("no","plc.write","X");
+        Edge("check","yes","true"); Edge("check","no","false");
+        Assert.Empty(await Inspect());
+        nodes.Clear(); edges.Clear();
+        Node("start","start",""); Node("wait","plc.wait","X"); Node("end","end","");
+        Edge("start","wait"); Edge("wait","end","timeout"); Edge("wait","wait","matched");
+        nodes[1]!["joinPolicy"]="any";
+        Assert.Empty(await Inspect());
+        Edge("start","unknown");
+        Assert.Contains(await Inspect(),f=>(string?)f!["rule"]=="PLC.EDGE");
+        Node("loop","flow.call",""); Edge("loop","loop");
+        var broken = await Inspect();
+        Assert.Contains(broken,f=>(string?)f!["rule"]=="PLC.UNREACHABLE");
+        Assert.Contains(broken,f=>(string?)f!["rule"]=="PLC.NO_EXIT");
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
