@@ -79,6 +79,18 @@ public sealed class McpHostTests : IDisposable
         Assert.Contains("\"value\":\"Lot\"",Apply("a/sub.workflow"));
         Assert.Contains("device: A, then: LotCode.Id",Apply("tests.yaml"));
         Assert.Contains("device: B, then: Lot.Id",Apply("tests.yaml"));
+        Assert.Equal("1",report["regression"]!["selection"]!.GetValue<string>().Split(':')[1]);
+        Put("tests.yaml","device: A\nexpectations:\n  - {then: Other.Id = 1}\n  - {never: Lot.Id = 3}\n  - {device: B, never: Lot.Id = 4}\nclient:\n  - delay: 1s\n");
+        var review = await session.Call("tb_map_rename",rename);
+        var plan = review["regression"]!;
+        Assert.Equal(plan["revision"]!.GetValue<string>() + ":2",(string?)plan["selection"]);
+        Assert.Equal(2,plan["guards"]!.AsArray().Count);
+        Assert.Single(review["patches"]!.AsArray().Single(p => (string?)p!["file"]=="tests.yaml")!["positions"]!.AsArray());
+        Put("tests.yaml","device: A\nrun:\n  - workflow: root\nexpectations:\n  - then: Lot.Id = 1\nclient:\n  - write: Lot.Id = 1\n");
+        var broad = (await session.Call("tb_map_impact",args))["regression"]!;
+        Assert.True((bool)broad["fullSuite"]!);
+        Assert.Equal(2,broad["reasons"]!.AsArray().Count);
+        Assert.Null(broad["selection"]);
         rename["replacement"]="lots";
         Assert.True((bool)(await session.RawCall("tb_map_rename",rename))["isError"]!);
         args["address"]="D999";

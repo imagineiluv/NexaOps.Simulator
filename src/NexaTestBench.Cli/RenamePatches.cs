@@ -9,7 +9,7 @@ internal sealed class RenamePatches(string block,string replacement)
 {
     private readonly List<object> files = [];
     public IReadOnlyList<object> Files => files;
-    private static string Digest(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    internal static string Digest(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
         Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     private void Add(string file,string text,IEnumerable<int> offsets,Action<string> validate)
@@ -41,14 +41,14 @@ internal sealed class RenamePatches(string block,string replacement)
         string? operand = key switch
         {
             "reads" => @"(?:^|;|\\n|\n)\s*[\w$]+\s*=\s*",
-            "writes" or "when" or "then" or "also" or "while" or "write" or "wait" => @"(?:^|;|\\n|\n)\s*",
+            "writes" or "when" or "then" or "never" or "also" or "while" or "write" or "wait" => @"(?:^|;|\\n|\n)\s*",
             _ => null
         };
         if (operand != null)
             foreach (Match match in Regex.Matches(raw,operand + "(" + Regex.Escape(block) + @")(?=\.|\s*(?:[=<>!]|$))",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100)))
                 yield return match.Groups[1].Index;
-        if (key is "value" or "writes" or "args" or "when" or "then" or "also" or "while" or "write" or "wait")
+        if (key is "value" or "writes" or "args" or "when" or "then" or "never" or "also" or "while" or "write" or "wait")
             foreach (Match match in Regex.Matches(raw,@"\{(" + Regex.Escape(block) + @")(?=\.|\})",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100)))
                 yield return match.Groups[1].Index;

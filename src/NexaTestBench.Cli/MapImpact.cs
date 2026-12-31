@@ -111,31 +111,62 @@ internal static class MapImpact
                 hits.Add(new { file = call.File,flow = call.Flow,node = call.Node,kind = "calls " + target,exact = true });
                 if (affected.Add(call.Flow)) queue.Enqueue(call.Flow);
             }
+        object? regression = null;
         if (args["expect"] is JsonValue expectation)
         {
             string file = expectation.GetValue<string>();
             string yaml = workspace.ReadNativeArtifact(file,".yaml",".yml").Content.Replace("\r\n","\n");
             var suite = ReadYaml(yaml);
             var fields = new List<(string,YamlScalarNode)>();
-            foreach (string section in new[]{"expectations","client"})
+            var selected = new List<int>();
+            var guards = new List<int>();
+            var reasons = new List<string>();
+            var defaultDevice = Field(suite,"device");
+            int count = 0;
+            foreach (string section in new[]{"expectations","client","run"})
             {
                 if (!suite.Children.TryGetValue(section,out var entries)) continue;
+                int index = 0;
                 foreach (var test in ((YamlSequenceNode)entries).Children.Cast<YamlMappingNode>())
                 {
+                    stop.ThrowIfCancellationRequested();
+                    index++;
+                    if (section == "expectations")
+                    {
+                        count++;
+                        if (!string.IsNullOrWhiteSpace(Field(test,"never"))) guards.Add(index);
+                    }
                     string owner = Field(test,"device");
-                    if (owner.Length == 0 && devices.Length > 1 && rename)
-                        throw new ArgumentException("Specify device on each multi-device expectation.");
+                    if (string.IsNullOrWhiteSpace(owner)) owner = defaultDevice;
                     if (owner.Length != 0 && !Same(owner,device)) continue;
-                    foreach (var key in new[]{"when","then","write","wait"})
-                        if (test.Children.TryGetValue(key,out var node) && node is YamlScalarNode scalar && token.IsMatch(Field(test,key)))
+                    bool ambiguous = owner.Length == 0 && devices.Length > 1;
+                    if (section == "run" && affected.Contains(Field(test,"workflow")))
+                        reasons.Add($"run[{index}] {Field(test,"workflow")}");
+                    foreach (var key in new[]{"when","then","never","write","wait"})
+                    {
+                        if (!test.Children.TryGetValue(key,out var node)) continue;
+                        if (node is not YamlScalarNode scalar)
                         {
-                            fields.Add((key,scalar));
-                            hits.Add(new { file,flow = Field(test,"name"),node = key,kind = "expectation",exact = true });
+                            if (rename) throw new ArgumentException("Review structured expectation operands before renaming.");
+                            reasons.Add($"{section}[{index}] structured {key}");
+                            continue;
                         }
+                        if (!token.IsMatch(Field(test,key))) continue;
+                        if (ambiguous && rename) throw new ArgumentException("Specify the device for a matching expectation.");
+                        fields.Add((key,scalar));
+                        hits.Add(new { file,flow = Field(test,"name"),node = key,kind = "expectation",exact = !ambiguous,section,index });
+                        if (ambiguous || section == "client") reasons.Add($"{section}[{index}] {key}");
+                        else if (!selected.Contains(index)) selected.Add(index);
+                    }
                 }
             }
+            string revision = RenamePatches.Digest(yaml);
+            bool fullSuite = reasons.Count > 0;
+            regression = new { file, revision, count, selected, guards, fullSuite, reasons,
+                selection = fullSuite || selected.Count == 0 ? null : revision + ":" + string.Join(",",selected),
+                preserveRunAndClient = true };
             patches?.Suite(file,yaml,fields,s => ReadYaml(s));
         }
-        return new { device,move,hits,patches = patches?.Files,completeProject = false, saved = false, executed = false };
+        return new { device,move,hits,regression,patches = patches?.Files,completeProject = false, saved = false, executed = false };
     }
 }

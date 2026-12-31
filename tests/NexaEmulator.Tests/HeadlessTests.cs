@@ -19,6 +19,32 @@ namespace NexaEmulator.Tests
     /// <summary>콘솔 모드(NexaEmulator.Console.exe): 인자, 설정 검사, 띄우고 연결을 보이고 취소되면 닫기, 종료 코드.</summary>
     public class HeadlessTests
     {
+
+        [Fact]
+        public void Select_expectations_by_revision_and_keep_guards_and_stimuli()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                var text = "expectations:\n  - then: Lot.Id = 1\n  - then: Lot.Id = 2\n  - never: Lot.Id = 3\nclient:\n  - write: Lot.Id = 2\n";
+                File.WriteAllText(path, text.Replace("\n", "\r\n"));
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
+                var options = HeadlessOptions.Parse(new[] { "settings.yaml", "--expect", path, "--expect-select", hash + ":2" });
+                var suite = NexaEmulator.Testing.ExpectationFile.Load(path, options.ExpectSelection);
+                Assert.Equal(2, suite.Expectations.Count);
+                Assert.Equal("Lot.Id = 2", suite.Expectations[0].Then);
+                Assert.Equal("Lot.Id = 3", suite.Expectations[1].Never);
+                Assert.Single(suite.Client);
+                foreach (var ids in new[] { "", "0", "4", "1,1" })
+                    Assert.Throws<ArgumentException>(() => NexaEmulator.Testing.ExpectationFile.Load(path, hash + ":" + ids));
+                File.AppendAllText(path, "# newer");
+                Assert.Throws<ArgumentException>(() => NexaEmulator.Testing.ExpectationFile.Load(path, options.ExpectSelection));
+                Assert.Throws<ArgumentException>(() => HeadlessOptions.Parse(new[] { "--expect-select", hash + ":2" }));
+            }
+            finally { File.Delete(path); }
+        }
+
         [Fact]
         public void Arguments_are_read_and_mistakes_explained()
         {

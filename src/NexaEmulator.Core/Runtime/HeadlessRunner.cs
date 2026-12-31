@@ -88,6 +88,7 @@ namespace NexaEmulator.Runtime
             "  --verbose, -v 받은 쓰기와 잘 끝난 워크플로우 진행도 모두 보인다.\n" +
             "                없으면 연결·끊김, 끝난 실행(간격 트리거 제외), 실패·알림, 오류만.\n" +
             "  --seconds N   N초 돌고 끝낸다(시험·스크립트용). --expect와 같이 쓰면 기대 파일의 timeout보다 짧을 때 그만큼만 본다.\n" +
+            "  --expect-select SHA256:1,3  단일 파일에서 번호로 기대를 선택한다. never 조건과 run, client 단계는 모두 유지한다.\n" +
             "  --expect F    기대 시험: 띄운 뒤 기대 파일 F의 조건(예: REQ 뒤 3초 안에 REPLY 1)을 본다. F에 * ?를 쓰면(예: \"*.expect.yaml\")\n" +
             "                맞는 파일을 이름 순으로 하나씩 돌린다(파일마다 새로 띄운다. \"**/*.expect.yaml\"은 하위 폴더 것도).\n" +
             "                지금 폴더에 없으면 설정 폴더에서 찾고, 없으면 경고 뒤 0.\n" +
@@ -160,6 +161,7 @@ namespace NexaEmulator.Runtime
 
         /// <summary>기대 파일 경로. 있으면 기대 시험으로 돈다.</summary>
         public string? ExpectPath { get; set; }
+        public string? ExpectSelection { get; set; }
 
         /// <summary>기대 시험 결과 파일(JUnit XML 또는 .trx).</summary>
         public string? ReportPath { get; set; }
@@ -432,6 +434,11 @@ namespace NexaEmulator.Runtime
                             throw new ArgumentException("--seconds '" + args[i] + "'는 0보다 큰 초가 아니다.");
                         options.Duration = TimeSpan.FromSeconds(seconds);
                         break;
+                    case "--expect-select":
+                        if (options.ExpectSelection != null || ++i >= args.Count)
+                            throw new ArgumentException("--expect-select SHA256:1,3");
+                        options.ExpectSelection = args[i];
+                        break;
                     case "--expect":
                         if (i + 1 >= args.Count) throw new ArgumentException("--expect 뒤에 기대 파일을 적는다(예: --expect lot.expect.yaml).");
                         options.ExpectPath = args[++i];
@@ -530,6 +537,8 @@ namespace NexaEmulator.Runtime
             }
 
             if (!options.Help && !options.ShowVersion && options.SettingsPath.Length == 0) throw new ArgumentException("설정 파일을 준다.");
+            if (options.ExpectSelection != null && (options.ExpectPath == null || ExpectationFile.IsPattern(options.ExpectPath)))
+                throw new ArgumentException("--expect-select에는 단일 --expect 파일이 필요합니다.");
             if (options.Strict && !options.CheckOnly && options.ExpectPath is null) throw new ArgumentException("--strict는 --check나 --expect와 같이 쓴다.");
             if (options.ReportPath != null && options.ExpectPath is null) throw new ArgumentException("--report는 --expect와 같이 쓴다.");
             if (options.ExpectPath != null && options.CheckOnly) throw new ArgumentException("--expect는 --check와 같이 쓰지 않는다(띄워야 본다).");
@@ -622,7 +631,7 @@ namespace NexaEmulator.Runtime
                 {
                     try
                     {
-                        expectations.Add(ExpectationFile.Load(expectPath));
+                        expectations.Add(ExpectationFile.Load(expectPath, options.ExpectSelection));
                     }
                     catch (Exception ex)
                     {
