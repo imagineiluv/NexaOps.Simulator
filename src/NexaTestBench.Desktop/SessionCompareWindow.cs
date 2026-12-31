@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,6 +39,10 @@ namespace NexaTestBench.Desktop
         internal ComboBox Other{get;}
         internal DataGrid Table{get;}
         internal string Differences=>_differences.Text;
+        internal ButtonWidget CsvButton{get;}
+        internal ButtonWidget ReportButton{get;}
+        internal TextBlock Saved{get;}=BenchDialogs.Muted("");
+        private SessionComparison? _shown;
 
         internal SessionCompareWindow(IEnumerable<RunSession> others,Func<RunSession,SessionComparison?> compare)
         {
@@ -58,7 +63,12 @@ namespace NexaTestBench.Desktop
             Table.Columns.Add(new DataGridTextColumn{Header="참고",Binding=new Binding(nameof(SessionChangeRow.Notes)),ElementStyle=wrap,Width=new DataGridLength(4,DataGridLengthUnitType.Star),MinWidth=150});
             var root=new DockPanel{Margin=new Thickness(18)};
             var close=BenchDialogs.Button("닫기",null,Close);close.IsCancel=true;
-            var footer=BenchDialogs.Footer(close);DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+            CsvButton=BenchDialogs.Button("CSV",Icons.Save,()=>Save("CSV (*.csv)|*.csv","csv",compared=>CsvText.Build(ComparisonReport.CsvHeaders,ComparisonReport.CsvRows(compared))));
+            AutomationProperties.SetName(CsvButton,"비교를 CSV로 저장");
+            ReportButton=BenchDialogs.Button("HTML 보고서",Icons.File,()=>Save("HTML (*.html)|*.html","html",ComparisonReport.Html));
+            var bottom=new DockPanel();var footer=BenchDialogs.Footer(CsvButton,ReportButton,close);DockPanel.SetDock(footer,Dock.Right);bottom.Children.Add(footer);
+            Saved.VerticalAlignment=VerticalAlignment.Center;Saved.Margin=new Thickness(3,10,12,0);Saved.TextWrapping=TextWrapping.NoWrap;Saved.TextTrimming=TextTrimming.CharacterEllipsis;bottom.Children.Add(Saved);
+            DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             foreach(UIElement part in new UIElement[]{choice,_between,_summary,_differences}){DockPanel.SetDock(part,Dock.Top);root.Children.Add(part);}
             root.Children.Add(Table);Content=root;
             Other.SelectionChanged+=(_,_)=>Fill();
@@ -68,10 +78,17 @@ namespace NexaTestBench.Desktop
         private void Fill()
         {
             if(Other.SelectedItem is not RunSession other||_compare(other) is not { } result)return;
+            _shown=result;Saved.Text="";
             _between.Text=$"{result.Before.Name} → {result.Now.Name}";
             _summary.Text=result.Text;
             _differences.Text=string.Join("\n",result.Differences);_differences.Visibility=result.Differences.Count>0?Visibility.Visible:Visibility.Collapsed;
             Table.ItemsSource=result.Changes.Select(change=>new SessionChangeRow(change)).ToArray();
+        }
+
+        private void Save(string filter,string extension,Func<SessionComparison,string> build)
+        {
+            if(_shown is not { } compared||BenchDialogs.SaveText(this,filter,ComparisonReport.FileNameOf(compared,extension),build(compared)) is not { } path)return;
+            Saved.Text=$"저장 완료: {Path.GetFileName(path)}";Saved.ToolTip=path;
         }
     }
 }

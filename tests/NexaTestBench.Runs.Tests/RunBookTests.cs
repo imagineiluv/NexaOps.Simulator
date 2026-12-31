@@ -418,6 +418,18 @@ namespace NexaTestBench.Runs.Tests
             Assert.StartsWith("앞 기록: ", Assert.Single(compared.Changes[3].Notes), StringComparison.Ordinal);
             Assert.Empty(compared.Changes[^1].Notes);
 
+            // 보고서와 CSV에는 화면에 보인 것이 모두 들어간다.
+            Assert.Equal($"indexer-vendor-비교-{Noon:yyyyMMdd-HHmm}-{Noon.AddHours(1):yyyyMMdd-HHmm}.csv", ComparisonReport.FileNameOf(compared, "csv"));
+            IReadOnlyList<IReadOnlyList<string?>> rows = ComparisonReport.CsvRows(compared);
+            Assert.Equal(compared.Changes.Count, rows.Count);
+            Assert.All(rows, row => Assert.Equal(ComparisonReport.CsvHeaders.Count, row.Count));
+            Assert.Equal(new[] { "새로 NG", "S02-2" }, rows[0].Take(2));
+            string html = ComparisonReport.Html(compared);
+            Assert.Contains(compared.Text, html, StringComparison.Ordinal);
+            Assert.Contains("IDX-FIELD-01", html, StringComparison.Ordinal);
+            Assert.Contains("IDX-FIELD-02", html, StringComparison.Ordinal);
+            Assert.All(compared.Changes, change => Assert.Contains($">{change.Id}</small>", html, StringComparison.Ordinal));
+
             static RunRecord Timed(string id, double used)
             {
                 RunRecord run = Passed(id, Noon);

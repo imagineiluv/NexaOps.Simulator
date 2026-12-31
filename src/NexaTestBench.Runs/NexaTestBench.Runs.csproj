@@ -71,6 +71,7 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="ComparisonReport.cs" />
     <Compile Include="MessageWork.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RecordFile.cs" />
