@@ -77,7 +77,36 @@ namespace NexaTestBench.Desktop
             string type=typed?definition!.RepresentationName+" / Points "+definition.Points+(definition.ReadOnly?" / RO":""):"BIT / 1";
             string before=previousTruncated?"이전 표시 제한 (정확한 값 미보관)":previous is null?"미관측":previous.Length==0?"(빈 문자열)":Bound(previous,ValueLimit);
             string detail=$"관측된 PLC 값 · {(changed?"변경":previous is null?"첫 관측":"관측")}\n항목: {alias}\n주소: {address}\n자료형: {type}\n이전: {before}\n현재: "+(value.Length==0?"(빈 문자열)":Bound(value,ValueLimit));
-            Add(item,stamp,at,"PLC","PLC 관측",address,"해당 없음",value,changed,detail,"PLC 디코딩 값 (SML 해당 없음)",NoHex,previous,previousTruncated);
+            Add(item,stamp,at,"PLC","PLC 관측",address,"해당 없음",value,changed,detail,"PLC 디코딩 값 (SML 해당 없음)",NoHex+"\n\n"+PlcConversion(definition,value),previous,previousTruncated);
+        }
+        // This is a bounded interpretation of a decoded observed value, not a capture of the device's raw memory.
+        internal static string PlcConversion(PlcItemDefinition? definition,string observed)
+        {
+            const int conversionLimit=32;
+            const string label="정의 기반 환산 · 원본 패킷/실제 원시 워드 아님";
+            if(observed.Length>ValueLimit || definition is not null&&definition.Points>conversionLimit)
+                return label+"\n환산 제한 (값/Points 표시 한도 초과)";
+            if(definition is null)
+                return label+"\n"+(observed=="ON"?"BIT: 1":observed=="OFF"?"BIT: 0":"환산 불가 (관측 BIT 값 아님)");
+            if(definition.ValidationError is not null)
+                return label+"\n환산 불가 (정의 오류)";
+            try
+            {
+                if(definition.IsWordBit||definition.IsBitDevice)
+                {
+                    bool[] bits=definition.EncodeBits(observed);
+                    return label+"\nBIT: "+string.Concat(bits.Select(bit=>bit?'1':'0'))+
+                        (definition.IsWordBit?"\nWORD 일부 비트만 해당 · 나머지 비트 미관측":"");
+                }
+                if(definition.WordCount>conversionLimit)return label+"\n환산 제한 (WORD 표시 한도 초과)";
+                ushort[] words=definition.Encode(observed);
+                if(definition.Decode(words)!=observed)return label+"\n환산 불가 (정규 값 불일치)";
+                return label+"\nWORD 순서 · 부호 없는 10진수 / HEX\n"+
+                    string.Join("\n",words.Select((word,index)=>$"[{index}] {word.ToString(CultureInfo.InvariantCulture)} / 0x{word:X4}"))+
+                    "\n배율 "+definition.Multiplier.ToString(CultureInfo.InvariantCulture)+" 적용 정의 · 패딩/비트 원본은 미확인";
+            }
+            catch(Exception e) when(e is ArgumentException or FormatException or InvalidOperationException or OverflowException)
+            {return label+"\n환산 불가 (관측 값과 정의 불일치)";}
         }
         internal void Secs(LinkItem item,long stamp,DateTimeOffset at,bool sent,HsmsMessage observed)
         {

@@ -238,6 +238,25 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void Plc_display_conversion_is_bounded_definition_derived_and_never_raw_wire()=>With((model,plc,secsA,secsB)=>
+        {
+            model.Connect(model.Links.Single(r=>r.Item.Setup.Link.Id=="plc"));
+            plc.Typed("Qty","42");plc.Boolean("Safe",true);model.Pulse();
+            var qty=model.CommunicationRows.Single(r=>r.Value=="42");
+            Assert.Contains("42 / 0x002A",qty.Hex);Assert.Contains("미수집",qty.Hex);
+            Assert.Contains("환산",qty.Hex);Assert.Contains("원시 워드 아님",qty.Hex);
+            Assert.Contains("1",model.CommunicationRows.Single(r=>r.Value=="ON").Hex);
+            Assert.Contains("21 / 0x0015",CommunicationTimeline.PlcConversion(new PlcItemDefinition("D1","I",1,2),"42"));
+            Assert.Contains("0x0041",CommunicationTimeline.PlcConversion(new PlcItemDefinition("D1","A",2),"A"));
+            Assert.Contains("101",CommunicationTimeline.PlcConversion(new PlcItemDefinition("W1000.F","BIT",3),"101"));
+            Assert.DoesNotContain("0x",CommunicationTimeline.PlcConversion(new PlcItemDefinition("W1000.F","BIT",3),"101"));
+            Assert.Contains("환산 불가",CommunicationTimeline.PlcConversion(new PlcItemDefinition("D1","I",1),"bad"));
+            Assert.Contains("환산 제한",CommunicationTimeline.PlcConversion(new PlcItemDefinition("D1","A",128),"A"));
+            Assert.Contains("환산 제한",CommunicationTimeline.PlcConversion(new PlcItemDefinition("D1","A",2),new string('A',2049)));
+            Assert.Equal(0,plc.Reads+plc.Writes);
+        });
+
+        [Fact]
         public void Timeline_100000_synthetic_events_rotate_exactly_and_project_bounded_view()=>With((model,plc,secsA,secsB)=>
         {
             var item=model.Links.Single(r=>r.Item.Setup.Link.Id=="secs-a").Item;
