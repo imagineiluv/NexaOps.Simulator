@@ -14,19 +14,24 @@ internal sealed class RunValues
     public string? Find(string name, string example) => _real.GetValueOrDefault(KeyOf(name, example));
 
     /// <summary>처음 나온 값만 기억한다.</summary>
-    public void Keep(string name, string example, string real, bool dynamicField = false)
+    public void Keep(string name, string example, string real, bool dynamicField = false, string origin = "send")
     {
         string key = KeyOf(name, example);
         bool added = _real.TryAdd(key, real);
         if (Watch == null) return;
         if (added && dynamicField) _dynamic.Add(key);
-        if (_keys.TryGetValue(name,out var previous) && previous != key) _ambiguous.Add(name);
+        bool rebound = _keys.TryGetValue(name,out var previous) && previous != key;
+        if (rebound) _ambiguous.Add(name);
+        decimal? before = Watch.TryGetValue(name,out var prior) ? prior : null;
         _keys[name] = key;
         string actual = _real[key];
         if (bool.TryParse(actual,out bool flag)) Watch[name] = flag ? 1 : 0;
         else if (decimal.TryParse(actual,NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture,out decimal number)) Watch[name] = number;
         else Watch.Remove(name);
+        if (added || rebound || previous == null)
+            Bound?.Invoke(name,rebound ? "rebind" : added ? origin : "alias",before,
+                Watch.TryGetValue(name,out var after) ? after : null);
     }
 
     private readonly Dictionary<string,string> _keys = [];
@@ -61,6 +66,7 @@ internal sealed class RunValues
         return true;
     }
 
+    internal Action<string,string,decimal?,decimal?>? Bound { get; set; }
     internal Dictionary<string,decimal>? Watch { get; set; }
 
     /// <summary>예시 끝의 숫자를 같은 자릿수의 새 번호로 바꾼다.</summary>

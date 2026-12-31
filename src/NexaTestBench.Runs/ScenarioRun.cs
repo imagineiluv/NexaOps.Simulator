@@ -111,6 +111,13 @@ public sealed partial class ScenarioRun
         return _values.TrySet(target[4..],expected,value);
     }
 
+    internal static bool SafeWatchName(string name) => name.Length is > 0 and <= 64 &&
+            name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.') &&
+            !new[] { "password","secret","credential","token","authorization","key","pin","passwd","비밀번호","암호" }
+                .Any(word => name.Contains(word,StringComparison.OrdinalIgnoreCase));
+
+    public Action<int?,string,string,decimal?,decimal?>? ValueChanged { get; init; }
+
     private void PublishWatch()
     {
         if (WatchChanged == null) return;
@@ -120,15 +127,11 @@ public sealed partial class ScenarioRun
             ["step.completed"] = Record.Steps.Count(),
             ["step.inbox"] = _inbox.Count(a => !a.Taken)
         };
-        static bool Safe(string name) => name.Length is > 0 and <= 64 &&
-            name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.') &&
-            !new[] { "password","secret","credential","token","authorization","key","pin","passwd","비밀번호","암호" }
-                .Any(word => name.Contains(word,StringComparison.OrdinalIgnoreCase));
         if (SignalLink?.Signals is { } signals)
-            foreach (var pair in signals.Where(p => Safe(p.Key)).Take(128))
+            foreach (var pair in signals.Where(p => SafeWatchName(p.Key)).Take(128))
                 snapshot["tag." + pair.Key] = pair.Value ? 1 : 0;
         if (_values.Watch is { } values)
-            foreach (var pair in values.Where(p => Safe(p.Key)).Take(128))
+            foreach (var pair in values.Where(p => SafeWatchName(p.Key)).Take(128))
                 snapshot["var." + pair.Key] = pair.Value;
         WatchChanged(snapshot);
     }
@@ -203,7 +206,16 @@ public sealed partial class ScenarioRun
     public async Task<RunRecord> RunAsync()
     {
         if (Interlocked.Exchange(ref _invoked, 1) != 0) throw new InvalidOperationException("This scenario run has already been started.");
-        if (WatchChanged != null) _values.Watch = [];
+        if (WatchChanged != null)
+        {
+            _values.Watch = [];
+            _values.Bound = (name,origin,before,after) =>
+            {
+                if (!SafeWatchName(name)) return;
+                ValueChanged?.Invoke(Position,"var." + name,origin,before,after);
+                PublishWatch();
+            };
+        }
         // A LinkDesk owns one message inbox subscription and a single IsAwaited callback.
         // Claim before any preparation or message side effects, including while awaiting connection setup.
         DeskOwnership ownership = DeskOwners.GetValue(_desk, _ => new DeskOwnership());

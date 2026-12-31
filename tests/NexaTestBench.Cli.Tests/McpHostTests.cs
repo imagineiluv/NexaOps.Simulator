@@ -322,6 +322,15 @@ public sealed class McpHostTests : IDisposable
         await session.Call("tb_debug_write",write);
         var changed = await Wait(s => s["lastEdit"] != null);
         Assert.Equal(42,(int)changed["watch"]!["var.Command"]!);
+        var changes = changed["changes"]!.AsArray();
+        Assert.Equal(2,changes.Count);
+        Assert.Equal("send",(string?)changes[0]!["origin"]);
+        Assert.Equal(0,(int)changes[0]!["index"]!);
+        Assert.Equal("debugger",(string?)changes[1]!["origin"]);
+        Assert.Equal(1,(int)changes[1]!["index"]!);
+        Assert.Equal("var.Command",(string?)changes[1]!["target"]);
+        Assert.Equal((int)changes[0]!["after"]!,(int)changes[1]!["before"]!);
+        Assert.Equal(42,(int)changes[1]!["after"]!);
         Assert.Equal(1,(int)(await session.Call("tb_debug_write",write))["lastEdit"]!["sequence"]!);
         write["requestId"]=Guid.NewGuid().ToString("N");
         Assert.True((bool)(await session.RawCall("tb_debug_write",write))["isError"]!);

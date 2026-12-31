@@ -180,11 +180,24 @@ internal static class McpHost
             public object? LastEdit { get; set; }
             public TaskCompletionSource EditReady { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            public Queue<object> Changes { get; } = new();
+            private int changeNumber;
+
+            public void Track(int? index,string target,string origin,decimal? before,decimal? after)
+            {
+                if (Changes.Count == 32) Changes.Dequeue();
+                Changes.Enqueue(new { sequence = ++changeNumber,index,target,origin,before,after });
+            }
+
             public void Observe(IReadOnlyDictionary<string,decimal> values)
             {
                 foreach (var pair in values)
                     if (Watch == null || !Watch.TryGetValue(pair.Key,out var old) || old != pair.Value)
                         Versions[pair.Key] = Versions.GetValueOrDefault(pair.Key) + 1;
+                foreach (var pair in values)
+                    if (pair.Key.StartsWith("tag.",StringComparison.Ordinal) && Watch != null &&
+                        Watch.TryGetValue(pair.Key,out var before) && before != pair.Value)
+                        Track(Current,pair.Key,"observed",before,pair.Value);
                 Watch = values;
             }
 
@@ -896,6 +909,10 @@ internal static class McpHost
                     {
                         string resultFolder = Path.Combine(folder, "result");
                         int code = new CliRun(TextWriter.Null, TextWriter.Null, Path.Combine(folder, "unused-links.json"), run.Stop.Token, mcpLocalOnly: true,
+                            valueChanged: breakpoints == null ? null : (index,target,origin,before,after) =>
+                            {
+                                lock (gate) run.Track(index,target,origin,before,after);
+                            },
                             watch: breakpoints == null ? null : values => { lock (gate) run.Observe(values); },
                             beforeStep: breakpoints == null ? null : (engine,index) => BeforeStep(run,engine,index),
                             progress: (position, step) =>
@@ -1008,6 +1025,7 @@ internal static class McpHost
             {
                 run.Watch = new Dictionary<string,decimal>(run.Watch!) { [edit.Target] = edit.Value };
                 run.Versions[edit.Target]++;
+                run.Track(run.Current,edit.Target,"debugger",edit.Before,edit.Value);
             }
             run.LastEdit = new { edit.RequestId, edit.Target, edit.Before, after = applied ? edit.Value : run.Watch?.GetValueOrDefault(edit.Target),
                 applied, sequence = run.Requests.Count, index = run.Current };
@@ -1122,7 +1140,7 @@ internal static class McpHost
                     currentStepIndex = run.State == "running" ? run.Current : null,
                     writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
                     unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,
-                    watch = run.Watch, evaluation = run.Evaluation, conditions = run.Conditions.ToDictionary(p => p.Key,p => p.Value.Text),
+                    changes = run.Changes.ToArray(), watch = run.Watch, evaluation = run.Evaluation, conditions = run.Conditions.ToDictionary(p => p.Key,p => p.Value.Text),
                     breakpoints = run.Breakpoints?.Order().ToArray(), runTo = run.RunTo,
                     pauseId = run.PauseId, paused = run.State == "running" && run.Barrier != null && !run.Stop.IsCancellationRequested,
                     steps = run.Results.Select(pair => new { index = pair.Key, result = pair.Value }).ToArray(), priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,

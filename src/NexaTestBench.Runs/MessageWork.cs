@@ -180,11 +180,11 @@ internal sealed class MessageWork(Profile profile, TestMode mode, RunValues valu
         if (definition.Vary?.Contains(example.Name) == true)
         {
             if (actual.Length == 0) return new(example.Name, "빈 값이 아님", shown, ValueState.Different);
-            values.Keep(example.Name, example.Value, actual, dynamicField: true);
+            values.Keep(example.Name, example.Value, actual, dynamicField: true, origin: "receive");
             return new(example.Name, "받은 값 사용", shown, ValueState.Taken);
         }
 
-        if (example.Values.Count == 1) values.Keep(example.Name, example.Value, example.Value);
+        if (example.Values.Count == 1) values.Keep(example.Name, example.Value, example.Value, origin: "example");
         return new(example.Name, string.Join(" 또는 ", example.Values), shown, example.Values.Any(isSame) ? ValueState.Same : ValueState.Different);
     }
 
