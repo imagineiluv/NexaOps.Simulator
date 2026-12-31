@@ -10,7 +10,7 @@ namespace NexaTestBench.Desktop
 {
     internal sealed record NativeImportSelection(
         string PlcWorkflow, string PlcMap, string SecsScenario, string SecsSmd,
-        int Order, int SecsOwner, string SecsT3, string PlcAddress, string SecsAddress);
+        int Order, int SecsOwner, string SecsT3, string PlcAddress, string SecsAddress, string ExplicitStepOrderText = "");
 
     internal sealed record NativeImportPreview(string? DraftJson, string Diagnostic, bool RequiresReview);
 

@@ -29,6 +29,7 @@ namespace NexaTestBench.Core
         public NativeImportArtifact? SecsScenario { get; init; }
         public NativeImportArtifact? SecsSmd { get; init; }
         public NativeImportOrder Order { get; init; } = NativeImportOrder.Unspecified;
+        public IReadOnlyList<string>? ExplicitStepOrder { get; init; }
         public NativeSecsOwner? SecsOwner { get; init; }
         public string PlcProtocol { get; init; } = "mc3e";
         public string SecsProtocol { get; init; } = "hsms";
@@ -48,6 +49,7 @@ namespace NexaTestBench.Core
         public bool IsSuccess => DraftJson is not null && Diagnostics.All(d => d.Severity != NativeImportSeverity.Error);
         // Import is never execution authorization. Even an exact straight-line mapping needs operator review.
         public bool RequiresReview => DraftJson is not null;
+        public IReadOnlyList<string> RequiredStepOrder { get; init; }=Array.Empty<string>();
     }
 
     /// <summary>Conservative native-to-TestBench draft translator. Supports only explicitly representable semantics.
@@ -69,12 +71,14 @@ namespace NexaTestBench.Core
             if (!plc && !secs) state.Error("IMPORT.EMPTY", "request", "sources", "Supply at least one explicit native source pair.");
             if (plc && (request.PlcWorkflow is null || request.PlcMap is null)) state.Error("IMPORT.PLC_PAIR", "request", "PLC", "Supply both PLC workflow and MAP.");
             if (secs && (request.SecsScenario is null || request.SecsSmd is null)) state.Error("IMPORT.SECS_PAIR", "request", "SECS", "Supply both SECS scenario and SMD.");
-            if (plc && secs && request.Order is not (NativeImportOrder.PlcThenSecs or NativeImportOrder.SecsThenPlc))
+            if (request.ExplicitStepOrder is not null && (!plc || !secs || request.Order != NativeImportOrder.Unspecified))
+                state.Error("IMPORT.ORDER", "request", "ExplicitStepOrder", "Explicit cross-protocol ordering requires both source pairs and no concatenation order.");
+            if (plc && secs && request.ExplicitStepOrder is null && request.Order is not (NativeImportOrder.PlcThenSecs or NativeImportOrder.SecsThenPlc))
                 state.Error("IMPORT.ORDER", "request", "Order", "Choose an explicit segment order; native files do not define the cross-protocol order.");
             if (!Enum.IsDefined(request.Order.GetType(), request.Order)) state.Error("IMPORT.ORDER", "request", "Order", "Invalid segment order.");
             if (secs && request.SecsOwner is not (NativeSecsOwner.TcHost or NativeSecsOwner.ClientEquipment))
                 state.Error("IMPORT.SECS_ROLE", "request", "SecsOwner", "Explicitly select whether the native SECS scenario belongs to the TC host or client equipment.");
-            if (plc && request.PlcProtocol != "mc3e") state.Error("IMPORT.PLC_PROTOCOL", "request", "PlcProtocol", "Only MC3E bit signals can be imported.");
+            if (plc && request.PlcProtocol != "mc3e") state.Error("IMPORT.PLC_PROTOCOL", "request", "PlcProtocol", "Only native MC3E PLC fields can be imported.");
             if (secs && request.SecsProtocol != "hsms") state.Error("IMPORT.SECS_PROTOCOL", "request", "SecsProtocol", "Only HSMS is supported.");
             if (plc && !LocalAddress(request.PlcAddress)) state.Error("IMPORT.ADDRESS", "request", "PlcAddress", "Use literal 127.0.0.1 and a port in 1–65535.");
             if (secs && !LocalAddress(request.SecsAddress)) state.Error("IMPORT.ADDRESS", "request", "SecsAddress", "Use literal 127.0.0.1 and a port in 1–65535.");
@@ -87,10 +91,11 @@ namespace NexaTestBench.Core
             state.Artifact("secs-scenario", request.SecsScenario); state.Artifact("secs-smd", request.SecsSmd);
             if (!state.HasErrors)
             {
-                if (plc && secs) state.Warn("IMPORT.ORDER_REVIEW", "request", "Order", "The selected order concatenates two independent native segments; review any needed cross-protocol interleaving before use.");
+                if (plc && secs && request.ExplicitStepOrder is null) state.Warn("IMPORT.ORDER_REVIEW", "request", "Order", "The selected order concatenates two independent native segments; review any needed cross-protocol interleaving before use.");
                 if (request.Order == NativeImportOrder.SecsThenPlc) { if (secs) ReadSecs(state); if (plc) ReadPlc(state); }
                 else { if (plc) ReadPlc(state); if (secs) ReadSecs(state); }
             }
+            if (!state.HasErrors && request.ExplicitStepOrder is not null) state.ApplyExplicitOrder(request.ExplicitStepOrder);
             if (state.HasErrors) return state.Result(null);
             if (state.Steps.Count == 0) { state.Error("IMPORT.NO_STEPS", "request", "sources", "No representable steps remain."); return state.Result(null); }
             if (!state.Steps.Any(step => (string?)step?["from"] == "client" || (bool?)step?["both"] == true))
@@ -131,6 +136,8 @@ namespace NexaTestBench.Core
             public List<NativeImportStepOrigin> Origins { get; } = new();
             public JsonArray Steps { get; } = new();
             public JsonObject Signals { get; } = new();
+            public JsonObject PlcItems { get; } = new();
+            private List<string> Kinds { get; } = new();
             public JsonObject Messages { get; } = new();
             public bool HasErrors => Diagnostics.Any(d => d.Severity == NativeImportSeverity.Error);
             public void Error(string code, string source, string location, string message) => Diagnostics.Add(new(NativeImportSeverity.Error, code, source, location, message));
@@ -150,10 +157,54 @@ namespace NexaTestBench.Core
                 step["t"] = 0; // No invented pacing; original deterministic order is preserved.
                 NativeImportSource reference = Sources.Single(s => s.Kind == (kind == "plc-workflow" ? "plc-map" : "secs-smd"));
                 step["src"] = $"{source.Name} sha256:{source.Sha256} #{location}; reference {reference.Name} sha256:{reference.Sha256}";
-                Steps.Add(step);
+                Steps.Add(step); Kinds.Add(kind);
                 Origins.Add(new(Steps.Count - 1, source.Name, location, owner, source.Sha256));
             }
-            public NativeWorkflowImportResult Result(string? json) => new(json, Diagnostics.ToArray(), Sources.ToArray(), json is null ? Array.Empty<NativeImportStepOrigin>() : Origins.ToArray());
+            public void ApplyExplicitOrder(IReadOnlyList<string> ordered)
+            {
+                const string diagnostic = "IMPORT.EXPLICIT_ORDER";
+                var names = Origins.Select((origin, i) => Kinds[i] + ":" + origin.Location).ToArray();
+                if (ordered.Count != Steps.Count || ordered.Count > MaxSteps ||
+                    ordered.Any(name => name is null || name.Length > 256) ||
+                    ordered.Distinct(StringComparer.Ordinal).Count() != ordered.Count ||
+                    !new HashSet<string>(names, StringComparer.Ordinal).SetEquals(ordered))
+                {
+                    Error(diagnostic, "request", "ExplicitStepOrder", "Specify every generated source locator exactly once:\n" + string.Join("\n", names));
+                    return;
+                }
+                var indices = ordered.Select(name => Array.IndexOf(names, name)).ToArray();
+                foreach (string kind in Kinds.Distinct(StringComparer.Ordinal))
+                {
+                    var actual = indices.Where(i => Kinds[i] == kind).ToArray();
+                    if (!actual.SequenceEqual(actual.OrderBy(i => i)))
+                    {
+                        Error(diagnostic, "request", "ExplicitStepOrder", "The explicit sequence must preserve the native order within each source.");
+                        return;
+                    }
+                }
+                for (int i = 0; i < indices.Length; i++)
+                {
+                    int index = indices[i];
+                    if (Kinds[index] == "secs-scenario" && Origins[index].Location.EndsWith(".secondary", StringComparison.Ordinal) &&
+                        (i == 0 || indices[i - 1] != index - 1))
+                    {
+                        Error(diagnostic, "request", "ExplicitStepOrder", "A native SECS primary and its matching secondary must stay adjacent; transaction semantics cannot be split.");
+                        return;
+                    }
+                }
+                var newSteps = indices.Select(i => Steps[i]!.DeepClone()).ToArray();
+                var newOrigins = indices.Select((index, i) => Origins[index] with { StepIndex = i }).ToArray();
+                Steps.Clear(); Origins.Clear();
+                foreach (var step in newSteps) Steps.Add(step);
+                Origins.AddRange(newOrigins);
+                Warn("IMPORT.EXPLICIT_ORDER_REVIEW", "request", "ExplicitStepOrder", "Every source step is present in explicit order; cross-protocol timing and physical meaning still require review.");
+            }
+
+            public NativeWorkflowImportResult Result(string? json) => new(json, Diagnostics.ToArray(), Sources.ToArray(), json is null ? Array.Empty<NativeImportStepOrigin>() : Origins.ToArray())
+            {
+                RequiredStepOrder = Request.ExplicitStepOrder is not null && Diagnostics.Any(d=>d.Code=="IMPORT.EXPLICIT_ORDER") && Diagnostics.All(d=>d.Severity!=NativeImportSeverity.Error||d.Code=="IMPORT.EXPLICIT_ORDER")
+                    ? Origins.Select((origin,i)=>Kinds[i]+":"+origin.Location).ToArray() : Array.Empty<string>()
+            };
             public JsonObject Profile(bool plc, bool secs)
             {
                 var participants = new JsonArray(new JsonObject { ["id"] = "client", ["name"] = "Client (test target)" });
@@ -174,7 +225,7 @@ namespace NexaTestBench.Core
                 {
                     ["schema"] = ProfileFile.Schema, ["id"] = Request.ProfileId, ["name"] = Request.ProfileName,
                     ["participants"] = participants, ["modes"] = new JsonArray(new JsonObject { ["id"] = "client", ["name"] = "Imported offline review", ["target"] = new JsonArray("client"), ["hide"] = new JsonArray(), ["caution"] = false, ["note"] = "Offline import draft; review before local validation." }),
-                    ["links"] = links, ["signals"] = Signals, ["messages"] = Messages,
+                    ["links"] = links, ["signals"] = Signals, ["plcItems"] = PlcItems, ["messages"] = Messages,
                     ["scenarios"] = new JsonArray(new JsonObject { ["id"] = "IMPORT-01", ["name"] = "Native import draft", ["goal"] = "Review imported source ownership and expected behavior; not an approved production test.", ["steps"] = Steps, ["fresh"] = true }),
                 };
             }

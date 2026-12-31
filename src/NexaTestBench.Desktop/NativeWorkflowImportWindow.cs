@@ -18,7 +18,8 @@ namespace NexaTestBench.Desktop
         private readonly NativeImportReview _review;
         private readonly TextBox _plcWorkflow = new() { IsReadOnly = true }, _map = new() { IsReadOnly = true },
             _secsScenario = new() { IsReadOnly = true }, _smd = new() { IsReadOnly = true };
-        private readonly ComboBox _order = new() { ItemsSource = new[] { "순서 선택 (두 원본이면 필수)", "PLC → SECS", "SECS → PLC" }, SelectedIndex = 0 };
+        private readonly ComboBox _order = new() { ItemsSource = new[] { "순서 선택 (두 원본이면 필수)", "PLC → SECS", "SECS → PLC" , "PLC / SECS 교차 순서 직접 지정" }, SelectedIndex = 0 };
+        private readonly TextBox _explicitOrder = new() { AcceptsReturn = true, MinHeight = 88, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxLength = 32768 };
         private readonly ComboBox _owner = new() { ItemsSource = new[] { "역할 선택", "상위 TC Host", "클라이언트 장비" }, SelectedIndex = 0 };
         private readonly TextBox _secsAddress = new() { Text = "127.0.0.1:57931" }, _t3 = new();
         internal TextBox PlcAddressBox { get; } = new() { Text = "127.0.0.1:57930" };
@@ -47,6 +48,10 @@ namespace NexaTestBench.Desktop
             FileRow(body, "SECS 시나리오 YAML", _secsScenario, "SECS scenario (*.yaml, *.yml)|*.yaml;*.yml");
             FileRow(body, "SECS SMD", _smd, "SMD (*.smd, *.xml)|*.smd;*.xml");
             FieldRow(body, "통합 실행 순서", _order);
+            FieldRow(body, "교차 실행 순서", _explicitOrder);
+            var explicitOrderRow = (FrameworkElement)body.Children[body.Children.Count-1];
+            explicitOrderRow.Visibility = Visibility.Collapsed;
+            Appearance.SetPlaceholder(_explicitOrder, "한 줄에 하나의 단계 위치. 비워 두고 변환 검사를 누르면 필요한 단계 목록을 확인합니다.");
             FieldRow(body, "SECS 원본 역할", _owner);
             FieldRow(body, "PLC 로컬 주소", PlcAddressBox);
             FieldRow(body, "SECS 로컬 주소", _secsAddress);
@@ -57,8 +62,10 @@ namespace NexaTestBench.Desktop
             body.Children.Add(DiagnosticBox);
             root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = root;
-            foreach (var text in new[] { _plcWorkflow, _map, _secsScenario, _smd, PlcAddressBox, _secsAddress, _t3 }) text.TextChanged += (_,_)=>Invalidate();
-            _order.SelectionChanged += (_,_) => Invalidate(); _owner.SelectionChanged += (_,_) => Invalidate();
+            foreach (var text in new[] { _plcWorkflow, _map, _secsScenario, _smd, PlcAddressBox, _secsAddress, _t3, _explicitOrder }) text.TextChanged += (_,_)=>Invalidate();
+            _order.SelectionChanged += (_,_) => { UpdateExplicitOrder(); Invalidate(); }; _owner.SelectionChanged += (_,_) => Invalidate();
+            _explicitOrder.TextChanged += (_,_) => UpdateExplicitOrder();
+            void UpdateExplicitOrder() => explicitOrderRow.Visibility = _order.SelectedIndex == 3 || _explicitOrder.Text.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
             PreviewButton.Click += (_,_) =>
             {
                 var preview = _review.Preview(Selection());
@@ -74,7 +81,7 @@ namespace NexaTestBench.Desktop
         }
 
         private NativeImportSelection Selection() => new(_plcWorkflow.Text, _map.Text, _secsScenario.Text, _smd.Text,
-            _order.SelectedIndex, _owner.SelectedIndex, _t3.Text, PlcAddressBox.Text, _secsAddress.Text);
+            _order.SelectedIndex, _owner.SelectedIndex, _t3.Text, PlcAddressBox.Text, _secsAddress.Text, _explicitOrder.Text);
 
         private void Invalidate()
         {
