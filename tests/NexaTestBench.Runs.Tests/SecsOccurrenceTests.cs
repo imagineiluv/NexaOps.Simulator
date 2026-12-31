@@ -70,6 +70,31 @@ namespace NexaTestBench.Runs.Tests
         }
 
         [Fact]
+        public void Same_code_secondary_with_old_operation_identity_cannot_pass_second_expected_reply()
+        {
+            var before=System.Threading.SynchronizationContext.Current;
+            var stage=new Stage("indexer.json","client","REPEAT",_=>Fixture(1,outgoing:true,receiveLimit:.5,replyGap:.1)).Connected().Start();
+            try
+            {
+                var first=Assert.IsType<HsmsMessage>(Assert.Single(stage.Tc.Sent));
+                Assert.NotNull(first.OperationId);
+                stage.Tc.Inject(new HsmsMessage(new SecsMessage(6,12,false,99u,Item.B(0))){SessionEpoch=stage.Tc.TestEpoch,OperationId=Guid.NewGuid()});
+                stage.Drain();
+                Assert.Null(stage.Run.Record.Of(1)); // A same-code reply tagged to another operation is not accepted.
+                stage.Tc.Inject(new HsmsMessage(new SecsMessage(6,12,false,41u,Item.B(0))){SessionEpoch=stage.Tc.TestEpoch,OperationId=first.OperationId});
+                stage.Drain();stage.Pass(.2);
+                var second=Assert.IsType<HsmsMessage>(stage.Tc.Sent[1]);
+                Assert.NotNull(second.OperationId);
+                Assert.NotEqual(first.OperationId,second.OperationId);
+                stage.Tc.Inject(new HsmsMessage(new SecsMessage(6,12,false,41u,Item.B(0))){SessionEpoch=stage.Tc.TestEpoch,OperationId=first.OperationId});
+                stage.Pass(.7);
+                Assert.Equal(RunVerdict.Fail,stage.End().Verdict);
+                Assert.Equal(2,stage.Tc.Sent.Count);
+            }
+            finally{stage.Run.Stop();stage.Drain();System.Threading.SynchronizationContext.SetSynchronizationContext(before);}
+        }
+
+        [Fact]
         public void Native_sequential_same_code_remains_two_distinct_acknowledged_occurrences()
         {
             Execute(false, async (wire,scenario,run,received,sent)=>{
@@ -118,11 +143,14 @@ namespace NexaTestBench.Runs.Tests
             Execute(true, async (wire,scenario,run,received,sent)=>{
                 var first=await ReadFrame(wire);
                 Assert.Equal((byte)11,first[3]);
-                await Ack(wire,Number(first));
+                Assert.True((first[2]&0x80)!=0,"Outgoing primary must request a reply.");
+                await Ack(wire,Number(first),Device(first));
+                await Until(()=>scenario.Position>=2||run.IsCompleted);
+                Assert.False(run.IsCompleted,Explain(scenario));
                 var second=await ReadFrame(wire);
                 Assert.Equal((byte)11,second[3]);
                 Assert.NotEqual(Number(first),Number(second));
-                await Ack(wire,Number(first)); // Duplicate old acknowledgement, not the transaction now outstanding.
+                await Ack(wire,Number(first),Device(first)); // Duplicate old acknowledgement, not the transaction now outstanding.
                 var record=await run;
                 Assert.Equal(RunVerdict.Fail,record.Verdict);
                 Assert.Equal(2,sent.Count(x=>x.Function==11));
@@ -137,8 +165,9 @@ namespace NexaTestBench.Runs.Tests
                 Assert.Equal((byte)11,first[3]);
                 // Wait until the actual bounded observation fails, not an arbitrary test delay.
                 await Until(()=>run.IsCompleted || scenario.IsListeningOn);
-                Assert.False(run.IsCompleted);
-                await Ack(wire,Number(first));
+                Assert.False(run.IsCompleted,Explain(scenario));
+                Assert.True((first[2]&0x80)!=0,"Outgoing primary must request a reply.");
+                await Ack(wire,Number(first),Device(first));
                 var record=await run;
                 Assert.Equal(RunVerdict.Fail,record.Verdict);
                 Assert.Single(sent.Where(x=>x.Function==11));
@@ -229,8 +258,10 @@ namespace NexaTestBench.Runs.Tests
 
         private static Task Report(NetworkStream wire,uint number)
             =>WriteFrame(wire,0,0x86,11,0,number,new byte[]{0x41,6}.Concat(Encoding.ASCII.GetBytes("LOT001")).ToArray());
-        private static Task Ack(NetworkStream wire,uint number)
-            =>WriteFrame(wire,0,6,12,0,number,new byte[]{0x21,1,0});
+        private static Task Ack(NetworkStream wire,uint number,ushort device)
+            =>WriteFrame(wire,device,6,12,0,number,new byte[]{0x21,1,0});
+        private static ushort Device(byte[] frame)=>(ushort)((frame[0]<<8)|frame[1]);
+        private static string Explain(ScenarioRun scenario)=>string.Join("\n",scenario.Record.Steps.Select(s=> $"{s.Index}: {s.Result} {s.Mark} {s.Why}"));
         private static async Task<uint> ReadAck(NetworkStream wire)
         {
             var frame=await ReadFrame(wire);
@@ -305,4 +336,3 @@ namespace NexaTestBench.Runs.Tests
         }
     }
 }
-

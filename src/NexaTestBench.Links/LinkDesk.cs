@@ -297,11 +297,11 @@ namespace NexaTestBench.Links
         /// <summary>프로필에 저절로 보내게 정한 답. 정하지 않았거나 답을 요청하지 않은 메시지면 null.</summary>
         private static HsmsMessage? AnswerTo(Profile profile, LinkMessage message)
         {
-            if (message is not HsmsMessage { NeedsAnswer: true, Message: SecsMessage asked }) return null;
+            if (message is not HsmsMessage { NeedsAnswer: true, Message: SecsMessage asked } primary) return null;
             if (profile.Messages.GetValueOrDefault($"S{asked.Stream}F{asked.Function + 1}") is not { Kind: "secs", Answer: { } answer } definition) return null;
             SecsExpansion? expanded = definition.Body?.Expand(answer);
             return new HsmsMessage(asked.CreateReply(expanded is not null ? SecsBody.Build(expanded.Body,
-                value => expanded.WireExamples.First(example => example.Name == value.Name).Value) : null));
+                value => expanded.WireExamples.First(example => example.Name == value.Name).Value) : null)) { SessionEpoch = primary.SessionEpoch };
         }
 
         private async Task AnswerAsync(LinkItem item, IMessageLink link, HsmsMessage answer)

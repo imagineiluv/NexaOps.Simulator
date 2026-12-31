@@ -120,8 +120,9 @@ namespace NexaTestBench.Links.Tests
             await using var host=new Watched(Lab.Setup(Lab.Pair,"dial","hsms",port));
             await equipment.Until(ConnectionState.Connected,20);
             await host.Until(ConnectionState.Connected,20);
-            Task first=host.SendAsync(new HsmsMessage(new SecsMessage(2,41,true,Item.A("DEMO1"))));
-            Task second=host.SendAsync(new HsmsMessage(new SecsMessage(2,41,true,Item.A("DEMO2"))));
+            Guid firstOperation=Guid.NewGuid(),secondOperation=Guid.NewGuid();
+            Task first=host.SendAsync(new HsmsMessage(new SecsMessage(2,41,true,Item.A("DEMO1"))){OperationId=firstOperation});
+            Task second=host.SendAsync(new HsmsMessage(new SecsMessage(2,41,true,Item.A("DEMO2"))){OperationId=secondOperation});
             await Lab.UntilAsync(()=>equipment.Received.Count==2,"two primary requests");
             var requests = equipment.Received.OfType<HsmsMessage>().Select(m=>m.Message).ToDictionary(m=>m.Root!.GetString());
             Assert.False(first.IsCompleted); Assert.False(second.IsCompleted); // TestBench did not auto-apply native reply policy.
@@ -132,6 +133,45 @@ namespace NexaTestBench.Links.Tests
             await Lab.UntilAsync(()=>host.Received.Count==2,"two correlated replies");
             Assert.Equal(new[]{requests["DEMO2"].SystemBytes,requests["DEMO1"].SystemBytes},host.Received.OfType<HsmsMessage>().Select(m=>m.Message.SystemBytes));
             Assert.All(host.Received.OfType<HsmsMessage>(),m=>Assert.Equal(Item.L(Item.B(0),Item.L()),m.Message.Root));
+            Assert.Equal(new Guid?[]{secondOperation,firstOperation},host.Received.OfType<HsmsMessage>().Select(m=>m.OperationId));
+            Assert.NotNull(Assert.Single(host.Received.OfType<HsmsMessage>().Select(m=>m.SessionEpoch).Distinct()));
+        }
+
+        [Fact]
+        public async Task Native_old_session_secondary_is_rejected_before_send_after_reconnect()
+        {
+            int port=Lab.FreePort();
+            await using var equipment=new Watched(Lab.Setup(Lab.Pair,"wait","hsms",port));
+            var firstHost=new Watched(Lab.Setup(Lab.Pair,"dial","hsms",port));
+            HsmsMessage old;
+            Task pending;
+            try
+            {
+                await equipment.Until(ConnectionState.Connected,20);
+                await firstHost.Until(ConnectionState.Connected,20);
+                pending=firstHost.SendAsync(new HsmsMessage(new SecsMessage(6,11,true,Item.A("OLD"))){OperationId=Guid.NewGuid()});
+                await Lab.UntilAsync(()=>equipment.Received.OfType<HsmsMessage>().Any(m=>m.Message.Function==11),"old request");
+                old=equipment.Received.OfType<HsmsMessage>().Single(m=>m.Message.Function==11);
+                Assert.NotNull(old.SessionEpoch);
+            }
+            finally{await firstHost.DisposeAsync();}
+            Assert.Same(pending,await Task.WhenAny(pending,Task.Delay(5000)));
+            await Assert.ThrowsAnyAsync<Exception>(()=>pending);
+            await equipment.Until(ConnectionState.Waiting,20);
+            await using var secondHost=new Watched(Lab.Setup(Lab.Pair,"dial","hsms",port));
+            await secondHost.Until(ConnectionState.Connected,20);
+            await equipment.Until(ConnectionState.Connected,20);
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>equipment.SendAsync(new HsmsMessage(old.Message.CreateReply(Item.B(0))){SessionEpoch=old.SessionEpoch}));
+            Guid currentOperation=Guid.NewGuid();
+            Task current=secondHost.SendAsync(new HsmsMessage(new SecsMessage(6,11,true,Item.A("NEW"))){OperationId=currentOperation});
+            await Lab.UntilAsync(()=>equipment.Received.OfType<HsmsMessage>().Count(m=>m.Message.Function==11)==2,"new request");
+            var newQuestion=equipment.Received.OfType<HsmsMessage>().Last(m=>m.Message.Function==11);
+            Assert.NotEqual(old.SessionEpoch,newQuestion.SessionEpoch);
+            await equipment.SendAsync(new HsmsMessage(newQuestion.Message.CreateReply(Item.B(0))){SessionEpoch=newQuestion.SessionEpoch});
+            await current;
+            var reply=Assert.Single(secondHost.Received.OfType<HsmsMessage>(),m=>m.Message.Function==12);
+            Assert.Equal(currentOperation,reply.OperationId);
+            Assert.Equal(newQuestion.Message.SystemBytes,reply.Message.SystemBytes);
         }
 
         [Theory]
