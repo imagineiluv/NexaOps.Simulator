@@ -63,6 +63,7 @@ namespace NexaTestBench.Desktop.Tests
                 model.Mode=model.Modes.First(mode=>LinkSetup.For(model.Profile!.Profile,mode) is var setups&&setups.Any(setup=>setup.Role==LinkRole.None)&&setups.Any(setup=>setup.Link.Signals&&setup.Role!=LinkRole.None));
                 var (window,panel)=Open(model);Assert.IsType<TabControl>(window.FindName("Tabs")).SelectedIndex=0;Layout(panel);RunTests.Settle();Layout(panel);
                 var page=Visuals(panel).OfType<LinkPage>().Single();
+                ((DataGrid)page.FindName("LinkTable")).SelectedItem=model.Links.First(row=>row.Item.Setup.Link.Signals&&row.Item.Setup.Role!=LinkRole.None);Layout(panel);RunTests.Settle();Layout(panel);
                 Assert.Equal(model.Links.Count,Visuals(page).OfType<StatusBadgeWidget>().Count(badge=>badge.DataContext is LinkRow));
                 Assert.DoesNotContain(Visuals(page),item=>item is ListBoxItem{DataContext:LinkRow});
                 Assert.All(model.Links,row=>Assert.Equal(row.State=="필요 없음"?"없음":row.Item.Setup.Address,row.Address));

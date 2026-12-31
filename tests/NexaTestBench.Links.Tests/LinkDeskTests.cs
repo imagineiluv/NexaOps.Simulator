@@ -53,6 +53,7 @@ namespace NexaTestBench.Links.Tests
             desk.Connect(eqp);
             _made[0].ReadAway("Alive");
             desk.Happened += heard.Add;
+            desk.IsAwaited = (_,_)=>true; // actual ScenarioRun sets/clears this together with Hear
             _made[0].Report(ConnectionState.Connected);
             _made[0].Signal("Alive", true);
             _made[0].Signal("Alive", false);
@@ -67,6 +68,41 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal("받음: RGET REQ C-1", desk.LogOf(Lab.Indexer).First().Text);
         }
 
+        [Fact]
+        public async Task Passive_observer_does_not_hide_unanswered_no_run_or_change_active_awaited_behavior()
+        {
+            await using LinkDesk desk=Desk();
+            LinkItem eqp=ItemOf(desk,Lab.Indexer,"all","eqp");
+            var heard=new List<LinkHappening>();
+            desk.Happened+=heard.Add; // UI, not a running scenario
+            desk.Connect(eqp);
+            var request=new FrameMessage(new Frame("REQ",0,"CTL","0000","RGET","C-1"));
+            _made[0].Get(request);
+            string inactive=desk.LogOf(Lab.Indexer).First().Text;
+            Assert.Contains("RGET REQ C-1 (",inactive);
+            desk.IsAwaited=(_,_)=>true;
+            _made[0].Get(request);
+            Assert.EndsWith("RGET REQ C-1",desk.LogOf(Lab.Indexer).First().Text);
+            desk.IsAwaited=null;
+            _made[0].Get(request);
+            Assert.Equal(inactive,desk.LogOf(Lab.Indexer).First().Text);
+            Assert.Equal(3,heard.OfType<MessageCame>().Count());
+        }
+        [Fact]
+        public async Task Passive_traffic_observer_accepts_partial_snapshots_without_fabricated_initial_edges()
+        {
+            await using LinkDesk desk=Desk();
+            LinkItem plc=ItemOf(desk,Lab.Indexer,"all","plc");
+            var turns=new List<LinkTraffic>();
+            desk.Passed+=turns.Add;
+            desk.Connect(plc);_made[0].Report(ConnectionState.Connected);
+            _made[0].Signal("Alive",true);
+            _made[0].Signal("SendAble",false); // previously unobserved key; no edge and no KeyNotFoundException
+            Assert.Empty(turns);Assert.False(plc.Signals!["SendAble"]);
+            _made[0].Signal("SendAble",true);
+            var edge=Assert.IsType<SignalTurned>(Assert.Single(turns));
+            Assert.Equal("SendAble",edge.Signal);Assert.True(edge.On);
+        }
         [Fact]
         public async Task What_the_equipment_turns_is_written_down_once()
         {
