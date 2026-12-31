@@ -104,7 +104,7 @@ namespace NexaTestBench.Desktop
             if(clip is null){_notice.Text="복사한 단계가 없습니다.";return;}
             string? error=_workspace.PasteBatch(_scenario,SelectedSteps.Length==0?-1:SelectedSteps.Last(),clip,out var inserted);
             if(error is not null){_notice.Text=error;return;}
-            Refresh();SelectSteps(inserted);_notice.Text="선택 위치의 계획 시간으로 붙여넣었습니다. 실행 전 검토하세요.";
+            Refresh();SelectSteps(inserted);_notice.Text="선택 위치에 상대 시간을 유지하여 붙여넣었습니다. 실행 전 검토하세요.";
         }
         private void DuplicateSelected()
         {

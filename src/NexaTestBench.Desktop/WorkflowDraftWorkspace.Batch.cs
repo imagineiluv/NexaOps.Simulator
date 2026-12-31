@@ -28,7 +28,37 @@ namespace NexaTestBench.Desktop
             return null;
         }
         private string DefinitionRevision()=>Bcl.ToHexString(Bcl.Sha256(System.Text.Encoding.UTF8.GetBytes(new JsonObject{["participants"]=Draft.Root["participants"]?.DeepClone(),["modes"]=Draft.Root["modes"]?.DeepClone(),["links"]=Draft.Root["links"]?.DeepClone(),["messages"]=Draft.Root["messages"]?.DeepClone(),["signals"]=Draft.Root["signals"]?.DeepClone(),["plcItems"]=Draft.Root["plcItems"]?.DeepClone(),["nativeBinding"]=_bound?.EffectiveBindingRevision}.ToJsonString())));
-        private static int? Ref(JsonNode? node)=>node is JsonValue v&&v.TryGetValue<int>(out int i)?i:null;
+        private static int? TimerRef(JsonNode? node)=>node is JsonValue v&&v.TryGetValue<int>(out int i)&&i>=0?i:null;
+        private static double? Numeric(JsonNode? node)=>node?.GetValueKind()==JsonValueKind.Number&&
+            double.TryParse(node.ToJsonString(),NumberStyles.Float,CultureInfo.InvariantCulture,out double value)&&
+            !double.IsNaN(value)&&!double.IsInfinity(value)?value:null;
+        private static int? Ref(JsonNode? node)
+        {
+            if(node?.GetValueKind()!=JsonValueKind.Number)return null;
+            string raw=node.ToJsonString();
+            if(raw.Length>128)return null;
+            var match=Regex.Match(raw,@"^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$");
+            if(!match.Success)return null;
+            int exponent=0;
+            if(match.Groups[4].Success&&!int.TryParse(match.Groups[4].Value,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out exponent))return null;
+            string fraction=match.Groups[3].Value;
+            string digits=(match.Groups[2].Value+fraction).TrimStart('0');
+            if(digits.Length==0)return 0;
+            if(match.Groups[1].Value=="-")return null;
+            long scale=(long)exponent-fraction.Length;
+            if(scale<0)
+            {
+                long remove=-scale;
+                if(remove>=digits.Length||digits.Skip(digits.Length-(int)remove).Any(c=>c!='0'))return null;
+                digits=digits.Substring(0,digits.Length-(int)remove);
+            }
+            else if(scale>0)
+            {
+                if(scale+digits.Length>10)return null;
+                digits+=new string('0',(int)scale);
+            }
+            return int.TryParse(digits,NumberStyles.None,CultureInfo.InvariantCulture,out int result)?result:null;
+        }
         private static bool ImplicitSince(JsonObject step,int old)=>old>0&&step["limit"] is not null&&step["since"] is null&&!ProfileDraft.FlagOf(step,"wait");
         private static JsonObject Owner(ProfileDraft draft,int scenario)=>(JsonObject)draft.ItemsOf(DraftList.Scenarios)[scenario].Node!;
         private static string? RemapReferences(JsonObject owner, List<(JsonObject Step,int Was)> order)
@@ -38,12 +68,15 @@ namespace NexaTestBench.Desktop
             {
                 var (step,was)=order[row];if(was<0)continue;
                 int? since=Ref(step["since"]);
+                if(step["since"] is not null&&since is null)return "시간 기준 인덱스는 유한 정수여야 합니다.";
                 if(since is null&&ImplicitSince(step,was))since=was-1;
                 if(since is int reference)
                 {
                     if(!map.TryGetValue(reference,out int destination)||destination>=row)return "시간 기준 단계가 앞에 있어야 합니다. 선택 및 순서를 확인하세요.";
                     if(step["since"] is not null||destination!=row-1)step["since"]=destination;
                 }
+                if(ProfileDraft.FlagOf(step,"wait")&&((map.TryGetValue(was+1,out int successor)&&successor!=row+1)||(!map.ContainsKey(was+1)&&row!=order.Count-1)))
+                    return "대기 단계는 원래 다음 단계와 함께 이동해야 합니다.";
                 // A reply must not silently acquire a different predecessor when moved.
                 if(ProfileDraft.FlagOf(step,"reply")&&was>0&&(!map.TryGetValue(was-1,out int previous)||previous!=row-1))
                     return "응답 단계는 원래 요청 단계와 함께 이동해야 합니다.";
@@ -51,7 +84,7 @@ namespace NexaTestBench.Desktop
             if(owner["timers"] is JsonArray timers)
                 foreach(var timer in timers.OfType<JsonArray>())
                 {
-                    if(timer.Count!=3||Ref(timer[1]) is not int start||Ref(timer[2]) is not int end||
+                    if(timer.Count!=3||TimerRef(timer[1]) is not int start||TimerRef(timer[2]) is not int end||
                         !map.TryGetValue(start,out int from)||!map.TryGetValue(end,out int to)||from>=to)return "타이머 시작/끝 순서를 유지해야 합니다.";
                     timer[1]=from;timer[2]=to;
                 }
@@ -93,6 +126,7 @@ namespace NexaTestBench.Desktop
             {
                 var step=(JsonObject)steps[index].DeepClone();
                 int? since=Ref(step["since"]);
+                if(step["since"] is not null&&since is null)return "시간 기준 인덱스는 유한 정수여야 합니다.";
                 if(since is null&&ImplicitSince(step,index))since=index-1;
                 if(since is int r)
                 {
@@ -100,10 +134,11 @@ namespace NexaTestBench.Desktop
                     step["since"]=local;
                 }
                 if(ProfileDraft.FlagOf(step,"reply")&&(!map.TryGetValue(index-1,out int prior)||prior!=map[index]-1))return "요청/응답을 함께 복사하세요.";
+                if(ProfileDraft.FlagOf(step,"wait")&&(!map.TryGetValue(index+1,out int next)||next!=map[index]+1))return "대기 단계와 원래 다음 단계를 함께 복사하세요.";
                 rows.Add(step);
             }
             // A timer is scenario-level evidence; never silently clone a partial or rename an existing timer.
-            if(Owner(Draft,scenario)["timers"] is JsonArray timers&&timers.OfType<JsonArray>().Any(t=>t.Count==3&&(map.ContainsKey(Ref(t[1])??-1)||map.ContainsKey(Ref(t[2])??-1))))
+            if(Owner(Draft,scenario)["timers"] is JsonArray timers&&timers.OfType<JsonArray>().Any(t=>t.Count==3&&(map.ContainsKey(TimerRef(t[1])??-1)||map.ContainsKey(TimerRef(t[2])??-1))))
                 return "타이머가 연결된 단계는 복사할 수 없습니다. 타이머를 별도로 검토하세요.";
             var data=new JsonObject{["schema"]=ClipSchema,["profile"]=ProfileDraft.TextOf(Draft.Root,"id"),["definitions"]=DefinitionRevision(),["steps"]=rows};
             string serialized=data.ToJsonString();
@@ -124,7 +159,10 @@ namespace NexaTestBench.Desktop
                 if(after<-1||after>=old.Count)return "붙여넣을 위치를 선택하세요.";
                 int at=after+1;
                 var order=old.Select((step,index)=>(Step:step,Was:index)).ToList();
-                var time=after>=0?old[after]["t"]:old.FirstOrDefault()?["t"];
+                double anchor=Numeric(after>=0?old[after]["t"]:old.FirstOrDefault()?["t"])??0;
+                double? origin=Numeric(rows[0]!["t"]);
+                if(origin is null||origin<0)return "복사된 계획 시간이 잘못되었습니다.";
+                double previous=anchor;
                 for(int i=0;i<rows.Count;i++)
                 {
                     var step=(JsonObject)rows[i]!.DeepClone();
@@ -135,8 +173,12 @@ namespace NexaTestBench.Desktop
                     }
                     else if(step["limit"] is not null&&!ProfileDraft.FlagOf(step,"wait"))return "복사된 제한 시간의 기준 단계가 없습니다.";
                     if(ProfileDraft.FlagOf(step,"reply")&&i==0)return "응답보다 요청이 먼저 있어야 합니다.";
-                    // Paste is explicit at the selected chronological slot; original payloads aren't rewritten.
-                    step["t"]=time?.DeepClone()??JsonValue.Create(0);
+                    if(ProfileDraft.FlagOf(step,"wait")&&i==rows.Count-1)return "대기 단계와 다음 단계가 함께 있어야 합니다.";
+                    // Preserve relative timing; never shift existing rows or collapse a wait to zero.
+                    if(Numeric(step["t"]) is not double original||original<origin.Value)return "복사된 계획 시간이 잘못되었습니다.";
+                    double time=anchor+(original-origin.Value);
+                    if(double.IsInfinity(time)||double.IsNaN(time)||time<previous||(at<old.Count&&Numeric(old[at]["t"]) is double nextTime&&time>nextTime))return "복사 단계의 상대 시간이 선택 위치에 맞지 않습니다.";
+                    step["t"]=time;previous=time;
                     order.Insert(at+i,(step,-1));
                 }
                 string? error=RemapReferences(Owner(copy,scenario),order);

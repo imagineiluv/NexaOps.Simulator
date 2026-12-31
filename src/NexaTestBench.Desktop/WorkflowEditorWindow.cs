@@ -319,7 +319,14 @@ namespace NexaTestBench.Desktop
             if(!BenchDialogs.Ask(this,$"단계 {_index+1} 삭제","시간 참조(since)와 타이머도 바뀔 수 있습니다.","삭제",destructive:true))return;
             _notice.Text=_workspace.Remove(_scenario,_index)??"단계 삭제 완료";Refresh();
         }
-        private void Move(int by){if(_index<0||!ConfirmPending())return;Refresh(_workspace.Move(_scenario,_index,by,_keepSlots.IsChecked==true));}
+        private void Move(int by)
+        {
+            if(_index<0||!ApplyInspector())return;
+            var error=_workspace.MoveBatch(_scenario,SelectedSteps,by,_keepSlots.IsChecked==true,out var moved);
+            if(error is not null){_notice.Text=error;return;}
+            Refresh();SelectSteps(moved);
+            _notice.Text="선택 단계 이동 완료. 계획 시간 및 조건을 검토하세요.";
+        }
         private void Undo(bool redo)
         {
             if(!ConfirmPending())return;
