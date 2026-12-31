@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 using NexaFramework.Design;
 using NexaFramework.Design.ViewModels;
 using NexaFramework.Design.Wpf;
+using NexaTestBench.Core;
 
 namespace NexaTestBench.Desktop
 {
@@ -67,6 +71,21 @@ namespace NexaTestBench.Desktop
 
         internal static void Tell(Window? owner,string title,string? detail=null,VisualTone tone=VisualTone.Info)=>
             MessageDialog.Show(owner,new DialogQuestion(title,detail){AcceptText="확인",CancelText=null,Tone=tone});
+
+        /// <summary>저장할 곳을 묻는 일을 시험에서 바꾼다. 스레드마다 따로다.</summary>
+        [ThreadStatic] internal static Func<string,string?>? PickSave;
+
+        /// <summary>저장할 곳을 물어 글을 저장한다. 저장한 파일을, 그만두었거나 저장하지 못했으면 null을 돌려준다.</summary>
+        internal static string? SaveText(Window? owner,string filter,string name,string text)
+        {
+            string? path;
+            if(PickSave is { } pick)path=pick(name);
+            else{var dialog=new SaveFileDialog{Filter=filter,FileName=name};path=dialog.ShowDialog(owner)==true?dialog.FileName:null;}
+            if(path is null)return null;
+            // Excel은 파일 앞에 표시(BOM)가 있어야 CSV의 한글을 바르게 읽는다.
+            try{File.WriteAllText(path,text,new UTF8Encoding(filter.StartsWith("CSV",StringComparison.Ordinal)));return path;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){Tell(owner,"저장 실패",FileTrouble.Of(error,"다시 저장",elsewhere:true),VisualTone.Danger);return null;}
+        }
 
         internal static void ClipboardBusy(Window? owner)=>Tell(owner,"복사 실패","클립보드가 사용 중입니다. 잠시 뒤 다시 복사해 주세요.",VisualTone.Warning);
 

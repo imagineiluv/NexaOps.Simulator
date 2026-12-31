@@ -114,6 +114,28 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void Record_compare_is_saved_as_a_report_and_as_csv_that_excel_can_read()=>PreviewTests.OnSta(()=>
+        {
+            using var folder=new Folder();
+            var window=Assert.IsType<SessionCompareWindow>(Create("session",folder.Path));
+            string? asked=null;bool cancel=true;
+            BenchDialogs.PickSave=name=>{asked=name;return cancel?null:Path.Combine(folder.Path,name);};
+            try
+            {
+                void Press(ButtonWidget button)=>button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Press(window.CsvButton);Assert.EndsWith(".csv",asked);Assert.Contains("-비교-",asked);Assert.Equal("",window.Saved.Text);Assert.False(File.Exists(Path.Combine(folder.Path,asked!)));
+                cancel=false;Press(window.CsvButton);
+                string csv=Path.Combine(folder.Path,asked!);Assert.Equal($"저장 완료: {asked}",window.Saved.Text);
+                Assert.Equal(new byte[] { 0xEF,0xBB,0xBF },File.ReadAllBytes(csv).Take(3));Assert.StartsWith("\"변화\",\"시나리오\"",File.ReadAllText(csv));Assert.Contains("고쳐짐",File.ReadAllText(csv));
+                Press(window.ReportButton);
+                string html=File.ReadAllText(Path.Combine(folder.Path,asked!));Assert.EndsWith(".html",asked);
+                Assert.Contains("<h1>시험 기록 비교</h1>",html);Assert.Contains("설비 번호가 다릅니다",html);Assert.Contains("고쳐짐",html);
+            }
+            finally{BenchDialogs.PickSave=null;}
+            window.Close();
+        });
+
+        [Fact]
         public void Batch_table_keeps_skip_stop_and_not_tried_apart()=>PreviewTests.OnSta(()=>
         {
             var window=new BatchSummaryWindow(Batch,id=>id=="A4"?null:$"시나리오 {id}");

@@ -26,15 +26,12 @@ namespace NexaTestBench.Desktop
             var dialog=new OpenFileDialog{Filter="시험 기록 (*.json)|*.json"};
             if(dialog.ShowDialog(Owner)==true)Model.ImportResult(dialog.FileName);
         }
-        private void Csv(object sender,RoutedEventArgs e)=>Save(Model.ResultCsv(),"CSV (*.csv)|*.csv","results.csv");
-        private void Html(object sender,RoutedEventArgs e)=>Save(Model.ResultHtml(),"HTML (*.html)|*.html","results.html");
-        private void Save(string text,string filter,string name)
+        private void Csv(object sender,RoutedEventArgs e)=>Save(Model.ResultCsv(),"CSV (*.csv)|*.csv","csv");
+        private void Html(object sender,RoutedEventArgs e)=>Save(Model.ResultHtml(),"HTML (*.html)|*.html","html");
+        private void Save(string text,string filter,string extension)
         {
-            if(string.IsNullOrEmpty(text))return;
-            var dialog=new SaveFileDialog{Filter=filter,FileName=name};
-            if(dialog.ShowDialog(Owner)!=true)return;
-            try{File.WriteAllText(dialog.FileName,text);}
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){BenchDialogs.Tell(Owner,"저장 실패",FileTrouble.Of(ex,"다시 저장",elsewhere:true),VisualTone.Danger);}
+            if(string.IsNullOrEmpty(text)||Model.ResultFileName(extension) is not { } name)return;
+            BenchDialogs.SaveText(Owner,filter,name,text);
         }
         private void Chart(object sender,RoutedEventArgs e)
         {

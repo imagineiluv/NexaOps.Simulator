@@ -15,7 +15,7 @@ namespace NexaTestBench.Runs
     /// <remarks>일부만 담았으면 제목과 첫 줄에 그 사실을 적고 서명란을 뺀다. 일부만 보고 전체를 승인하는 일을 막기 위해서다.</remarks>
     public static class ResultReport
     {
-        private const string Style = @"body{margin:0;background:#fff;color:#14171a;font:14px/20px ""Malgun Gothic"",""Apple SD Gothic Neo"",""Noto Sans KR"",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
+        internal const string Style = @"body{margin:0;background:#fff;color:#14171a;font:14px/20px ""Malgun Gothic"",""Apple SD Gothic Neo"",""Noto Sans KR"",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
 .paper{max-width:860px;margin:auto;padding:40px 48px}
 h1{font-size:20px;line-height:28px;margin:0 0 16px}
 h2{font-size:16px;line-height:24px;margin:32px 0 8px}
@@ -145,7 +145,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             return html.ToString();
         }
 
-        private static void Info(StringBuilder html, string name, string value) =>
+        internal static void Info(StringBuilder html, string name, string value) =>
             html.Append($"<dt>{E(name)}</dt><dd{(value.Length == 0 ? " class=\"warn\"" : string.Empty)}>{E(value.Length == 0 ? "미입력" : value)}</dd>\n");
 
         private static void Table(StringBuilder html, IEnumerable<ResultRow> rows, ResultFilter filter)
@@ -243,7 +243,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             if (rows.Length > 0) html.Append("<p class=\"part\">주고받은 원문</p>\n<table class=\"raw\"><thead><tr><th>단계</th><th>메시지</th><th>부분</th><th>원문</th></tr></thead><tbody>\n").Append(rows).Append("</tbody></table>\n");
         }
 
-        private static string Mark(RunVerdict? verdict) => verdict switch
+        internal static string Mark(RunVerdict? verdict) => verdict switch
         {
             RunVerdict.Pass => Badge("st", "ok", "OK"),
             RunVerdict.Fail => Badge("st fail", "fail", "NG"),
@@ -271,7 +271,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             $"<span class=\"{kind}\"><svg viewBox=\"0 0 14 14\" aria-hidden=\"true\"><path d=\"{Shapes[shape]}\"/></svg>{E(text)}</span>";
 
         /// <summary>HTML에서 뜻이 있는 다섯 글자만 바꾼다. 한글과 가운뎃점은 그대로 두어 파일을 열어도 읽을 수 있게 한다.</summary>
-        private static string E(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal)
+        internal static string E(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal)
             .Replace(">", "&gt;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("'", "&#39;", StringComparison.Ordinal);
     }
 }

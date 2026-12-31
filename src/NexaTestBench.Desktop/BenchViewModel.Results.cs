@@ -90,6 +90,7 @@ namespace NexaTestBench.Desktop
         }
         public string ResultCsv()=>SelectedSession is { } session?CsvText.Build(ResultTable.CsvHeaders,ResultTable.CsvRows(session,ResultFilter.Filter)):"";
         public string ResultHtml()=>SelectedSession is { } session?ResultReport.Html(session,ResultFilter.Filter):"";
+        public string? ResultFileName(string extension)=>SelectedSession is { } session?ResultTable.FileNameOf(session,ResultFilter.Filter,extension):null;
         public SessionComparison? CompareSession(RunSession other)=>SelectedSession is { } selected && other!=selected?SessionComparison.Of(selected,other):null;
         public void NewSession()
         {

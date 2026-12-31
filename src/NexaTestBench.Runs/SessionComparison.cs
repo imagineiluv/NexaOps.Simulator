@@ -35,6 +35,9 @@ namespace NexaTestBench.Runs
         // 통신은 할 때마다 조금씩 다르다. 0.5초 넘게, 그리고 절반 넘게 늘었을 때만 느려졌다고 본다.
         private const double SlowerBy = 0.5, SlowerTimes = 1.5;
 
+        /// <summary>느려졌다고 보는 기준을 보고서에 적는 말.</summary>
+        internal const string SlowerRule = "느려짐은 0.5초 넘게, 앞의 1.5배 넘게 걸린 단계.";
+
         private SessionComparison(RunSession before, RunSession now)
         {
             (Before, Now) = (before, now);
