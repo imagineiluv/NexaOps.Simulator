@@ -15,7 +15,7 @@ namespace NexaTestBench.Core
 
     /// <summary>Version 1 reference only. Address, representation, points, and multiplier
     /// are intentionally absent: the selected native MAP is their sole authority.</summary>
-    public sealed record NativeMapBindingReference(string Alias,string LinkId,string DeviceId,string Block,string Item,NativeMapBindingKind Kind);
+    public sealed record NativeMapBindingReference(string Alias,string LinkId,string DeviceId,string Block,string Item,NativeMapBindingKind Kind,bool ReadOnly=false);
 
     /// <summary>Captured bytes supplied by the caller after explicit local path authorization.
     /// The logical MAP identity is relative; an absolute customer path is never stored here.
@@ -28,16 +28,16 @@ namespace NexaTestBench.Core
         {
             if(!NativeMapBindingResolver.ValidName(linkId)||!NativeMapBindingResolver.ValidName(deviceId))
                 throw new ArgumentException("Explicit link and device identity required.");
-            if(string.IsNullOrEmpty(mapIdentity)||mapIdentity.Length>512||mapIdentity.Any(char.IsControl)||
-                mapIdentity.Any(c=>c is '\\' or ':' or '%' or '<' or '>' or '|' or '"' or '*' or '?')||
-                mapIdentity.Split('/').Any(p=>string.IsNullOrWhiteSpace(p)||p=="."||p==".."||p.Trim()!=p||p.EndsWith(".",StringComparison.Ordinal))||
-                !mapIdentity.EndsWith(".xml",StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("MAP identity must be a relative XML identifier without traversal.",nameof(mapIdentity));
+            if(!ValidMapIdentity(mapIdentity))throw new ArgumentException("MAP identity must be a relative XML identifier without traversal.",nameof(mapIdentity));
             if(bytes is null||bytes.Length==0||bytes.Length>MaxBytes)throw new ArgumentException("MAP byte limit exceeded.",nameof(bytes));
             LinkId=linkId;DeviceId=deviceId;MapIdentity=mapIdentity;
             _bytes=(byte[])bytes.Clone();
             MapSha256=Bcl.ToHexString(Bcl.Sha256(_bytes)).ToLowerInvariant();
         }
+        internal static bool ValidMapIdentity(string? mapIdentity)=>mapIdentity is not null&&mapIdentity.Length>0&&mapIdentity.Length<=512&&!mapIdentity.Any(char.IsControl)&&
+            !mapIdentity.Any(c=>c is '\' or ':' or '%' or '<' or '>' or '|' or '"' or '*' or '?')&&
+            !mapIdentity.Split('/').Any(p=>string.IsNullOrWhiteSpace(p)||p=="."||p==".."||p.Trim()!=p||p.EndsWith(".",StringComparison.Ordinal))&&
+            mapIdentity.EndsWith(".xml",StringComparison.OrdinalIgnoreCase);
         public string LinkId { get; }
         public string DeviceId { get; }
         public string MapIdentity { get; }
@@ -62,6 +62,10 @@ namespace NexaTestBench.Core
         }
     }
 
+    public sealed record NativeMapFieldEvidence(string Alias,string LinkId,string DeviceId,NativeMapBindingKind Kind,bool ReadOnly,
+        string Block,string Item,string MapIdentity,string MapSha256,string Address,string Representation,int Points,double Multiplier,
+        int Offset,int? BitOffset,int BlockHead,byte DeviceCode);
+    public sealed record NativeMapBindingEvidence(int Version,string EffectiveBindingRevision,IReadOnlyList<NativeMapFieldEvidence> Fields);
     /// <summary>Immutable effective data for one alias. Keep this snapshot with run evidence,
     /// never re-resolve it inside the operation executor.</summary>
     public sealed class NativeMapBoundField
@@ -69,17 +73,28 @@ namespace NexaTestBench.Core
         internal NativeMapBoundField(NativeMapBindingReference reference,NativeMapBindingSource source,
             PlcBlock block,PlcItem item,string address,PlcItemDefinition? definition,long first,long end)
         {
-            Alias=reference.Alias;LinkId=reference.LinkId;DeviceId=reference.DeviceId;Kind=reference.Kind;
+            Alias=reference.Alias;LinkId=reference.LinkId;DeviceId=reference.DeviceId;Kind=reference.Kind;ReadOnly=reference.ReadOnly;
             Block=reference.Block;Item=reference.Item;MapIdentity=source.MapIdentity;MapSha256=source.MapSha256;
             Address=address;Representation=item.Representation.ToString();Points=item.Points;Multiplier=item.Multiplier;
             Offset=item.Offset;BitOffset=item.IsWordBit?item.BitOffset:(int?)null;
             BlockHead=block.HeadDevice;DeviceCode=(byte)block.Device;TypedDefinition=definition;
             First=first;End=end;
         }
+        internal NativeMapBoundField(NativeMapFieldEvidence evidence,PlcItemDefinition definition)
+        {
+            Alias=evidence.Alias;LinkId=evidence.LinkId;DeviceId=evidence.DeviceId;Kind=evidence.Kind;ReadOnly=evidence.ReadOnly;
+            Block=evidence.Block;Item=evidence.Item;MapIdentity=evidence.MapIdentity;MapSha256=evidence.MapSha256;
+            Address=evidence.Address;Representation=evidence.Representation;Points=evidence.Points;Multiplier=evidence.Multiplier;
+            Offset=evidence.Offset;BitOffset=evidence.BitOffset;BlockHead=evidence.BlockHead;DeviceCode=evidence.DeviceCode;
+            TypedDefinition=Kind==NativeMapBindingKind.Typed?definition:null;First=definition.PhysicalStart;End=definition.PhysicalEnd;
+        }
+        internal NativeMapFieldEvidence Evidence()=>new(Alias,LinkId,DeviceId,Kind,ReadOnly,Block,Item,MapIdentity,MapSha256,Address,
+            Representation,Points,Multiplier,Offset,BitOffset,BlockHead,DeviceCode);
         public string Alias { get; }
         public string LinkId { get; }
         public string DeviceId { get; }
         public NativeMapBindingKind Kind { get; }
+        public bool ReadOnly { get; }
         public string Block { get; }
         public string Item { get; }
         public string MapIdentity { get; }
@@ -92,7 +107,7 @@ namespace NexaTestBench.Core
         public int? BitOffset { get; }
         public int BlockHead { get; }
         public byte DeviceCode { get; }
-        public PlcItemDefinition? TypedDefinition { get; }
+        [System.Text.Json.Serialization.JsonIgnore] public PlcItemDefinition? TypedDefinition { get; }
         internal long First { get; }
         internal long End { get; }
 
@@ -108,7 +123,7 @@ namespace NexaTestBench.Core
             return field is not null&&other is not null&&other.ValidationError is null&&
                 field.DeviceCode==other.DeviceCode&&field.Start==other.Start&&field.BitOffset==other.BitOffset&&
                 field.WordCount==other.WordCount&&field.Points==other.Points&&field.Multiplier.Equals(other.Multiplier)&&
-                field.RepresentationName==other.RepresentationName;
+                field.RepresentationName==other.RepresentationName&&field.ReadOnly==other.ReadOnly;
         }
     }
 
@@ -121,6 +136,7 @@ namespace NexaTestBench.Core
         public const int Version=1;
         public IReadOnlyList<NativeMapBoundField> Fields { get; }
         public string EffectiveBindingRevision { get; }
+        public NativeMapBindingEvidence Evidence()=>new(Version,EffectiveBindingRevision,Array.AsReadOnly(Fields.Select(f=>f.Evidence()).ToArray()));
         public IReadOnlyList<NativeMapBoundField> ForLink(string exactLinkId)=>
             Array.AsReadOnly(Fields.Where(field=>field.LinkId==exactLinkId).ToArray());
         public bool MatchesRevision(string revision)=>string.Equals(EffectiveBindingRevision,revision,StringComparison.Ordinal);
@@ -214,7 +230,7 @@ namespace NexaTestBench.Core
             if(refs.Length==0||refs.Length>50000||src.Length==0||src.Length>64||src.Any(s=>s is null)||src.Sum(s=>(long)s.Bytes)>64L*1024*1024)
                 throw new InvalidOperationException("Native MAP source or binding bounds exceeded.");
             if(refs.Any(r=>r is null||!ValidName(r.Alias)||!ValidName(r.LinkId)||!ValidName(r.DeviceId)||!ValidName(r.Block)||!ValidName(r.Item)||
-                !Enum.IsDefined(typeof(NativeMapBindingKind),r.Kind))||
+                !Enum.IsDefined(typeof(NativeMapBindingKind),r.Kind)||r.Kind==NativeMapBindingKind.Signal&&r.ReadOnly)||
                 refs.Select(r=>r.Alias).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=refs.Length)
                 throw new InvalidOperationException("Native MAP aliases and exact identifiers must be unique and valid.");
             // One transport link owns exactly one native device source. Never use the first
@@ -240,9 +256,13 @@ namespace NexaTestBench.Core
                 if(map.Source.DeviceId!=reference.DeviceId)throw Invalid(reference.Alias,"Native device mismatch.");
                 fields.Add(Resolve(reference,map));
             }
-            // Reject overlapping aliases within one link/device/device-code. Different word bits
-            // remain independent, but complete words cannot silently overlap a bound bit.
-            foreach(var group in fields.GroupBy(f=>(f.LinkId,f.DeviceCode)))
+            CheckOverlaps(fields);
+            return new NativeMapBindingSnapshot(fields.ToArray(),Fingerprint(fields));
+        }
+
+        private static void CheckOverlaps(IEnumerable<NativeMapBoundField> fields)
+        {
+            foreach(var group in fields.Where(f=>!f.ReadOnly).GroupBy(f=>(f.LinkId,f.DeviceCode)))
             {
                 long end=-1;
                 foreach(var field in group.OrderBy(f=>f.First))
@@ -251,9 +271,37 @@ namespace NexaTestBench.Core
                     end=field.End;
                 }
             }
-            return new NativeMapBindingSnapshot(fields.ToArray(),Fingerprint(fields));
         }
-
+        // For historical evidence ONLY. This method validates structure and digest, not
+        // authority to perform hardware I/O. ProfileFile.ReadHistoricalMap sets the lock.
+        internal static NativeMapBindingSnapshot Restore(NativeMapBindingEvidence evidence)
+        {
+            if(evidence is null||evidence.Version!=NativeMapBindingSnapshot.Version||evidence.Fields is null||
+                evidence.Fields.Count<1||evidence.Fields.Count>50000||!Digest(evidence.EffectiveBindingRevision))
+                throw new InvalidOperationException("Invalid historical MAP binding evidence.");
+            var fields=new List<NativeMapBoundField>();
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var f in evidence.Fields.OrderBy(x=>x?.Alias,StringComparer.Ordinal))
+            {
+                if(f is null||!ValidName(f.Alias)||!ValidName(f.LinkId)||!ValidName(f.DeviceId)||!ValidName(f.Block)||!ValidName(f.Item)||
+                    !names.Add(f.Alias)||!NativeMapBindingSource.ValidMapIdentity(f.MapIdentity)||!Digest(f.MapSha256)||
+                    !Enum.IsDefined(typeof(NativeMapBindingKind),f.Kind)||f.Offset<0||f.BlockHead<0||f.BitOffset<0||f.Address is null)
+                    throw new InvalidOperationException("Invalid historical MAP field.");
+                var value=new PlcItemDefinition(f.Address,f.Representation,f.Points,f.Multiplier,f.ReadOnly);
+                if(value.ValidationError is not null||value.DeviceCode!=f.DeviceCode||
+                    f.Kind==NativeMapBindingKind.Signal&&(!value.IsBitDevice||f.Points!=1||f.ReadOnly||!LegacyBit.IsMatch(f.Address))||
+                    (f.BitOffset is int bit? !value.IsWordBit||value.Start!=(long)f.BlockHead+f.Offset+bit/16||value.BitOffset!=bit%16:
+                        value.IsWordBit||value.Start!=(long)f.BlockHead+f.Offset))
+                    throw new InvalidOperationException("Invalid historical MAP field semantics.");
+                fields.Add(new NativeMapBoundField(f,value));
+            }
+            CheckOverlaps(fields);
+            if(fields.GroupBy(f=>(f.LinkId,f.DeviceId,f.MapIdentity)).Any(g=>g.Select(f=>f.MapSha256).Distinct(StringComparer.Ordinal).Count()!=1))throw new InvalidOperationException("Historical MAP source identities disagree.");
+            string revision=Fingerprint(fields);
+            if(revision!=evidence.EffectiveBindingRevision)throw new InvalidOperationException("Historical MAP fingerprint mismatch.");
+            return new NativeMapBindingSnapshot(fields.ToArray(),revision);
+        }
+        private static bool Digest(string? text)=>text is not null&&text.Length==64&&text.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f');
         private static NativeMapBoundField Resolve(NativeMapBindingReference reference,Parsed map)
         {
             string alias=reference.Alias;
@@ -289,10 +337,10 @@ namespace NexaTestBench.Core
             }
             else
             {
-                if(block.IsBitDevice||item.IsWordBit!=(item.Representation==ItemRepresentation.BIT)||
-                    item.IsWordBit&&(string?)raw.Attribute("Points")!="1:1")
-                    throw Invalid(alias,"Typed binding needs an explicit native word field or one word bit with Points=1:1 (native driver and emulator agree).");
-                definition=new PlcItemDefinition(address,item.Representation.ToString(),item.Points,item.Multiplier);
+                if(block.IsBitDevice&&item.Representation!=ItemRepresentation.BIT||!block.IsBitDevice&&item.IsWordBit!=(item.Representation==ItemRepresentation.BIT)||
+                    item.IsWordBit&&(string?)raw.Attribute("Points")!=item.Points.ToString(CultureInfo.InvariantCulture)+":"+item.Points.ToString(CultureInfo.InvariantCulture))
+                    throw Invalid(alias,"Typed binding needs an explicit native field; word-bit Points must specify equal driver/emulator bit counts.");
+                definition=new PlcItemDefinition(address,item.Representation.ToString(),item.Points,item.Multiplier,reference.ReadOnly);
                 if(definition.ValidationError is not null)throw Invalid(alias,"Native typed field is unsupported.");
             }
             long first=block.IsBitDevice?start:item.IsWordBit?(long)block.HeadDevice*16+firstBit:start*16;
@@ -311,7 +359,7 @@ namespace NexaTestBench.Core
                 foreach(var f in fields)
                 {
                     writer.Write(f.Alias);writer.Write(f.LinkId);writer.Write(f.DeviceId);writer.Write(f.MapIdentity);
-                    writer.Write(f.MapSha256);writer.Write(f.Block);writer.Write(f.Item);writer.Write((int)f.Kind);
+                    writer.Write(f.MapSha256);writer.Write(f.Block);writer.Write(f.Item);writer.Write((int)f.Kind);writer.Write(f.ReadOnly);
                     writer.Write(f.Address);writer.Write(f.Representation);writer.Write(f.Points);
                     writer.Write(f.Multiplier);writer.Write(f.Offset);writer.Write(f.BitOffset??-1);writer.Write(f.BlockHead);writer.Write(f.DeviceCode);
                 }

@@ -64,6 +64,7 @@ namespace NexaTestBench.Runs
             Before.Imported ? $"{Before.Name} 기록은 다른 곳에서 시험해 가져온 것입니다." : null,
             Now.Imported ? $"{Now.Name} 기록은 다른 곳에서 시험해 가져온 것입니다." : null,
             Before.Equipment != Now.Equipment ? $"설비 번호가 다릅니다. {Named(Before.Equipment)} → {Named(Now.Equipment)}" : null,
+            Before.Profile.EffectiveBindingRevision != Now.Profile.EffectiveBindingRevision ? "Native MAP binding revision differs." : null,
             Before.Profile.Written == Now.Profile.Written ? null
                 : Before.Profile.Version == Now.Profile.Version ? "시험할 때 쓴 프로필의 내용이 다릅니다."
                 : $"시험할 때 쓴 프로필이 다릅니다. {Named(Before.Profile.Version)} → {Named(Now.Profile.Version)}",

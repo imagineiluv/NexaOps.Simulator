@@ -111,7 +111,8 @@ namespace NexaTestBench.Desktop
             var dispatch=Dispatcher.CurrentDispatcher;
             var changes=new LinkChanges(Path.Combine(folder,"links.json"),new WindowsSecrets());
             if (changes.Load() is string problem) Notice=problem;
-            _desk=new LinkDesk(changes,post ?? (action=>dispatch.BeginInvoke(action)),open,time);
+            _desk=new LinkDesk(changes,post ?? (action=>dispatch.BeginInvoke(action)),open,time,
+                profile=>Profile is { } source&&ReferenceEquals(source.Profile,profile)&&ProfileFile.IsSourceCurrent(profile,source.Path));
             _book=new RunBook(Path.Combine(folder,"records"),time);
             _logFile=new LinkLogFile(Path.Combine(folder,"logs"));
             _logFile.DropOld(_desk.Time.GetLocalNow().Date);
@@ -185,7 +186,8 @@ namespace NexaTestBench.Desktop
         {
             try
             {
-                foreach(var row in rows.Where(r=>r.Item.Setup.Link.Kind is "mc3e" or "hsms"))NativeDefinitions(row).Ensure();
+                foreach(var row in rows.Where(r=>r.Item.Setup.Link.Kind is "mc3e" or "hsms"))
+                    if(row.Item.Setup.Link.Kind!="mc3e"||row.Item.Setup.Profile.NativeMapBindings is null)NativeDefinitions(row).Ensure();
                 return true;
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Xml.XmlException or NexaSimulator.Secs.SmdException or OverflowException)
@@ -204,6 +206,7 @@ namespace NexaTestBench.Desktop
             if (away.Length>0 && !Confirm("다른 PC 연결 확인",$"로그 재생 프로필의 대상: {string.Join(", ",away.Select(link=>link.Address))}\n실제 설비가 아닌 시험용 대상인지 확인하세요.")) return;
             if (!row.CanConnect || (_left.Count==0 && !CheckFreshProfile())) return;
             if(_left.Count==0&&!PrepareNativeDefinitions(new[]{row}))return;
+            if(Profile?.Profile.NativeMapBindings is not null&&!CheckFreshProfile())return;
             _desk.Connect(row.Item);
         }
 
@@ -229,6 +232,7 @@ namespace NexaTestBench.Desktop
             if(away.Length>0&&!Confirm("다른 PC 연결 확인","로그 재생 프로필의 대상: "+string.Join(", ",away.Select(row=>row.Address))+"\n실제 설비가 아닌 시험용 대상인지 확인하세요."))return;
             if(Profile!=source||Mode!=mode||candidates.Any(row=>!Links.Contains(row)||!row.CanConnect)||!Check()||(_left.Count==0&&!CheckFreshProfile()))return;
             if(_left.Count==0&&!PrepareNativeDefinitions(candidates))return;
+            if(Profile?.Profile.NativeMapBindings is not null&&!CheckFreshProfile())return;
             foreach(var row in candidates)_desk.Connect(row.Item);
         }
 

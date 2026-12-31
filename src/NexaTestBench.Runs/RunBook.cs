@@ -49,7 +49,7 @@ namespace NexaTestBench.Runs
             Profile[] profiles = known.ToArray();
             foreach (string path in Directory.EnumerateFiles(_folder, "*.json").Order(StringComparer.OrdinalIgnoreCase))
             {
-                (RunSession? session, string? problem) = RecordFile.Read(path, written => profiles.Concat(read.Select(item => item.Profile)).FirstOrDefault(profile => profile.Written == written));
+                (RunSession? session, string? problem) = RecordFile.Read(path, written => profiles.Concat(read.Select(item => item.Profile)).FirstOrDefault(profile => profile.NativeMapBindings is null&&profile.Written == written));
                 if (session is null) problems.Add($"읽지 못한 시험 기록: {Path.GetFileName(path)}\n{problem}");
                 else read.Add(session);
             }
@@ -59,7 +59,7 @@ namespace NexaTestBench.Runs
         }
 
         /// <summary>글자까지 같은 프로필로 시험한 기록이 있으면 그 프로필을, 없으면 받은 프로필을 돌려준다.</summary>
-        public Profile Same(Profile profile) => _sessions.FirstOrDefault(session => session.Profile.Id == profile.Id && session.Profile.Written == profile.Written)?.Profile ?? profile;
+        public Profile Same(Profile profile) => _sessions.FirstOrDefault(session => !session.Profile.IsHistoricalNativeMapSnapshot&&session.Profile.SameRevision(profile))?.Profile ?? profile;
 
         /// <summary>파일이 시험 기록이면 그 경로를, 명령줄 시험의 result.json이면 거기 적힌 기록의 경로를 돌려준다. 둘 다 아니면 null.</summary>
         public static string? RecordIn(string path) => RecordFile.Find(path);
@@ -71,13 +71,13 @@ namespace NexaTestBench.Runs
         {
             Profile[] profiles = known.ToArray();
             string from = Path.GetDirectoryName(Path.GetFullPath(path))!;
-            (RunSession? session, string? problem) = RecordFile.Read(path, written => profiles.Concat(_sessions.Select(item => item.Profile)).FirstOrDefault(profile => profile.Written == written));
+            (RunSession? session, string? problem) = RecordFile.Read(path, written => profiles.Concat(_sessions.Select(item => item.Profile)).FirstOrDefault(profile => profile.NativeMapBindings is null&&profile.Written == written));
             if (session is null) return (null, false, problem);
             if (session.Runs.Count == 0) return (null, false, "시험한 결과가 없는 기록입니다.");
             if (profiles.FirstOrDefault(profile => profile.Id == session.Profile.Id) is not Profile open)
                 return (null, false, $"{session.Profile.Name} 프로필로 시험한 기록입니다. 그 프로필을 먼저 여세요.");
             if (open.Modes.All(mode => mode.Id != session.Mode.Id)) return (null, false, $"지금 연 {open.Name} 프로필에는 시험 방식 {Korean.Josa(session.Mode.Name, "이", "가")} 없습니다. 시험할 때 쓴 프로필을 여세요.");
-            if (_sessions.Find(item => item.Profile.Id == session.Profile.Id && item.Mode.Id == session.Mode.Id && item.CreatedAt == session.CreatedAt &&
+            if (_sessions.Find(item => (item.Profile.NativeMapBindings is null&&session.Profile.NativeMapBindings is null?item.Profile.Id==session.Profile.Id:item.Profile.SameRevision(session.Profile)) && item.Mode.Id == session.Mode.Id && item.CreatedAt == session.CreatedAt &&
                 item.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)).SequenceEqual(session.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)))) is RunSession had) return (had, true, KeepWires(had, from));
 
             (session.File, session.Imported) = (null, true);

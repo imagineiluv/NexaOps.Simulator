@@ -46,6 +46,10 @@ namespace NexaTestBench.Core
         public OrderedDictionary<string, string> Signals { get; init; } = null!;
 
         public OrderedDictionary<string, PlcItemDefinition> PlcItems { get; init; } = new();
+        public NativeMapBindingSnapshot? NativeMapBindings { get; internal init; }
+        public string? EffectiveBindingRevision => NativeMapBindings?.EffectiveBindingRevision;
+        public bool IsHistoricalNativeMapSnapshot { get; internal init; }
+        public bool SameRevision(Profile other)=>Id==other.Id&&Written==other.Written&&EffectiveBindingRevision==other.EffectiveBindingRevision;
 
         /// <summary>테스터가 PLC를 대신할 때 처음부터 켜 둘 신호.</summary>
         public IReadOnlyList<string> SignalsOn { get; init; } = Array.Empty<string>();

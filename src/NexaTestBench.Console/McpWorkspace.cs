@@ -138,9 +138,50 @@ namespace NexaTestBench.ConsoleHost
         public ProfileReadResult ReadProfile(string path)
         {
             if (!Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Profile must be JSON.");
-            return ProfileFile.Open(File(path));
+            string full=File(path);
+            string raw;
+            try
+            {
+                raw=ReadProfileBytes(path);
+                string? identity;
+                try { identity=ProfileFile.RequiredNativeMapIdentity(raw); } catch(JsonException) { return ProfileFile.Read(raw); }
+                if(identity is null)return ProfileFile.Read(raw);
+                string relative=PathTools.Relative(Root,Path.Combine(Path.GetDirectoryName(full)!,identity));
+                return ProfileFile.ReadWithNativeMapBytes(raw,identity,ReadMapBytes(relative));
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException)
+            {return new ProfileReadResult(null,new[]{"Canonical MAP/profile source is invalid or unavailable."});}
         }
 
+        // Narrow canonical MAP companion read; do not broaden generic File()/log policy.
+        private byte[] ReadMapBytes(string relative)
+        {
+            string full=Resolve(relative);
+            if(!Path.GetExtension(full).Equals(".xml",StringComparison.OrdinalIgnoreCase)||
+                new[]{"password","passwd","token","authorization","api_key","private_key"}.Any(word=>relative.Contains(word,StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Unsafe native MAP companion.");
+            return ReadBoundedFile(full);
+        }
+        private string ReadProfileBytes(string path)
+        {
+            byte[] bytes=ReadBytes(path);
+            int start=bytes.AsSpan().StartsWith(new byte[]{0xef,0xbb,0xbf})?3:0;
+            return new UTF8Encoding(false,true).GetString(bytes,start,bytes.Length-start);
+        }
+        internal bool NativeMapCurrent(string path,Profile profile)
+        {
+            try
+            {
+                string full=File(path);string raw=ReadProfileBytes(path);
+                if(raw!=profile.Written)return false;
+                string? identity;
+                try { identity=ProfileFile.RequiredNativeMapIdentity(raw); } catch(JsonException) { return ProfileFile.Read(raw); }
+                if(identity is null)return false;
+                string relative=PathTools.Relative(Root,Path.Combine(Path.GetDirectoryName(full)!,identity));
+                return ProfileFile.IsNativeMapCurrentFromBytes(profile,identity,ReadMapBytes(relative));
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException){return false;}
+        }
         public object[] Profiles(CancellationToken stop)
         {
             var files = new List<string>();

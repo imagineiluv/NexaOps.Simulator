@@ -19,7 +19,7 @@ namespace NexaTestBench.Desktop
             try
             {
                 string original=fresh?File.ReadAllText(Path.Combine(ProfileFolder,"sample-minimal.json")):source.Profile.Written;
-                var workspace=new ProfileEditWorkspace(fresh?null:source.Path,original,ProfileFolder,Path.Combine(_dataFolder,"drafts-wpf"));
+                var workspace=new ProfileEditWorkspace(fresh?null:source.Path,original,ProfileFolder,Path.Combine(_dataFolder,"drafts-wpf"),bound:fresh?null:source.Profile);
                 if(fresh)
                     workspace.Draft.Change(()=>{workspace.Draft.Root["id"]="profile-"+Guid.NewGuid().ToString("N")[..8];workspace.Draft.Root["name"]="새 프로필";});
                 return workspace;

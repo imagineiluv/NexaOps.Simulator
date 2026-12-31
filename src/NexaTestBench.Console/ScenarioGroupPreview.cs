@@ -44,7 +44,7 @@ namespace NexaTestBench.ConsoleHost
             string[] selected, string[] skipped, string fingerprint, string revision)
         {
             ProfileId = profile.Id; ModeId = mode.Id; Selector = selector; Members = members;
-            SelectedIds = selected; SkippedIds = skipped; Fingerprint = fingerprint; ProfileRevision = revision;
+            SelectedIds = selected; SkippedIds = skipped; Fingerprint = fingerprint; ProfileRevision = revision; EffectiveBindingRevision=profile.EffectiveBindingRevision;
         }
 
         public string ProfileId { get; }
@@ -55,6 +55,7 @@ namespace NexaTestBench.ConsoleHost
         public string[] SkippedIds { get; }
         public string Fingerprint { get; }
         public string ProfileRevision { get; }
+        public string? EffectiveBindingRevision {get;}
         public string[] EligibleIds => Members.Where(m => m.Eligible).Select(m => m.Id).ToArray();
 
         public static ScenarioGroupPreview Build(Profile profile, TestMode mode, ScenarioGroupSelector selector, IReadOnlyList<string> skip)
@@ -85,7 +86,11 @@ namespace NexaTestBench.ConsoleHost
                         s.Link.Kind, s.Role.ToString(), McpWorkspace.IsLocalHost(s.Host), s.Port)).ToArray()));
             }
             string revision = Digest(Encoding.UTF8.GetBytes(profile.Written));
-            string fingerprint = Digest(JsonSerializer.SerializeToUtf8Bytes(new
+            string fingerprint = Digest(JsonSerializer.SerializeToUtf8Bytes(profile.EffectiveBindingRevision is string binding ? (object)new
+            {
+                version="testbench-group-preview/native-map/1",revision,effectiveBindingRevision=binding,mode=mode.Id,selector.Kind,selector.Name,
+                members=requested.Select(s=>s.Id).ToArray(),selected,skipped
+            } : new
             {
                 version = "testbench-group-preview/1", revision, mode = mode.Id, selector.Kind, selector.Name,
                 members = requested.Select(s => s.Id).ToArray(), selected, skipped
@@ -96,7 +101,7 @@ namespace NexaTestBench.ConsoleHost
         public object View() => new
         {
             status = "not-run", profile = ProfileId, mode = ModeId, group = new { kind = Selector.Kind, name = Selector.Name },
-            planFingerprint = Fingerprint, profileRevision = ProfileRevision,
+            planFingerprint = Fingerprint, profileRevision = ProfileRevision, effectiveBindingRevision=EffectiveBindingRevision,
             memberIds = Members.Select(m => m.Id).ToArray(), selectedIds = SelectedIds, skippedIds = SkippedIds,
             notRunIds = Members.Select(m => m.Id).ToArray(), eligibleIds = EligibleIds,
             allSkipped = Members.Length > 0 && SelectedIds.Length == 0, noEligibleCase = EligibleIds.Length == 0,

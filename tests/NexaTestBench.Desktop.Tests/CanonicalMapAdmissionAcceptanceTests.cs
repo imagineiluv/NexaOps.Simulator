@@ -1,4 +1,4 @@
-// Stage B acceptance contract. Not registered in Phase A.
+// Canonical MAP Phase B acceptance.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,10 +18,37 @@ namespace NexaTestBench.Desktop.Tests
             ""modes"":[{""id"":""target"",""name"":""Target"",""target"":[""eq""],""hide"":[], ""caution"":false}],
             ""links"":[{""id"":""plc"",""name"":""PLC"",""client"":""client"",""server"":""eq"",""kind"":""mc3e"",""address"":""127.0.0.1:57001"",""signals"":true,""nativeDefinition"":""native.xml""}],
             ""nativePlcBindings"":{""version"":1,""references"":[{""alias"":""Ready.RUN"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Ready"",""item"":""RUN"",""kind"":""signal""}]},
-            ""scenarios"":[{""id"":""T"",""name"":""Write"",""prep"":""Confirm isolation"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""sig"":""Ready.RUN"",""on"":true,""text"":""Run""}]}]}";
+            ""scenarios"":[{""id"":""T"",""name"":""Write"",""prep"":""Confirm isolation"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""sig"":""Ready.RUN"",""on"":true,""text"":""Run""},{""t"":1,""at"":""client"",""text"":""Verify"",""ask"":""OK?"",""check"":""manual""}]}]}";
         private static string Map(string head)=>
             $@"<PLCDriver><BlockMap><Block Name=""Ready"" DeviceCode=""M"" HeadDevice=""{head}"" Points=""1""><Item Name=""RUN"" Offset=""0"" Points=""1"" Representation=""BIT""/></Block></BlockMap></PLCDriver>";
 
+        [Fact]
+        public void Gui_converts_legacy_aliases_to_original_MAP_reference_copy_and_rechecks_save()=>WithProfile((model,path,map,fake)=>
+        {
+            var raw=System.Text.Json.Nodes.JsonNode.Parse(Raw)!.AsObject();
+            raw.Remove("nativePlcBindings");raw["signals"]=new System.Text.Json.Nodes.JsonObject{["Ready.RUN"]="M100"};
+            string legacy=Path.Combine(Path.GetDirectoryName(path)!,"legacy.json");
+            raw["id"]="legacy-bound-test";File.WriteAllText(legacy,raw.ToJsonString());
+            Assert.True(model.Open(legacy));
+            var original=File.ReadAllText(legacy);var xml=File.ReadAllText(map);
+            var window=new NativeSettingsImportWindow(model,model.Profile!,model.Mode!,new SimulatorWorkspace(SimulatorKind.Plc,new SimulatorProcessRunner()),new SimulatorWorkspace(SimulatorKind.Secs,new SimulatorProcessRunner()));
+            try
+            {
+                Assert.True(window.ReadDefinitionFile(map));
+                window.CanonicalPreviewButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.True(window.CanonicalSaveButton.IsEnabled,window.ImportStatus);
+                string saved=Path.Combine(Path.GetDirectoryName(map)!,"canonical-copy.json");
+                File.WriteAllText(map,Map("101"));Assert.False(window.SaveCanonicalTo(saved));Assert.False(File.Exists(saved));
+                File.WriteAllText(map,xml);Assert.True(window.ReadDefinitionFile(map));
+                window.CanonicalPreviewButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.True(window.SaveCanonicalTo(saved),window.ImportStatus);
+                Assert.Equal(original,File.ReadAllText(legacy));Assert.Equal(xml,File.ReadAllText(map));
+                string written=File.ReadAllText(saved);Assert.Contains("nativePlcBindings",written);Assert.DoesNotContain("M100",written);
+                Assert.True(model.Open(saved));Assert.Equal("M100",model.Profile!.Profile.Signals["Ready.RUN"]);
+                Assert.Equal(0,fake.Opens);
+            }
+            finally{window.Close();}
+        });
         [Fact]
         public void Map_changed_same_path_after_profile_open_blocks_connect_before_factory()=>WithProfile((model,path,map,fake)=>
         {

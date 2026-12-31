@@ -97,6 +97,7 @@ namespace NexaTestBench.Runs
 
         /// <summary>지금 시작하면 안 되는 사유. 시작해도 되면 null. 창이 없어도 지켜지게 <see cref="RunAsync"/>가 스스로 본다.</summary>
         public string? Refusal =>
+            !_desk.CanAdmitNativeMap(Plan.Profile) ? "Historical or stale canonical MAP evidence is not executable." :
             _desk.LeftOn is LinkItem plc ? $"설비에 켜 둔 신호 {plc.LeftOn.Count}개({string.Join(", ", plc.LeftOn)})를 끄기 전에는 시험 불가."
             : Plan.NeedsCaution && !IsConfirmed ? "실제 설비에 보내는 시험이라 사람의 확인 없이는 시작 불가."
             : null;

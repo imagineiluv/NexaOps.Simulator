@@ -11,6 +11,9 @@ namespace NexaTestBench
     {
         private readonly Dictionary<TKey, int> _places = new();
         private readonly List<KeyValuePair<TKey, TValue>> _items = new();
+        private bool _frozen;
+        internal void Freeze()=>_frozen=true;
+        private void EnsureWritable(){if(_frozen)throw new InvalidOperationException("Native MAP derived dictionary is immutable.");}
 
         public int Count => _items.Count;
         public IEnumerable<TKey> Keys => _items.Select(item => item.Key);
@@ -22,6 +25,7 @@ namespace NexaTestBench
             get => _places.TryGetValue(key, out int place) ? _items[place].Value : throw new KeyNotFoundException($"사전에 없는 이름입니다({key}).");
             set
             {
+                EnsureWritable();
                 if (_places.TryGetValue(key, out int place)) _items[place] = new KeyValuePair<TKey, TValue>(_items[place].Key, value);
                 else Add(key, value);
             }
@@ -29,6 +33,7 @@ namespace NexaTestBench
 
         public void Add(TKey key, TValue value)
         {
+            EnsureWritable();
             _places.Add(key, _items.Count);
             _items.Add(new KeyValuePair<TKey, TValue>(key, value));
         }

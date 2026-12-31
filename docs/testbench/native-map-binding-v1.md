@@ -1,7 +1,6 @@
 # Native MAP binding v1 — single PLC acceptance contract
 
-Status: Phase A resolver implemented and tested. The profile, execution and
-evidence integration described below is **not enabled yet**. This is binding-
+This is the single-link native MAP profile, execution, and evidence contract. This is binding-
 specific work, not the general impact-analysis/MCP roadmap.
 
 ## Authoritative profile representation
@@ -136,6 +135,4 @@ initial/safety signal references. Render before/after addresses/types and mark
    filtered signal/typed polls, route/SafetyOn/See/Off semantics and independent
    device tests; do not remove the single-link guard as a shortcut.
 
-The accompanying acceptance source files are staged examples of the intended
-contract; they must be registered and made RED/GREEN against the implemented B
-API after P1 and PLC runtime merge, not counted as already-passing tests.
+Desktop: Native Settings Import > MAP single reference preview > Save MAP reference copy. Choose the original MAP and explicit native tags, check the alias/type and affected cases, then create a new JSON beside the original MAP. CLI: use --list to preview profile and effective binding revisions; supply --profile-revision and --binding-revision for execution. MCP: tb_plan previews both; tb_run_start requires both matching hashes and an explicit confirmation in the same session.

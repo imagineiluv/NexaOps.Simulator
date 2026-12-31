@@ -17,6 +17,7 @@ namespace NexaTestBench.Runs
     internal static class RecordFile
     {
         public const string Schema = "nexa-scenario-record/0.1";
+        public const string BoundSchema = "nexa-scenario-record/0.2";
 
         private static readonly JsonSerializerOptions Options = new()
         {
@@ -32,11 +33,11 @@ namespace NexaTestBench.Runs
         /// <summary>다른 파일에 먼저 쓴 뒤 바꿔 넣는다. 쓰는 도중에 꺼져도 앞의 기록은 남는다.</summary>
         public static void Write(RunSession session, string path)
         {
-            var data = new SessionData(Schema, session.CreatedAt, session.Mode.Id, session.Equipment, session.Tester, session.Memo, session.Profile.Written,
+            var data = new SessionData(session.Profile.NativeMapBindings is null?Schema:BoundSchema, session.CreatedAt, session.Mode.Id, session.Equipment, session.Tester, session.Memo, session.Profile.Written,
                 session.Runs.Select(run => new RunData(run.Plan.Scenario.Id, run.StartedAt, run.Links.ToList(), run.IsOver, run.Others.ToList(), run.LeftOn.ToList(),
                     run.Steps.Select(step => new StepData(step.Index, step.Result, step.Time, step.Used, step.Mark, step.Why, step.Note, step.Missed, step.Slow,
                         step.Checks.Count == 0 ? null : step.Checks.ToList(),
-                        step.Content is { } content ? new ContentData(content.Rows.Select(Pair).ToList(), content.Raw.Select(Pair).ToList()) : null, step.Late ? true : null)).ToList(), run.Version)).ToList(), session.Imported ? true : null);
+                        step.Content is { } content ? new ContentData(content.Rows.Select(Pair).ToList(), content.Raw.Select(Pair).ToList()) : null, step.Late ? true : null)).ToList(), run.Version)).ToList(), session.Imported ? true : null, session.Profile.NativeMapBindings?.Evidence());
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(data, Options), Utf8);
             try
@@ -83,13 +84,13 @@ namespace NexaTestBench.Runs
                 return (null, $"파일을 읽을 수 없습니다. {FileTrouble.Of(error, "다시 열기", reading: true)}");
             }
 
-            if (data is null || data.Schema != Schema) return (null, $"시험 기록 파일이 아니거나 형식({data?.Schema})이 다릅니다.");
+            if (data is null || data.Schema is not (Schema or BoundSchema) || (data.Schema==BoundSchema)!=(data.NativeMapBinding is not null)) return (null, $"시험 기록 파일이 아니거나 형식({data?.Schema})이 다릅니다.");
             if (data.Profile is null || data.Mode is null || data.Runs is null || data.Runs.Any(run => run?.Scenario is null || run.Steps is null || run.Links is null || run.Steps.Any(IsBroken)))
                 return (null, "빠진 항목이 있습니다.");
-            Profile? profile = same(data.Profile);
+            Profile? profile = data.NativeMapBinding is null?same(data.Profile):null;
             if (profile is null)
             {
-                ProfileReadResult result = ProfileFile.Read(data.Profile);
+                ProfileReadResult result = data.NativeMapBinding is { } binding?ProfileFile.ReadHistoricalMap(data.Profile,binding):ProfileFile.Read(data.Profile);
                 if (result.Profile is null) return (null, "시험할 때 쓴 프로필을 지금 테스터가 읽지 못합니다.\n" + string.Join("\n", result.Problems.Take(3)));
                 profile = result.Profile;
             }
@@ -126,7 +127,7 @@ namespace NexaTestBench.Runs
 
         private static KeyValuePair<string, string> Pair(string[] pair) => new(pair.ElementAtOrDefault(0) ?? string.Empty, pair.ElementAtOrDefault(1) ?? string.Empty);
 
-        private sealed record SessionData(string Schema, DateTimeOffset CreatedAt, string Mode, string Equipment, string Tester, string Memo, string Profile, List<RunData> Runs, bool? Imported = null);
+        private sealed record SessionData(string Schema, DateTimeOffset CreatedAt, string Mode, string Equipment, string Tester, string Memo, string Profile, List<RunData> Runs, bool? Imported = null,NativeMapBindingEvidence? NativeMapBinding=null);
 
         private sealed record RunData(string Scenario, DateTimeOffset StartedAt, List<string> Links, bool Over, List<string> Others, List<string> LeftOn, List<StepData> Steps, string? Version = null);
 

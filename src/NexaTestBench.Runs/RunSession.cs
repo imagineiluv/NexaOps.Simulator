@@ -76,7 +76,7 @@ namespace NexaTestBench.Runs
         public RunRecord? LastOf(Scenario scenario) => _runs.FindLast(run => run.Plan.Scenario.Id == scenario.Id);
 
         /// <summary>이 프로필과 시험 방식의 결과를 담는 기록인지 알려 준다. 프로필은 글자까지 같아야 한다.</summary>
-        public bool Holds(Profile profile, TestMode mode) => Profile.Id == profile.Id && Profile.Written == profile.Written && Mode.Id == mode.Id;
+        public bool Holds(Profile profile, TestMode mode) => Profile.SameRevision(profile) && Mode.Id == mode.Id;
 
         internal void Add(RunRecord record) => _runs.Add(record);
     }

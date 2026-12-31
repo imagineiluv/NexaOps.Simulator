@@ -18,6 +18,18 @@ namespace NexaTestBench.Core.Tests
             new(alias,link,device,block,item,kind);
 
         [Fact]
+        public void New_native_bit_array_codec_and_explicit_readonly_aliases_are_preserved()
+        {
+            const string xml="<PLCDriver><BlockMap><Block Name='Data' DeviceCode='B' HeadDevice='1A0' Points='8'><Item Name='LOT' Offset='0' Points='4' Representation='BIT'/><Item Name='VIEW' Offset='0' Points='4' Representation='BIT'/></Block></BlockMap></PLCDriver>";
+            var refs=new[]{Ref(),Ref("B.View",item:"VIEW") with{ReadOnly=true}};
+            var snapshot=NativeMapBindingResolver.Capture(refs,new[]{Source(xml:xml)});
+            var field=snapshot.Fields.Single(f=>f.Alias=="A.LOT");
+            Assert.True(field.TypedDefinition!.IsBitDevice);
+            Assert.Equal("1010",field.TypedDefinition!.CanonicalValue("1010"));
+            Assert.True(snapshot.Fields.Single(f=>f.Alias=="B.View").TypedDefinition!.ReadOnly);
+            Assert.Throws<InvalidOperationException>(()=>NativeMapBindingResolver.Capture(new[]{Ref(),Ref("B.View",item:"VIEW")},new[]{Source(xml:xml)}));
+        }
+        [Fact]
         public void Deep_untrusted_map_is_rejected_before_native_tree_walk()
         {
             string xml="<PLCDriver>"+string.Concat(Enumerable.Repeat("<nested>",80))+string.Concat(Enumerable.Repeat("</nested>",80))+"</PLCDriver>";

@@ -89,12 +89,12 @@ namespace NexaTestBench.Desktop
         private void NavigateFirstRepairProblem()
         {
             _repairIndex=0;
-            var errors=Draft.Check();
+            var errors=_workspace.Check();
             if(errors.Count>0)NavigateToProblem(errors[0]);
         }
         private void NextRepairProblem()
         {
-            var errors=Draft.Check();
+            var errors=_workspace.Check();
             if(errors.Count==0)return;
             _repairIndex=(_repairIndex+1)%errors.Count;
             NavigateToProblem(errors[_repairIndex]);
@@ -200,7 +200,7 @@ namespace NexaTestBench.Desktop
         }
         private void Save(bool asCopy)
         {
-            if(InvalidInput||Draft.Check().Count>0){Validate();return;}
+            if(InvalidInput||_workspace.Check().Count>0){Validate();return;}
             string? path=_workspace.SourcePath;
             if(path is null||asCopy||_workspace.IsRepair||_workspace.IsBundled(path))
             {

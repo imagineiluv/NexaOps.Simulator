@@ -92,6 +92,7 @@
     <Compile Include="Profile.cs" />
     <Compile Include="PlcItemDefinition.cs" />
     <Compile Include="NativeMapBinding.cs" />
+    <Compile Include="NativeMapProfileManifest.cs" />
     <Compile Include="ProfileDraft.Check.cs" />
     <Compile Include="ProfileDraft.Contents.cs" />
     <Compile Include="ProfileDraft.cs" />
