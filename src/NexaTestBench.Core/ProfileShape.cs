@@ -44,7 +44,7 @@ namespace NexaTestBench.Core
             FlowOccurrenceFields = Fields("sourceIndex:N! occurrence:N! outputIndex:N occurrenceId:T! disposition:T! outputRevision:T"),
             ScenarioFields = Fields("id:T! name:T! group:T fresh:B replay:B logSince:T logUntil:T modes:S goal:T* prep:T* wave:S timers:L steps:L!"),
             StepFields = Fields("t:N! from:T to:T at:T modes:S both:B reply:B link:T msg:T sig:T on:B plcItem:T plcValue:T label:T note:T text:T! expect:T ask:T do:T* check:T* limit:T* since:N wait:B off:B tone:T src:T srcNote:T frame:O items:L json:O see:O early:B skip:B"),
-            PlcItemFields = Fields("address:T! representation:T! points:N! multiplier:N"),
+            PlcItemFields = Fields("address:T! representation:T! points:N! multiplier:N readOnly:B"),
             FrameFields = Fields("dir:T! result:N! body:T! type:T reason:T"),
             SightFields = Fields("open:T closed:T on:S off:S read:S count:O for:N");
 
@@ -241,7 +241,7 @@ namespace NexaTestBench.Core
             var plcItems = new OrderedDictionary<string, PlcItemDefinition>();
             foreach (JsonProperty plc in Map(root, "plcItems"))
                 plcItems.Add(plc.Name, new PlcItemDefinition(Text(plc.Value, "address")!, Text(plc.Value, "representation")!,
-                    Get(plc.Value, "points")!.Value.GetInt32(), Get(plc.Value, "multiplier")?.GetDouble() ?? 1));
+                    Get(plc.Value, "points")!.Value.GetInt32(), Get(plc.Value, "multiplier")?.GetDouble() ?? 1, Get(plc.Value, "readOnly")?.GetBoolean() ?? false));
             var messages = new OrderedDictionary<string, MessageDefinition>();
             foreach (JsonProperty message in Map(root, "messages"))
                 messages.Add(message.Name, new MessageDefinition

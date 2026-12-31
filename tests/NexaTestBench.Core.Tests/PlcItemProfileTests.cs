@@ -95,7 +95,7 @@ namespace NexaTestBench.Core.Tests
         [InlineData("M100","I",1)]
         [InlineData("W1000.G","BIT",1)]
         [InlineData("W1000","BIT",1)]
-        [InlineData("W1000.0","BIT",2)]
+        [InlineData("WFFFFFF.F","BIT",2)]
         public void Invalid_item_address_or_width_is_repairable_but_not_runnable(string address, string representation, int points)
         {
             JsonObject root = Fixture();
@@ -136,6 +136,27 @@ namespace NexaTestBench.Core.Tests
             root["scenarios"]![0]!["steps"]![0]!["early"] = true;
             Assert.Null(ProfileFile.Read(root.ToJsonString()).Profile);
         }
+        [Fact]
+        public void Native_array_values_and_explicit_read_only_aliases_are_validated()
+        {
+            JsonObject root = Fixture();
+            var fields = root["plcItems"]!.AsObject();
+            fields["array"] = new JsonObject { ["address"] = "B1A2", ["representation"] = "BIT", ["points"] = 3 };
+            fields["cross"] = new JsonObject { ["address"] = "W1010.F", ["representation"] = "BIT", ["points"] = 3 };
+            fields["alias"] = new JsonObject { ["address"] = "B1A0", ["representation"] = "BIT", ["points"] = 3 };
+            Assert.Contains(ProfileFile.Read(root.ToJsonString()).Problems, p => p.Contains("overlaps"));
+            fields["alias"]!["readOnly"] = true;
+            var profile = Parse(root);
+            Assert.True(profile.PlcItems["array"].IsBitDevice);
+            Assert.Equal("011", profile.PlcItems["array"].CanonicalValue("011"));
+            Assert.Equal(new ushort[]{0x8000,0x0003},profile.PlcItems["cross"].CreateMasks());
+            Assert.True(profile.PlcItems["alias"].ReadOnly);
+            var steps = root["scenarios"]![0]!["steps"]!.AsArray();
+            steps[0]!["plcItem"]="alias";
+            steps[0]!["plcValue"]="011";
+            Assert.Contains(ProfileFile.Read(root.ToJsonString()).Problems, p=>p.Contains("read-only"));
+        }
+
         [Fact]
         public void Signal_and_typed_fields_cannot_be_mixed_or_coerced()
         {

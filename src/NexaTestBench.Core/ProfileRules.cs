@@ -474,7 +474,13 @@ namespace NexaTestBench.Core
                 return;
             }
             long totalWords = 0;
-            var occupied = new Dictionary<(byte Device, int Word), (ushort Mask, string Name)>();
+            var writable = new List<(byte Device, long First, long End, string Name)>();
+            foreach (var signal in profile.Signals)
+            {
+                var legacy = new PlcItemDefinition(signal.Value, "BIT", 1);
+                if (legacy.ValidationError is null)
+                    writable.Add((legacy.DeviceCode, legacy.PhysicalStart, legacy.PhysicalEnd, signal.Key));
+            }
             foreach ((string name, PlcItemDefinition item) in profile.PlcItems)
             {
                 string where = $"plcItems {name}";
@@ -485,28 +491,26 @@ namespace NexaTestBench.Core
                     problems.Say(where, $"Invalid address, representation, points or multiplier: {error}");
                     continue;
                 }
-                totalWords += item.WordCount;
+                totalWords += item.IsBitDevice ? (item.Points + 15) / 16 : item.WordCount;
                 if (totalWords > 20000)
                 {
                     problems.Say(where, "The total typed PLC word span exceeds 20000 points.");
                     break;
                 }
-                for (int offset = 0; offset < item.WordCount; offset++)
+                if (!item.ReadOnly) writable.Add((item.DeviceCode, item.PhysicalStart, item.PhysicalEnd, name));
+            }
+            foreach (var bank in writable.GroupBy(x => x.Device))
+            {
+                long end = -1;
+                string prior = string.Empty;
+                foreach (var span in bank.OrderBy(x => x.First).ThenByDescending(x => x.End))
                 {
-                    var key = (item.DeviceCode, item.Start + offset);
-                    ushort mask = item.Mask;
-                    if (occupied.TryGetValue(key, out var prior))
-                    {
-                        if ((prior.Mask & mask) != 0)
-                        {
-                            problems.Say(where, $"Word span overlaps {prior.Name}. Declare disjoint items or distinct word-bit offsets.");
-                            break;
-                        }
-                        occupied[key] = ((ushort)(prior.Mask | mask), prior.Name);
-                    }
-                    else occupied.Add(key, (mask, name));
+                    if (span.First < end)
+                        problems.Say($"plcItems {span.Name}", $"Writable physical span overlaps {prior}. Declare disjoint items or explicit read-only aliases.");
+                    if (span.End > end) { end = span.End; prior = span.Name; }
                 }
             }
+
         }
 
         private static void CheckModes(Profile profile, ProblemList problems)
@@ -633,6 +637,8 @@ namespace NexaTestBench.Core
             {
                 if (!facing || links.Count != 1 || kind is not (StepKind.Auto or StepKind.Send))
                     Say("plcItem requires one active mc3e signal link between from and to and an exact automatic comparison or send.");
+                else if (kind == StepKind.Send && profile.PlcItems[itemName].ReadOnly)
+                    Say("PLC read-only alias cannot be sent.");
                 else if (kind == StepKind.Send && profile.PlcItems[itemName].IsWordBit && mode.Target.Contains(links[0].Server))
                     Say("Remote MC3E word-bit writes cannot be guaranteed atomic; write this field only in listener/server mode.");
             }

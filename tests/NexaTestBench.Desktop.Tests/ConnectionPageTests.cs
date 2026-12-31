@@ -399,7 +399,41 @@ namespace NexaTestBench.Desktop.Tests
             dialog.Close();
         });
         [Fact]
-        public void Native_catalog_keeps_ambiguous_multibit_and_invalid_width_as_reference_only()
+        public void Native_import_requires_explicit_alias_choice_and_preserves_exact_schema()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place(false);var model=place.Model;
+            model.Profile=model.Profiles.First(p=>p.Profile.Id=="client-plc-tc-demo");
+            model.SelectedLink=model.Links.Single(r=>r.Item.Setup.Link.Id=="plc");
+            var source=model.Profile!;
+            var dialog=new NativeSettingsImportWindow(model,source,model.Mode!,new SimulatorWorkspace(SimulatorKind.Plc,place.Runner),new SimulatorWorkspace(SimulatorKind.Secs,place.Runner));
+            string file=Path.Combine(place.Folder,"alias.xml");
+            File.WriteAllText(file,@"<PLCDriver><BlockMap><Block Name=""Status"" DeviceCode=""W"" HeadDevice=""1000"" Points=""4"">
+                <Item Name=""Owner"" Offset=""0:15"" Points=""3:3"" Representation=""BIT""/>
+                <Item Name=""Alias"" Offset=""0:15"" Points=""3:3"" Representation=""BIT""/>
+                </Block></BlockMap></PLCDriver>");
+            byte[] original=File.ReadAllBytes(file);
+            Assert.True(dialog.ReadDefinitionFile(file),dialog.ImportStatus);
+            foreach(var row in dialog.CatalogGrid.Items.OfType<NativeCatalogRow>())dialog.CatalogGrid.SelectedItems.Add(row);
+            Click(dialog.PreviewButton);
+            Assert.False(dialog.SaveButton.IsEnabled);
+            dialog.CatalogGrid.SelectedItems.Clear();
+            dialog.CatalogGrid.SelectedItems.Add(Assert.Single(dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().Where(r=>r.Name=="Status.Alias")));
+            Click(dialog.AliasButton);
+            var alias=Assert.IsType<NativeCatalogRow>(Assert.Single(dialog.CatalogGrid.SelectedItems.Cast<object>()));
+            Assert.True(alias.ReadOnlyAlias,dialog.ImportStatus+" / "+alias.Support);
+            Assert.Contains("readOnly",alias.PlcItemJson!);
+            dialog.CatalogGrid.SelectedItems.Add(Assert.Single(dialog.CatalogGrid.Items.OfType<NativeCatalogRow>().Where(r=>r.Name=="Status.Owner")));
+            Click(dialog.PreviewButton);Assert.True(dialog.SaveButton.IsEnabled,dialog.ImportStatus);
+            var profile=ProfileFile.Read(dialog.PreviewDraft!.Written).Profile!;
+            Assert.True(profile.PlcItems["Status.Alias"].ReadOnly);
+            Assert.False(profile.PlcItems["Status.Owner"].ReadOnly);
+            Assert.Equal(3,profile.PlcItems["Status.Alias"].Points);
+            Assert.Equal(original,File.ReadAllBytes(file));Assert.Equal(0,place.Runner.Calls);
+            dialog.Close();
+        });
+
+        [Fact]
+        public void Native_catalog_imports_exact_multibit_and_keeps_invalid_width_reference_only()
         {
             const string map=@"<PLCDriver><BlockMap>
                 <Block Name=""Status"" DeviceCode=""W"" HeadDevice=""1000"" Points=""4"">
@@ -409,7 +443,7 @@ namespace NexaTestBench.Desktop.Tests
                 </Block></BlockMap></PLCDriver>";
             var rows=NativeSettingsCatalog.Plc(map,null,null).Rows;
             Assert.Contains(rows,row=>row.Name=="Status.Single"&&row.CanImport&&row.PlcItemJson is not null);
-            Assert.Contains(rows,row=>row.Name=="Status.Multiple"&&!row.CanImport);
+            Assert.Contains(rows,row=>row.Name=="Status.Multiple"&&row.CanImport&&row.PlcItemJson is not null);
             Assert.Contains(rows,row=>row.Name=="Status.InvalidWidth"&&!row.CanImport);
         }
 
