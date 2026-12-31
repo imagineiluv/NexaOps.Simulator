@@ -33,12 +33,14 @@ namespace NexaEmulator.Workflows
             internal readonly List<(string Node,int Draws)> Path=new();
             internal readonly Dictionary<int,List<(string Target,string Value)>> Writes=new();
             internal bool Moved;
+            internal JsonObject? Error;
             internal string[] Watches=Array.Empty<string>();
         }
         internal Replay Inputs { get; } = new Replay();
         private Replay? replay;
         private int draws, applied;
-        private bool diverged;
+        private bool diverged, reproduced;
+        private int traceVisit;
 
         private void ReplayInputs(RunContext context,string key)
         {
@@ -159,6 +161,10 @@ namespace NexaEmulator.Workflows
                 };
                 try { firstError["tags"]=ReadWatches(); }
                 catch (Exception) { firstError["tagsUnavailable"]=true; }
+                Inputs.Error=firstError.DeepClone().AsObject();
+                Inputs.Error.Remove("run");
+                reproduced=traceVisit>0 && replay!=null && !diverged && visits==replay.Path.Count &&
+                    firstError["tagsUnavailable"]==null && JsonNode.DeepEquals(Inputs.Error,replay.Error);
             }
         }
         private HashSet<string> points = new HashSet<string>(StringComparer.Ordinal);
@@ -180,7 +186,7 @@ namespace NexaEmulator.Workflows
             {
                 if (source==null || source.Session!=(string?)args["replaySession"] || source.Root!=workflow ||
                     source.Device!=device.Name || source.Fault!=(string?)args["verifyNode"] || source.Fault.Length==0 ||
-                    args["candidate"]==null || source.Moved)
+                    (args["candidate"]==null && args["traceIndex"]==null) || source.Moved)
                     throw new ArgumentException("Replay requires the original failing session without position changes.");
                 replay=source;
             }
@@ -209,6 +215,15 @@ namespace NexaEmulator.Workflows
                 throw new ArgumentException("Watch up to 16 Block.Item signals.");
             ReadWatches();
             noDebug=(bool?)args["noDebug"]==true;
+            if (args["traceIndex"]!=null)
+            {
+                int index=args["traceIndex"]!.GetValue<int>();
+                if (replay==null || file==null || noDebug || args["candidate"]!=null ||
+                    index<0 || index>=Math.Min(64,replay.Path.Count))
+                    throw new ArgumentException("Select an index in the original error history.");
+                traceVisit=Math.Max(0,replay.Path.Count-64)+index+1;
+                action="continue";
+            }
             if (args["candidate"] is JsonValue proposed)
             {
                 if (!noDebug || file==null || args["revision"]==null)
@@ -223,7 +238,7 @@ namespace NexaEmulator.Workflows
                 if (string.IsNullOrWhiteSpace(verifyNode)) throw new ArgumentException("Specify the prior failing node.");
                 entry=new WorkflowEntry(entry.FilePath,draft,compiled.Workflow,compiled.Errors,Array.Empty<string>());
             }
-            if (noDebug) action="continue";
+            if (noDebug || traceVisit>0) action="continue";
             else
             {
                 SetPoints(args);
@@ -346,7 +361,7 @@ namespace NexaEmulator.Workflows
                     if (owner)
                     {
                         var key=context.WorkflowId+"/"+node;
-                        bool hit=points.Contains(key) && (!conditions.TryGetValue(key,out var test) || test(context));
+                        bool hit=visits+1==traceVisit || points.Contains(key) && (!conditions.TryGetValue(key,out var test) || test(context));
                         var stack=new List<RunContext>();
                         for (RunContext? frame=context;frame!=null;frame=frame.Parent) stack.Add(frame);
                         stack.Reverse();
@@ -398,6 +413,8 @@ namespace NexaEmulator.Workflows
             if (command=="stop") stop.Cancel();
             lock (gate)
             {
+                if (traceVisit>0 && command is not ("start" or "status" or "stop" or "into" or "continue"))
+                    throw new ArgumentException("Trace replay is read-only.");
                 if (noDebug && command is not ("start" or "status" or "stop"))
                     throw new ArgumentException("Debugging is disabled for this run.");
                 if (command=="pause") { if (resume==null) action="pause"; }
@@ -422,7 +439,7 @@ namespace NexaEmulator.Workflows
                 string state=run.IsCompleted ? (result?.Status.ToString() ?? (run.IsCanceled?"Canceled":"Faulted")) :
                     stop.IsCancellationRequested ? "stopping" : resume!=null ? "paused" : "running";
                 return new JsonObject { ["session"]=session,["state"]=state,["pauseId"]=pauseId,
-                    ["replaySession"]=replay?.Session, ["appliedEdits"]=applied,
+                    ["reproduced"]=reproduced, ["replaySession"]=replay?.Session, ["appliedEdits"]=applied,
                     ["matchedInputs"]=replay!=null && !diverged && visits>=replay.Path.Count,
                     ["verifyNode"]=verifyNode, ["verifiedNode"]=verifiedNode, ["noDebug"]=noDebug, ["runTo"]=destination, ["visits"]=visits, ["child"]=child?.DeepClone(), ["rootVisits"]=rootVisits.DeepClone(), ["rootPorts"]=rootPorts.DeepClone(),
                     ["recent"]=new JsonArray(recent.Select(id=>(JsonNode)JsonValue.Create(id)!).ToArray()),

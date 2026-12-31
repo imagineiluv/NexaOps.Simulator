@@ -198,6 +198,22 @@ namespace NexaEmulator.Tests
                 Assert.Equal(original,File.ReadAllText(source));
             }
             check["replaySession"]=failedSession;
+            var trace=check.DeepClone().AsObject();
+            trace.Remove("candidate");
+            trace["noDebug"]=false;
+            trace["traceIndex"]=1;
+            var started=await mcp.CallAsync("emu_debug",trace);
+            Assert.False(started.IsError,started.Text);
+            session=(string?)JsonNode.Parse(started.Text)!["session"];
+            await Wait("paused","roll");
+            Assert.True((await Edit("$mode","overwrite",pause)).IsError);
+            await Send("into");
+            await Wait("paused","badRange");
+            Assert.Equal("manual",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            Assert.Equal("17",(string?)(await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            await Send("into");
+            await Wait("Faulted");
+            Assert.True((bool)(await Send("status"))["reproduced"]!);
             check["candidate"]=original;
             await Retest("Faulted",false);
             var repeat=await Send("status");
