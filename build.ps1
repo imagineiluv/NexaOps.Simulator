@@ -80,7 +80,7 @@ if (-not $SkipTests) {
     $testDlls = @(
         "tests\NexaEmulator.Tests\bin\$Configuration\NexaEmulator.Tests.dll",
         "tests\NexaSimulator.Tests\bin\$Configuration\NexaSimulator.Tests.dll"
-    ) + @('Core', 'Links', 'Runs', 'Traces', 'Cli', 'Wpf' | ForEach-Object { "tests\NexaTestBench.$_.Tests\bin\$Configuration\NexaTestBench.$_.Tests.dll" })
+    ) + @('Core', 'Links', 'Runs', 'Traces', 'Console', 'Desktop' | ForEach-Object { "tests\NexaTestBench.$_.Tests\bin\$Configuration\NexaTestBench.$_.Tests.dll" })
     $vstest = Find-VsFile 'Common7\IDE\Extensions\TestPlatform\vstest.console.exe'
     foreach ($testDll in $testDlls) {
         if ($vstest) {

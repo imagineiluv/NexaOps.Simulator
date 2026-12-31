@@ -2,7 +2,7 @@
 
 The C# stdio host is launched with the project root, not a device address:
 
-    NexaTestBench.Cli.exe mcp --root C:\Project
+    NexaTestBench.Console.exe mcp --root C:\Project
 
 The default host offers offline inspection and configuration tools. Runtime tools
 are listed only with the explicit startup switch --allow-local-run. NexaCoder

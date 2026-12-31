@@ -1,0 +1,16 @@
+<UserControl x:Class="NexaTestBench.Desktop.ConnectionPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nexa="urn:nexaframework:design" FontWeight="Normal">
+  <DockPanel>
+    <!-- 시뮬레이터 설정을 볼 때만 보인다. -->
+    <Expander x:Name="CoderPanel" DockPanel.Dock="Bottom" Header="NexaCoder 설정 조각" Margin="13,0,13,8" Visibility="Collapsed">
+      <DockPanel Margin="0,6,0,0">
+        <nexa:ButtonWidget x:Name="CopyCoderButton" DockPanel.Dock="Right" Icon="{x:Static nexa:Icons.Copy}" Content="복사" Click="CopyCoder" VerticalAlignment="Top" AutomationProperties.Name="NexaCoder 설정 조각 복사"/>
+        <TextBox x:Name="CoderText" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" MaxHeight="90" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="NexaCoder 설정 조각"/>
+      </DockPanel>
+    </Expander>
+    <TabControl x:Name="SectionTabs" Style="{DynamicResource Nx.Tabs}" AutomationProperties.Name="연결 화면의 구역" SelectionChanged="SectionChanged"/>
+  </DockPanel>
+</UserControl>

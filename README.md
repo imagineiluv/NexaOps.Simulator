@@ -148,7 +148,7 @@ cd dist
 
 **빌드하는 방법:**
 
-- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터), `NexaTestBench.Wpf`(시험 도구)이다.
+- Visual Studio에서 `NexaOps.Simulator.sln`을 열고 빌드한다. 시작 프로젝트는 `NexaEmulator.Desktop`(PLC 에뮬레이터) 또는 `NexaSimulator.Desktop`(SECS 시뮬레이터), `NexaTestBench.Desktop`(시험 도구)이다.
 - 또는 PowerShell에서:
 
   ```powershell

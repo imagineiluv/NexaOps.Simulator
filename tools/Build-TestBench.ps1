@@ -1,6 +1,6 @@
 # Builds only the given projects with MSBuild. The whole solution and its tests: .\build.ps1
 param(
-    [string[]]$Project=@('src/NexaTestBench.Wpf/NexaTestBench.Wpf.csproj','src/NexaTestBench.Cli/NexaTestBench.Cli.csproj'),
+    [string[]]$Project=@('src/NexaTestBench.Desktop/NexaTestBench.Desktop.csproj','src/NexaTestBench.Console/NexaTestBench.Console.csproj'),
     [ValidateSet('Debug','Release')][string]$Configuration='Release',
     # Compile with the Visual Studio 2019 compiler (Roslyn 3.11).
     [switch]$Vs2019Check
