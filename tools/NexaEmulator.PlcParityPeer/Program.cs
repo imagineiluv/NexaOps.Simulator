@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NexaEmulator.Runtime;
@@ -26,7 +28,9 @@ namespace NexaEmulator.PlcParityPeer
                     device.Memory.WriteBits(McDevice.X, 31, new[] { true });
                     await device.StartAsync();
                     Console.WriteLine("PORT " + device.LocalEndPoint!.Port.ToString(CultureInfo.InvariantCulture));
-                    if (Console.ReadLine() != "VERIFY") throw new InvalidOperationException("Expected local verification request.");
+                    // A .NET Framework parent on a UTF-8 console sends a byte order mark first; this reader skips it.
+                    using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
+                    if (await input.ReadLineAsync() != "VERIFY") throw new InvalidOperationException("Expected local verification request.");
                     Require(device.Memory.ReadBits(McDevice.M, 101, 1)[0], "Native M101 not written.");
                     Require(device.Memory.ReadBits(McDevice.M, 400, 1)[0], "Native M400 not written.");
                     Console.WriteLine("PASS");
