@@ -148,7 +148,8 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
 
     private async Task<(RunRecord Record, string? Wrong)> RunOneAsync(OneThread thread, LinkDesk desk, ScenarioPlan plan, TimeSpan wait, string folder)
     {
-        var run = new ScenarioRun(desk, plan) { Alone = wait, BeforeStep = beforeStep, WatchChanged = watch };
+        var run = new ScenarioRun(desk, plan) { Alone = wait, BeforeStep = beforeStep, WatchChanged = watch,
+            StepRecorded = step => progress?.Invoke(step.Index,step) };
         using var wire = new WireRecord(Path.Combine(folder, WireRecord.NameOf(plan.Scenario)), desk, run);
         int told = 0;
         string? todo = null, broken = null;
@@ -174,7 +175,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
             foreach (StepRecord step in run.Record.Steps.Skip(told).ToArray())
             {
                 told++;
-                progress?.Invoke(run.Position, step);
+
                 StepKind kind = plan.KindOf(step.Index);
                 output.WriteLine($"  {told}/{plan.Visible.Count} {(step.Mark == "SKIP" ? "SKIP" : ResultTable.ResultTextOf(step.Result, kind))} · {StepText.NameOf(plan.Scenario.Steps[step.Index], plan.Profile)} · {ResultTable.Seconds(step.Time)}");
                 if (step.Result is not (StepResult.Fail or StepResult.Stopped)) continue;

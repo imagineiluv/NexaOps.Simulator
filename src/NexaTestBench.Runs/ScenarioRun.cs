@@ -78,6 +78,17 @@ public sealed partial class ScenarioRun
     public event Action? Changed;
 
     /// <summary>Optional debugger barrier before a visible step can perform any action.</summary>
+    private int? _redirect, _segmentStart;
+    public Action<StepRecord>? StepRecorded { get; init; }
+
+    public void RedirectAtBoundary(int target)
+    {
+        if (BeforeStep == null || Position == null || !Plan.Visible.Contains(target))
+            throw new InvalidOperationException("Invalid debug position.");
+        _redirect = target;
+        Record.MarkPositionChanged();
+    }
+
     public Func<ScenarioRun,int, Task>? BeforeStep { get; init; }
     public Action<IReadOnlyDictionary<string,decimal>>? WatchChanged { get; init; }
 
@@ -220,7 +231,14 @@ public sealed partial class ScenarioRun
         try
         {
             await PrepareAsync();
-            WorkflowResult = await workflow.RunAsync(new WorkflowStepExecutor(this), _time);
+            while (true)
+            {
+                WorkflowResult = await workflow.RunAsync(new WorkflowStepExecutor(this), _time);
+                if (_redirect is not int target || _stop) break;
+                _redirect = null;
+                _segmentStart = target;
+                workflow = ScenarioWorkflowCompiler.CompileFrom(Plan,target);
+            }
             // If the engine itself failed before a Work step could report a terminal result,
             // never close a partial or ambiguous run as Pass.
             if (!WorkflowResult.IsSuccessful && !Record.Steps.Any(step => step.Result is StepResult.Fail or StepResult.Stopped))
@@ -266,7 +284,11 @@ public sealed partial class ScenarioRun
                     // The domain actor owns stop semantics, including the terminal Stopped record.
                     if (cancellationToken.IsCancellationRequested) run.Stop();
                     Outcome outcome = await run.TryStepAsync(originalStepIndex);
-                    run.Keep(originalStepIndex, outcome);
+                    if (run._redirect == null)
+                    {
+                        run.Keep(originalStepIndex, outcome);
+                        run.StepRecorded?.Invoke(run.Record.Of(originalStepIndex)!);
+                    }
                     result = outcome.Result;
                 }
                 catch (Exception error)
@@ -344,6 +366,7 @@ public sealed partial class ScenarioRun
             if (BeforeStep != null)
             {
                 await BeforeStep(this,index);
+                if (_redirect != null) return new(StepResult.Stopped,_time.GetTimestamp());
                 if (_stop) throw Stopped();
             }
             if (step.Skip)
@@ -455,7 +478,7 @@ public sealed partial class ScenarioRun
     private bool PassesOn(int index) =>
         Plan.KindOf(index) is StepKind.None or StepKind.Self && (NextOf(index) is int next && (Plan.KindOf(next) == StepKind.Auto || (Plan.KindOf(next) is StepKind.None or StepKind.Self && PassesOn(next))));
 
-    private int? PreviousOf(int index) => Plan.Visible.Cast<int?>().LastOrDefault(other => other < index);
+    private int? PreviousOf(int index) => index == _segmentStart ? null : Plan.Visible.Cast<int?>().LastOrDefault(other => other < index);
 
     private int? NextOf(int index) => Plan.Visible.Cast<int?>().FirstOrDefault(other => other > index);
 

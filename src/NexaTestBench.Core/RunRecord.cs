@@ -92,9 +92,12 @@ public sealed class RunRecord(ScenarioPlan plan, DateTimeOffset startedAt, IRead
 
     public int JudgedCount => _steps.Values.Count(step => ScenarioPlan.IsJudged(Plan.KindOf(step.Index)) && step.Result != StepResult.Stopped);
 
+    public bool PositionChanged { get; private set; }
+    public void MarkPositionChanged() => PositionChanged = true;
+
     public RunVerdict Verdict =>
         _steps.Values.Any(step => step.Result == StepResult.Fail) ? RunVerdict.Fail
-        : !IsOver || _steps.Count == 0 || _steps.Values.Any(step => step.Result == StepResult.Stopped) ? RunVerdict.Stopped
+        : PositionChanged || !IsOver || _steps.Count == 0 || _steps.Values.Any(step => step.Result == StepResult.Stopped) ? RunVerdict.Stopped
         : _steps.Values.Any(step => step.Result == StepResult.Unchecked) ? RunVerdict.Unchecked
         : RunVerdict.Pass;
 

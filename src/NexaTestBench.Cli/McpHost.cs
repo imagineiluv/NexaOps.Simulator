@@ -191,6 +191,15 @@ internal static class McpHost
             public object? Evaluation { get; set; }
             public int EvaluationId { get; set; }
             public required int[] Visible { get; init; }
+            public int? Redirect { get; set; }
+            public int Moves { get; set; }
+            public int EventNumber { get; set; }
+            public Queue<object> History { get; } = new();
+            public void Trace(string kind,int index,int? from = null,string? result = null)
+            {
+                if (History.Count >= 256) History.Dequeue();
+                History.Enqueue(new { sequence = ++EventNumber,kind,index,from,result });
+            }
             public int? RunTo { get; set; }
             public bool PauseNext { get; set; }
             public int PauseId { get; set; }
@@ -231,7 +240,7 @@ internal static class McpHost
                 Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
                     ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
                     ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
-                Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. breakpoints replaces the visible index set without resuming. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, ["runId","action"], ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("breakpoints","array")),
+                Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, ["runId","action"], ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
                 Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, ["runId"], ("runId", "string"))
             ] : items;
         }
@@ -353,7 +362,7 @@ internal static class McpHost
                 "tb_run_start" => ["profile", "mode", "scenario", "confirm", "profileRevision", "breakpoints", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "resetConfirmed"],
                 "tb_run_retest" => ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint"],
                 "tb_debug_write" => ["runId","profileRevision","requestId","pauseId","target","version","value","confirm"],
-                "tb_debug_control" => ["runId","action","pauseId","targetIndex","breakpoints"],
+                "tb_debug_control" => ["runId","action","pauseId","targetIndex","profileRevision","breakpoints"],
                 "tb_run_status" or "tb_run_cancel" => ["runId"],
                 _ => throw new ArgumentException("Unknown or disabled tool.")
             };
@@ -854,7 +863,11 @@ internal static class McpHost
                                 lock (gate)
                                 {
                                     run.Current = position;
-                                    if (step != null) run.Results[step.Index] = step.Mark == "SKIP" ? "SKIP" : step.Result.ToString();
+                                    if (step != null)
+                                    {
+                                        run.Results[step.Index] = step.Mark == "SKIP" ? "SKIP" : step.Result.ToString();
+                                        if (run.Breakpoints != null) run.Trace("step",step.Index,result:run.Results[step.Index]);
+                                    }
                                 }
                             })
                             .Start([snapshot, "--mode", plan.Mode.Id, "--scenario", plan.Scenario.Id, "--out", resultFolder, "--wait", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
@@ -980,7 +993,16 @@ internal static class McpHost
                 lock (gate)
                 {
                     run.Stop.Token.ThrowIfCancellationRequested();
-                    if (run.Barrier == null) return;
+                    if (run.Barrier == null)
+                    {
+                        if (run.Redirect is int target)
+                        {
+                            engine.RedirectAtBoundary(target);
+                            run.Trace("move",target,index);
+                            run.Redirect = null;
+                        }
+                        return;
+                    }
                     ApplyEdit(run,engine);
                     wake = Task.WhenAny(run.Barrier.Task,run.EditReady.Task);
                 }
@@ -1010,7 +1032,7 @@ internal static class McpHost
                 else
                 {
                     if (run.Pending != null) throw new ArgumentException("Wait for pending edit.");
-                    if (action is not ("continue" or "step" or "runTo") || run.Barrier == null ||
+                    if (action is not ("continue" or "step" or "runTo" or "move") || run.Barrier == null ||
                         args["pauseId"] is not JsonValue value || !value.TryGetValue<int>(out var pauseId) || pauseId != run.PauseId)
                         throw new ArgumentException("Expected step, continue or runTo with the current pauseId.");
                     if (action == "runTo")
@@ -1020,7 +1042,16 @@ internal static class McpHost
                             throw new ArgumentException("Choose a later visible step.");
                         run.RunTo = index;
                     }
-                    run.PauseNext = action == "step";
+                    if (action == "move")
+                    {
+                        if (Need(args,"profileRevision") != run.Revision || run.Moves >= 100 ||
+                            args["targetIndex"] is not JsonValue destination || !destination.TryGetValue<int>(out int next) ||
+                            !run.Visible.Contains(next) || next == run.Current)
+                            throw new ArgumentException("Expected current revision and a different visible step in this scenario (100 moves maximum).");
+                        run.Moves++;
+                        run.Redirect = next;
+                    }
+                    run.PauseNext = action is "step" or "move";
                     var barrier = run.Barrier;
                     run.Barrier = null;
                     barrier.SetResult();
@@ -1036,6 +1067,7 @@ internal static class McpHost
                 if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                 if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
                 return new { runId = run.Id, profileRevision = run.Revision,
+                    history = run.History.ToArray(), moves = run.Moves, cleanupComplete = run.Task?.IsCompleted == true,
                     currentStepIndex = run.State == "running" ? run.Current : null,
                     writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
                     unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,

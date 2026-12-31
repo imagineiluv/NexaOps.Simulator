@@ -31,7 +31,9 @@ public static class ScenarioWorkflowCompiler
 
     /// <summary>The graph contains no connection addresses, messages, credentials or PLC values. An external host must
     /// supply the exact profile/mode/scenario and a prepared Work step executor; exporting is not authorization to run.</summary>
-    public static ScenarioWorkflow Compile(ScenarioPlan plan)
+    public static ScenarioWorkflow Compile(ScenarioPlan plan) => CompileFrom(plan,null);
+
+    internal static ScenarioWorkflow CompileFrom(ScenarioPlan plan, int? start)
     {
         ArgumentNullException.ThrowIfNull(plan);
         foreach (int index in plan.Visible)
@@ -40,6 +42,11 @@ public static class ScenarioWorkflowCompiler
         // Canonical Framework requires at least one node. A wholly hidden scenario is a no-op,
         // and no step executor is called for it. Work still retains its existing empty-run verdict.
         IReadOnlyList<int> indices = plan.Visible.Count == 0 ? [-1] : plan.Visible;
+        if (start is int indexToResume)
+        {
+            indices = indices.SkipWhile(i => i != indexToResume).ToArray();
+            if (indices.Count == 0) throw new InvalidOperationException("Invisible debug position.");
+        }
         string planId = $"{plan.Profile.Id}/{plan.Mode.Id}/{plan.Scenario.Id}";
         string profileRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
         var nodes = indices.Select(index => new WorkflowNodeDefinition(NodeId(index), StepTypeId, Ports,
