@@ -35,7 +35,9 @@ namespace NexaTestBench.Desktop.Tests
             Assert.Equal(1,Value<int>(during,"Running"));
             Assert.Equal(0,Value<int>(during,"Succeeded"));
             Assert.Equal(0,Value<int>(during,"NotRun"));
+            CaptureMonitor(model,"active");
             model.Answer(StepResult.Pass);RunTests.Wait(()=>run.IsCompleted);
+            CaptureMonitor(model,"completed");
             var after=Snapshot(model);
             Assert.False(Value<bool>(after,"Active"));
             Assert.Equal(1,Value<int>(after,"Succeeded"));
@@ -88,6 +90,121 @@ namespace NexaTestBench.Desktop.Tests
             var s=Snapshot(model);
             Assert.Equal(1,Value<int>(s,"Cancelled"));Assert.Equal(0,Value<int>(s,"Failed"));Assert.Equal(0,Value<int>(s,"Succeeded"));
             Assert.False(Value<bool>(s,"Active"));Assert.Equal(0,f.Opened);
+        });
+
+        private static void CaptureMonitor(BenchViewModel model,string name)
+        {
+            if(Environment.GetEnvironmentVariable("NEXA_RUN_MONITOR_CAPTURE") is not {Length:>0} folder)return;
+            System.IO.Directory.CreateDirectory(folder);
+            var monitor=new RunMonitorWindow(model,false);
+            try
+            {
+                var content=(System.Windows.FrameworkElement)monitor.Content;
+                foreach(var dark in new[]{false,true})
+                {
+                    monitor.SetDark(dark);
+                    foreach(var size in new[]{(980,660),(720,520)})
+                    {
+                        EmulatorShellTests.Arrange(content,size.Item1,size.Item2);
+                        var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(size.Item1,size.Item2,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                        bmp.Render(content);
+                        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                        using var file=System.IO.File.Create(System.IO.Path.Combine(folder,$"{name}-{(dark?"dark":"light")}-{size.Item1}x{size.Item2}.png"));
+                        encoder.Save(file);Assert.True(file.Length>1000);
+                    }
+                }
+            }
+            finally{monitor.Close();}
+        }
+        private sealed class Clock:TimeProvider
+        {
+            private long _ticks;
+            public override long TimestampFrequency=>1000;
+            public override long GetTimestamp()=>_ticks;
+            internal void Advance(int seconds)=>_ticks+=seconds*1000;
+        }
+
+        private static RunRecord CompleteRecord(RunVerdict verdict)
+        {
+            var profile=ProfileFile.Read(WorkflowGroupTests.Grouped).Profile!;
+            var plan=new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0]);
+            var record=new RunRecord(plan,DateTimeOffset.UtcNow,Array.Empty<string>());
+            record.Add(new StepRecord(0,verdict==RunVerdict.Pass?StepResult.Pass:verdict==RunVerdict.Fail?StepResult.Fail:StepResult.Stopped,1));
+            record.Close(Array.Empty<string>(),Array.Empty<string>());return record;
+        }
+
+        [Fact]
+        public void Monotonic_repeat_estimate_requires_samples_and_excludes_failed_evidence()
+        {
+            var clock=new Clock();var track=new RunMonitorTracker(clock);
+            track.Begin(RunMonitorKind.Repeat,"repeat",100,0,true);
+            Assert.Null(track.Snapshot().Remaining);
+            for(int i=0;i<3;i++)
+            {track.StartAttempt("A1");clock.Advance(4);track.CompleteAttempt(CompleteRecord(RunVerdict.Pass),true,false,false);}
+            var s=track.Snapshot();
+            Assert.Equal(TimeSpan.FromSeconds(12),s.Elapsed);Assert.Equal(TimeSpan.FromSeconds(388),s.Remaining);
+            track.StartAttempt("A1");clock.Advance(1);
+            Assert.Equal(TimeSpan.FromSeconds(387),track.Snapshot().Remaining);
+            track.CompleteAttempt(CompleteRecord(RunVerdict.Pass),false,false,false);
+            s=track.Snapshot();Assert.Equal(3,s.Succeeded);Assert.Equal(1,s.Unconfirmed);Assert.Equal(1,s.EvidenceIssues);Assert.Null(s.Remaining);
+            track.End();clock.Advance(100);Assert.Equal(TimeSpan.FromSeconds(13),track.Snapshot().Elapsed);
+        }
+
+        [Fact]
+        public void Large_monitor_retains_only_twenty_recent_attempts_without_losing_counts()
+        {
+            var clock=new Clock();var track=new RunMonitorTracker(clock);
+            track.Begin(RunMonitorKind.Batch,"large",2000,2,false);
+            var pass=CompleteRecord(RunVerdict.Pass);
+            for(int i=0;i<1998;i++){track.StartAttempt("case "+i);clock.Advance(1);track.CompleteAttempt(pass,true,false,false);}
+            track.End();var s=track.Snapshot();
+            Assert.Equal(1998,s.Succeeded);Assert.Equal(2,s.NotRun);Assert.Equal(20,s.Recent.Count);Assert.Equal(1978,s.OlderAttempts);
+            Assert.Equal(1998,s.Recent[0].Number);Assert.Null(s.Remaining);Assert.Null(s.Recovered);
+            track.Begin(RunMonitorKind.Single,"connection lost",1,0,false);track.StartAttempt("A1");track.CompleteAttempt(CompleteRecord(RunVerdict.Stopped),true,false,false);track.End();
+            Assert.Equal(1,track.Snapshot().Interrupted);Assert.Equal(0,track.Snapshot().Cancelled);
+        }
+
+        [Fact]
+        public void Live_rows_reuse_unmodified_objects_and_match_full_projection_at_large_scale()
+        {
+            var root=System.Text.Json.Nodes.JsonNode.Parse(WorkflowGroupTests.Grouped)!.AsObject();
+            var scenario=root["scenarios"]!.AsArray()[0]!.DeepClone().AsObject();
+            var steps=new System.Text.Json.Nodes.JsonArray();
+            for(int i=0;i<10000;i++)steps.Add(new System.Text.Json.Nodes.JsonObject{["t"]=i,["at"]="eqp",["label"]="Check "+i,["text"]="Check",["ask"]="OK?"});
+            scenario["steps"]=steps;root["scenarios"]=new System.Text.Json.Nodes.JsonArray(scenario);
+            var read=ProfileFile.Read(root.ToJsonString());
+            Assert.NotNull(read.Profile);var profile=read.Profile!;
+            var plan=new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0]);var initial=BenchViewModel.BuildRows(plan);
+            var record=new RunRecord(plan,DateTimeOffset.UtcNow,Array.Empty<string>());
+            record.Add(new StepRecord(1500,StepResult.Pass,1501){Why="observed",Checks=new[]{new ValueCheck("Value","1","1",ValueState.Same)}});
+            var projected=LiveRunRows.Update(plan,record,initial);
+            Assert.Equal(10000,projected.Count);Assert.Same(initial[0],projected[0]);Assert.Same(initial[1501],projected[1501]);
+            Assert.NotSame(initial[1500],projected[1500]);Assert.Equal(BenchViewModel.BuildRows(plan,record),projected);
+            Assert.Same(projected,LiveRunRows.Update(plan,record,projected));
+            Assert.Equal(initial,LiveRunRows.Update(plan,null,projected));
+        }
+
+        [Fact]
+        public void Monitor_window_is_read_only_and_layouts_without_opening_transport()=>PreviewTests.OnSta(()=>
+        {
+            using var f=new WorkflowGroupTests.Fixture();var model=f.Model;
+            var type=typeof(BenchViewModel).Assembly.GetType("NexaTestBench.Desktop.RunMonitorWindow");
+            Assert.NotNull(type);
+            var window=Assert.IsAssignableFrom<System.Windows.Window>(Activator.CreateInstance(type!,new object[]{model,false}));
+            var root=Assert.IsAssignableFrom<System.Windows.FrameworkElement>(window.Content);
+            EmulatorShellTests.Arrange(root,840,600);
+            Assert.Contains(EmulatorShellTests.Descendants(root).OfType<System.Windows.Controls.TextBlock>(),element=>element.Text.Contains("미확인"));
+            Assert.Single(EmulatorShellTests.Descendants(root).OfType<NexaFramework.Design.Wpf.ButtonWidget>());
+            Assert.NotNull(Assert.IsType<System.Windows.Controls.Border>(root).Background);
+            Assert.All(EmulatorShellTests.Descendants(root).OfType<System.Windows.Controls.DataGrid>().SelectMany(grid=>grid.Columns),column=>Assert.True(column.MinWidth>=48));
+            Assert.Equal(0,f.Opened);Assert.False(model.IsRunning);
+            var monitor=Assert.IsType<RunMonitorWindow>(window);
+            Assert.False(monitor.IsSampling);
+            window.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.FrameworkElement.LoadedEvent));
+            Assert.True(monitor.IsSampling);
+            monitor.SetDark(true);EmulatorShellTests.Arrange(root,720,520);
+            window.Close();Assert.False(monitor.IsSampling);
         });
     }
 }
