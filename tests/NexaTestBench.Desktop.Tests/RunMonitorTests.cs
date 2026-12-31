@@ -23,6 +23,20 @@ namespace NexaTestBench.Desktop.Tests
             Assert.Contains("+2.0",later.PrivateDeltaFrom(start));
             Assert.Contains("-2.0",start.PrivateDeltaFrom(later));
         }
+        [Fact]
+        public void Repeat_eta_is_unavailable_when_a_fresh_replay_or_other_approval_is_required()=>PreviewTests.OnSta(()=>
+        {
+            using var fixture=new WorkflowGroupTests.Fixture();
+            var plan=fixture.Model.Plan!;
+            var replay=new Scenario{Id="replay",Name="Replay",Replay=true,Steps=plan.Scenario.Steps};
+            var replayPlan=new ScenarioPlan(plan.Profile,plan.Mode,replay);
+            Assert.True(BenchViewModel.RequiresStartConfirmation(replayPlan,true));
+            Assert.False(BenchViewModel.CanEstimateRepeat(replayPlan));
+            var fresh=new Scenario{Id="fresh",Name="Fresh",Fresh=true,Steps=plan.Scenario.Steps};
+            var freshPlan=new ScenarioPlan(plan.Profile,plan.Mode,fresh);
+            Assert.True(BenchViewModel.RequiresStartConfirmation(freshPlan,true));
+            Assert.False(BenchViewModel.CanEstimateRepeat(freshPlan));
+        });
         private static T Value<T>(object snapshot,string name)=>Assert.IsType<T>(snapshot.GetType().GetProperty(name)!.GetValue(snapshot));
 
         [Fact]

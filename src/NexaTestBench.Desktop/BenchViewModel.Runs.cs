@@ -90,11 +90,13 @@ namespace NexaTestBench.Desktop
             finally { _series=false; Monitor.End(); NotifyRunState(); RefreshStates(); }
         }
 
+        internal static bool RequiresStartConfirmation(ScenarioPlan plan,bool series)=>plan.Profile.NativeMapBindings is not null || plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || series&&plan.Scenario.Fresh;
+
         private async Task<bool> RunOneAsync()
         {
             if(!CheckFreshProfile() || !CanStart || Plan is not { } plan || _series&&_stopSeries) return false;
             bool asked=false;
-            if(plan.Profile.NativeMapBindings is not null || plan.NeedsCaution || plan.Scenario.Replay || plan.Scenario.Prep?.For(plan.Mode) is not null || _series&&plan.Scenario.Fresh)
+            if(RequiresStartConfirmation(plan,_series))
             {
                 if(!AskStart(QuestionFor(plan)) ||
                    !ReferenceEquals(Plan,plan) || !CheckFreshProfile() || !CanStart || _series&&_stopSeries) return false;

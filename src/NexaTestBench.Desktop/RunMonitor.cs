@@ -51,6 +51,7 @@ namespace NexaTestBench.Desktop
         public int OtherLinks {get;init;}
         public string LinkScope {get;init;}="";
         public int? RecentLogCount {get;init;}
+        public string LogScope {get;init;}="현재 범위";
         public int Sessions {get;init;}
         public long LogDailyWriteThresholdBytes {get;init;}
         public RunMonitorResources? Resources {get;init;}
@@ -59,7 +60,7 @@ namespace NexaTestBench.Desktop
         public string ModeText=>Kind switch{RunMonitorKind.Single=>"단일 실행",RunMonitorKind.Repeat=>"반복 시험",RunMonitorKind.Batch=>"그룹/이어 실행",_=>"대기"};
         public string ElapsedText=>FormatTime(Elapsed);
         public string RemainingText=>Remaining is TimeSpan left?$"약 {FormatTime(left)} (완료 {EstimateSamples}회 평균 기반)":"미확정";
-        public string LogText=>$"현재 범위 메모리 로그 {(RecentLogCount is int n?n.ToString():"미확정")}건 · 기록 세션 {Sessions}개";
+        public string LogText=>$"{LogScope} 메모리 로그 {(RecentLogCount is int n?n.ToString():"미확정")}건 · 전체 기록 세션 {Sessions}개";
         public string RetentionText=>$"CSV 보존 정책 {LinkLogFile.KeptDays}일 · 일일 파일 추가 저장 제한 기준 {LogDailyWriteThresholdBytes/(1024*1024)} MiB · 회전/누락 수 미계측";
         public static string FormatTime(TimeSpan duration)=>$"{(long)Math.Max(0,duration.TotalHours):00}:{duration.Minutes:00}:{duration.Seconds:00}";
     }

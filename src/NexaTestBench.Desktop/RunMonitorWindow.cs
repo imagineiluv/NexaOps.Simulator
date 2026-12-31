@@ -30,6 +30,8 @@ namespace NexaTestBench.Desktop
             _model=model??throw new ArgumentNullException(nameof(model));Title="장시간 시험 모니터";Width=990;Height=690;MinWidth=720;MinHeight=520;
             WindowStartupLocation=WindowStartupLocation.CenterOwner;ShowInTaskbar=false;
             BenchTheme.Apply(this,dark);
+            _progress.SetResourceReference(Control.BackgroundProperty,"Nx.SurfaceAlt");_progress.SetResourceReference(Control.ForegroundProperty,"Nx.Accent");
+            _progress.SetResourceReference(Control.BorderBrushProperty,"Nx.Border");_progress.BorderThickness=new Thickness(1);
             var layout=new Grid();
             layout.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
