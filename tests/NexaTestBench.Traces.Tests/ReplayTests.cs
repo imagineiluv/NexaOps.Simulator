@@ -57,7 +57,7 @@ namespace NexaTestBench.Traces.Tests
         {
             using var lab = new Lab();
             ScenarioPlan plan = Plan(Draft(lab, new Tape().Command(0, "RCAN", "C1|CANCEL")));
-            foreach (TestMode mode in plan.Profile.Modes.Where(mode => mode.Caution is not null)) Assert.DoesNotContain("R01", string.Join(' ', plan.Profile.ScenariosOf(mode).Select(scenario => scenario.Id)), StringComparison.Ordinal);
+            foreach (TestMode mode in plan.Profile.Modes.Where(mode => mode.Caution is not null)) Assert.DoesNotContain("R01", string.Join(" ", plan.Profile.ScenariosOf(mode).Select(scenario => scenario.Id)), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -82,7 +82,7 @@ namespace NexaTestBench.Traces.Tests
             ReplayDraft draft = Draft(lab, new Tape().Message(0, false, "S2F41 W", 1, "<L[2] <A \"STOP\"> <L[1] <L[2] <A \"PORT\"> <U1[1] 3>>>>").Message(0.2, true, "S2F42", 1, "<L[2] <B[1] 0x00> <L[0]>>"));
             ScenarioPlan plan = Plan(draft);
             Assert.Equal(new string?[] { "값 1", "값 2.1.1", "값 2.1.2" }, plan.Profile.Messages["S2F41"].Body!.Values.Select(value => value.Name));
-            Assert.Contains("S2F41", string.Join(' ', draft.Notes.Select(note => note.Text)), StringComparison.Ordinal);
+            Assert.Contains("S2F41", string.Join(" ", draft.Notes.Select(note => note.Text)), StringComparison.Ordinal);
         }
 
         [Theory]

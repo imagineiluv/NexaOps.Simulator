@@ -23,7 +23,7 @@ namespace NexaTestBench.Runs
             while (await desk.ReadAsync(plc, signal) != on)
             {
                 if (desk.Time.GetElapsedTime(start) >= Patience) return false;
-                await Task.Delay(Again, desk.Time);
+                await desk.Time.Delay(Again);
             }
 
             return true;

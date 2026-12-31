@@ -73,7 +73,7 @@ namespace NexaTestBench.Traces.Tests
             string folder = lab.Write("one", new Job(1).Make());
             (TraceComparison? result, string? problem) = Compare(new(new string[] { since.Length > 0 ? folder : Path.Combine(lab.Root, "없는-로그") }, since), new(new[] { folder }));
             // 없는 파일은 읽지 못했다고 적고 OK로 세지 않는다.
-            Assert.Contains(told, problem ?? string.Join('\n', result!.Whole.Select(one => one.Text)), StringComparison.Ordinal);
+            Assert.Contains(told, problem ?? string.Join("\n", result!.Whole.Select(one => one.Text)), StringComparison.Ordinal);
             Assert.NotEqual(TraceVerdict.Same, result?.Verdict);
         }
     }

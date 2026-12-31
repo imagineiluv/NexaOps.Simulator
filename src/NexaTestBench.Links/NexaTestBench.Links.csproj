@@ -1,20 +1,95 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <!-- 시험 대상과 주고받는 TCP, MQTT, SECS, PLC 연결. -->
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F12}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NexaTestBench.Links</RootNamespace>
+    <AssemblyName>NexaTestBench.Links</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>portable</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>portable</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../NexaTestBench.Core/NexaTestBench.Core.csproj" />
-    <Compile Include="../NexaOps.Common/Mc3EBinary.cs" Link="Shared/Mc3EBinary.cs" />
-    <Reference Include="NexaLogic.Plc.Simulator"><HintPath>../../lib/NexaLogic/NexaLogic.Plc.Simulator.dll</HintPath><Private>true</Private></Reference>
-    <ProjectReference Include="../../build/testbench/private/NexaFramework/components/src/TcpComponent/TcpComponent.csproj" />
-    <ProjectReference Include="../../build/testbench/private/NexaFramework/components/src/MqttMessagingComponent/MqttMessagingComponent.csproj" />
+    <Reference Include="NexaGEM.Abstractions">
+      <HintPath>$(NexaLibDir)NexaGEM\NexaGEM.Abstractions.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaGEM.SecsCore">
+      <HintPath>$(NexaLibDir)NexaGEM\NexaGEM.SecsCore.dll</HintPath>
+    </Reference>
+    <Reference Include="NexaLogic.Plc.Simulator">
+      <HintPath>$(NexaLibDir)NexaLogic\NexaLogic.Plc.Simulator.dll</HintPath>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The already-vendored netstandard2.0 PLC driver refers to the Bcl IAsyncDisposable facade. Align with legacy Emulator. -->
+    <ProjectReference Include="..\NexaTestBench.Core\NexaTestBench.Core.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F11}</Project>
+      <Name>NexaTestBench.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\NexaOps.Common\NexaOps.Common.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F05}</Project>
+      <Name>NexaOps.Common</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\NexaSimulator.Core\NexaSimulator.Core.csproj">
+      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F07}</Project>
+      <Name>NexaSimulator.Core</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
-    <PackageReference Include="NexaGEM.Aggregate" Version="0.1.0-local.20261215" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.21" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
+    <PackageReference Include="System.Threading.Channels" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.14" />
+    <PackageReference Include="System.Collections.Immutable" Version="10.0.14" />
+    <PackageReference Include="System.Threading.Tasks.Dataflow" Version="10.0.14" />
+    <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="NexaTestBench.Links.Tests" />
-    <InternalsVisibleTo Include="NexaTestBench.Runs" />
-    <InternalsVisibleTo Include="NexaTestBench.Runs.Tests" />
+    <Compile Include="HsmsLink.cs" />
+    <Compile Include="ILinkConnection.cs" />
+    <Compile Include="LinkConnection.cs" />
+    <Compile Include="LinkConnections.cs" />
+    <Compile Include="LinkDesk.cs" />
+    <Compile Include="LinkMessage.cs" />
+    <Compile Include="MqttLink.cs" />
+    <Compile Include="MqttSession.cs" />
+    <Compile Include="PlcClientLink.cs" />
+    <Compile Include="PlcDriverMemory.cs" />
+    <Compile Include="PlcFrame.cs" />
+    <Compile Include="PlcServerLink.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="SecsBody.cs" />
+    <Compile Include="SocketLink.cs" />
+    <Compile Include="TcpFraming.cs" />
+    <Compile Include="TcpLink.cs" />
+    <Compile Include="TcpSession.cs" />
+    <Compile Include="WindowsSecrets.cs" />
   </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

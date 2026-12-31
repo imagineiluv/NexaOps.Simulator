@@ -119,7 +119,7 @@ namespace NexaTestBench.Runs
             // 중계 서버와 끊긴 동안에는 시험 대상이 보내도 받지 못한다. 받지 않은 것을 맞다고 하지 않는다.
             LinkItem? Deaf() => carriers.FirstOrDefault(carrier => carrier.Setup.Role == LinkRole.Join && IsLost(carrier));
             bool IsOver() => see.Count.Any(count => CountOf(count) > count.Times);
-            long end = After(carriers.Select(carrier => _connected.GetValueOrDefault(carrier, stamp)).Append(stamp).Max(), TimeSpan.FromSeconds(watch));
+            long end = After(carriers.Select(carrier => _connected.GetValueOrDefault(carrier, stamp)).Append(stamp).Max(), Bcl.Seconds(watch));
             bool over = await UntilAsync(() => IsOver() || Deaf() is not null, end) && IsOver();
             if (!over && Deaf() is LinkItem lost) throw Broken(lost);
             ValueCheck[] counts = see.Count.Select(count => (count, came: CountOf(count))).Select(item =>
@@ -356,7 +356,7 @@ namespace NexaTestBench.Runs
             await UntilAsync(() => false, After(stamp, GapOf(before, index)));
         }
 
-        private TimeSpan GapOf(int before, int index) => TimeSpan.FromSeconds(Math.Max(0, Plan.Scenario.Steps[index].Time - Plan.Scenario.Steps[before].Time));
+        private TimeSpan GapOf(int before, int index) => Bcl.Seconds(Math.Max(0, Plan.Scenario.Steps[index].Time - Plan.Scenario.Steps[before].Time));
 
         private void Reopen(LinkItem item)
         {
@@ -450,7 +450,7 @@ namespace NexaTestBench.Runs
 
         /// <summary>정한 간격으로 읽는 신호는 실제로 바뀐 때보다 늦게 안다.</summary>
         private static TimeSpan LagOf(LinkItem? item) =>
-            item is { Setup: { Role: LinkRole.Dial, Link: { Signals: true } } setup } ? TimeSpan.FromSeconds(2 * (setup.Options.FirstOrDefault(option => option.Name == LinkOptionNames.Poll)?.Number ?? 0.1)) : TimeSpan.Zero;
+            item is { Setup: { Role: LinkRole.Dial, Link: { Signals: true } } setup } ? Bcl.Seconds(2 * (setup.Options.FirstOrDefault(option => option.Name == LinkOptionNames.Poll)?.Number ?? 0.1)) : TimeSpan.Zero;
 
         private Outcome OutOfOrder(Outcome outcome) => outcome with { Result = StepResult.Fail, Mark = "순서 다름", Why = $"앞 단계 {_floor.Name}보다 먼저 왔습니다." };
 

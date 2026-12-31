@@ -25,9 +25,9 @@ namespace NexaTestBench.Cli.Tests
         [InlineData("0.5")]
         public async Task Mcp_runs_combined_secs_hsms_and_mc3e_scenario_and_retains_wire_evidence(string pollSeconds)
         {
-            string root = Directory.CreateTempSubdirectory("work-mcp-protocol-").FullName;
+            string root = TestBcl.TempFolder("work-mcp-protocol-").FullName;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var peerMayClose = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var peerMayClose = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task<RunRecord>? peer = null;
             try
             {
@@ -107,7 +107,7 @@ namespace NexaTestBench.Cli.Tests
                 JsonNode result = await mcp.Call("tb_result", new() { ["path"] = (string)status["output"]! });
                 Assert.Equal("pass", (string?)result["scenarios"]![0]!["result"]);
 
-                peerMayClose.TrySetResult();
+                peerMayClose.TrySetResult(true);
                 RunRecord peerRecord = await peer.WaitAsync(timeout.Token);
                 Assert.True(peerRecord.Verdict == RunVerdict.Pass, $"peer verdict={peerRecord.Verdict} steps={string.Join(";", peerRecord.Steps.Select(s => $"{s.Index}:{s.Result}:{s.Why}"))}\nMCP={resultText}");
 
@@ -145,7 +145,7 @@ namespace NexaTestBench.Cli.Tests
             finally
             {
                 if (peer is { IsCompleted: false }) timeout.Cancel();
-                peerMayClose.TrySetResult();
+                peerMayClose.TrySetResult(true);
                 if (peer is not null)
                 {
                     try { await peer.WaitAsync(TimeSpan.FromSeconds(15)); }
@@ -195,11 +195,11 @@ namespace NexaTestBench.Cli.Tests
                 private readonly Channel<char> _channel = Channel.CreateUnbounded<char>();
                 public void Send(string text) { foreach (char c in text) _channel.Writer.TryWrite(c); }
                 public void End() => _channel.Writer.TryComplete();
-                public override async ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+                public override async Task<int> ReadAsync(char[] buffer, int index, int count)
                 {
-                    if (!await _channel.Reader.WaitToReadAsync(cancellationToken)) return 0;
+                    if (!await _channel.Reader.WaitToReadAsync()) return 0;
                     if (!_channel.Reader.TryRead(out char c)) return 0;
-                    buffer.Span[0] = c;
+                    buffer[index] = c;
                     return 1;
                 }
             }

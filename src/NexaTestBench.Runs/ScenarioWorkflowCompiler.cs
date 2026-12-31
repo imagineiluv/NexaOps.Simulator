@@ -48,7 +48,7 @@ namespace NexaTestBench.Runs
             // and no step executor is called for it. Work still retains its existing empty-run verdict.
             IReadOnlyList<int> indices = plan.Visible.Count == 0 ? new[] { -1 } : plan.Visible;
             string planId = $"{plan.Profile.Id}/{plan.Mode.Id}/{plan.Scenario.Id}";
-            string profileRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
+            string profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
             var nodes = indices.Select(index => new WorkflowNodeDefinition(NodeId(index), StepTypeId, Ports,
                 new Dictionary<string, JsonElement>
                 {
@@ -102,12 +102,11 @@ namespace NexaTestBench.Runs
 
         /// <summary>Executes this graph using an application-owned prepared step adapter. The caller owns adapter lifetime,
         /// exclusive access to connections, and reconciliation of physical side effects. This is a new run, never a replay.</summary>
-        public Task<WorkflowRunResult> RunAsync(IScenarioWorkflowStepExecutor executor, TimeProvider timeProvider, CancellationToken cancellationToken = default)
+        public Task<WorkflowRunResult> RunAsync(IScenarioWorkflowStepExecutor executor, CancellationToken cancellationToken = default)
         {
             if (executor is null) throw new ArgumentNullException(nameof(executor));
-            if (timeProvider is null) throw new ArgumentNullException(nameof(timeProvider));
             return new WorkflowRunner(new ScenarioWorkflowRunScopeFactory(executor)).RunAsync(_compiled,
-                new WorkflowRunnerOptions { MaxParallelism = 1, TimeProvider = timeProvider }, cancellationToken);
+                new WorkflowRunnerOptions { MaxParallelism = 1 }, cancellationToken);
         }
     }
 }

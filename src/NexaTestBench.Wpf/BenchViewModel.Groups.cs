@@ -14,7 +14,7 @@ namespace NexaTestBench.Wpf
         public static ScenarioGroupChoice All {get;}=new(ScenarioGroupKind.All);
         public static ScenarioGroupChoice Ungrouped {get;}=new(ScenarioGroupKind.Ungrouped);
         public string Display=>Kind switch{ScenarioGroupKind.All=>"전체 그룹",ScenarioGroupKind.Ungrouped=>"그룹 없음",_=>Name??""};
-        internal static string? Normalize(string? group)=>string.IsNullOrWhiteSpace(group)?null:group.Trim();
+        internal static string? Normalize(string? group)=>string.IsNullOrWhiteSpace(group)?null:group!.Trim();
         internal bool Includes(Scenario scenario)=>Kind==ScenarioGroupKind.All||
             Kind==ScenarioGroupKind.Ungrouped&&Normalize(scenario.Group) is null||
             Kind==ScenarioGroupKind.Named&&StringComparer.Ordinal.Equals(Name,Normalize(scenario.Group));

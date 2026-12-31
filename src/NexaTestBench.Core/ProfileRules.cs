@@ -312,7 +312,7 @@ namespace NexaTestBench.Core
                     if (ScenarioPlan.LimitPattern().Match(limit) is not { Success: true } match ||
                         !(double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) > 0))
                         Say($"제한 시간을 읽을 수 없습니다({limit}). 초 단위로 \"3초\"나 \"T1 3초\"처럼 붙여 적으세요.");
-                if (step.Since is double since && !(double.IsInteger(since) && since >= 0 && since < index))
+                if (step.Since is double since && !(Bcl.IsInteger(since) && since >= 0 && since < index))
                     Say("since는 앞 단계의 순번이어야 합니다. 첫 단계가 0입니다.");
                 else if (step.Since is not null && step.Limit is null) Say("since는 limit과 함께 적으세요.");
                 if (step.Wait && (step.At is null || step.Check is not null)) Say("wait은 at만 적은 단계에 쓰고 check와 함께 쓸 수 없습니다.");
@@ -335,7 +335,7 @@ namespace NexaTestBench.Core
                 foreach (string signal in see.On)
                     if (see.Off.Contains(signal)) say($"see의 on과 off에 같은 신호를 적을 수 없습니다({signal}).");
                 foreach (JsonProperty count in see.RawCount ?? Array.Empty<JsonProperty>())
-                    if (!profile.Messages.ContainsKey(count.Name) || count.Value.ValueKind != JsonValueKind.Number || !(double.IsInteger(count.Value.GetDouble()) && count.Value.GetDouble() >= 0))
+                    if (!profile.Messages.ContainsKey(count.Name) || count.Value.ValueKind != JsonValueKind.Number || !(Bcl.IsInteger(count.Value.GetDouble()) && count.Value.GetDouble() >= 0))
                         say($"see의 count에는 메시지의 이름과 받은 횟수를 적으세요({count.Name}). 예: {{\"RGET\": 1}}");
                 if ((see.RawCount is null) != (see.For is null) || see.For <= 0) say("see의 count는 지켜볼 시간 for와 함께 적으세요. 예: {\"count\": {\"RGET\": 1}, \"for\": 5}");
             }
@@ -354,7 +354,7 @@ namespace NexaTestBench.Core
                 if (need == "frame" && step.Frame is FrameContent frame)
                 {
                     if (frame.Direction is not ("REQ" or "REP" or "RSP")) say("frame의 dir은 REQ, REP, RSP 가운데 하나여야 합니다.");
-                    if (!double.IsInteger(frame.Result) || frame.Result is < 0 or > 255 || (frame.IsRequest && frame.Result != 0))
+                    if (!Bcl.IsInteger(frame.Result) || frame.Result is < 0 or > 255 || (frame.IsRequest && frame.Result != 0))
                         say("frame의 result는 보낼 때(REQ) 0, 답할 때 0부터 255까지의 정수로 적으세요. 0과 48이 수락입니다.");
                     if (new[] { frame.Type, frame.Reason }.Any(text => text is not null && !FourLetters().IsMatch(text)))
                         say("frame의 type과 reason은 영문과 숫자 4자까지입니다.");

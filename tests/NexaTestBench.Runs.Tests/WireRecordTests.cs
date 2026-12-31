@@ -15,7 +15,7 @@ namespace NexaTestBench.Runs.Tests
 {
     public sealed class WireRecordTests : IDisposable
     {
-        private readonly string _folder = Directory.CreateTempSubdirectory("wire-").FullName;
+        private readonly string _folder = TestBcl.TempFolder("wire-").FullName;
 
         private string File1 => Path.Combine(_folder, "wire.jsonl");
 

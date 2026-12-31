@@ -421,7 +421,7 @@ namespace NexaTestBench.Wpf.Tests
 
         private sealed class Folder:IDisposable
         {
-            public string Path{get;}=Directory.CreateTempSubdirectory("wpf-dialog-").FullName;
+            public string Path{get;}=TestBcl.TempFolder("wpf-dialog-").FullName;
             public void Dispose()=>Directory.Delete(Path,true);
         }
 

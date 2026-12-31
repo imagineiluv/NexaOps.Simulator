@@ -123,7 +123,7 @@ namespace NexaTestBench.Wpf.Tests
         }
         private sealed class WorkspaceFixture : IDisposable
         {
-            public string Folder {get;}=Directory.CreateTempSubdirectory("sim-workspace-").FullName;
+            public string Folder {get;}=TestBcl.TempFolder("sim-workspace-").FullName;
             public WorkspacePaths Paths {get;}
             public FakeRunner Runner {get;}=new();
             public SimulatorWorkspace Model {get;}

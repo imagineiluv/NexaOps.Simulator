@@ -69,7 +69,7 @@ namespace NexaTestBench.Wpf.Tests
             Assert.Equal("Did it match?",ProfileDraft.TextOf(workspace.Draft.StepsOf(0)[1],"ask"));
             Assert.True(ProfileDraft.FlagOf(workspace.Draft.StepsOf(0)[1],"skip"));
             Assert.Null(ProfileFile.Read(workspace.Draft.Written).Profile);Assert.NotEmpty(workspace.Draft.Check());
-            var folder=Directory.CreateTempSubdirectory("skip-rejected-").FullName;
+            var folder=TestBcl.TempFolder("skip-rejected-").FullName;
             try{var path=Path.Combine(folder,"bad.json");Assert.NotNull(workspace.Save(path));Assert.False(File.Exists(path));}
             finally{Directory.Delete(folder,true);}
             Click(editor,"실행 취소");editor.Close();

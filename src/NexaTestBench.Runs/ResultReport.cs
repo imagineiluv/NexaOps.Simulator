@@ -109,7 +109,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             }
 
             bool has(StepResult result) => rows.Any(row => row.Verdict == ResultTable.VerdictOf(result) || row.Items.Any(item => item.Result == result));
-            html.Append("<p class=\"part\">").Append(E(string.Join(' ', new[]
+            html.Append("<p class=\"part\">").Append(E(string.Join(" ", new[]
             {
                 "시나리오의 결과는 마지막 시험으로 정합니다. 판정 안 함은 테스터가 직접 보냈거나, 기다리기만 했거나, 시험 대상이 관여하지 않은 단계입니다.",
                 has(StepResult.Unchecked) ? "확인 필요와 확인 못 함은 OK로 세지 않습니다." : null,
@@ -222,7 +222,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             Raw(html, run);
             if (run.Others.Count > 0)
                 html.Append("<p class=\"part\">그 밖의 메시지. 어느 단계에서도 기다리지 않던 것이라 판정에는 넣지 않았습니다.</p>\n")
-                    .AppendJoin('\n', run.Others.Select(other => $"<div><code>{E(other)}</code></div>")).Append('\n');
+                    .AppendJoin("\n", run.Others.Select(other => $"<div><code>{E(other)}</code></div>")).Append('\n');
             if (run.LeftOn.Count > 0) html.Append($"<p class=\"warn\">시험이 끝났을 때 테스터가 켠 신호가 설비에 켜져 있었습니다. {E(string.Join(", ", run.LeftOn))}</p>\n");
         }
 

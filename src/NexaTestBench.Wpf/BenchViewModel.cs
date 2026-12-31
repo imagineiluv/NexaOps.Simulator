@@ -173,7 +173,7 @@ namespace NexaTestBench.Wpf
         public void Move(int offset)
         {
             if (Rows.Count == 0 || IsRunning) return;
-            int index = (int)Math.Clamp((long)(SelectedRow?.Number ?? 1) - 1 + offset, 0, Rows.Count - 1);
+            int index = (int)Bcl.Clamp((long)(SelectedRow?.Number ?? 1) - 1 + offset, 0, Rows.Count - 1);
             SelectedRow = Rows[index];
         }
 

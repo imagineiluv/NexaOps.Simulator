@@ -42,7 +42,7 @@ namespace NexaTestBench.Wpf
             };
             ScenarioCanvas.ZoomChanged+=(_,_)=>UpdateZoomText();
             UpdateZoomText();
-            _lastEvidenceRatio=Math.Clamp(_memory.LowerRatio,.15,.65);
+            _lastEvidenceRatio=Bcl.Clamp(_memory.LowerRatio,.15,.65);
             SetEvidenceExpanded(_memory.EvidenceExpanded);
         }
         private void RefreshWorkflowList()
@@ -107,7 +107,7 @@ namespace NexaTestBench.Wpf
             if(_evidenceExpanded&&!expanded)
             {
                 double total=WaveRow.ActualHeight+WorkflowCanvasRow.ActualHeight;
-                if(total>0)_lastEvidenceRatio=Math.Clamp(WaveRow.ActualHeight/total,.15,.65);
+                if(total>0)_lastEvidenceRatio=Bcl.Clamp(WaveRow.ActualHeight/total,.15,.65);
             }
             _evidenceExpanded=expanded;
             EvidenceBody.Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
@@ -124,7 +124,7 @@ namespace NexaTestBench.Wpf
             if(_evidenceExpanded)
             {
                 double total=WaveRow.ActualHeight+WorkflowCanvasRow.ActualHeight;
-                if(total>0)_lastEvidenceRatio=Math.Clamp(WaveRow.ActualHeight/total,.15,.65);
+                if(total>0)_lastEvidenceRatio=Bcl.Clamp(WaveRow.ActualHeight/total,.15,.65);
             }
             _memory.LowerRatio=_lastEvidenceRatio;
         }

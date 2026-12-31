@@ -19,7 +19,7 @@ namespace NexaTestBench.Traces
             int cut = problem.IndexOf(": ", StringComparison.Ordinal);
             if (cut <= 0) return $"{side} 로그 읽지 못함. {problem}";
             (string place, string reason) = (problem[..cut], problem[(cut + 2)..].TrimEnd('.'));
-            string name = Path.GetFileName(place);
+            string name = PathTools.FileName(place);
             return name.Length == 0 || name == place ? $"{side} 로그 읽지 못함. {place}: {reason}." : $"{side} 로그 읽지 못함. {name}: {reason}. 경로 {place}";
         }
 

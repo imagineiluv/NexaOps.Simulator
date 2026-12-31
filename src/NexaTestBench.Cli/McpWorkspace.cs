@@ -19,9 +19,9 @@ namespace NexaTestBench.Cli
         public string Root { get; }
         public McpWorkspace(string root)
         {
-            if (!Path.IsPathFullyQualified(root) || Path.GetPathRoot(root) is not { Length: 3 } volume || volume[1] != ':')
+            if (!PathTools.IsFullyQualified(root) || Path.GetPathRoot(root) is not { Length: 3 } volume || volume[1] != ':')
                 throw new ArgumentException("Root must be an absolute local drive directory.");
-            Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            Root = PathTools.TrimEndingSeparator(Path.GetFullPath(root));
             if (new DriveInfo(Path.GetPathRoot(Root)!).DriveType == DriveType.Network) throw new ArgumentException("Mapped network drives are not supported.");
             if (!Directory.Exists(Root)) throw new ArgumentException("Project root does not exist.");
             CheckChain(Root);
@@ -71,7 +71,7 @@ namespace NexaTestBench.Cli
                     throw new ArgumentException("Unsafe device path.");
             }
             string full = Path.GetFullPath(Path.Combine(Root, path));
-            string prefix = Path.EndsInDirectorySeparator(Root) ? Root : Root + Path.DirectorySeparatorChar;
+            string prefix = PathTools.EndsInSeparator(Root) ? Root : Root + Path.DirectorySeparatorChar;
             if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Path is outside project.");
             CheckChain(full);
             return full;
@@ -150,7 +150,7 @@ namespace NexaTestBench.Cli
                 string folder = Resolve(candidate);
                 if (Directory.Exists(folder)) files.AddRange(Directory.EnumerateFiles(folder, "*.json").Take(128));
             }
-            return files.Select(path => Path.GetRelativePath(Root, path)).SelectMany(path =>
+            return files.Select(path => PathTools.Relative(Root, path)).SelectMany(path =>
             {
                 stop.ThrowIfCancellationRequested();
                 try

@@ -23,7 +23,7 @@ namespace NexaTestBench.Wpf
                 return "검증하고 확인한 분기 / 반복 초안이 필요합니다.";
             string current = CurrentSource(sourcePath);
             if (current.Length == 0 || !StringComparer.Ordinal.Equals(
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(current))).ToLowerInvariant(), accepted.SourceRevision))
+                Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(current))).ToLowerInvariant(), accepted.SourceRevision))
                 return "원본이 변경되었거나 읽을 수 없습니다. 다시 미리보기 하세요.";
             if (ProfileFile.Read(draft).Profile is not { FlowLocalOnly:true } generated ||
                 generated.FlowSourceRevision != accepted.SourceRevision)

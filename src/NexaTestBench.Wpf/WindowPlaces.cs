@@ -58,7 +58,7 @@ namespace NexaTestBench.Wpf
                 :window.Owner is { } owner?new Point(window.Left+(window.Width-size.Width)/2,Math.Max(screens.Top,window.Top+(window.Height-size.Height)/2)):new Point(window.Left,window.Top);
             window.WindowStartupLocation=WindowStartupLocation.Manual;
             window.Width=size.Width;window.Height=size.Height;
-            if(double.IsFinite(at.X)&&double.IsFinite(at.Y)){window.Left=at.X;window.Top=at.Y;}
+            if(Bcl.IsFinite(at.X)&&Bcl.IsFinite(at.Y)){window.Left=at.X;window.Top=at.Y;}
             if(place.Maximized)window.WindowState=WindowState.Maximized;
         }
 
@@ -88,7 +88,7 @@ namespace NexaTestBench.Wpf
 
         private static string KeyOf(Window window)=>window.GetType().Name;
 
-        private static bool IsPlace(Place? place)=>place is not null&&new[]{place.X,place.Y,place.Width,place.Height}.All(double.IsFinite)&&place.Width>0&&place.Height>0;
+        private static bool IsPlace(Place? place)=>place is not null&&new[]{place.X,place.Y,place.Width,place.Height}.All(Bcl.IsFinite)&&place.Width>0&&place.Height>0;
 
         private Dictionary<string,Place> Load()
         {

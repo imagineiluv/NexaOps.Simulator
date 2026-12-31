@@ -70,7 +70,7 @@ namespace NexaTestBench.Runs.Tests
             public ValueTask DisposeAsync()
             {
                 Dispose();
-                return ValueTask.CompletedTask;
+                return default;
             }
         }
     }
@@ -107,7 +107,7 @@ namespace NexaTestBench.Runs.Tests
         public string? Unreadable { get; set; }
 
         /// <summary>답을 요청한 메시지를 보냈을 때 할 일. 정하지 않으면 답이 오지 않는다.</summary>
-        public TaskCompletionSource Answered { get; private set; } = new();
+        public TaskCompletionSource<bool> Answered { get; private set; } = new();
 
         public string LastBody => ((FrameMessage)Sent[^1]).Frame.Body;
 
@@ -163,7 +163,7 @@ namespace NexaTestBench.Runs.Tests
         public ValueTask DisposeAsync()
         {
             Closed = true;
-            return ValueTask.CompletedTask;
+            return default;
         }
     }
 }

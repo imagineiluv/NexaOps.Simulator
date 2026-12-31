@@ -21,7 +21,7 @@ namespace NexaTestBench.Wpf
             _sourceWritten=original;_bundledFolder=Path.GetFullPath(bundledFolder);_draftFolder=draftFolder;
             Draft=ProfileDraft.Read(original) ?? throw new InvalidDataException("편집할 수 없는 프로필입니다.");
             DraftPath=Path.Combine(draftFolder,sourcePath is null?"new.json":
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_sourcePath!.ToUpperInvariant())))+".json");
+                Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(_sourcePath!.ToUpperInvariant())))+".json");
         }
         public ProfileDraft Draft {get;private set;}
         public string DraftPath {get;}
@@ -29,7 +29,7 @@ namespace NexaTestBench.Wpf
         public string? SavedPath {get;private set;}
         public bool IsBundled(string path)
         {
-            string relative=Path.GetRelativePath(_bundledFolder,Path.GetFullPath(path));
+            string relative=PathTools.Relative(_bundledFolder,Path.GetFullPath(path));
             return !Path.IsPathRooted(relative) && relative!=".." && !relative.StartsWith(".."+Path.DirectorySeparatorChar,StringComparison.Ordinal) && !relative.StartsWith(".."+Path.AltDirectorySeparatorChar,StringComparison.Ordinal);
         }
 

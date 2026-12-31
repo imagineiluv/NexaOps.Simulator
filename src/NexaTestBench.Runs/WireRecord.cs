@@ -24,7 +24,7 @@ namespace NexaTestBench.Runs
     {
         public const string Schema = "nexa-wire/0.1";
 
-        private static readonly JsonSerializerOptions Written = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions Written = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new ShortNumbers() } };
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
         private readonly LinkDesk _desk;
@@ -88,7 +88,7 @@ namespace NexaTestBench.Runs
             Write(traffic switch
             {
                 SignalTurned turned => new { kind = "signal", at, link, signal = turned.Signal, on = turned.On },
-                MessagePassed { Sent: var sent, Message: FrameMessage frame } => new { kind = "frame", at, link, sent, hex = Convert.ToHexString(frame.Frame.ToBytes()) },
+                MessagePassed { Sent: var sent, Message: FrameMessage frame } => new { kind = "frame", at, link, sent, hex = Bcl.ToHexString(frame.Frame.ToBytes()) },
                 MessagePassed { Sent: var sent, Message: HsmsMessage { Message: var secs } } =>
                     new { kind = "secs", at, link, sent, code = $"S{secs.Stream}F{secs.Function}", wait = secs.ReplyExpected, number = secs.SystemBytes, body = secs.Root?.ToString() ?? string.Empty },
                 MessagePassed { Sent: var sent, Message: JsonMessage json } => new { kind = "json", at, link, sent, topic = json.Topic, text = json.Text },

@@ -32,8 +32,8 @@ namespace NexaTestBench.Wpf.Tests
             int[] scrolled=Pixels(viewer,out _);
             // 맨 위 띠는 내리기 전과 같고, 그 아래는 다른 단계로 바뀐다.
             int band=width*((int)Header-1);
-            Assert.Equal(still[..band],scrolled[..band]);
-            Assert.NotEqual(still[band..],scrolled[band..]);
+            Assert.Equal(still.Take(band),scrolled.Take(band));
+            Assert.NotEqual(still.Skip(band),scrolled.Skip(band));
             Capture(viewer,$"sequence-scrolled-{(dark?"dark":"light")}");
         });
 

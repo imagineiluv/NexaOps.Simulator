@@ -90,12 +90,12 @@ NexaTestBench.Cli <프로필.json> [--mode <시험 방식>] [--scenario <번호,
                         options = options with { Group = value };
                         break;
                     case "--skip-scenario":
-                        string[] ids = value.Split(',', StringSplitOptions.TrimEntries);
+                        string[] ids = value.SplitTrimmed(',', keepEmpty: true);
                         if (ids.Any(string.IsNullOrWhiteSpace)) return (null, "Specify exact nonempty case IDs.");
                         options = options with { SkipScenarioIds = options.SkipScenarioIds.Concat(ids).ToArray() };
                         break;
                     case "--scenario":
-                        options = options with { Scenarios = options.Scenarios.Concat(value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToArray() };
+                        options = options with { Scenarios = options.Scenarios.Concat(value.SplitTrimmed(',')).ToArray() };
                         if (options.Scenarios.Count == 0) return (null, "--scenario 뒤에 시나리오의 번호를 적으세요.");
                         break;
                     case "--out":

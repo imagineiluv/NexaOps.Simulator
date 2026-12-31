@@ -73,7 +73,7 @@ namespace NexaTestBench.Core
             else
             {
                 if (_changes.TryGetValue(setup.Key, out Dictionary<string, string>? saved) && saved.Count == changes.Count && !saved.Except(changes).Any()) return null;
-                _changes[setup.Key] = new Dictionary<string, string>(changes);
+                _changes[setup.Key] = changes.ToDictionary(item => item.Key, item => item.Value);
             }
 
             try
@@ -81,7 +81,7 @@ namespace NexaTestBench.Core
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
                 string written = _path + ".new";
                 File.WriteAllText(written, JsonSerializer.Serialize(_changes.ToDictionary(item => item.Key, item => Sealed(item.Value)), Options));
-                File.Move(written, _path, overwrite: true);
+                Bcl.Replace(written, _path);
                 return null;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)

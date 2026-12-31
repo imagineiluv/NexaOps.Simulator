@@ -14,17 +14,17 @@ namespace NexaTestBench.Cli.Tests
     public sealed class ReferenceTests
     {
         [Theory]
-        [InlineData("NexaTestBench.SecsNative")]
-        [InlineData("NexaTestBench.Core", "NexaTestBench.SecsNative")]
-        [InlineData("NexaTestBench.Links", "NexaTestBench.Core", "NexaTestBench.SecsNative")]
+        [InlineData("NexaTestBench.Core", "NexaSimulator.Core")]
+        [InlineData("NexaTestBench.Links", "NexaTestBench.Core", "NexaSimulator.Core")]
         [InlineData("NexaTestBench.Runs", "NexaTestBench.Core", "NexaTestBench.Links")]
         [InlineData("NexaTestBench.Traces", "NexaTestBench.Core", "NexaOps.Logs.Core", "NexaOps.Logs.Analysis")]
         [InlineData("NexaTestBench.Cli", "NexaTestBench.Core", "NexaTestBench.Links", "NexaTestBench.Runs", "NexaTestBench.Traces")]
         public void A_project_uses_only_the_projects_it_may(string project, params string[] allowed)
         {
             string[] used = Assembly.Load(project).GetReferencedAssemblies().Select(name => name.Name!)
-                .Where(name => name.StartsWith("NexaTestBench.", StringComparison.Ordinal) || name.StartsWith("NexaOps.", StringComparison.Ordinal)).ToArray();
-            Assert.Empty(used.Except(allowed));
+                .Where(name => name.StartsWith("Nexa", StringComparison.Ordinal) && !name.StartsWith("NexaFramework.", StringComparison.Ordinal) && !name.StartsWith("NexaGEM.", StringComparison.Ordinal) && !name.StartsWith("NexaLogic.", StringComparison.Ordinal)).ToArray();
+            // NexaOps.Common은 어디서나 쓰는 공용 코드다.
+            Assert.Empty(used.Except(allowed).Except(new[] { "NexaOps.Common" }));
         }
     }
 }

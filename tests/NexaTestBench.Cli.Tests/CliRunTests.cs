@@ -18,7 +18,7 @@ namespace NexaTestBench.Cli.Tests
     /// <summary>명령줄로 A를 시험한다. A는 이 PC 안에서 다른 테스터가 실제 통신으로 흉내 낸다.</summary>
     public sealed class CliRunTests : IDisposable
     {
-        private readonly string _folder = Directory.CreateTempSubdirectory("scenario-cli-").FullName;
+        private readonly string _folder = TestBcl.TempFolder("scenario-cli-").FullName;
         private readonly StringWriter _output = new(), _error = new();
         private readonly CancellationTokenSource _stop = new();
 
@@ -253,7 +253,7 @@ namespace NexaTestBench.Cli.Tests
 
         private static string FreePort()
         {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            using var probe = new TestListener(IPAddress.Loopback, 0);
             probe.Start();
             return ((IPEndPoint)probe.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }

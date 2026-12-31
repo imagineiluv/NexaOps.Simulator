@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -33,6 +33,12 @@ namespace NexaTestBench.Links
 
         /// <summary>상대가 먼저 S1F13을 보낼 때까지 기다리는 시간.</summary>
         private static readonly TimeSpan PeerFirst = TimeSpan.FromSeconds(2);
+
+        /// <summary>끊는다고 알린 뒤 상대가 끊기를 기다리는 시간.</summary>
+        private static readonly TimeSpan GoodbyeLimit = TimeSpan.FromMilliseconds(500);
+
+        /// <summary>NexaGEM이 쓰는 소켓. <see cref="CloseAsync"/>에서만 쓴다.</summary>
+        internal static readonly FieldInfo? TransportSocket = typeof(HsmsTransport).GetField("_socket", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private const string Model = "TESTER", Revision = "0.1";
 
@@ -84,12 +90,36 @@ namespace NexaTestBench.Links
                 Mode = Role == LinkRole.Listen ? ConnectionMode.Passive : ConnectionMode.Active, Endpoint = Address, SessionId = session, AutoReconnect = false,
                 T3 = answerLimit, T5 = RetryAfter, T6 = Seconds("T6", 5), T7 = Seconds("T7", 10), T8 = Seconds("T8", 5),
             }));
-            await using var connection = new SecsConnection(transport, new SecsIICodec(), SystemTimeProvider.Instance,
+            var connection = new SecsConnection(transport, new SecsIICodec(), SystemTimeProvider.Instance,
                 new SecsConnectionOptions { SessionId = session, T3 = answerLimit }, logger: new BrokenMessages(Note));
+            try
+            {
+                return await TalkAsync(connection, session, stop).ConfigureAwait(false);
+            }
+            finally
+            {
+                await CloseAsync(connection, transport).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>연결을 닫는다. 상대가 끊지 않으면 소켓을 닫아 끝낸다.</summary>
+        /// <remarks>
+        /// .NET Framework에서는 소켓 읽기가 취소되지 않는다. NexaGEM 0.1.0은 소켓을 닫기 전에 그 읽기가 끝나기를 기다리므로,
+        /// 답하지 않는 상대와의 연결을 닫으면 영원히 끝나지 않는다. NexaGEM이 소켓을 먼저 닫게 바뀌면 이 메서드는 DisposeAsync만 부르면 된다.
+        /// </remarks>
+        private static async Task CloseAsync(SecsConnection connection, HsmsTransport transport)
+        {
+            Task closing = connection.DisposeAsync().AsTask();
+            if (await Task.WhenAny(closing, Task.Delay(GoodbyeLimit)).ConfigureAwait(false) != closing) (TransportSocket?.GetValue(transport) as Socket)?.Dispose();
+            await closing.ConfigureAwait(false);
+        }
+
+        private async Task<string> TalkAsync(SecsConnection connection, ushort session, CancellationToken stop)
+        {
             using var lost = CancellationTokenSource.CreateLinkedTokenSource(stop);
             connection.StateChanged += (_, change) =>
             {
-                if (change.Previous == NexaGEM.Abstractions.ConnectionState.Selected) _ = lost.CancelAsync();
+                if (change.Previous == NexaGEM.Abstractions.ConnectionState.Selected) _ = Task.Run(lost.Cancel);
             };
 
             try
@@ -98,7 +128,7 @@ namespace NexaTestBench.Links
             }
             catch (SecsTimeoutException error)
             {
-                return $"{Korean.Josa(Peer, "이", "가")} TCP로는 연결됐지만 HSMS 선택(Select)이 끝나지 않았습니다({error.TimerName}). HSMS를 쓰는 포트인지 확인하세요.";
+                return $"{Korean.Josa(Peer, "이", "가")} TCP로는 연결됐지만 HSMS 선택(Select)이 끝나지 않았습니다({error.TimerName}). HSMS를 쓰는 포트인지, 세션 번호가 같은지 확인하세요.";
             }
             catch (SecsException error)
             {
@@ -108,7 +138,7 @@ namespace NexaTestBench.Links
             }
 
             PeerCame();
-            var established = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var established = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task reading = ReadAsync(connection, session, established, lost.Token);
             try
             {
@@ -123,8 +153,9 @@ namespace NexaTestBench.Links
             finally
             {
                 _open = null;
-                await lost.CancelAsync().ConfigureAwait(false);
-                await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                lost.Cancel();
+                await Task.WhenAny(reading).ConfigureAwait(false);
+                _ = reading.Exception;
             }
 
             stop.ThrowIfCancellationRequested();
@@ -153,7 +184,7 @@ namespace NexaTestBench.Links
             return $"{Korean.Josa(Peer, "이", "가")} 통신 수립 요청(S1F13)에 {answer?.ToSxFy() ?? "알 수 없는 메시지"}로 답했습니다. S1F14가 와야 합니다.";
         }
 
-        private async Task ReadAsync(SecsConnection connection, ushort session, TaskCompletionSource established, CancellationToken lost)
+        private async Task ReadAsync(SecsConnection connection, ushort session, TaskCompletionSource<bool> established, CancellationToken lost)
         {
             await foreach (SecsMessage message in connection.ReceiveAsync(lost).ConfigureAwait(false))
             {
@@ -162,7 +193,7 @@ namespace NexaTestBench.Links
                 if (ReplyFinder.DefaultReply(message, IdentityRole, Model, Revision) is SecsMessage automatic)
                 {
                     await connection.SendAsync(automatic, lost).ConfigureAwait(false);
-                    if (message.Function == 13) established.TrySetResult();
+                    if (message.Function == 13) established.TrySetResult(true);
                 }
                 else Received?.Invoke(new HsmsMessage(message));
             }
@@ -177,15 +208,19 @@ namespace NexaTestBench.Links
         {
             if (!IPAddress.TryParse(Host == "localhost" ? LinkSetup.ThisComputer : Host, out IPAddress? address))
                 return $"기다리는 주소는 {LinkSetup.AnyComputer}이나 이 PC의 IP 주소로 적으세요.";
+            var probe = new TcpListener(address, Port) { ExclusiveAddressUse = true };
             try
             {
-                using var probe = new TcpListener(address, Port) { ExclusiveAddressUse = true };
                 probe.Start();
                 return null;
             }
             catch (SocketException error)
             {
                 return ReasonNotToListen(error);
+            }
+            finally
+            {
+                probe.Stop();
             }
         }
 

@@ -2,12 +2,12 @@
 
 ## 1. Offline Windows installation
 
-NexaTestBench WPF and CLI are self-contained Windows x64 executables. The
-operator does not need the .NET SDK, Node.js, a separate MCP server or a
-network connection to use the approved package. Development builds require
-the .NET 10 SDK and the private inputs documented in
-[build/testbench/README.md](../../build/testbench/README.md). Do not publish
-those inputs, licensed runtime bundles or raw/private logs.
+NexaTestBench WPF and CLI are .NET Framework 4.8 programs. Windows 10 (1903
+or later) and Windows 11 already contain that runtime, so the operator does not
+need the .NET SDK, Node.js, a separate MCP server or a network connection to
+use the approved package. Keep every file of the package in one folder.
+Development builds need Visual Studio 2019 (16.8 or later). Do not publish
+raw/private logs.
 
 Only use a package received through an authorized private channel. Obtain the
 ZIP SHA-256 and manifest SHA-256 independently from the authorized packager.
@@ -18,7 +18,7 @@ junction or a shared mutable install location.
 (Get-FileHash -LiteralPath .\NexaTestBench-authorized.zip -Algorithm SHA256).Hash
 # Compare to the authorized ZIP digest before extracting.
 Expand-Archive -LiteralPath .\NexaTestBench-authorized.zip -DestinationPath C:\Nexa\TestBench-New
-.\tools\Verify-TestBenchInstallation.ps1 -PackageFolder C:\Nexa\TestBench-New\NexaTestBench-0.1.0-<revision>-<id> `
+.\tools\Verify-TestBenchInstallation.ps1 -PackageFolder C:\Nexa\TestBench-New\NexaTestBench-<version>-<revision>-<id> `
   -ExpectedManifestSha256 '<authorized-manifest-sha256>'
 ```
 
@@ -45,8 +45,7 @@ marker changes should be reviewed independently of the source change.
 
 ## 2. Reproducible synthetic soak
 
-This command builds only the dedicated C# harness with the exact authorized
-Framework and GEM inputs. It creates two local synthetic client/TC/PLC peers
+This command builds only the dedicated C# harness. It creates two local synthetic client/TC/PLC peers
 using the existing H01 fixture and real HSMS + MC3E loopback sockets. It
 replaces addresses with two OS-assigned **literal 127.0.0.1** endpoints, then
 reuses those same endpoints for fresh sessions. It never accepts a real
@@ -94,7 +93,7 @@ latency samples in memory.
 
 The journal contains only bounded cycle summaries, not message bodies. It
 rotates only harness-owned files; the segment count/size bound is enforced.
-The wrapper records the source commit/dirty state, exact authorized dependency pins, SDK, embedded fixture and built harness hashes in provenance.json after the run. The final summary retains aggregate counts even after old evidence rows
+The wrapper records the source commit/dirty state, hashes of the bundled workflow and GEM libraries, embedded fixture and built harness hashes in provenance.json after the run. The final summary retains aggregate counts even after old evidence rows
 rotate out. Keep an authorized copy of the summary and selected evidence for
 the report. Initial memory growth includes JIT, caches and initialization;
 neither a short smoke nor one working-set delta establishes a leak or
@@ -103,16 +102,13 @@ and failure counts before claiming production readiness.
 
 ## 3. Evidence gate
 
-The public TestBench workflow does not expose the authorized private inputs.
-Native tests run only on an authorized same-repository job with access to
-the exact pins. Forks or unavailable secrets produce **not verified**,
-not a green test claim. The separate `testbench-evidence-gate` requires all
-seven expected native test project TRX files, every reported test executed
-and passed, and the short loopback smoke. It uploads no private binary, package
-or raw logs. No repository secrets or branch-protection settings are changed.
+The `build` workflow compiles the solution, including TestBench, and runs every
+test project. The `TestBench` workflow runs the synthetic package verification,
+the short loopback smoke and the PLC parity check. Neither needs a repository
+secret, and neither uploads raw logs. A workflow that did not run is not
+evidence.
 
 A release decision needs an actual green native suite for the exact
 candidate, package verification, and a documented 24h soak when approved.
-Public hosted credentials missing, skipped test jobs, old branch results
-or a short local smoke cannot substitute for those checks. The legacy
-.NET Framework 4.8/VS2019 build and its inventory remain independent.
+Skipped test jobs, old branch results or a short local smoke cannot
+substitute for those checks.

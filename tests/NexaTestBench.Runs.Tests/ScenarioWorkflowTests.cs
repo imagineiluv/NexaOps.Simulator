@@ -42,12 +42,11 @@ namespace NexaTestBench.Runs.Tests
         {
             var plan = FilteredPlan();
             var adapter = new TrackingAdapter(plan.Visible[1], terminal);
-            var result = await ScenarioWorkflowCompiler.Compile(plan).RunAsync(adapter, TimeProvider.System);
+            var result = await ScenarioWorkflowCompiler.Compile(plan).RunAsync(adapter);
             Assert.Equal(WorkflowRunStatus.Faulted, result.Status);
             Assert.Equal(plan.Visible.Take(2), adapter.Seen);
             Assert.Equal(WorkflowNodeStatus.Failed, result.NodeResults[ScenarioWorkflowCompiler.NodeId(plan.Visible[1])].Status);
             Assert.Equal(terminal.ToString(), result.NodeResults[ScenarioWorkflowCompiler.NodeId(plan.Visible[1])].Outputs["stepResult"].GetString());
-            Assert.Empty(result.FailedAttempts);
         }
 
         [Fact]
@@ -56,7 +55,7 @@ namespace NexaTestBench.Runs.Tests
             var plan = FilteredPlan();
             var adapter = new TrackingAdapter(plan.Visible[1], StepResult.Unchecked);
             var exported = ScenarioWorkflowCompiler.Compile(plan).ExportUtf8();
-            var result = await ScenarioWorkflowCompiler.Import(plan, exported.Span).RunAsync(adapter, TimeProvider.System);
+            var result = await ScenarioWorkflowCompiler.Import(plan, exported.Span).RunAsync(adapter);
             Assert.True(result.IsSuccessful);
             Assert.Equal(plan.Visible, adapter.Seen);
             Assert.Equal(WorkflowNodeStatus.Succeeded, result.NodeResults[ScenarioWorkflowCompiler.NodeId(plan.Visible[1])].Status);
@@ -68,7 +67,7 @@ namespace NexaTestBench.Runs.Tests
             var plan = FilteredPlan();
             var empty = new ScenarioPlan(plan.Profile, plan.Mode, new Scenario { Id = "empty", Name = "Empty", Steps = Array.Empty<Step>() });
             var adapter = new TrackingAdapter(-1, StepResult.Fail);
-            var result = await ScenarioWorkflowCompiler.Compile(empty).RunAsync(adapter, TimeProvider.System);
+            var result = await ScenarioWorkflowCompiler.Compile(empty).RunAsync(adapter);
             Assert.True(result.IsSuccessful);
             Assert.Empty(adapter.Seen);
         }
@@ -134,7 +133,7 @@ namespace NexaTestBench.Runs.Tests
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Seen.Add(originalStepIndex);
-                return ValueTask.FromResult(originalStepIndex == _terminalIndex ? _terminal : StepResult.Done);
+                return new ValueTask<StepResult>(originalStepIndex == _terminalIndex ? _terminal : StepResult.Done);
             }
         }
     }

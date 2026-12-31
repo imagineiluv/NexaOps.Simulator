@@ -88,7 +88,7 @@ namespace NexaTestBench.Core.Tests
         [Fact]
         public void Only_changed_values_are_kept_on_this_computer()
         {
-            string path = Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "없던 폴더", "links.json");
+            string path = Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "없던 폴더", "links.json");
             var changes = new LinkChanges(path);
             Assert.Null(changes.Load());
             LinkSetup eqp = Setups(Indexer, "vendor")[0];
@@ -114,7 +114,7 @@ namespace NexaTestBench.Core.Tests
         {
             Profile conveyor = ProfileFile.Read(File.ReadAllText(Path.Combine("profiles", "sample-conveyor.json"))).Profile!;
             LinkSetup Conv() => Setups(conveyor, "vendor").Single(setup => setup.Link.Id == "conv");
-            string path = Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "links.json");
+            string path = Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "links.json");
             LinkSetup setup = Conv();
             setup.Set(LinkSetup.PasswordField, " 비밀 1 ");
             Assert.Equal(LinkSetup.UserField, Assert.Single(setup.Problems(Array.Empty<LinkSetup>())).Field);
@@ -164,7 +164,7 @@ namespace NexaTestBench.Core.Tests
         [InlineData("{\"indexer/vendor/eqp\":{\"host\":null}}", false)]
         public void A_damaged_file_does_not_stop_the_tester(string text, bool told)
         {
-            string path = Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "links.json");
+            string path = Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "links.json");
             File.WriteAllText(path, text);
             var changes = new LinkChanges(path);
             Assert.Equal(told, changes.Load() is not null);

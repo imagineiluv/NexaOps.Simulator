@@ -152,7 +152,7 @@ namespace NexaTestBench.Wpf.Tests
                     _=_dispatcher.BeginInvoke(new Action(()=>Received?.Invoke(new FrameMessage(frame.Frame with {Direction="REP",Body="CMD-0001|ACK"}))));
                 return Task.CompletedTask;
             }
-            public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+            public ValueTask DisposeAsync()=>default;
         }
     }
 }

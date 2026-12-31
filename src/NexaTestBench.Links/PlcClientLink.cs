@@ -5,7 +5,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaOps.Common;
 using NexaTestBench.Core;
 
@@ -20,7 +19,7 @@ namespace NexaTestBench.Links
         private readonly (string Name, PlcAddress Address)[] _signals;
         private readonly (PlcAddress Start, int Count)[] _blocks;
         private readonly TimeSpan _interval;
-        private volatile ITcpSession? _session;
+        private volatile TcpSession? _session;
         private volatile bool _swapped;
 
         public PlcClientLink(LinkSetup setup) : base(setup)
@@ -38,7 +37,7 @@ namespace NexaTestBench.Links
             remove { }
         }
 
-        protected override TcpFramingOptions Framing => TcpFramingOptions.Custom(new PlcFrame.Codec(answers: true));
+        protected override ITcpFraming Framing => new PlcFrame.Framing(answers: true);
 
         protected override string FormatHint => "PLC의 통신 설정이 MC 프로토콜, 바이너리 코드인지 확인하세요.";
 
@@ -46,7 +45,7 @@ namespace NexaTestBench.Links
 
         public async Task SetAsync(string signal, bool on, CancellationToken cancellationToken)
         {
-            ITcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
+            TcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
             PlcAddress address = _signals.First(item => item.Name == signal).Address;
             byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Write, PlcFrame.Bits, address, 1, PlcFrame.Pack(new[] { on }, _swapped), AnswerLimit), cancellationToken).ConfigureAwait(false);
             if (CodeOf(answer) is not 0 and ushort code) throw new InvalidOperationException($"PLC가 {Korean.Josa(address.ToString(), "을", "를")} 쓰지 못하게 합니다(오류 {code:X4}).");
@@ -54,17 +53,17 @@ namespace NexaTestBench.Links
 
         public async Task<bool> ReadAsync(string signal, CancellationToken cancellationToken)
         {
-            ITcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
+            TcpSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
             PlcAddress address = _signals.First(item => item.Name == signal).Address;
             byte[] answer = await AskAsync(session, PlcFrame.Request(PlcFrame.Read, PlcFrame.Bits, address, 1, Array.Empty<byte>(), AnswerLimit), cancellationToken).ConfigureAwait(false);
             return ReasonToRefuse(answer, address, 1) is string reason ? throw new InvalidOperationException(reason) : PlcFrame.Unpack(answer.AsSpan(11), 1, _swapped)[0];
         }
 
-        protected override async Task ServeAsync(ITcpSession session, CancellationToken stop)
+        protected override async Task ServeAsync(TcpSession session, CancellationToken stop)
         {
             Dictionary<string, bool>? last = null;
-            using var timer = new PeriodicTimer(_interval);
-            do
+            var turn = new PeriodicWait(_interval);
+            while (true)
             {
                 var bits = new Dictionary<PlcAddress, bool>();
                 foreach ((PlcAddress start, int count) in _blocks)
@@ -89,15 +88,15 @@ namespace NexaTestBench.Links
 
                 if (last is null || levels.Any(level => last[level.Key] != level.Value)) SignalsChanged?.Invoke(levels);
                 last = levels;
+                await turn.NextAsync(stop).ConfigureAwait(false);
             }
-            while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false));
         }
 
-        protected override void Left(ITcpSession session) => _session = null;
+        protected override void Left(TcpSession session) => _session = null;
 
-        private async Task<byte[]> AskAsync(ITcpSession session, byte[] request, CancellationToken stop)
+        private async Task<byte[]> AskAsync(TcpSession session, byte[] request, CancellationToken stop)
         {
-            byte[] answer = (await session.ExchangeAsync(request, stop).ConfigureAwait(false)).Payload.ToArray();
+            byte[] answer = await session.ExchangeAsync(request, stop).ConfigureAwait(false);
             _swapped = PlcFrame.IsSwapped(answer);
             if (_swapped) NoteOnce("PLC가 MC 3E 응답의 머리를 00 D0으로 보냅니다. 표준은 D0 00입니다. 실제 PLC가 아니라 시뮬레이터일 수 있습니다.");
             return answer;

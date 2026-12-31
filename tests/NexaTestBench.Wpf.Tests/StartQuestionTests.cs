@@ -69,7 +69,7 @@ namespace NexaTestBench.Wpf.Tests
 
         private static void With(string profile,Action<BenchViewModel> check)=>PreviewTests.OnSta(()=>
         {
-            string folder=Directory.CreateTempSubdirectory("start-question-").FullName;
+            string folder=TestBcl.TempFolder("start-question-").FullName;
             try
             {
                 var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>new RunTests.ConnectedFake(()=>throw new InvalidOperationException("nothing may be sent")),action=>action());

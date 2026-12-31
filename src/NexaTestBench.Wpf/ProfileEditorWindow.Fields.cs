@@ -196,7 +196,7 @@ namespace NexaTestBench.Wpf
         private void Lines(string key,ProfileField field,string[] names,Action<JsonNode?> set)=>
             Typed(key,new TextBox{Text=string.Join("\n",names),AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=48,MaxHeight=180,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},"",text=>
             {
-                string[] lines=text.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+                string[] lines=text.SplitTrimmed('\n');
                 set(lines.Length==0&&!field.Required?null:NameList(lines));return true;
             },"한 줄에 하나씩");
 

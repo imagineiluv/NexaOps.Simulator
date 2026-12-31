@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
+using NexaEmulator.Desktop;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 
@@ -176,9 +177,8 @@ namespace NexaTestBench.Wpf
         }
         private void ChooseFolder()
         {
-            var dialog=new OpenFolderDialog{Title="작업 폴더 선택"};
-            if(SimulatorWorkspace.LocalFolder(_model.Paths.Folder) is null)dialog.InitialDirectory=_model.Paths.Folder;
-            if(dialog.ShowDialog(Window.GetWindow(this))==true && ConfirmDiscard())Select(_model.Paths with{Folder=dialog.FolderName,YamlPath=""},false);
+            string? start=SimulatorWorkspace.LocalFolder(_model.Paths.Folder) is null?_model.Paths.Folder:null;
+            if(FolderPicker.Pick(Window.GetWindow(this)!,"작업 폴더 선택",start) is string folder && ConfirmDiscard())Select(_model.Paths with{Folder=folder,YamlPath=""},false);
         }
         private void ChooseYaml()
         {

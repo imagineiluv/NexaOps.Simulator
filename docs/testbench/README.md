@@ -1,6 +1,6 @@
-# NexaTestBench (.NET 10)
+# NexaTestBench
 
-NexaOps.Simulator 제품군의 통합 테스트벤치입니다. 기존 PLC/SECS Simulator의 .NET Framework 4.8, VS2019 솔루션과 별개로 빌드합니다.
+NexaOps.Simulator 제품군의 통합 테스트벤치입니다. PLC 에뮬레이터, SECS 시뮬레이터와 같은 솔루션(`NexaOps.Simulator.sln`)에 있고, Visual Studio 2019에서 .NET Framework 4.8로 빌드합니다.
 
 - `NexaTestBench.Wpf.exe`: 네이티브 WPF 테스트벤치.
 - `NexaTestBench.Cli.exe`: 시나리오, 결과, 로그 비교·리플레이 및 C# stdio MCP.
@@ -8,13 +8,14 @@ NexaOps.Simulator 제품군의 통합 테스트벤치입니다. 기존 PLC/SECS 
 
 ## Build and test
 
-.NET 10 SDK와 승인된 비공개 NexaFramework·GEM 패키지·nexalog 공유 라이브러리 접근이 필요합니다. 공개 저장소에 비공개 Framework 원본, GEM 패키지 또는 nexalog 라이브러리 원본을 공개 저장소에 포함하지 않습니다. `../../build/testbench/README.md`를 참고하세요.
+Visual Studio 2019(16.8 이상)에서 `NexaOps.Simulator.sln`을 열어 빌드합니다. .NET SDK나 따로 받을 비공개 입력은 없습니다. 필요한 DLL은 `lib`에 있고(`lib/README.md`), 나머지는 NuGet에서 받습니다.
 
 ```powershell
-# Prepare the authorized private inputs as described in build/testbench/README.md.
+# 솔루션 전체 빌드와 시험
+.\build.ps1
+# TestBench 창과 명령줄만 빌드
 powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
-# Run the WPF app (after build):
-.\src\NexaTestBench.Wpf\bin\Release\net10.0-windows\NexaTestBench.Wpf.exe
+.\src\NexaTestBench.Wpf\bin\Release\NexaTestBench.Wpf.exe
 ```
 
 `tools/Publish-TestBench.ps1`은 기존 Simulator dist와 충돌하지 않는 고유 로컬 ZIP을 생성하며 파일 SHA-256 목록과 MCP 호환성 마커를 검증합니다. WPF와 CLI를 패키징합니다. 라이선스가 적용된 바이너리 재배포에는 별도 권한이 필요합니다.
@@ -24,9 +25,9 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 - Source: `src/NexaTestBench.*`; tests: `tests/NexaTestBench.*`
 - Shared test fixtures: `tests/NexaTestBench.Core.Tests/oracle`
 - Sample profiles: `samples/testbench` (portable output preserves `profiles/`)
-- Build boundary: `NexaTestBench.slnx`, `build/testbench`, and `tools/Build-TestBench.ps1`
-- Private build inputs: ignored `build/testbench/private`; local ZIPs: ignored `build/testbench/artifacts`
-- The existing `NexaOps.Simulator.sln`, .NET Framework 4.8 workflow, vendor DLLs and protected `dist` output remain separate.
+- .NET Framework 4.8에 없는 기능을 채운 코드: `src/NexaTestBench.Core/Compat`
+- Local ZIPs and soak output: ignored `build/testbench/artifacts`
+- `build.ps1`이 만드는 `dist`에는 TestBench가 없습니다. 배포본은 `tools/Publish-TestBench.ps1`이 따로 만듭니다.
 
 ### 참조 방향
 
@@ -34,12 +35,13 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 
 | 프로젝트 | 참조해도 되는 것 |
 |---|---|
-| `NexaTestBench.SecsNative` | 없음. SECS 시뮬레이터의 소스를 함께 빌드함 |
-| `NexaTestBench.Core` | `SecsNative` |
-| `NexaTestBench.Links` | `Core`, `SecsNative` |
+| `NexaTestBench.Core` | `NexaSimulator.Core` |
+| `NexaTestBench.Links` | `Core`, `NexaSimulator.Core` |
 | `NexaTestBench.Runs` | `Core`, `Links` |
 | `NexaTestBench.Traces` | `Core`, `NexaOps.Logs.Core`, `NexaOps.Logs.Analysis` |
 | `NexaTestBench.Cli`, `NexaTestBench.Wpf` | `Core`, `Links`, `Runs`, `Traces`. 둘은 서로 참조하지 않음 |
+
+공용 코드인 `NexaOps.Common`은 어디서나, `NexaOps.Common.Wpf`는 창에서 씁니다.
 
 ## Framework workflow
 
@@ -53,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File tools/Build-TestBench.ps1
 
 같은 폴더의 `NexaTestBench.Mcp.v1`은 MCP 버전 호환성 마커입니다. NexaCoder의 TestBench MCP 설치 경로로 CLI를 선택하면 stdio 연결이 가능하며 서버 PC, 추가 포트, Node.js가 필요하지 않습니다. 기본 조회 도구는 프로필 목록/검증, 시나리오 계획, Framework export, 결과·로그 비교·리플레이 미리보기입니다. 로컬 초안 작성과 실행은 각각 명시적 사용자 허용이 필요하며, 실행은 `--allow-local-run`을 켜고 독립적인 `127.0.0.1` TCP/HSMS/MC3E 시뮬레이터에 한정합니다. 원격 및 와일드카드 주소, replay/caution 모드 실행은 차단됩니다. 실제 설비에 연결된 로컬 프록시를 사용하지 마세요.
 
-원본 출처: NexaOps.Work main ca60881fdaaf114ea8c64ea74e8e1013b9740674. nexalog 제품과 Core/Analysis 라이브러리는 Work에 유지합니다. TestBench 로그 비교에 필요한 두 라이브러리는 승인된 비공개 빌드 입력으로 가져오며 Git에 넣지 않습니다. 기존 Simulator legacy 솔루션, vendor 바이너리 및 배포 경로는 변경하지 않습니다.
+원본 출처: NexaOps.Work main ca60881fdaaf114ea8c64ea74e8e1013b9740674. nexalog 제품과 Core/Analysis 라이브러리는 Work에 유지합니다. TestBench 로그 비교에는 두 라이브러리 가운데 필요한 부분만 .NET Framework 4.8로 빌드한 DLL(`lib/NexaOps.Logs`)을 씁니다.
 
 기존 NexaOps.Work 버전과 이전한 Simulator 버전이 함께 설치되어 있으면 NexaCoder MCP 설정에서 새 `NexaTestBench.Cli.exe` 파일을 명시적으로 선택하고 `tb_workflow_export`가 도구 목록에 표시되는지 확인하세요. 자동 탐색이 이전 버전을 선택할 수 있습니다.
 

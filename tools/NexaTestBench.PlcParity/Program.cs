@@ -18,7 +18,7 @@ namespace NexaTestBench.PlcParity
     {
         private static async Task<int> Main(string[] args)
         {
-            if (args.Length != 3 || !OperatingSystem.IsWindows()) return 2;
+            if (args.Length != 3) return 2;
             string legacy = Path.GetFullPath(args[0]), map = Path.GetFullPath(args[1]), config = Path.GetFullPath(args[2]);
             try
             {
@@ -75,14 +75,14 @@ namespace NexaTestBench.PlcParity
                 Process Native(string mode,int port)
                 {
                     var info=new ProcessStartInfo(legacy) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardInput=true,RedirectStandardError=true };
-                    foreach(string arg in new[]{mode,port.ToString(System.Globalization.CultureInfo.InvariantCulture),map,config})info.ArgumentList.Add(arg);
+                    info.Arguments=PathTools.CommandLine(new[]{mode,port.ToString(System.Globalization.CultureInfo.InvariantCulture),map,config});
                     return Process.Start(info) ?? throw new IOException("Native child startup failed.");
                 }
             }
             catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
         private static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
-        private static int FreePort(){using var probe=new TcpListener(IPAddress.Loopback,0);probe.Start();return ((IPEndPoint)probe.LocalEndpoint).Port;}
+        private static int FreePort(){var probe=new TcpListener(IPAddress.Loopback,0);probe.Start();try{return ((IPEndPoint)probe.LocalEndpoint).Port;}finally{probe.Stop();}}
         private static async Task<string> Line(Process child)
         {
             string? response=await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));

@@ -152,7 +152,7 @@ namespace NexaTestBench.Traces
             Scenario();
             string json = Root.ToJsonString(Written);
             ProfileReadResult read = ProfileFile.Read(json);
-            if (read.Profile is null) return $"로그의 내용으로 프로필을 만들지 못함. {string.Join(' ', read.Problems.Take(3))}";
+            if (read.Profile is null) return $"로그의 내용으로 프로필을 만들지 못함. {string.Join(" ", read.Problems.Take(3))}";
             Json = json;
             return null;
         }

@@ -86,14 +86,14 @@ namespace NexaTestBench.Links.Tests
             for (int time = 0; time < 2; time++)
                 Assert.Equal(new byte[] { 0x00, 0xD0, 0x00, 0xFF, 0xFF, 0x03, 0x00, 0x07, 0x00, 0x00, 0x00, 0x11, 0x11, 0x00, 0x00, 0x00 }, await AskAsync(cim, request));
             await plc.SetAsync("SendAble", true);
-            Assert.Equal(new byte[] { 0x11, 0x11, 0x01, 0x00, 0x00 }, (await AskAsync(cim, request))[11..]);
+            Assert.Equal(new byte[] { 0x11, 0x11, 0x01, 0x00, 0x00 }, (await AskAsync(cim, request)).Skip(11).ToArray());
             Assert.Contains("표준은 50 00입니다", Assert.Single(plc.Notes));
         }
 
         [Fact]
         public async Task A_refusing_plc_and_a_silent_one_are_reported()
         {
-            using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
 

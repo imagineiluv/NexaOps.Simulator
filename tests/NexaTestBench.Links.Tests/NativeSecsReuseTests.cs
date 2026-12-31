@@ -17,7 +17,7 @@ namespace NexaTestBench.Links.Tests
 {
     public sealed class NativeSecsReuseTests
     {
-        private const string NativeAssembly = "NexaTestBench.SecsNative";
+        private const string NativeAssembly = "NexaSimulator.Core";
 
         [Theory]
         [InlineData("A", "abc", SecsFormat.ASCII, "abc")]

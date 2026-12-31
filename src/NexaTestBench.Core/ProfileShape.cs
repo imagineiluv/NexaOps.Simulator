@@ -169,7 +169,7 @@ namespace NexaTestBench.Core
                 {
                     ProfileForm.Text => ("글자로", value.ValueKind == JsonValueKind.String),
                     ProfileForm.Flag => ("true나 false로", value.ValueKind is JsonValueKind.True or JsonValueKind.False),
-                    ProfileForm.Number => ("숫자로", value.ValueKind == JsonValueKind.Number && double.IsFinite(value.GetDouble())),
+                    ProfileForm.Number => ("숫자로", value.ValueKind == JsonValueKind.Number && Bcl.IsFinite(value.GetDouble())),
                     ProfileForm.List => ("목록 [ ]으로", value.ValueKind == JsonValueKind.Array),
                     ProfileForm.Names => ("겹치지 않는 이름의 목록 [ ]으로", IsNameList(value)),
                     _ => ("{ } 안에 이름과 값으로", value.ValueKind == JsonValueKind.Object),
@@ -247,7 +247,7 @@ namespace NexaTestBench.Core
                 Equipment = Text(root, "equipment"), SignalNote = Text(root, "signalNote"), FlowSourceRevision = Text(root, "flowSourceRevision"), SignalsOn = Names(root, "signalsOn") ?? Array.Empty<string>(), SafetyOn = Names(root, "safetyOn") ?? Array.Empty<string>(),
                 FlowSourceStepCount = Get(root, "flowSourceStepCount")?.GetInt32(), FlowOccurrences = List(root, "flowOccurrences").Select(row => new ScenarioFlowOccurrence(
                     Get(row, "sourceIndex")!.Value.GetInt32(), Get(row, "occurrence")!.Value.GetInt32(), Get(row, "outputIndex")?.GetInt32(),
-                    Text(row, "occurrenceId")!, Enum.Parse<ScenarioFlowDisposition>(Text(row, "disposition")!))
+                    Text(row, "occurrenceId")!, (ScenarioFlowDisposition)Enum.Parse(typeof(ScenarioFlowDisposition), Text(row, "disposition")!))
                     { OutputRevision = Text(row, "outputRevision") }).ToArray(),
                 Signals = signals, Messages = messages,
                 Participants = List(root, "participants").Select(item => new Participant

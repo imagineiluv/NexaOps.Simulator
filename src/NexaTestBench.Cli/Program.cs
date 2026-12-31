@@ -23,7 +23,7 @@ namespace NexaTestBench.Cli
             };
             try
             {
-                if (args.Length > 0 && args[0] == "mcp") return McpHost.Start(args[1..], stop.Token);
+                if (args.Length > 0 && args[0] == "mcp") return McpHost.Start(args.Skip(1).ToArray(), stop.Token);
                 string data = TesterFolder.Current;
                 return new CliRun(Console.Out, Console.Error, Path.Combine(data, "links.json"), stop.Token).Start(args);
             }

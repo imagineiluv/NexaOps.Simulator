@@ -33,7 +33,7 @@ namespace NexaTestBench.Core.Tests
         public void Renaming_everything_leaves_no_problem(string name)
         {
             ProfileDraft draft = Open(name);
-            foreach (DraftList list in Enum.GetValues<DraftList>())
+            foreach (DraftList list in ((DraftList[])Enum.GetValues(typeof(DraftList))))
                 for (int index = 0; index < draft.ItemsOf(list).Count; index++)
                 {
                     // SECS 메시지의 이름은 뜻이 정해져 있다.
@@ -95,7 +95,7 @@ namespace NexaTestBench.Core.Tests
         public void Items_are_added_copied_moved_and_removed()
         {
             ProfileDraft draft = Open("sample-minimal");
-            foreach (DraftList list in Enum.GetValues<DraftList>())
+            foreach (DraftList list in ((DraftList[])Enum.GetValues(typeof(DraftList))))
             {
                 int count = draft.ItemsOf(list).Count, added = draft.Add(list);
                 Assert.Equal(count, added);
@@ -245,7 +245,7 @@ namespace NexaTestBench.Core.Tests
         [Fact]
         public void Saving_keeps_the_file_that_was_there()
         {
-            string path = Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "p.json");
+            string path = Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "p.json");
             Assert.Null(ProfileFile.Save(path, "하나"));
             Assert.Null(ProfileFile.Save(path, "둘"));
             Assert.Equal(("둘", "하나"), (File.ReadAllText(path), File.ReadAllText(path + ".bak")));

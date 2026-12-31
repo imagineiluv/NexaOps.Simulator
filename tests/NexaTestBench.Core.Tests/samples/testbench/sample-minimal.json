@@ -1,0 +1,47 @@
+{
+ "schema": "nexa-scenario/0.1",
+ "id": "my-cim",
+ "name": "내 CIM",
+ "version": "1",
+ "equipment": "EQP-01",
+ "participants": [
+  {"id": "cim", "name": "CIM"},
+  {"id": "eqp", "name": "설비"}
+ ],
+ "modes": [
+  {"id": "vendor", "name": "설비 검증", "target": ["eqp"], "hide": [],
+   "note": "설비를 시험합니다. 테스터가 CIM을 대신합니다.",
+   "caution": "설비가 실제로 움직일 수 있습니다."}
+ ],
+ "links": [
+  {"id": "cmd", "name": "설비 명령", "client": "cim", "server": "eqp", "kind": "tcp",
+   "address": "192.0.2.20:7000", "options": [["응답 제한", "3", "초"]]},
+  {"id": "plc", "name": "설비 신호", "client": "cim", "server": "eqp", "kind": "mc3e",
+   "signals": true, "address": "192.0.2.10:5000"}
+ ],
+ "signals": {"LoadRequest": "M200", "LoadReady": "M201"},
+ "messages": {
+  "STAT": {"kind": "frame", "title": "상태 요청", "fields": ["명령 번호", "포트"]}
+ },
+ "scenarios": [
+  {"id": "T1", "name": "상태 묻기", "goal": "설비가 상태 요청에 제한 시간 안에 답하는지 봅니다.", "steps": [
+   {"t": 0, "from": "cim", "to": "eqp", "msg": "STAT",
+    "frame": {"dir": "REQ", "result": 0, "body": "CMD-0001|P01"},
+    "text": "CIM이 포트의 상태를 묻습니다."},
+   {"t": 0.4, "from": "eqp", "to": "cim", "reply": true, "msg": "STAT",
+    "frame": {"dir": "REP", "result": 0, "body": "CMD-0001|ACK"}, "note": "수락",
+    "text": "설비가 답합니다.", "expect": "같은 명령 번호로 3초 안에 답함", "limit": "3초"}
+  ]},
+  {"id": "T2", "name": "투입 요청", "goal": "요청 신호를 켜면 설비가 준비 신호를 켜는지 봅니다.",
+   "prep": "포트를 비워 두세요.", "wave": ["LoadRequest", "LoadReady"], "timers": [["T1", 0, 1]], "steps": [
+   {"t": 0, "from": "cim", "to": "eqp", "sig": "LoadRequest", "on": true,
+    "text": "CIM이 투입을 요청합니다."},
+   {"t": 0.8, "from": "eqp", "to": "cim", "sig": "LoadReady", "on": true,
+    "text": "설비가 준비를 알립니다.", "expect": "요청 뒤 5초 안에 ON", "limit": "T1 5초"},
+   {"t": 1, "at": "eqp", "label": "준비 표시등 확인",
+    "text": "설비의 준비 표시등이 켜집니다.", "ask": "준비 표시등이 켜져 있음"},
+   {"t": 2, "at": "cim", "label": "신호 끄기", "off": true, "check": "auto",
+    "text": "테스터가 신호를 끄고 설비도 준비 신호를 끕니다.", "expect": "다시 읽은 두 신호가 모두 OFF"}
+  ]}
+ ]
+}

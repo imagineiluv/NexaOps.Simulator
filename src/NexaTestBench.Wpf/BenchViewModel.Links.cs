@@ -85,7 +85,7 @@ namespace NexaTestBench.Wpf
         public IReadOnlyList<SignalValue> Signals => Profile is null ? Array.Empty<SignalValue>() : Profile.Profile.Signals.Select(pair =>
         {
             var found=Links.Select(row=>row.Item).Where(item=>item.Setup.Link.Signals && item.Status.State==ConnectionState.Connected)
-                .Select(item=>item.Signals?.TryGetValue(pair.Key,out bool level)==true ? (bool?)level : null).FirstOrDefault(value=>value.HasValue);
+                .Select(item=>item.Signals is { } levels&&levels.TryGetValue(pair.Key,out bool level) ? (bool?)level : null).FirstOrDefault(value=>value.HasValue);
             return new SignalValue(pair.Key,pair.Value,found is bool value ? value ? "ON":"OFF" : "?");
         }).ToArray();
         public string LogFilter { get=>_logFilter; set { _logFilter=value; NotifyMany(nameof(LogFilter),nameof(Log)); } }

@@ -54,7 +54,7 @@ namespace NexaTestBench.Core.Tests
         [Fact]
         public void A_file_that_cannot_be_read_is_reported()
         {
-            string path = Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "profile.json");
+            string path = Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "profile.json");
             Assert.StartsWith("파일: 읽을 수 없습니다.", Assert.Single(ProfileFile.Open(path).Problems));
 
             // 0xB0은 UTF-8의 첫 글자가 될 수 없다. 한글 Windows의 옛 방식으로 저장하면 이런 값이 들어간다.

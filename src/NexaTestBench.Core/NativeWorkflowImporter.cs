@@ -71,7 +71,7 @@ namespace NexaTestBench.Core
             if (secs && (request.SecsScenario is null || request.SecsSmd is null)) state.Error("IMPORT.SECS_PAIR", "request", "SECS", "Supply both SECS scenario and SMD.");
             if (plc && secs && request.Order is not (NativeImportOrder.PlcThenSecs or NativeImportOrder.SecsThenPlc))
                 state.Error("IMPORT.ORDER", "request", "Order", "Choose an explicit segment order; native files do not define the cross-protocol order.");
-            if (!Enum.IsDefined(request.Order)) state.Error("IMPORT.ORDER", "request", "Order", "Invalid segment order.");
+            if (!Enum.IsDefined(request.Order.GetType(), request.Order)) state.Error("IMPORT.ORDER", "request", "Order", "Invalid segment order.");
             if (secs && request.SecsOwner is not (NativeSecsOwner.TcHost or NativeSecsOwner.ClientEquipment))
                 state.Error("IMPORT.SECS_ROLE", "request", "SecsOwner", "Explicitly select whether the native SECS scenario belongs to the TC host or client equipment.");
             if (plc && request.PlcProtocol != "mc3e") state.Error("IMPORT.PLC_PROTOCOL", "request", "PlcProtocol", "Only MC3E bit signals can be imported.");
@@ -79,7 +79,7 @@ namespace NexaTestBench.Core
             if (plc && !LocalAddress(request.PlcAddress)) state.Error("IMPORT.ADDRESS", "request", "PlcAddress", "Use literal 127.0.0.1 and a port in 1–65535.");
             if (secs && !LocalAddress(request.SecsAddress)) state.Error("IMPORT.ADDRESS", "request", "SecsAddress", "Use literal 127.0.0.1 and a port in 1–65535.");
             if (plc && secs && request.PlcAddress == request.SecsAddress) state.Error("IMPORT.ADDRESS_COLLISION", "request", "addresses", "PLC and HSMS need distinct local ports.");
-            if (request.SecsT3Seconds is double t3 && (!double.IsFinite(t3) || t3 < .001 || t3 > 86400))
+            if (request.SecsT3Seconds is double t3 && (!Bcl.IsFinite(t3) || t3 < .001 || t3 > 86400))
                 state.Error("IMPORT.T3", "request", "SecsT3Seconds", "Specify a finite positive T3 in seconds (at most 86400).");
             if (request.ProfileId is null || !Id.IsMatch(request.ProfileId) || !PlainName(request.ProfileName, 128))
                 state.Error("IMPORT.PROFILE", "request", "profile", "Invalid draft profile identifier or display name.");
@@ -107,10 +107,10 @@ namespace NexaTestBench.Core
             return state.Result(json);
         }
 
-        private static bool PlainName(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl);
+        private static bool PlainName(string? value, int max) => value is not null && !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl);
         private static bool LocalAddress(string? address) => address is not null && address.StartsWith("127.0.0.1:", StringComparison.Ordinal) &&
-            int.TryParse(address.AsSpan("127.0.0.1:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is > 0 and <= 65535 && address == $"127.0.0.1:{port}";
-        private static string Sha(string content) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
+            int.TryParse(address.Substring("127.0.0.1:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is > 0 and <= 65535 && address == $"127.0.0.1:{port}";
+        private static string Sha(string content) => Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
         private static XDocument SafeXml(string text)
         {
             using var input = new StringReader(text);

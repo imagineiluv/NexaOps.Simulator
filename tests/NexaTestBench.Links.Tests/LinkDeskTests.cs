@@ -169,7 +169,7 @@ namespace NexaTestBench.Links.Tests
             {
                 // 가끔만 실패한 적이 있어, 그때의 연결 상태와 기록을 메시지에 적는다.
                 string log;
-                lock (gate) log = string.Join('\n', desk.LogOf(Lab.Pair).Select(entry => $"{entry.At:HH:mm:ss.fff} {entry.Who} {entry.Text}"));
+                lock (gate) log = string.Join("\n", desk.LogOf(Lab.Pair).Select(entry => $"{entry.At:HH:mm:ss.fff} {entry.Who} {entry.Text}"));
                 throw new InvalidOperationException($"{error.Message}\n연결 {round}, 포트 {port}과 {plc.Setup.Port}, {frame.Status}, {plc.Status}\n{log}", error);
             }
         }
@@ -202,7 +202,7 @@ namespace NexaTestBench.Links.Tests
         private static LinkItem ItemOf(LinkDesk desk, Profile profile, string mode, string link) =>
             desk.ItemsOf(profile, profile.Modes.Single(item => item.Id == mode)).Single(item => item.Setup.Link.Id == link);
 
-        private static string TempFile() => Path.Combine(Directory.CreateTempSubdirectory("nexatestbench-").FullName, "links.json");
+        private static string TempFile() => Path.Combine(TestBcl.TempFolder("nexatestbench-").FullName, "links.json");
 
         private sealed class FakeLink : IMessageLink, ISignalLink
         {
@@ -226,7 +226,7 @@ namespace NexaTestBench.Links.Tests
             public ValueTask DisposeAsync()
             {
                 Closed = true;
-                return ValueTask.CompletedTask;
+                return default;
             }
         }
     }

@@ -73,7 +73,7 @@ namespace NexaTestBench.Wpf
         protected override Visual GetVisualChild(int index) => index == 0 ? _head : throw new ArgumentOutOfRangeException(nameof(index));
 
         /// <summary>지금 보이는 맨 위. 참여자 이름은 여기에 그린다.</summary>
-        internal double HeaderTop => Math.Clamp(_viewport?.VerticalOffset ?? 0, 0, Math.Max(0, ActualHeight - Header));
+        internal double HeaderTop => Bcl.Clamp(_viewport?.VerticalOffset ?? 0, 0, Math.Max(0, ActualHeight - Header));
         private double LaneWidth => Math.Max(30, (ActualWidth - Side * 2) / Math.Max(1, Plan?.Participants.Count ?? 1));
 
         private void Follow()
@@ -168,7 +168,7 @@ namespace NexaTestBench.Wpf
             var lines = new List<string> { row.Caption, $"{row.Direction} · {row.KindText}", row.Step.Text };
             if (row.Limit.Length > 0) lines.Add($"제한 시간: {row.Limit}");
             if (row.VerdictText.Length > 0) lines.Add($"결과: {row.VerdictText}");
-            return string.Join('\n', lines.Where(line => !string.IsNullOrWhiteSpace(line)).Distinct());
+            return string.Join("\n", lines.Where(line => !string.IsNullOrWhiteSpace(line)).Distinct());
         }
 
         private PlanRow? RowAt(Point at)
@@ -219,7 +219,7 @@ namespace NexaTestBench.Wpf
                 Key.Down => now + 1, Key.Up => now < 0 ? 0 : now - 1, Key.PageDown => now + page, Key.PageUp => now - page,
                 Key.Home => 0, Key.End => Rows.Count - 1, _ => null,
             };
-            return next is int to ? Rows[Math.Clamp(to, 0, Rows.Count - 1)] : null;
+            return next is int to ? Rows[Bcl.Clamp(to, 0, Rows.Count - 1)] : null;
         }
     }
 
@@ -270,7 +270,7 @@ namespace NexaTestBench.Wpf
             var changes=Transitions(Plan,Rows);
             double end=Math.Max(1,Rows.SelectMany(row=>new[]{row.Step.Time,row.Time}).DefaultIfEmpty(1).Max());
             double width=Math.Max(1,ActualWidth-Left-22);
-            double X(double time)=>Left+Math.Clamp(time/end,0,1)*width;
+            double X(double time)=>Left+Bcl.Clamp(time/end,0,1)*width;
             double bottom=Header+signals.Count*Track;
             var guide=new Pen(Line,1);
             for(int i=0;i<=4;i++)

@@ -72,7 +72,7 @@ namespace NexaTestBench.Links
                 run = _run;
             }
 
-            await _stop.CancelAsync().ConfigureAwait(false);
+            await Task.Run(_stop.Cancel).ConfigureAwait(false);
             await run.ConfigureAwait(false);
             _stop.Dispose();
         }
@@ -125,7 +125,7 @@ namespace NexaTestBench.Links
 
         private async Task TellWhenQuietAsync(CancellationToken came)
         {
-            await Task.Delay(QuietAfter, came).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.WhenAny(Task.Delay(QuietAfter, came)).ConfigureAwait(false);
             lock (_quietGate)
             {
                 if (came.IsCancellationRequested) return;

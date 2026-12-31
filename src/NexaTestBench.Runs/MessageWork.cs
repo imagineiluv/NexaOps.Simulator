@@ -83,7 +83,7 @@ namespace NexaTestBench.Runs
             MessageDefinition definition = _profile.Messages[step.Message!];
             Example[] examples = step.Examples(definition).ToArray();
             string[] sent = examples.Select(example => ValueToSend(example, definition)).ToArray();
-            if (step.Frame is FrameContent content) return new FrameMessage(Frame.Of(step.Message!, content) with { Body = string.Join('|', sent) });
+            if (step.Frame is FrameContent content) return new FrameMessage(Frame.Of(step.Message!, content) with { Body = string.Join("|", sent) });
             if (step.Json is JsonElement json)
             {
                 var written = JsonObject.Create(json)!;

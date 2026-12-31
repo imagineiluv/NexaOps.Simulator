@@ -11,7 +11,7 @@ namespace NexaTestBench.Core.Tests
 {
     public sealed class TesterFolderTests : IDisposable
     {
-        private readonly string _parent = Directory.CreateTempSubdirectory("tester-folder-").FullName;
+        private readonly string _parent = TestBcl.TempFolder("tester-folder-").FullName;
 
         [Theory]
         [InlineData(new string[0], "NexaTestBench")]

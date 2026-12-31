@@ -64,8 +64,8 @@ not necessary for sharing the MC3E wire codec and server memory engine.
 .\tools\Test-SharedPlcLoopback.ps1
 ```
 
-This command compiles the actual classic net48 Emulator core/probe using
-Roslyn 3.11, and modern TestBench/fixture with .NET 10. The probe uses
+This command compiles the actual Emulator core/probe and the TestBench
+fixture for .NET Framework 4.8 with Roslyn 3.11. The probe uses
 the real compiled `PlcDevice` relay/vendor server in one direction and
 the real compiled `McClient` in the other, with generated native binding
 redirects. It exercises bit/word mapping, host signal read/write, poll,

@@ -81,4 +81,4 @@ if($RunCliSmoke){
     }
     $cliSmoke='Passed'
 }
-[pscustomobject]@{status='Verified'; manifestSha256=$manifestHash; trust=$(if($ExpectedManifestSha256){'ExpectedDigestMatched'}else{'IntegrityOnly'}); fileCount=$seen.Count; bytes=$bytes; marker='NexaTestBench.Mcp.v1'; cliSmoke=$cliSmoke; requiredRuntime='Self-contained Windows x64; no .NET SDK required'; os=[Environment]::OSVersion.VersionString; processArchitecture=$env:PROCESSOR_ARCHITECTURE}
+[pscustomobject]@{status='Verified'; manifestSha256=$manifestHash; trust=$(if($ExpectedManifestSha256){'ExpectedDigestMatched'}else{'IntegrityOnly'}); fileCount=$seen.Count; bytes=$bytes; marker='NexaTestBench.Mcp.v1'; cliSmoke=$cliSmoke; requiredRuntime='.NET Framework 4.8 (part of Windows 10 1903 and later)'; os=[Environment]::OSVersion.VersionString; processArchitecture=$env:PROCESSOR_ARCHITECTURE}

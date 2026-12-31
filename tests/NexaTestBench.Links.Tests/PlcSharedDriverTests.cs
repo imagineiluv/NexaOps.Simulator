@@ -7,7 +7,6 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaLogic.Plc.Simulator;
 using NexaTestBench.Core;
 using Xunit;
@@ -146,17 +145,17 @@ namespace NexaTestBench.Links.Tests
         [Fact]
         public void Shared_codec_preserves_fragmented_and_invalid_framing()
         {
-            var request=new PlcFrame.Codec(false);
+            var request=new PlcFrame.Framing(false);
             byte[] bytes=Request(0x0401,1,0x90,100,1);
             for(int n=0;n<bytes.Length;n++)
-                Assert.Equal(TcpFrameParseStatus.NeedMoreData,request.TryDecode(bytes.AsSpan(0,n),out _,out _,out _));
+                Assert.Equal(FrameState.More,request.Find(bytes.AsSpan(0,n),out _,out _));
             byte[] two=bytes.Concat(bytes).ToArray();
-            Assert.Equal(TcpFrameParseStatus.Complete,request.TryDecode(two,out int consumed,out int offset,out int payload));
-            Assert.Equal(bytes.Length,consumed);Assert.Equal(0,offset);Assert.Equal(bytes.Length,payload);
+            Assert.Equal(FrameState.Done,request.Find(two,out int length,out int used));
+            Assert.Equal(bytes.Length,used);Assert.Equal(bytes.Length,length);
             bytes[0]=0x51;
-            Assert.Equal(TcpFrameParseStatus.Invalid,request.TryDecode(bytes,out _,out _,out _));
+            Assert.Equal(FrameState.Bad,request.Find(bytes,out _,out _));
             bytes[0]=0x50;bytes[7]=5;
-            Assert.Equal(TcpFrameParseStatus.Invalid,request.TryDecode(bytes,out _,out _,out _));
+            Assert.Equal(FrameState.Bad,request.Find(bytes,out _,out _));
         }
         [Fact]
         public async Task Two_peers_cannot_share_a_write_confirmation()
@@ -178,7 +177,7 @@ namespace NexaTestBench.Links.Tests
         private static byte[] Request(ushort cmd,ushort unit,byte device,int start,int count,params byte[] data)
             =>PlcFrame.Request(cmd,unit,new PlcAddress(device,start),count,data,TimeSpan.FromSeconds(4));
         private static ushort Code(byte[] response)=>(ushort)(response[9]|response[10]<<8);
-        private static byte[] Data(byte[] response){Assert.Equal((ushort)0,Code(response));return response[11..];}
+        private static byte[] Data(byte[] response){Assert.Equal((ushort)0,Code(response));return response.Skip(11).ToArray();}
         private static async Task<byte[]> Ask(TcpClient client,byte[] request)
         {
             using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(5));

@@ -74,7 +74,7 @@ namespace NexaTestBench.Runs
                 : throw new InvalidOperationException("Unexpected Work workflow node type.");
 
             // The host owns the adapter and connection lifetime. The scope owns only fresh node instances.
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            public ValueTask DisposeAsync() => default;
         }
     }
 }

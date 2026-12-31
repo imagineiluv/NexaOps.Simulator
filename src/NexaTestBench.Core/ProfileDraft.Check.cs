@@ -64,7 +64,7 @@ namespace NexaTestBench.Core
         private IEnumerable<Place> Places()
         {
             yield return new Place("프로필", null, -1, -1);
-            foreach (DraftList list in Enum.GetValues<DraftList>())
+            foreach (DraftList list in ((DraftList[])Enum.GetValues(typeof(DraftList))))
             {
                 string key = KeyOf(list);
                 yield return new Place(key, list, -1, -1);
@@ -96,7 +96,7 @@ namespace NexaTestBench.Core
             if ((names == StepNames || names == MessageNames) && ValueProblem().Match(text) is { Success: true } value) return $"{(names == StepNames ? "items" : "answer")}/{value.Groups[1].Value}";
             if (names == MessageNames && text.Contains("메시지 이름은 ", StringComparison.Ordinal)) return "id";
             bool missing = text.StartsWith("꼭 적어야 하는 항목이 없습니다", StringComparison.Ordinal);
-            return Word().Matches(missing ? text : Aside().Replace(text, string.Empty)).Select(match => match.Value).FirstOrDefault(names.Contains);
+            return Word().Matches(missing ? text : Aside().Replace(text, string.Empty)).Cast<Match>().Select(match => match.Value).FirstOrDefault(names.Contains);
         }
 
         /// <summary>SECS 값 하나가 형식에 맞지 않는다는 말.</summary>

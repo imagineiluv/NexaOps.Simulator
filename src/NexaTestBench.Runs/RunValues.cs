@@ -26,11 +26,11 @@ namespace NexaTestBench.Runs
         /// <summary>예시 끝의 숫자를 같은 자릿수의 새 번호로 바꾼다.</summary>
         public static string Renumber(string example)
         {
-            int digits = example.Reverse().TakeWhile(char.IsAsciiDigit).Count();
+            int digits = example.Reverse().TakeWhile(Bcl.IsAsciiDigit).Count();
             string number = Interlocked.Increment(ref _number).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0');
             return example[..^digits] + number[^digits..];
         }
 
-        private static string KeyOf(string name, string example) => example.All(char.IsAsciiDigit) ? $"{name}\n{example}" : example;
+        private static string KeyOf(string name, string example) => example.All(Bcl.IsAsciiDigit) ? $"{name}\n{example}" : example;
     }
 }

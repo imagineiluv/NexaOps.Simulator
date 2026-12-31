@@ -1,0 +1,1261 @@
+{
+  "schema": "nexa-scenario/0.1",
+  "id": "client-plc-tc-demo",
+  "name": "클라이언트 검증 · TC + 설비 대체 (합성 예제)",
+  "version": "1",
+  "equipment": "DEMO-EQP",
+  "participants": [
+    {
+      "id": "plc",
+      "name": "설비 PLC (MC3E)",
+      "sub": "TestBench 대체"
+    },
+    {
+      "id": "client",
+      "name": "클라이언트",
+      "sub": "유일한 시험 대상"
+    },
+    {
+      "id": "tc",
+      "name": "상위 TC (HSMS Host)",
+      "sub": "TestBench 대체"
+    }
+  ],
+  "modes": [
+    {
+      "id": "client",
+      "name": "클라이언트 검증 (TC + PLC 대체)",
+      "target": [
+        "client"
+      ],
+      "hide": [],
+      "note": "로컬 합성 예제. TestBench가 MC3E 설비와 HSMS 상위 TC를 동시에 대신합니다. 실제 설비 또는 고객 규격과 무관합니다.",
+      "caution": false
+    }
+  ],
+  "links": [
+    {
+      "id": "plc",
+      "name": "가상 설비 PLC",
+      "client": "client",
+      "server": "plc",
+      "kind": "mc3e",
+      "signals": true,
+      "address": "127.0.0.1:57930",
+      "options": [
+        [
+          "읽는 주기",
+          "0.05",
+          "초"
+        ]
+      ]
+    },
+    {
+      "id": "tc",
+      "name": "가상 상위 TC",
+      "client": "tc",
+      "server": "client",
+      "kind": "hsms",
+      "address": "127.0.0.1:57931",
+      "options": [
+        [
+          "세션 번호",
+          "0"
+        ],
+        [
+          "T3",
+          "3",
+          "초"
+        ],
+        [
+          "T5",
+          "0.5",
+          "초"
+        ]
+      ]
+    }
+  ],
+  "signals": {
+    "StartRequest": "M100",
+    "Ready": "M101",
+    "Done": "M102",
+    "Fault": "M103",
+    "StopRequest": "M104",
+    "Stopped": "M105",
+    "ResetRequest": "M106"
+  },
+  "messages": {
+    "S2F41": {
+      "kind": "secs",
+      "title": "합성 원격 명령",
+      "body": [
+        "RCMD:A",
+        []
+      ]
+    },
+    "S2F42": {
+      "kind": "secs",
+      "title": "합성 명령 결과",
+      "body": [
+        "HCACK:B",
+        []
+      ]
+    },
+    "S6F11": {
+      "kind": "secs",
+      "title": "합성 생산 완료",
+      "body": [
+        "DATAID:U4",
+        "CEID:U4",
+        []
+      ]
+    },
+    "S6F12": {
+      "kind": "secs",
+      "title": "합성 이벤트 확인",
+      "body": "ACKC6:B"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "H01",
+      "name": "정상 · 연결 → 시작 → PLC 완료 → TC 보고",
+      "group": "정상",
+      "goal": "클라이언트가 두 인터페이스를 이어 정상 생산 완료를 보고하는 합성 계약.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": true,
+          "text": "설비 준비 완료",
+          "expect": "Ready ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": true,
+          "text": "설비 합성 생산 완료",
+          "expect": "Done ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.9,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S6F11",
+          "items": [
+            [
+              "DATAID",
+              "1"
+            ],
+            [
+              "CEID",
+              "9001"
+            ]
+          ],
+          "text": "클라이언트 합성 생산 완료 보고",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S6F12",
+          "items": [
+            [
+              "ACKC6",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "TC 대체 ACKC6=0",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1.1,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.2000000000000002,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": false,
+          "text": "설비 준비 해제",
+          "expect": "Ready OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.3,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": false,
+          "text": "설비 완료 해제",
+          "expect": "Done OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.4,
+          "at": "client",
+          "modes": [
+            "client"
+          ],
+          "label": "완료 보고 횟수 확인",
+          "check": "auto",
+          "see": {
+            "count": {
+              "S6F11": 1
+            },
+            "for": 1
+          },
+          "text": "1초 관찰 창 포함, 이번 시나리오 동안 완료 보고 횟수 확인",
+          "expect": "S6F11 정확히 1회",
+          "limit": "8초"
+        }
+      ]
+    },
+    {
+      "id": "H02",
+      "name": "PLC Fault · 준비 실패 → 정지",
+      "group": "합성 예외 및 복구",
+      "goal": "PLC 대체가 시작 요청 후 Ready 대신 Fault를 반환. 클라이언트는 합성 정지 요청을 보내고 완료 보고를 하지 않아야 함.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Fault",
+          "on": true,
+          "text": "설비 대체 Fault 주입 (Ready/Done OFF)",
+          "expect": "Fault ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.7,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": true,
+          "text": "클라이언트 합성 정지 요청",
+          "expect": "StopRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.7999999999999999,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8999999999999999,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": true,
+          "text": "설비 정지 상태 반환",
+          "expect": "Stopped ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.1,
+          "at": "client",
+          "modes": [
+            "client"
+          ],
+          "label": "완료 보고 횟수 확인",
+          "check": "auto",
+          "see": {
+            "count": {
+              "S6F11": 0
+            },
+            "for": 1,
+            "off": [
+              "Ready",
+              "Done",
+              "StartRequest"
+            ]
+          },
+          "text": "1초 관찰 창 포함, 이번 시나리오 동안 완료 보고 횟수 확인",
+          "expect": "S6F11 정확히 0회",
+          "limit": "8초"
+        }
+      ]
+    },
+    {
+      "id": "H03",
+      "name": "TC ACK 미응답 · T3 관찰",
+      "group": "합성 예외 및 복구",
+      "goal": "클라이언트 완료 보고에 TC 대체가 S6F12를 보내지 않음. 클라이언트의 별도 T3=3초 설정과 W-bit 증거가 필요; 8초 이내 합성 정지 기대.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": true,
+          "text": "설비 준비 완료",
+          "expect": "Ready ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": true,
+          "text": "설비 합성 생산 완료",
+          "expect": "Done ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.9,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S6F11",
+          "items": [
+            [
+              "DATAID",
+              "1"
+            ],
+            [
+              "CEID",
+              "9001"
+            ]
+          ],
+          "text": "클라이언트 합성 생산 완료 보고",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": true,
+          "text": "클라이언트 합성 정지 요청",
+          "expect": "StopRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 4.1,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 4.2,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": true,
+          "text": "설비 정지 상태 반환",
+          "expect": "Stopped ON",
+          "limit": "8초"
+        },
+        {
+          "t": 4.4,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": false,
+          "text": "정지에 따라 준비 해제",
+          "expect": "Ready OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 4.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": false,
+          "text": "정지에 따라 완료 해제",
+          "expect": "Done OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 4.6,
+          "at": "client",
+          "modes": [
+            "client"
+          ],
+          "label": "완료 보고 횟수 확인",
+          "check": "auto",
+          "see": {
+            "count": {
+              "S6F11": 1
+            },
+            "for": 1,
+            "off": [
+              "StartRequest"
+            ]
+          },
+          "text": "1초 관찰 창 포함, 이번 시나리오 동안 완료 보고 횟수 확인",
+          "expect": "S6F11 정확히 1회",
+          "limit": "8초"
+        }
+      ]
+    },
+    {
+      "id": "H04",
+      "name": "TC 연결 끊김 · PLC 정지",
+      "group": "합성 예외 및 복구",
+      "goal": "TC 대체가 HSMS를 실제로 끊음. 연결 중인 PLC 경로에서 클라이언트의 정지 요청을 확인함.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "label": "TC 연결 끊기",
+          "see": {
+            "closed": "tc"
+          },
+          "text": "TC 대체가 HSMS 연결을 끊습니다."
+        },
+        {
+          "t": 0.7,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": true,
+          "text": "클라이언트 합성 정지 요청",
+          "expect": "StopRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.7999999999999999,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8999999999999999,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": true,
+          "text": "설비 정지 상태 반환",
+          "expect": "Stopped ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.1,
+          "at": "client",
+          "label": "정지 유지",
+          "check": "auto",
+          "see": {
+            "on": [
+              "StopRequest",
+              "Stopped"
+            ],
+            "off": [
+              "StartRequest",
+              "Ready",
+              "Done"
+            ]
+          },
+          "text": "PLC 경로에서 합성 정지 상태 확인",
+          "expect": "정지 유지 및 시작/완료 OFF",
+          "limit": "5초"
+        }
+      ]
+    },
+    {
+      "id": "H05",
+      "name": "TC 부정 응답 · ACKC6=1",
+      "group": "합성 예외 및 복구",
+      "goal": "TC 대체가 완료 보고에 ACKC6=1을 응답; 클라이언트는 합성 정지하고 관찰 창 내 재보고하지 않는 계약.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": true,
+          "text": "설비 준비 완료",
+          "expect": "Ready ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": true,
+          "text": "설비 합성 생산 완료",
+          "expect": "Done ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.9,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S6F11",
+          "items": [
+            [
+              "DATAID",
+              "1"
+            ],
+            [
+              "CEID",
+              "9001"
+            ]
+          ],
+          "text": "클라이언트 합성 생산 완료 보고",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S6F12",
+          "items": [
+            [
+              "ACKC6",
+              "1"
+            ]
+          ],
+          "reply": true,
+          "text": "TC 대체 ACKC6=1",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1.3,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": true,
+          "text": "클라이언트 합성 정지 요청",
+          "expect": "StopRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.4000000000000001,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": true,
+          "text": "설비 정지 상태 반환",
+          "expect": "Stopped ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.7,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": false,
+          "text": "정지에 따라 준비 해제",
+          "expect": "Ready OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.8,
+          "from": "plc",
+          "to": "client",
+          "sig": "Done",
+          "on": false,
+          "text": "정지에 따라 완료 해제",
+          "expect": "Done OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.9,
+          "at": "client",
+          "modes": [
+            "client"
+          ],
+          "label": "완료 보고 횟수 확인",
+          "check": "auto",
+          "see": {
+            "count": {
+              "S6F11": 1
+            },
+            "for": 1,
+            "off": [
+              "StartRequest"
+            ]
+          },
+          "text": "1초 관찰 창 포함, 이번 시나리오 동안 완료 보고 횟수 확인",
+          "expect": "S6F11 정확히 1회",
+          "limit": "8초"
+        }
+      ]
+    },
+    {
+      "id": "H06",
+      "name": "TC Stop/Reset · 명시적 복구",
+      "group": "합성 예외 및 복구",
+      "goal": "TC의 합성 정지/리셋 명령 후 클라이언트가 PLC 정지/리셋을 조율하고 자동으로 생산을 재개하지 않는지 검사.",
+      "fresh": true,
+      "steps": [
+        {
+          "t": 0,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "both": true,
+          "label": "HSMS 연결/통신",
+          "see": {
+            "open": "tc"
+          },
+          "text": "상위 TC 대체 연결. S1F13/F14는 HsmsLink에서 처리.",
+          "expect": "HSMS 통신 가능 상태",
+          "limit": "15초"
+        },
+        {
+          "t": 0.1,
+          "from": "client",
+          "to": "plc",
+          "link": "plc",
+          "label": "PLC 초기 읽기",
+          "see": {
+            "read": [
+              "StartRequest",
+              "StopRequest"
+            ]
+          },
+          "text": "클라이언트가 MC3E 설비 신호를 읽음.",
+          "expect": "초기 신호 두 개 읽음",
+          "limit": "10초"
+        },
+        {
+          "t": 0.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_START"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_START 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": true,
+          "text": "클라이언트 설비 시작 요청",
+          "expect": "StartRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": true,
+          "text": "설비 준비 완료",
+          "expect": "Ready ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.6,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_STOP"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_STOP 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.7,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 0.8,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": true,
+          "text": "클라이언트 합성 정지 요청",
+          "expect": "StopRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 0.9,
+          "from": "client",
+          "to": "plc",
+          "sig": "StartRequest",
+          "on": false,
+          "text": "클라이언트 시작 요청 해제",
+          "expect": "StartRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": true,
+          "text": "설비 정지 상태 반환",
+          "expect": "Stopped ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.1,
+          "from": "plc",
+          "to": "client",
+          "sig": "Ready",
+          "on": false,
+          "text": "정지에 따라 준비 해제",
+          "expect": "Ready OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.2,
+          "from": "tc",
+          "to": "client",
+          "link": "tc",
+          "msg": "S2F41",
+          "items": [
+            [
+              "RCMD",
+              "DEMO_RESET"
+            ]
+          ],
+          "text": "TC 대체가 DEMO_RESET 전송",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1.3,
+          "from": "client",
+          "to": "tc",
+          "link": "tc",
+          "msg": "S2F42",
+          "items": [
+            [
+              "HCACK",
+              "0"
+            ]
+          ],
+          "reply": true,
+          "text": "클라이언트 명령 수락",
+          "expect": "합성 메시지 형식과 값 일치",
+          "limit": "8초"
+        },
+        {
+          "t": 1.4,
+          "from": "client",
+          "to": "plc",
+          "sig": "ResetRequest",
+          "on": true,
+          "text": "클라이언트 명시적 리셋 요청",
+          "expect": "ResetRequest ON",
+          "limit": "8초"
+        },
+        {
+          "t": 1.5,
+          "from": "plc",
+          "to": "client",
+          "sig": "Stopped",
+          "on": false,
+          "text": "설비 정지 상태 해제",
+          "expect": "Stopped OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.6,
+          "from": "client",
+          "to": "plc",
+          "sig": "StopRequest",
+          "on": false,
+          "text": "클라이언트 정지 요청 해제",
+          "expect": "StopRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.7,
+          "from": "client",
+          "to": "plc",
+          "sig": "ResetRequest",
+          "on": false,
+          "text": "클라이언트 리셋 요청 해제",
+          "expect": "ResetRequest OFF",
+          "limit": "8초"
+        },
+        {
+          "t": 1.8,
+          "at": "client",
+          "modes": [
+            "client"
+          ],
+          "label": "완료 보고 횟수 확인",
+          "check": "auto",
+          "see": {
+            "count": {
+              "S6F11": 0
+            },
+            "for": 1,
+            "off": [
+              "StartRequest",
+              "StopRequest",
+              "ResetRequest",
+              "Done"
+            ]
+          },
+          "text": "1초 관찰 창 포함, 이번 시나리오 동안 완료 보고 횟수 확인",
+          "expect": "S6F11 정확히 0회",
+          "limit": "8초"
+        }
+      ]
+    }
+  ]
+}

@@ -38,13 +38,13 @@ namespace NexaTestBench.Traces
         public double SlowerTimes { get; init; } = 1.5;
 
         /// <summary>시험마다 바뀌지만 서로 이어져야 하는 번호의 이름. 무시하지 않고 기준의 번호와 짝지어 본다.</summary>
-        public IReadOnlySet<string> Numbers { get; init; } = null!;
+        public ISet<string> Numbers { get; init; } = null!;
 
         /// <summary>비교하지 않을 값의 이름.</summary>
-        public IReadOnlySet<string> Ignored { get; init; } = new HashSet<string> { "DATAID" };
+        public ISet<string> Ignored { get; init; } = new HashSet<string> { "DATAID" };
 
         /// <summary>주기로 오가서 횟수를 보지 않을 메시지나 신호의 이름.</summary>
-        public IReadOnlySet<string> Periodic { get; init; } = new HashSet<string> { "S1F1", "Alive" };
+        public ISet<string> Periodic { get; init; } = new HashSet<string> { "S1F1", "Alive" };
 
         public IReadOnlyList<AcceptedDifference> Accepted { get; init; } = Array.Empty<AcceptedDifference>();
 
@@ -67,7 +67,7 @@ namespace NexaTestBench.Traces
             }
 
             if (file is null) return (null, "비교 규칙이 비어 있음.");
-            string[] kinds = Enum.GetValues<DifferenceKind>().Select(TraceText.NameOf).ToArray();
+            string[] kinds = ((DifferenceKind[])Enum.GetValues(typeof(DifferenceKind))).Select(TraceText.NameOf).ToArray();
             foreach (AcceptedDifference one in file.Accept ?? Array.Empty<AcceptedDifference>())
             {
                 if (string.IsNullOrWhiteSpace(one.Message)) return (null, "accept에 message가 없음. 어느 메시지의 차이인지 적어야 함.");

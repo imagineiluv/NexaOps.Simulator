@@ -71,7 +71,7 @@ namespace NexaTestBench.Runs.Tests
             Assert.Empty(read.Problems);
             Profile profile = read.Profile!;
             var pump = new Pump();
-            string root = Directory.CreateTempSubdirectory("client-demo-").FullName;
+            string root = TestBcl.TempFolder("client-demo-").FullName;
             try
             {
                 RunRecord[] records = pump.Run(async () =>
@@ -89,7 +89,7 @@ namespace NexaTestBench.Runs.Tests
                 });
                 foreach (RunRecord record in records)
                 {
-                    Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
+                    Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Mark} {s.Why}")));
                     Assert.Equal(record.Plan.Visible.Count, record.Steps.Count());
                 }
                 var lines = File.ReadLines(Path.Combine(root, "wire.jsonl")).Select(s => JsonSerializer.Deserialize<JsonElement>(s)).ToArray();
@@ -158,7 +158,7 @@ namespace NexaTestBench.Runs.Tests
                 stage.Plc.Turn(("StopRequest", true)); stage.Pass(.15);
                 stage.Plc.Turn(("StartRequest", false)); stage.Pass(3);
                 RunRecord result = stage.End();
-                Assert.True(result.Verdict == RunVerdict.Pass, string.Join('\n', result.Steps.Select(s => $"{s.Index}: {s.Result} {s.Why}")));
+                Assert.True(result.Verdict == RunVerdict.Pass, string.Join("\n", result.Steps.Select(s => $"{s.Index}: {s.Result} {s.Why}")));
                 Assert.Contains("Stopped ON", stage.Plc.Written);
                 if (completed) { Assert.Contains("Ready OFF", stage.Plc.Written); Assert.Contains("Done OFF", stage.Plc.Written); }
             }
@@ -176,7 +176,7 @@ namespace NexaTestBench.Runs.Tests
             try
             {
                 stage.Tc.Secs(new SecsMessage(2, 42, false, 12, Item.L(Item.B(1), Item.L())));
-                stage.Tc.Answered.TrySetResult(); stage.Pass(1);
+                stage.Tc.Answered.TrySetResult(true); stage.Pass(1);
                 Assert.Equal(RunVerdict.Fail, stage.End().Verdict);
                 Assert.DoesNotContain("Ready ON", stage.Plc.Written);
                 Assert.DoesNotContain("Done ON", stage.Plc.Written);
@@ -192,7 +192,7 @@ namespace NexaTestBench.Runs.Tests
             try
             {
                 stage.Tc.Secs(new SecsMessage(2, 42, false, 12, Item.L(Item.B(0), Item.L())));
-                stage.Tc.Answered.TrySetResult(); stage.Pass(.2);
+                stage.Tc.Answered.TrySetResult(true); stage.Pass(.2);
                 stage.Plc.Turn(("StopRequest", true)); // Wrong client PLC signal, not StartRequest.
                 stage.Pass(9);
                 Assert.Equal(RunVerdict.Fail, stage.End().Verdict);
@@ -229,7 +229,7 @@ namespace NexaTestBench.Runs.Tests
                 stage.Plc.Turn(("StopRequest", false)); stage.Pass(.2);
                 stage.Plc.Turn(("ResetRequest", false)); stage.Pass(2);
                 RunRecord record = stage.End();
-                Assert.True(record.Verdict == RunVerdict.Pass, string.Join('\n', record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Why}")));
+                Assert.True(record.Verdict == RunVerdict.Pass, string.Join("\n", record.Steps.Select(s => $"{s.Index}: {s.Result} {s.Why}")));
                 Assert.DoesNotContain("Done ON", stage.Plc.Written);
                 Assert.DoesNotContain(stage.Tc.Sent.OfType<HsmsMessage>(), m => m.Message is { Stream: 6, Function: 12 });
             }
@@ -248,7 +248,7 @@ namespace NexaTestBench.Runs.Tests
         private static void StartRequest(Stage stage)
         {
             stage.Tc.Secs(new SecsMessage(2, 42, false, 12, Item.L(Item.B(0), Item.L())));
-            stage.Tc.Answered.TrySetResult(); stage.Pass(.2);
+            stage.Tc.Answered.TrySetResult(true); stage.Pass(.2);
             stage.Plc.Turn(("StartRequest", true)); stage.Pass(.3);
         }
         private static string? Field(JsonElement line, string name) => line.TryGetProperty(name, out var v) ? v.GetString() : null;

@@ -14,7 +14,7 @@ namespace NexaTestBench.Cli.Tests
 {
     public sealed class McpHostTests : IDisposable
     {
-        private readonly string _root = Directory.CreateTempSubdirectory("work-mcp-test-").FullName;
+        private readonly string _root = TestBcl.TempFolder("work-mcp-test-").FullName;
         public void Dispose() => Directory.Delete(_root, true);
 
         [Fact]
@@ -89,7 +89,7 @@ namespace NexaTestBench.Cli.Tests
         [Fact]
         public async Task Workflow_export_roundtrips_exact_framework_graph_without_writing_connecting_or_exposing_raw_body()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             const string secret = "SENSITIVE_FRAME_VALUE_01";
@@ -191,7 +191,7 @@ namespace NexaTestBench.Cli.Tests
         [Fact]
         public async Task Local_run_cancels_and_does_not_report_pass()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             File.WriteAllText(Path.Combine(_root, "safe.json"), Sample("127.0.0.1:" + port));
@@ -214,7 +214,7 @@ namespace NexaTestBench.Cli.Tests
         [Fact]
         public async Task Draft_validation_compiles_inline_profile_without_file_or_socket_actions()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             await using var session = new Session(_root, false);
@@ -301,7 +301,7 @@ namespace NexaTestBench.Cli.Tests
         [Fact]
         public async Task Definite_local_failure_retest_requires_reset_and_approval_and_preserves_prior_result()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             File.WriteAllText(Path.Combine(_root, "candidate.json"), Sample("127.0.0.1:" + port));
@@ -375,8 +375,8 @@ steps:
             File.WriteAllText(Path.Combine(_root, "map.xml"), NativeMap);
             File.WriteAllText(Path.Combine(_root, "scenario.yml"), NativeSecs);
             File.WriteAllText(Path.Combine(_root, "messages.smd"), NativeSmd);
-            using var plcListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            using var secsListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var plcListener = new TestListener(System.Net.IPAddress.Loopback, 0);
+            using var secsListener = new TestListener(System.Net.IPAddress.Loopback, 0);
             plcListener.Start(); secsListener.Start();
             string plcAddress = $"127.0.0.1:{((System.Net.IPEndPoint)plcListener.LocalEndpoint).Port}";
             string secsAddress = $"127.0.0.1:{((System.Net.IPEndPoint)secsListener.LocalEndpoint).Port}";
@@ -481,7 +481,7 @@ steps:
         [Fact]
         public async Task Group_preview_is_stable_ordered_and_preserves_static_skip_original_indexes()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             File.WriteAllText(Path.Combine(_root, "group.json"), GroupSample("127.0.0.1:" + port));
@@ -514,7 +514,7 @@ steps:
         [Fact]
         public async Task Group_bound_run_rejects_omitted_fingerprint_skipped_case_reset_and_drift_before_socket()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             string profilePath = Path.Combine(_root, "group.json"), json = GroupSample("127.0.0.1:" + port);
@@ -561,7 +561,7 @@ steps:
         [Fact]
         public async Task Group_all_skipped_cannot_run_and_cli_group_list_is_not_execution()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             string profile = Path.Combine(_root, "group.json");
@@ -588,7 +588,7 @@ steps:
         [Fact]
         public void Static_skip_cli_rejects_changed_nonliteral_effective_endpoint_before_reach()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             string profile = Path.Combine(_root, "group.json"), overrides = Path.Combine(_root, "links.json");
@@ -609,7 +609,7 @@ steps:
         [Fact]
         public async Task New_group_preview_blocks_an_older_definitive_failure_retest_for_excluded_case()
         {
-            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             var profile = JsonNode.Parse(GroupSample("127.0.0.1:" + port))!;
@@ -693,10 +693,10 @@ steps:
                 private readonly System.Threading.Channels.Channel<char> _channel = System.Threading.Channels.Channel.CreateUnbounded<char>();
                 public void Send(string value) { foreach (char c in value) _channel.Writer.TryWrite(c); }
                 public void End() => _channel.Writer.TryComplete();
-                public override async ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+                public override async Task<int> ReadAsync(char[] buffer, int index, int count)
                 {
-                    if (!await _channel.Reader.WaitToReadAsync(cancellationToken)) return 0;
-                    if (_channel.Reader.TryRead(out char c)) { buffer.Span[0] = c; return 1; }
+                    if (!await _channel.Reader.WaitToReadAsync()) return 0;
+                    if (_channel.Reader.TryRead(out char c)) { buffer[index] = c; return 1; }
                     return 0;
                 }
             }

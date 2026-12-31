@@ -2,19 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Net.Sockets;
-using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 using MQTTnet.Adapter;
 using MQTTnet.Client;
-using Nexa.Components.Messaging.Mqtt;
 using NexaTestBench.Core;
 
 namespace NexaTestBench.Links
 {
-    /// <summary>시험 대상과 같은 중계 서버(MQTT 브로커)에 접속해 JSON 메시지를 토픽으로 주고받는다. NexaFramework의 MqttMessagingComponent를 쓴다.</summary>
+    /// <summary>시험 대상과 같은 중계 서버(MQTT 브로커)에 접속해 JSON 메시지를 토픽으로 주고받는다.</summary>
     /// <remarks>
     /// <para>연결에 토픽이 있으면 그 아래(<c>토픽/#</c>)를 모두 구독한다. 그래야 시험 대상이 다른 토픽으로 보낸 것도 기록과 판정 화면에 보인다.
     /// 연결에 토픽이 없으면 이 연결로 오가는 메시지의 토픽만 구독한다.</para>
@@ -43,15 +40,15 @@ namespace NexaTestBench.Links
         private readonly IReadOnlyList<string> _filters;
         private readonly (string User, string Password)? _login;
         private readonly bool _tls;
-        private volatile IMqttMessaging? _session;
+        private volatile MqttSession? _session;
 
         public event Action<LinkMessage>? Received;
 
         public async Task SendAsync(LinkMessage message, CancellationToken cancellationToken)
         {
             if (message is not JsonMessage { Topic: string topic } json) throw new ArgumentException("이 연결로 보낼 수 없는 형식입니다.", nameof(message));
-            IMqttMessaging session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
-            lock (Sent) Sent.Add((Address, topic, json.Text, Environment.TickCount64));
+            MqttSession session = _session ?? throw new InvalidOperationException("연결되어 있지 않습니다.");
+            lock (Sent) Sent.Add((Address, topic, json.Text, Bcl.TickCount64));
             TimeSpan limit = Seconds(LinkOptionNames.Answer, 3);
             using var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             within.CancelAfter(limit);
@@ -63,11 +60,11 @@ namespace NexaTestBench.Links
             {
                 throw new TimeoutException($"{Korean.Josa(_via, "이", "가")} {limit.TotalSeconds:0.#}초 안에 받았다고 답하지 않았습니다.");
             }
-            catch (MqttMessagingComponentException error) when (error.Code == MqttMessagingErrorCode.PublishFailed)
+            catch (MqttLossException error) when (error.Loss == MqttLoss.PublishRefused)
             {
                 throw new InvalidOperationException($"{_via}에 보내지 못했습니다. {Korean.Josa(_via, "과", "와")}의 연결과 {topic} 토픽에 보낼 권한을 확인하세요.", error);
             }
-            catch (MqttMessagingComponentException error)
+            catch (MqttLossException error)
             {
                 throw new InvalidOperationException("연결되어 있지 않습니다.", error);
             }
@@ -75,36 +72,33 @@ namespace NexaTestBench.Links
 
         protected override async Task RunAsync(CancellationToken stop)
         {
-            await using IMqttMessaging mqtt = MqttMessagingComponent.Create(new MqttMessagingComponentOptions
-            {
-                // MQTT 3.1.1에서 중계 서버가 반드시 받아야 하는 형식(영문자와 숫자 23자 이내)으로 만든다.
-                Broker = Host, Port = Port, ClientId = $"NexaTester{Guid.NewGuid():N}"[..23],
-                UserName = _login?.User, Password = _login?.Password, UseTls = _tls,
-            });
-            var lost = new TaskCompletionSource<MqttMessagingComponentException>(TaskCreationOptions.RunContinuationsAsynchronously);
-            mqtt.ConnectionLost += (_, args) => lost.TrySetResult(args.Error);
-            if (await OpenAsync(mqtt, stop).ConfigureAwait(false) is string failed)
-            {
-                Report(ConnectionState.Failed, failed);
-                return;
-            }
-
-            _session = mqtt;
-            Report(ConnectionState.Connected);
+            using var mqtt = new MqttSession(Host, Port, _login, _tls);
+            var lost = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            mqtt.Lost += () => lost.TrySetResult(true);
+            mqtt.Received += Hear;
             try
             {
+                if (await OpenAsync(mqtt, stop).ConfigureAwait(false) is string failed)
+                {
+                    Report(ConnectionState.Failed, failed);
+                    return;
+                }
+
+                _session = mqtt;
+                Report(ConnectionState.Connected);
                 await lost.Task.WaitAsync(stop).ConfigureAwait(false);
             }
             finally
             {
                 _session = null;
+                await mqtt.CloseAsync().ConfigureAwait(false);
             }
 
             ReportEnd($"{Korean.Josa(_via, "과", "와")}의 연결이 끊겼습니다. {Korean.Josa(_via, "이", "가")} 켜져 있는지, 네트워크를 확인하세요.");
         }
 
         /// <summary>접속하고 구독한다. 하지 못하면 까닭과 확인할 것을 돌려준다.</summary>
-        private async Task<string?> OpenAsync(IMqttMessaging mqtt, CancellationToken stop)
+        private async Task<string?> OpenAsync(MqttSession mqtt, CancellationToken stop)
         {
             TimeSpan limit = Seconds(LinkOptionNames.Connect, 5);
             using var within = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -116,23 +110,23 @@ namespace NexaTestBench.Links
                 foreach (string each in _filters)
                 {
                     filter = each;
-                    await mqtt.SubscribeAsync(each, HearAsync, within.Token).ConfigureAwait(false);
+                    await mqtt.SubscribeAsync(each, within.Token).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (!stop.IsCancellationRequested)
             {
                 return $"{Address}에서 {limit.TotalSeconds:0.#}초 안에 답이 없습니다. {Korean.Josa(_via, "이", "가")} 켜져 있는지, 주소와 포트가 맞는지 확인하세요.";
             }
-            catch (MqttMessagingComponentException error)
+            catch (MqttLossException error)
             {
-                return error.Code switch
+                return error.Loss switch
                 {
-                    MqttMessagingErrorCode.SubscribeFailed => $"{Korean.Josa(_via, "이", "가")} {filter} 구독을 받지 않았습니다. {_via}의 권한 설정을 확인하세요.",
+                    MqttLoss.SubscribeRefused => $"{Korean.Josa(_via, "이", "가")} {filter} 구독을 받지 않았습니다. {_via}의 권한 설정을 확인하세요.",
                     _ when SocketErrorOf(error) is SocketError.ConnectionRefused => $"{Address}에서 접속을 받지 않습니다. {Korean.Josa(_via, "이", "가")} 실행 중인지, 포트가 맞는지 확인하세요.",
                     _ when Inner<MqttConnectingFailedException>(error)?.ResultCode is MqttClientConnectResultCode.BadUserNameOrPassword or MqttClientConnectResultCode.NotAuthorized =>
                         _login is null ? $"{Korean.Josa(_via, "이", "가")} 로그인을 요구합니다. 사용자 이름과 비밀번호를 적으세요."
                         : $"{Korean.Josa(_via, "이", "가")} 로그인을 받지 않았습니다. 사용자 이름과 비밀번호, {_via}의 권한 설정을 확인하세요.",
-                    _ when _tls && Inner<AuthenticationException>(error) is AuthenticationException refused && refused.Message.Contains("certificate", StringComparison.OrdinalIgnoreCase) =>
+                    _ when mqtt.CertificateRefused =>
                         $"{_via}의 인증서를 이 PC가 믿지 않습니다. 인증서를 발급한 곳이 Windows에 등록되어 있는지, 적은 주소가 인증서의 이름과 같은지, 기한이 지나지 않았는지 확인하세요.",
                     _ when SocketErrorOf(error) is not (null or SocketError.ConnectionReset or SocketError.ConnectionAborted) => ReasonToFail(error),
                     _ when _tls => $"{Address}에 TLS로 접속하지 못했습니다. TLS를 받는 포트(보통 8883)인지, {_via}의 TLS 설정을 확인하세요.",
@@ -151,21 +145,20 @@ namespace NexaTestBench.Links
             return null;
         }
 
-        private Task HearAsync(MqttMessage message)
+        private void Hear(string topic, string text, bool retained)
         {
-            if (message.Retained) Note($"{_via}에 남아 있던 메시지라 판정에 쓰지 않습니다. {message.Topic} {message.Payload}");
-            else if (!IsMine(message)) Received?.Invoke(new JsonMessage(message.Payload, message.Topic));
-            return Task.CompletedTask;
+            if (retained) Note($"{_via}에 남아 있던 메시지라 판정에 쓰지 않습니다. {topic} {text}");
+            else if (!IsMine(topic, text)) Received?.Invoke(new JsonMessage(text, topic));
         }
 
         /// <summary>테스터가 보낸 것이 되돌아왔는지 본다.</summary>
-        private bool IsMine(MqttMessage message)
+        private bool IsMine(string topic, string text)
         {
-            long now = Environment.TickCount64;
+            long now = Bcl.TickCount64;
             lock (Sent)
             {
                 Sent.RemoveAll(sent => now - sent.Stamp > EchoWithin.TotalMilliseconds);
-                return Sent.Any(sent => sent.Address == Address && sent.Topic == message.Topic && sent.Text == message.Payload);
+                return Sent.Any(sent => sent.Address == Address && sent.Topic == topic && sent.Text == text);
             }
         }
 

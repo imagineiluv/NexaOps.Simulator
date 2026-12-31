@@ -6,7 +6,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexa.Components.Tcp;
 using NexaLogic.Plc.Simulator;
 using NexaTestBench.Core;
 
@@ -32,7 +31,7 @@ namespace NexaTestBench.Links
         public event Action<IReadOnlyDictionary<string, bool>>? SignalsChanged;
         public event Action<IReadOnlyList<string>>? SignalsRead;
 
-        protected override TcpFramingOptions Framing => TcpFramingOptions.Custom(new PlcFrame.Codec(answers: false));
+        protected override ITcpFraming Framing => new PlcFrame.Framing(answers: false);
 
         protected override int MaximumPeers => 8;
 
@@ -51,17 +50,17 @@ namespace NexaTestBench.Links
             lock (_gate) return Task.FromResult(_driver.ReadBit(_signals.First(item => item.Name == signal).Address));
         }
 
-        protected override async Task ServeAsync(ITcpSession session, CancellationToken stop)
+        protected override async Task ServeAsync(TcpSession session, CancellationToken stop)
         {
             Report(ConnectionState.Connected);
             TellSignals();
             while (true)
             {
-                TcpFrame frame = await session.ReadAsync(stop).ConfigureAwait(false);
-                if (PlcFrame.IsSwapped(frame.Payload.Span))
+                byte[] request = await session.ReadAsync(stop).ConfigureAwait(false);
+                if (PlcFrame.IsSwapped(request))
                     NoteOnce($"{Korean.Josa(Peer, "이", "가")} MC 3E 요청의 머리를 00 50으로 보냅니다. 표준은 50 00입니다. 같은 순서로 답했지만, 실제 미쓰비시 PLC와는 통신하지 못할 수 있습니다.");
-                (ushort code, byte[] data, bool changed) = Run(frame.Payload.Span);
-                await session.SendAsync(PlcFrame.Answer(frame.Payload.Span, code, data), stop).ConfigureAwait(false);
+                (ushort code, byte[] data, bool changed) = Run(request);
+                await session.SendAsync(PlcFrame.Answer(request, code, data), stop).ConfigureAwait(false);
                 if (changed) TellSignals();
             }
         }

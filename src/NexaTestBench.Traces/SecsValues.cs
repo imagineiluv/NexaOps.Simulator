@@ -57,11 +57,11 @@ namespace NexaTestBench.Traces
         /// <summary>로그마다 0x01, 1, True, T로 다르게 적는 값을 프로필에 적는 모양으로 맞춘다.</summary>
         private static string Plain(SecsItem item) => item.Tag switch
         {
-            "B" when item.Value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && byte.TryParse(item.Value.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte value) => value.ToString(CultureInfo.InvariantCulture),
+            "B" when item.Value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && byte.TryParse(item.Value.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte value) => value.ToString(CultureInfo.InvariantCulture),
             "BOOLEAN" or "BOOL" or "TF" => item.Value.ToUpperInvariant() switch { "T" or "TRUE" or "1" or "0X01" => "true", "F" or "FALSE" or "0" or "0X00" => "false", _ => item.Value },
             _ => item.Value,
         };
 
-        private static string ShapeOf(SecsItem item) => item.Tag == "L" ? $"L[{string.Join(' ', item.Items.Select(ShapeOf))}]" : item.Tag;
+        private static string ShapeOf(SecsItem item) => item.Tag == "L" ? $"L[{string.Join(" ", item.Items.Select(ShapeOf))}]" : item.Tag;
     }
 }

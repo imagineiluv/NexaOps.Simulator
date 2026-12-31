@@ -11,7 +11,7 @@ if ($summary.evidenceRowsRotatedOut -lt 1 -or $summary.evidenceRowsRetained -ge 
 $summary | ConvertTo-Json -Depth 10
 # Run a short explicit stop using the already built harness; no full soak and no live endpoints.
 $repo=Split-Path -Parent $PSScriptRoot
-$exe=Join-Path $repo 'tools/NexaTestBench.Soak/bin/Release/net10.0/NexaTestBench.Soak.exe'
+$exe=Join-Path $repo 'tools/NexaTestBench.Soak/bin/Release/NexaTestBench.Soak.exe'
 $stopOutput=Join-Path $repo ('build/testbench/artifacts/soak-stop-'+[Guid]::NewGuid().ToString('N'))
 $info=[Diagnostics.ProcessStartInfo]::new($exe)
 $info.Arguments='"'+$stopOutput+'" 90 0 0 512 1'
