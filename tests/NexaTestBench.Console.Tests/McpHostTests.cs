@@ -363,6 +363,29 @@ steps:
     reply: S2F42_Ack
     values: true
     set: { RCMD: START }";
+        [Fact]
+        public async Task RepeatedSecs_native_import_MCP_is_validated_preview_only_with_indexed_values()
+        {
+            const string scenario = NexaTestBench.Shared.RepeatedSecsFixture.NativeScenario;
+            const string smd = NexaTestBench.Shared.RepeatedSecsFixture.NativeSmd;
+            File.WriteAllText(Path.Combine(_root, "repeat.scenario.yaml"), scenario);
+            File.WriteAllText(Path.Combine(_root, "repeat.smd"), smd);
+            await using var session = new Session(_root, false);
+            await session.Initialize();
+            var args = new JsonObject { ["secsScenario"]="repeat.scenario.yaml", ["secsSmd"]="repeat.smd", ["secsOwner"]="clientEquipment", ["secsT3Seconds"]=3 };
+            JsonNode converted = await session.Call("tb_import_native", args);
+            Assert.True((bool)converted["valid"]!, converted.ToJsonString());
+            Assert.True((bool)converted["workflowValid"]!);
+            Assert.True((bool)converted["requiresReview"]!);
+            Assert.False((bool)converted["saved"]!);
+            Assert.False((bool)converted["executed"]!);
+            string draft = (string)converted["draftJson"]!;
+            Assert.NotNull(ProfileFile.Read(draft).Profile);
+            Assert.Contains("REPORTS[1].VALUE", draft);
+            Assert.Contains("REPORTS[2].VALUE", draft);
+            Assert.Equal(2,Directory.EnumerateFileSystemEntries(_root).Count());
+        }
+
         private const string NativeSmd = @"<SECSMessage>
 <S2F41_Start><Header><MessageName>S2F41_Start</MessageName><Stream>2</Stream><Function>41</Function><Direction>H-&gt;E</Direction><Wait>True</Wait></Header><DataItem><L ItemName="""" Count=""2"" Fixed=""True""><A ItemName=""RCMD"" Count=""10"" Fixed=""False"">DEMO_START</A><L ItemName="""" Count=""0"" Fixed=""True""/></L></DataItem></S2F41_Start>
 <S2F42_Ack><Header><MessageName>S2F42_Ack</MessageName><Stream>2</Stream><Function>42</Function><Direction>H&lt;-E</Direction><Wait>False</Wait></Header><DataItem><L ItemName="""" Count=""2"" Fixed=""True""><B ItemName=""HCACK"" Count=""1"" Fixed=""True"">0x00</B><L ItemName="""" Count=""0"" Fixed=""True""/></L></DataItem></S2F42_Ack>

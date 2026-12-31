@@ -24,7 +24,7 @@ namespace NexaTestBench.Core
         private static readonly Regex Duration = new(@"^([0-9]+(?:\.[0-9]{1,3})?)(ms|s)$", RegexOptions.CultureInvariant);
 
         private sealed record SecsField(string Name, string Type, string Value, int Count);
-        private sealed record SmdMessage(string Name, string Code, byte Stream, byte Function, string Direction, bool Wait, JsonNode? Shape, IReadOnlyList<SecsField> Fields);
+        private sealed record SmdMessage(string Name, string Code, byte Stream, byte Function, string Direction, bool Wait, JsonNode? Shape, IReadOnlyList<SecsField> Fields, IReadOnlyList<Example>? RepeatRows = null);
 
         private static void ReadSecs(DraftState state)
         {
@@ -105,12 +105,12 @@ namespace NexaTestBench.Core
                     bool primaryLoose = !sends && !values;
                     bool secondaryLoose = sends && !values;
                     AddSecsStep(state, primary, sender, sends ? overrides : new(), primaryLoose,
-                        !sends && sender == "client" ? deadline : null, loc + ".primary", false);
+                        !sends && sender == "client" ? deadline : null, loc + ".primary", false, nativeEmits: sends);
                     if (secondary is not null)
                     {
                         string responseSender = sender == "tc" ? "client" : "tc";
                         AddSecsStep(state, secondary, responseSender, !sends ? overrides : new(), secondaryLoose,
-                            sends && responseSender == "client" ? state.Request.SecsT3Seconds : null, loc + ".secondary", true);
+                            sends && responseSender == "client" ? state.Request.SecsT3Seconds : null, loc + ".secondary", true, nativeEmits: !sends);
                     }
                 }
             }
@@ -133,6 +133,11 @@ namespace NexaTestBench.Core
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
             if (set is null) return result;
+            if (message?.RepeatRows is not null)
+            {
+                state.Error("SECS.REPEAT_OVERRIDE_UNSUPPORTED", source, loc, "Native repeated item names do not uniquely identify an instance. Import the literal exemplar and edit its explicit indexed TestBench rows instead.");
+                return null;
+            }
             if (message is null || set is not YamlMappingNode mapping) { state.Error("SECS.SET", source, loc, "Literal overrides require an outgoing SMD message."); return null; }
             foreach (var item in mapping.Children)
             {
@@ -145,9 +150,21 @@ namespace NexaTestBench.Core
         }
 
         private static void AddSecsStep(DraftState state, SmdMessage message, string sender, Dictionary<string, string> overrides,
-            bool loose, double? within, string loc, bool secondary)
+            bool loose, double? within, string loc, bool secondary, bool nativeEmits)
         {
             string source = state.Request.SecsScenario!.Name;
+            if (message.RepeatRows is not null)
+            {
+                // Native SmdCheck matches repeating lists by shape and does not check repeated values,
+                // even with values:true. A deterministic send is a concrete exemplar, but a native
+                // receive is not an exact fixture and must not silently become one.
+                if (!nativeEmits)
+                {
+                    state.Error("SECS.REPEAT_DYNAMIC_UNSUPPORTED", source, loc, "Native repeating receive/reply matching has dynamic counts and ignores repeated values. This exact-fixture importer cannot preserve that behavior, even with values:true.");
+                    return;
+                }
+                state.Warn("SECS.REPEAT_FIXTURE_REVIEW", source, loc, "Imported native outgoing repeated List as the exact supplied count and literal indexed values; this is a concrete test fixture, not a native dynamic receive contract. TestBench bounds each repetition at 64.");
+            }
             if (!message.Wait && !secondary && sender == "client") state.Warn("SECS.W_BIT_REVIEW", source, loc, "Incoming one-way W=false must be confirmed from wire evidence; the generated TestBench row does not assert W=false.");
             if (loose)
                 state.Warn("SECS.MATCH_REVIEW", source, loc, sender == "client" ? "Native shape-only receive/reply is represented by SMD shape with fresh captured values (no exact exemplar comparison)." : "Native shape-only receive would accept other values; this imported surrogate stimulus uses only the supplied SMD exemplar. Review its value selection.");
@@ -176,6 +193,8 @@ namespace NexaTestBench.Core
                 state.Messages[message.Code] = definition;
             }
             var items = new JsonArray();
+            if (message.RepeatRows is not null)
+                foreach (Example row in message.RepeatRows) items.Add(new JsonArray(row.Name, row.Value));
             foreach (SecsField field in message.Fields)
             {
                 string value = Normalize(field.Type, overrides.GetValueOrDefault(field.Name, field.Value));
@@ -220,12 +239,28 @@ namespace NexaTestBench.Core
             var native = SmdFile.Parse(new XElement("SECSMessage", new XElement(element)).ToString(SaveOptions.DisableFormatting)).Messages.Single();
             var fields = new List<SecsField>();
             JsonNode? shape = null;
+            if (native.Body is SmdItem repeated && ContainsRepeat(repeated))
+            {
+                // Keep the selected native SMD authoritative. No unrecognized item attributes,
+                // ambiguous named templates, placeholders or inferred values are accepted.
+                if (data.Elements().SingleOrDefault() is not XElement raw ||
+                    raw.DescendantsAndSelf().Any(node => node.Attributes().Any(a => a.Name.LocalName is not ("ItemName" or "Count" or "Fixed" or "Repeat"))) ||
+                    !NativeSecsRepeatShape.TryMap(repeated, SecsShape.RepeatLimit, out var mapped, out _) || mapped is null ||
+                    mapped.Rows.Count > MaxFields)
+                {
+                    state.Error("SECS.SMD_BODY_UNSUPPORTED", source, loc, "A repeated SMD requires a bounded named homogeneous literal exemplar; unsupported attributes, scalar arrays, placeholders and ambiguous item names are rejected.");
+                    return null;
+                }
+                return new(native.Name, native.SxFy, native.Stream, native.Function, native.Direction, native.Wait, mapped.Body, fields, mapped.Rows);
+            }
             if (data.Elements().SingleOrDefault() is XElement body && (native.Body is null || !TryShape(body, native.Body, fields, 0, out shape)))
             { state.Error("SECS.SMD_BODY_UNSUPPORTED", source, loc, "Only fixed list structure and uniquely named literal scalar A/B/BOOLEAN/U/I/F items are representable; arrays, variable-length list structure and duplicate item names are rejected."); return null; }
             if (fields.Count > MaxFields || fields.Select(f => f.Name).Distinct(StringComparer.Ordinal).Count() != fields.Count)
             { state.Error("SECS.SMD_BODY_UNSUPPORTED", source, loc, "Too many or ambiguous duplicate SMD leaf names."); return null; }
             return new(native.Name, native.SxFy, native.Stream, native.Function, native.Direction, native.Wait, shape, fields);
         }
+
+        private static bool ContainsRepeat(SmdItem item) => item.Repeats || item.Children.Any(ContainsRepeat);
 
         private static bool TryShape(XElement item, SmdItem native, List<SecsField> fields, int depth, out JsonNode? shape)
         {

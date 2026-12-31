@@ -122,6 +122,36 @@ namespace NexaTestBench.Desktop.Tests
             Assert.False(step.ContainsKey("modes"));Assert.False(field.HasError);
         });
 
+        [Fact]
+        public void RepeatedSecs_editor_shows_unflattened_body_and_indexed_items_and_saves_unchanged_snapshot()=>PreviewTests.OnSta(()=>
+        {
+            const string items="[[\"DATAID\",\"1\"],[\"REPORTS.#\",\"2\"],[\"REPORTS[1].RPTID\",\"10\"],[\"REPORTS[1].VALUE\",\"LOT-A\"],[\"REPORTS[2].RPTID\",\"20\"],[\"REPORTS[2].VALUE\",\"LOT-B\"]]";
+            string doc=NexaTestBench.Shared.RepeatedSecsFixture.Document(items);
+            string folder=TestBcl.TempFolder("nexa-repeat-fields-").FullName;
+            try
+            {
+                string source=Path.Combine(folder,"demo.json");File.WriteAllText(source,doc);
+                var workspace=new ProfileEditWorkspace(source,doc,Path.Combine(AppContext.BaseDirectory,"profiles"),Path.Combine(folder,"drafts"));
+                var window=new ProfileEditorWindow(workspace);var root=(FrameworkElement)window.Content;
+                Layout(root);
+                var page=All<ComboBox>(root).Single(box=>box.Items.Count==8);
+                page.SelectedIndex=5;Layout(root);
+                All<ListBox>(root).First().SelectedIndex=0;Layout(root);
+                Assert.Contains(All<TextBox>(root),box=>box.Text.Contains("\"repeat\"")&&box.Text.Contains("REPORTS"));
+                page.SelectedIndex=7;Layout(root);
+                All<ListBox>(root).First().SelectedIndex=0;Layout(root);
+                Assert.Contains(All<TextBox>(root),box=>box.Text.Contains("REPORTS.#")&&box.Text.Contains("REPORTS[2].VALUE")&&box.Text.Contains("LOT-B"));
+                Assert.True(window.SaveAllowed);
+                string saved=Path.Combine(folder,"saved.json");
+                Assert.Null(workspace.SaveNew(saved));
+                var output=JsonNode.Parse(File.ReadAllText(saved));
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(doc)!["messages"],output!["messages"]));
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(doc)!["scenarios"],output["scenarios"]));
+                window.Close();
+            }
+            finally{Directory.Delete(folder,true);}
+        });
+
         private static void With(Action<Window,ProfileDraft,FrameworkElement> test)=>PreviewTests.OnSta(()=>
         {
             string folder=TestBcl.TempFolder("nexa-fields-").FullName;

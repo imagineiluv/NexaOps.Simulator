@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using NexaTestBench.Core;
 
 namespace NexaTestBench.Runs
 {
@@ -31,6 +32,6 @@ namespace NexaTestBench.Runs
             return example[..^digits] + number[^digits..];
         }
 
-        private static string KeyOf(string name, string example) => example.All(Bcl.IsAsciiDigit) ? $"{name}\n{example}" : example;
+        private static string KeyOf(string name, string example) => (SecsShape.IsIndexedField(name) || example.All(Bcl.IsAsciiDigit)) ? $"{name}\n{example}" : example;
     }
 }

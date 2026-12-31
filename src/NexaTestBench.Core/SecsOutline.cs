@@ -24,7 +24,7 @@ namespace NexaTestBench.Core
 
             void Add(JsonNode? node, int depth)
             {
-                lines.Add(new string(' ', depth * 2) + (node is JsonArray ? List : node?.ToString()));
+                lines.Add(new string(' ', depth * 2) + (node is JsonArray ? List : node is JsonObject ? node.ToJsonString() : node?.ToString()));
                 foreach (JsonNode? item in node as JsonArray ?? new JsonArray()) Add(item, depth + 1);
             }
         }
@@ -44,7 +44,19 @@ namespace NexaTestBench.Core
                 if (item.Length == 0) continue;
                 int indent = line.Length - item.Length;
                 string where = $"{index + 1}번째 줄";
-                JsonNode node = item == List ? new JsonArray() : JsonValue.Create(item);
+                JsonNode node;
+                if (item.StartsWith("{", StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        if (JsonNode.Parse(item, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject descriptor ||
+                            SecsShape.Read(JsonSerializer.SerializeToElement(descriptor)) is not { HasRepeats: true })
+                            return (null, $"{where}: invalid SECS repeat descriptor.");
+                        node = descriptor;
+                    }
+                    catch (JsonException) { return (null, $"{where}: invalid SECS repeat descriptor."); }
+                }
+                else node = item == List ? new JsonArray() : JsonValue.Create(item);
                 if (node is JsonValue && SecsShape.Read(JsonSerializer.SerializeToElement(item)) is null)
                     return (null, $"{where}을 이름:형식으로 적으세요({item}). 형식은 A, B, BOOLEAN, U1, U2, U4, U8, I1, I2, I4, I8, F4, F8이고, A에는 A28처럼 길이를 붙일 수 있습니다.");
 
