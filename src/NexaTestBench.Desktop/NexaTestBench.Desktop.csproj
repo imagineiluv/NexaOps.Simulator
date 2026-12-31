@@ -133,6 +133,7 @@
     <Compile Include="DetailField.cs" />
     <Compile Include="ErrorLog.cs" />
     <Compile Include="GroupDialog.cs" />
+    <Compile Include="HelpTopic.cs" />
     <Compile Include="HelpWindow.cs" />
     <Compile Include="HoverTip.cs" />
     <Compile Include="LinkLogFile.cs" />

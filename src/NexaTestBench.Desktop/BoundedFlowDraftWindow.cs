@@ -58,7 +58,7 @@ namespace NexaTestBench.Desktop
 
             var cancel = BenchDialogs.Button("취소"); cancel.IsCancel = true;
             PreviewButton.IsDefault = true;
-            var footer = BenchDialogs.Footer(cancel, PreviewButton, AcceptButton);
+            var footer = BenchDialogs.Footer(BenchDialogs.HelpButton(this), cancel, PreviewButton, AcceptButton);
             DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
 
             var body = new Grid();

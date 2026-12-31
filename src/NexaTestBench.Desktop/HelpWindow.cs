@@ -1,51 +1,77 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
+using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
 {
-    /// <summary>단축키와, 시험하기 전에 알아야 할 두 가지.</summary>
+    /// <summary>보고 있는 화면의 도움말. NG나 중단으로 끝난 시험이면 그 원인과 할 일을 맨 위에 보인다.</summary>
     internal sealed class HelpWindow:Window
     {
         internal const string Caution="미리보기는 실제 통신하지 않습니다. 시험 중지는 설비의 물리적 정지가 아닙니다.";
-        /// <summary>MainWindow.HandleKeys가 받는 키. 키를 바꾸면 여기도 바꾼다.</summary>
-        internal static readonly (string Group,(string Keys,string Work)[] Items)[] Shortcuts=
-        new (string Group, (string Keys, string Work)[] Items)[] {
-            ("화면",new (string Keys,string Work)[]{("Ctrl+1","연결"),("Ctrl+2","워크플로우"),("Ctrl+3","결과"),("Ctrl+4","시뮬레이터 설정"),("Ctrl+O","프로필 열기"),("F1","도움말")}),
-            ("시험",new (string Keys, string Work)[] { ("F5","시험 시작 (워크플로우 화면)"),("Shift+F5","시험 중지 (모든 화면)"),("1  2  3","맞음, 다름, 확인 못 함"),("←  →","앞 단계, 다음 단계") }),
-        };
+        internal HelpTopic Topic{get;}
+        internal Trouble? Now{get;}
 
-        internal HelpWindow()
+        internal HelpWindow(HelpTopic topic,Trouble? now=null)
         {
-            Title="NexaTestBench 도움말";Width=440;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;
+            Topic=topic;Now=now;
+            Title=$"{topic.Title} 도움말";Width=520;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;
+            MaxHeight=Math.Max(320,SystemParameters.WorkArea.Height-40);
             BenchDialogs.Dress(this);
-            var panel=new StackPanel{Margin=new Thickness(18)};
-            foreach(var (group,items) in Shortcuts)
+            var panel=new StackPanel();
+            if(now is not null)
             {
-                var heading=BenchDialogs.Heading(group);heading.Margin=new Thickness(0,0,0,6);panel.Children.Add(heading);
-                var grid=new Grid{Margin=new Thickness(0,0,0,14)};
-                grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(110)});grid.ColumnDefinitions.Add(new ColumnDefinition());
-                foreach(var (keys,work) in items)
-                {
-                    int row=grid.RowDefinitions.Count;grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-                    var cap=new Border{Child=new TextBlock{Text=keys,FontSize=12,FontWeight=FontWeights.SemiBold},BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(7,2,7,2),Margin=new Thickness(0,2,0,2),HorizontalAlignment=HorizontalAlignment.Left};
-                    cap.SetResourceReference(Border.BackgroundProperty,"Nx.SurfaceAlt");cap.SetResourceReference(Border.BorderBrushProperty,"Nx.Border");
-                    var text=new TextBlock{Text=work,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
-                    Grid.SetRow(cap,row);Grid.SetRow(text,row);Grid.SetColumn(text,1);grid.Children.Add(cap);grid.Children.Add(text);
-                }
-                panel.Children.Add(grid);
+                var text=new StackPanel();
+                var mark=new TextBlock{Text=$"이 시험 · {now.Mark}",FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};mark.SetResourceReference(TextBlock.ForegroundProperty,ThemeKeys.DangerText);
+                text.Children.Add(mark);
+                text.Children.Add(new TextBlock{Text=now.Cause,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});
+                text.Children.Add(new TextBlock{Text=now.Action,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});
+                panel.Children.Add(Box(text,ThemeKeys.DangerSoft,new Thickness(0,0,0,14)));
             }
-            var caution=new TextBlock{Text=Caution,TextWrapping=TextWrapping.Wrap};caution.SetResourceReference(TextBlock.ForegroundProperty,ThemeKeys.WarningText);
-            var box=new Border{Child=caution,CornerRadius=new CornerRadius(6),Padding=new Thickness(12,9,12,9)};box.SetResourceReference(Border.BackgroundProperty,ThemeKeys.WarningSoft);
-            panel.Children.Add(box);
+            var items=Table(130);
+            foreach(var (name,text) in topic.Items)Add(items,new TextBlock{Text=name,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,8,5)},text);
+            panel.Children.Add(items);
+            var heading=BenchDialogs.Heading("단축키");heading.Margin=new Thickness(0,0,0,6);panel.Children.Add(heading);
+            var keys=Table(130);
+            foreach(var (key,work) in topic.Keys)
+            {
+                var cap=new Border{Child=new TextBlock{Text=key,FontSize=12,FontWeight=FontWeights.SemiBold},BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4),Padding=new Thickness(7,2,7,2),Margin=new Thickness(0,2,0,2),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center};
+                cap.SetResourceReference(Border.BackgroundProperty,"Nx.SurfaceAlt");cap.SetResourceReference(Border.BorderBrushProperty,"Nx.Border");
+                Add(keys,cap,work);
+            }
+            panel.Children.Add(keys);
+            var root=new DockPanel{Margin=new Thickness(18)};
             var close=BenchDialogs.Button("닫기",null,Close);close.IsCancel=true;close.IsDefault=true;
-            panel.Children.Add(BenchDialogs.Footer(close));Content=panel;
+            var bottom=new StackPanel();
+            if(topic.Safety)
+            {
+                var caution=new TextBlock{Text=Caution,TextWrapping=TextWrapping.Wrap};caution.SetResourceReference(TextBlock.ForegroundProperty,ThemeKeys.WarningText);
+                bottom.Children.Add(Box(caution,ThemeKeys.WarningSoft,new Thickness(0,4,0,0)));
+            }
+            bottom.Children.Add(BenchDialogs.Footer(close));DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
+            root.Children.Add(new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});Content=root;
+        }
+
+        private static Border Box(UIElement content,object fill,Thickness margin)
+        {
+            var box=new Border{Child=content,CornerRadius=new CornerRadius(6),Padding=new Thickness(12,9,12,9),Margin=margin};box.SetResourceReference(Border.BackgroundProperty,fill);
+            return box;
+        }
+
+        private static Grid Table(double first)
+        {
+            var grid=new Grid{Margin=new Thickness(0,0,0,12)};
+            grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(first)});grid.ColumnDefinitions.Add(new ColumnDefinition());
+            return grid;
+        }
+
+        private static void Add(Grid grid,FrameworkElement name,string text)
+        {
+            int row=grid.RowDefinitions.Count;grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            var line=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,5)};
+            Grid.SetRow(name,row);Grid.SetRow(line,row);Grid.SetColumn(line,1);grid.Children.Add(name);grid.Children.Add(line);
         }
     }
 }

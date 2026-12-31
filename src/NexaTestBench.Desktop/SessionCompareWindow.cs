@@ -66,7 +66,7 @@ namespace NexaTestBench.Desktop
             CsvButton=BenchDialogs.Button("CSV",Icons.Save,()=>Save("CSV (*.csv)|*.csv","csv",compared=>CsvText.Build(ComparisonReport.CsvHeaders,ComparisonReport.CsvRows(compared))));
             AutomationProperties.SetName(CsvButton,"비교를 CSV로 저장");
             ReportButton=BenchDialogs.Button("HTML 보고서",Icons.File,()=>Save("HTML (*.html)|*.html","html",ComparisonReport.Html));
-            var bottom=new DockPanel();var footer=BenchDialogs.Footer(CsvButton,ReportButton,close);DockPanel.SetDock(footer,Dock.Right);bottom.Children.Add(footer);
+            var bottom=new DockPanel();var footer=BenchDialogs.Footer(BenchDialogs.HelpButton(this),CsvButton,ReportButton,close);DockPanel.SetDock(footer,Dock.Right);bottom.Children.Add(footer);
             Saved.VerticalAlignment=VerticalAlignment.Center;Saved.Margin=new Thickness(3,10,12,0);Saved.TextWrapping=TextWrapping.NoWrap;Saved.TextTrimming=TextTrimming.CharacterEllipsis;bottom.Children.Add(Saved);
             DockPanel.SetDock(bottom,Dock.Bottom);root.Children.Add(bottom);
             foreach(UIElement part in new UIElement[]{choice,_between,_summary,_differences}){DockPanel.SetDock(part,Dock.Top);root.Children.Add(part);}

@@ -110,7 +110,7 @@ namespace NexaTestBench.Desktop.Tests
             foreach(int tab in new[]{0,1,2}){tabs.SelectedIndex=tab;Assert.Equal(Visibility.Collapsed,stop.Visibility);}
             // 화면에 띄우지 않고 핸들만 만들어야 주인 창이 될 수 있다.
             new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
-            var help=new HelpWindow{Owner=window,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-20000,Top=-20000};
+            var help=new HelpWindow(HelpTopic.Links){Owner=window,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-20000,Top=-20000};
             Assert.False(MainWindow.StopFrom(help));Assert.False(MainWindow.StopFrom(window));
 
             tabs.SelectedIndex=1;Task run=model.StartAsync();Wait(()=>model.IsAnswering);

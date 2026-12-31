@@ -14,6 +14,7 @@ using Microsoft.Win32;
 using NexaFramework.Design;
 using NexaFramework.Design.Wpf;
 using NexaTestBench.Core;
+using NexaTestBench.Runs;
 
 namespace NexaTestBench.Desktop
 {
@@ -176,7 +177,9 @@ namespace NexaTestBench.Desktop
         private void ShowStop()=>StopAnywhereButton.Visibility=Model.IsRunning&&Tabs.SelectedIndex!=1?Visibility.Visible:Visibility.Collapsed;
         static MainWindow()=>EventManager.RegisterClassHandler(typeof(Window),PreviewKeyDownEvent,new KeyEventHandler((sender,e)=>
         {
-            if(e.Key==Key.F5&&Keyboard.Modifiers==ModifierKeys.Shift&&sender is Window window&&StopFrom(window))e.Handled=true;
+            if(sender is not Window window)return;
+            if(e.Key==Key.F5&&Keyboard.Modifiers==ModifierKeys.Shift&&StopFrom(window))e.Handled=true;
+            if(e.Key==Key.F1&&HelpTopic.Of(window) is { } topic){ShowHelp(window,topic);e.Handled=true;}
         }));
         /// <summary>다른 창이 덮고 있어도 시험을 멈춘다. 도움말과 질문만 닫고(질문은 취소), 내용을 적는 창은 그대로 둔다.</summary>
         internal static bool StopFrom(Window window)
@@ -281,7 +284,12 @@ namespace NexaTestBench.Desktop
 
         private void Help()
         {
-            new HelpWindow{Owner=this}.ShowDialog();
+            ShowHelp(this,TopicNow(),TroubleNow());
         }
+        /// <summary>보고 있는 탭의 도움말.</summary>
+        internal HelpTopic TopicNow()=>Tabs.SelectedIndex switch{1=>HelpTopic.Workflow,2=>HelpTopic.Results,_=>_connections.Current==ConnectionPage.LinkState?HelpTopic.Links:HelpTopic.Settings};
+        /// <summary>화면에 보이는 시험이 OK로 끝나지 않았으면 그 원인과 할 일.</summary>
+        internal Trouble? TroubleNow()=>Tabs.SelectedIndex switch{1=>Model.IsRunning?null:TroubleHelp.Of(Model.Record),2=>Model.SelectedTrouble,_=>null};
+        internal static void ShowHelp(Window owner,HelpTopic topic,Trouble? now=null)=>new HelpWindow(topic,now){Owner=owner}.ShowDialog();
     }
 }

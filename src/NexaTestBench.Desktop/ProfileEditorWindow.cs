@@ -40,7 +40,7 @@ namespace NexaTestBench.Desktop
             _workspace=workspace;Title="프로필 편집";Width=1040;Height=760;MinWidth=760;MinHeight=510;BenchDialogs.Dress(this);
             var root=new DockPanel{Margin=new Thickness(12)};
             var top=new DockPanel{Margin=new Thickness(0,0,0,8),LastChildFill=false};
-            foreach(var button in new[]{_undo,_redo,BenchDialogs.IconButton("전체 JSON 편집",BenchIcons.Braces,RawEditor)})top.Children.Add(button);
+            foreach(var button in new[]{_undo,_redo,BenchDialogs.IconButton("전체 JSON 편집",BenchIcons.Braces,RawEditor),BenchDialogs.HelpButton(this)})top.Children.Add(button);
             _undo.Click+=(_,_)=>{if(Draft.Undo())FillItems();};_redo.Click+=(_,_)=>{if(Draft.Redo())FillItems();};
             _save.Click+=(_,_)=>Save(false);
             foreach(var button in new[]{_save,BenchDialogs.Button("다른 이름으로 저장",null,()=>Save(true))}){DockPanel.SetDock(button,Dock.Right);top.Children.Add(button);}

@@ -38,7 +38,7 @@ namespace NexaTestBench.Desktop
             DockPanel.SetDock(disclaimer, Dock.Top); root.Children.Add(disclaimer);
 
             var cancel = BenchDialogs.Button("취소"); cancel.IsCancel = true;
-            var buttons = BenchDialogs.Footer(cancel, PreviewButton, AcceptButton);
+            var buttons = BenchDialogs.Footer(BenchDialogs.HelpButton(this), cancel, PreviewButton, AcceptButton);
             DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
 
             var body = new StackPanel();

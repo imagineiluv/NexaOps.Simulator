@@ -17,8 +17,8 @@
         <nexa:ButtonWidget x:Name="ConnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Link}" Content="연결" Margin="0" Click="Connect" IsEnabled="{Binding SelectedLink.CanConnect}" ToolTip="고른 연결만 연결"/>
         <nexa:ButtonWidget x:Name="DisconnectButton" FillMode="Flat" Icon="{x:Static local:BenchIcons.Unlink}" Content="끊기" Margin="0" Click="Disconnect" IsEnabled="{Binding SelectedLink.CanDisconnect}" ToolTip="고른 연결만 끊기"/>
         <Border Width="1" Height="20" Margin="8,0,10,0" Background="{DynamicResource Nx.Border}"/>
-        <nexa:ButtonWidget x:Name="DisconnectAllButton" Icon="{x:Static local:BenchIcons.Unlink}" Content="모두 끊기" Margin="0,0,6,0" Click="DisconnectAll" IsEnabled="{Binding CanChangeSelection}"/>
-        <nexa:ButtonWidget x:Name="ConnectAllButton" Variant="Primary" Icon="{x:Static local:BenchIcons.Link}" Content="모두 연결" Margin="0" Click="ConnectAll" IsEnabled="{Binding CanChangeSelection}"/>
+        <nexa:ButtonWidget x:Name="DisconnectAllButton" DisabledReason="{Binding ChangeLock}" Icon="{x:Static local:BenchIcons.Unlink}" Content="모두 끊기" Margin="0,0,6,0" Click="DisconnectAll" IsEnabled="{Binding CanChangeSelection}"/>
+        <nexa:ButtonWidget x:Name="ConnectAllButton" DisabledReason="{Binding ChangeLock}" Variant="Primary" Icon="{x:Static local:BenchIcons.Link}" Content="모두 연결" Margin="0" Click="ConnectAll" IsEnabled="{Binding CanChangeSelection}"/>
       </StackPanel>
       <TextBlock Text="연결 및 통신 상태" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
     </DockPanel>

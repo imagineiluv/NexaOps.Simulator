@@ -86,6 +86,7 @@
     <Compile Include="ScenarioWorkflowNode.cs" />
     <Compile Include="SessionComparison.cs" />
     <Compile Include="SignalWriter.cs" />
+    <Compile Include="TroubleHelp.cs" />
     <Compile Include="WireRecord.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
