@@ -35,7 +35,7 @@ namespace NexaTestBench.Core
             MapSha256=Bcl.ToHexString(Bcl.Sha256(_bytes)).ToLowerInvariant();
         }
         internal static bool ValidMapIdentity(string? mapIdentity)=>mapIdentity is not null&&mapIdentity.Length>0&&mapIdentity.Length<=512&&!mapIdentity.Any(char.IsControl)&&
-            !mapIdentity.Any(c=>c is '\' or ':' or '%' or '<' or '>' or '|' or '"' or '*' or '?')&&
+            !mapIdentity.Any(c=>c is '\\' or ':' or '%' or '<' or '>' or '|' or '"' or '*' or '?')&&
             !mapIdentity.Split('/').Any(p=>string.IsNullOrWhiteSpace(p)||p=="."||p==".."||p.Trim()!=p||p.EndsWith(".",StringComparison.Ordinal))&&
             mapIdentity.EndsWith(".xml",StringComparison.OrdinalIgnoreCase);
         public string LinkId { get; }

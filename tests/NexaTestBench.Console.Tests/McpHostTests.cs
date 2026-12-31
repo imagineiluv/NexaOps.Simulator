@@ -688,7 +688,7 @@ steps:
             link["kind"]="mc3e";link["signals"]=true;link["nativeDefinition"]="native.xml";
             node["nativePlcBindings"]=JsonNode.Parse(@"{""version"":1,""references"":[{""alias"":""Data.Quantity"",""linkId"":""cmd"",""deviceId"":""EQ01"",""block"":""Data"",""item"":""Quantity"",""kind"":""typed""}]}");
             node["messages"]=new JsonObject();
-            node["scenarios"]![0]!["steps"]=JsonNode.Parse(@"[{""t"":0,""from"":""cim"",""to"":""eqp"",""plcItem"":""Data.Quantity"",""plcValue"":""42"",""text"":""Quantity""},{""t"":1,""at"":""cim"",""text"":""Verify"",""ask"":""OK?"",""check"":""manual""}]");
+            node["scenarios"]![0]!["steps"]=JsonNode.Parse(@"[{""t"":0,""from"":""cim"",""to"":""eqp"",""plcItem"":""Data.Quantity"",""plcValue"":""42"",""text"":""Quantity""},{""t"":1,""at"":""eqp"",""label"":""Verify"",""text"":""Verify"",""ask"":""OK?""}]");
             File.WriteAllText(profile,node.ToJsonString());
             const string xml=@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""18608"" Points=""1""><Item Name=""Quantity"" Offset=""0"" Points=""1"" Representation=""I""/></Block></BlockMap></PLCDriver>";
             File.WriteAllText(map,xml);

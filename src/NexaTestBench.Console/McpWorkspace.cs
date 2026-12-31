@@ -175,7 +175,7 @@ namespace NexaTestBench.ConsoleHost
                 string full=File(path);string raw=ReadProfileBytes(path);
                 if(raw!=profile.Written)return false;
                 string? identity;
-                try { identity=ProfileFile.RequiredNativeMapIdentity(raw); } catch(JsonException) { return ProfileFile.Read(raw); }
+                try { identity=ProfileFile.RequiredNativeMapIdentity(raw); } catch(JsonException) { return false; }
                 if(identity is null)return false;
                 string relative=PathTools.Relative(Root,Path.Combine(Path.GetDirectoryName(full)!,identity));
                 return ProfileFile.IsNativeMapCurrentFromBytes(profile,identity,ReadMapBytes(relative));

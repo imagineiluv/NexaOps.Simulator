@@ -18,7 +18,7 @@ namespace NexaTestBench.Desktop.Tests
             ""modes"":[{""id"":""target"",""name"":""Target"",""target"":[""eq""],""hide"":[], ""caution"":false}],
             ""links"":[{""id"":""plc"",""name"":""PLC"",""client"":""client"",""server"":""eq"",""kind"":""mc3e"",""address"":""127.0.0.1:57001"",""signals"":true,""nativeDefinition"":""native.xml""}],
             ""nativePlcBindings"":{""version"":1,""references"":[{""alias"":""Ready.RUN"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Ready"",""item"":""RUN"",""kind"":""signal""}]},
-            ""scenarios"":[{""id"":""T"",""name"":""Write"",""prep"":""Confirm isolation"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""sig"":""Ready.RUN"",""on"":true,""text"":""Run""},{""t"":1,""at"":""client"",""text"":""Verify"",""ask"":""OK?"",""check"":""manual""}]}]}";
+            ""scenarios"":[{""id"":""T"",""name"":""Write"",""prep"":""Confirm isolation"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""sig"":""Ready.RUN"",""on"":true,""text"":""Run""},{""t"":1,""at"":""eq"",""label"":""Verify"",""text"":""Verify"",""ask"":""OK?""}]}]}";
         private static string Map(string head)=>
             $@"<PLCDriver><BlockMap><Block Name=""Ready"" DeviceCode=""M"" HeadDevice=""{head}"" Points=""1""><Item Name=""RUN"" Offset=""0"" Points=""1"" Representation=""BIT""/></Block></BlockMap></PLCDriver>";
 

@@ -15,7 +15,7 @@ namespace NexaTestBench.Core.Tests
             ""modes"":[{""id"":""target"",""name"":""Target"",""target"":[""eq""],""hide"":[], ""caution"":false}],
             ""links"":[{""id"":""plc"",""name"":""PLC"",""client"":""client"",""server"":""eq"",""kind"":""mc3e"",""address"":""127.0.0.1:57001"",""signals"":true,""nativeDefinition"":""native.xml""}],
             ""nativePlcBindings"":{""version"":1,""references"":[{""alias"":""Data.LOT"",""linkId"":""plc"",""deviceId"":""EQ01"",""block"":""Data"",""item"":""LOT"",""kind"":""typed""}]},
-            ""scenarios"":[{""id"":""T"",""name"":""Write"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""plcItem"":""Data.LOT"",""plcValue"":""ABC"",""text"":""Lot""},{""t"":1,""at"":""client"",""text"":""Verify"",""ask"":""OK?"",""check"":""manual""}]}]}";
+            ""scenarios"":[{""id"":""T"",""name"":""Write"",""steps"":[{""t"":0,""from"":""client"",""to"":""eq"",""plcItem"":""Data.LOT"",""plcValue"":""ABC"",""text"":""Lot""},{""t"":1,""at"":""eq"",""label"":""Verify"",""text"":""Verify"",""ask"":""OK?""}]}]}";
         private static NativeMapBindingSource Source(string head="18608",string representation="A",string device="EQ01",string identity="native.xml")=>
             new("plc",device,identity,Encoding.UTF8.GetBytes($@"<PLCDriver><BlockMap><Block Name=""Data"" DeviceCode=""D"" HeadDevice=""{head}"" Points=""10""><Item Name=""LOT"" Offset=""0"" Points=""10"" Representation=""{representation}""/></Block></BlockMap></PLCDriver>"));
 
