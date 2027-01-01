@@ -13,12 +13,15 @@ namespace NexaTestBench.Runs
 
         public static EvidenceCoverage Measure(IEnumerable<string>? targets, IEnumerable<string> observations, bool lost = false)
         {
-            string[] Unique(IEnumerable<string> values) => values.Distinct(StringComparer.Ordinal)
-                .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+            string[] Unique(IEnumerable<string> values)
+            {
+                var ids=new HashSet<string>(StringComparer.Ordinal);
+                return values.Where(ids.Add).ToArray();
+            }
             var seen = Unique(observations);
             if (targets == null) return new EvidenceCoverage(null, seen, Array.Empty<string>(), Array.Empty<string>(), lost);
             var expected = Unique(targets);
-            return new EvidenceCoverage(expected.Length, seen.Intersect(expected).ToArray(),
+            return new EvidenceCoverage(expected.Length, expected.Intersect(seen).ToArray(),
                 expected.Except(seen).ToArray(), seen.Except(expected).ToArray(), lost);
         }
     }
@@ -37,7 +40,7 @@ namespace NexaTestBench.Runs
         public double? MaximumSeconds => Trials.Max(t => t.Seconds);
 
         public static EvidenceReport Capture(RunSession session, ResultFilter filter,
-            IEnumerable<string>? branches = null, IEnumerable<string>? branchHits = null, bool lost = false)
+            IEnumerable<string>? branches = null, IEnumerable<string>? branchHits = null, bool lost = false, bool includeDetails = true)
         {
             var trials = new List<TrialEvidence>();
             var scenarios = session.Scenarios.ToArray();
@@ -63,7 +66,7 @@ namespace NexaTestBench.Runs
                 trials.Any(t => t.Verdict is "NotRun" or "Incomplete" or "Stopped" or "Unchecked") ||
                 nodes.Percent != 100 || (branches != null && edges.Percent != 100);
             return new EvidenceReport(session.Profile.Id, session.Mode.Id, session.CreatedAt, filter.ToString(),
-                partial, scenarios.Length, trials, nodes, edges, ResultTable.CsvRows(session, filter));
+                partial, scenarios.Length, trials, nodes, edges, includeDetails ? ResultTable.CsvRows(session, filter) : Array.Empty<IReadOnlyList<string?>>());
         }
     }
 }

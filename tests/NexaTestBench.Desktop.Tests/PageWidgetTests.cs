@@ -27,7 +27,7 @@ namespace NexaTestBench.Desktop.Tests
             var (window,panel)=Open(model);Assert.IsType<TabControl>(window.FindName("Tabs")).SelectedIndex=2;Layout(panel);
             var page=Visuals(panel).OfType<ResultPage>().Single();
             T Part<T>(string name) where T:FrameworkElement=>Assert.IsAssignableFrom<T>(page.FindName(name));
-            string[] locked=new[]{"CsvButton","HtmlButton","CompareButton","DeleteSessionButton","SaveSessionButton","ShowRunButton"};
+            string[] locked=new[]{"CsvButton","PdfButton","ExcelButton","HtmlButton","CompareButton","DeleteSessionButton","SaveSessionButton","ShowRunButton"};
             Assert.All(locked,name=>Assert.False(Part<ButtonWidget>(name).IsEnabled,name));
             Assert.Equal(Visibility.Collapsed,Part<StateBadge>("ResultBadge").Visibility);
             Assert.NotEmpty(Appearance.GetPlaceholder(Part<TextBox>("SessionSearch"))!);

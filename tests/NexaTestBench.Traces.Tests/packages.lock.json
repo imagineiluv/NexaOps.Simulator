@@ -161,6 +161,15 @@
           "System.Runtime.CompilerServices.Unsafe": "6.0.0"
         }
       },
+      "PDFsharp-GDI": {
+        "type": "Transitive",
+        "resolved": "6.2.4",
+        "contentHash": "uFISTR77hAJP8g7B9VX3yg38+9GiblcO3eEjkI9cQaPodE/wElqbvpuZNmo9exIW9aZnYFW51z7zjizqt/aEtA==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
+          "System.Security.Cryptography.Pkcs": "8.0.1"
+        }
+      },
       "System.Buffers": {
         "type": "Transitive",
         "resolved": "4.6.1",
@@ -190,6 +199,11 @@
         "type": "Transitive",
         "resolved": "4.6.1",
         "contentHash": "sQxefTnhagrhoq2ReR0D/6K0zJcr9Hrd6kikeXsA1I8kOCboTavcUC4r7TSfpKFeE163uMuxZcyfO1mGO3EN8Q=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "8.0.1",
+        "contentHash": "CoCRHFym33aUSf/NtWSVSZa99dkd0Hm7OCZUxORBjRB16LNhIEOf8THPqzIYlvKM0nNDAPTRBa1FxEECrgaxxA=="
       },
       "System.Text.Encodings.Web": {
         "type": "Transitive",
@@ -340,6 +354,7 @@
           "NexaOps.Common": "[1.0.0, )",
           "NexaTestBench.Core": "[1.0.0, )",
           "NexaTestBench.Links": "[1.0.0, )",
+          "PDFsharp-GDI": "[6.2.4, )",
           "System.Collections.Immutable": "[10.0.14, )",
           "System.Diagnostics.DiagnosticSource": "[10.0.14, )",
           "System.Runtime.CompilerServices.Unsafe": "[6.1.2, )",

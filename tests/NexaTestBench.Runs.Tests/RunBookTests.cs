@@ -17,6 +17,27 @@ namespace NexaTestBench.Runs.Tests
         private static readonly DateTimeOffset Noon = new(2026, 12, 17, 12, 0, 0, TimeSpan.FromHours(9));
 
         [Fact]
+        public void Pdf_summary_reopens_with_Korean_coverage_history_and_long_identifiers()
+        {
+            var session=Mixed();
+            var report=EvidenceReport.Capture(session,ResultFilter.All,new[]{"A","B","C","미시험분기"},new[]{"A","A","B","C"});
+            using var stream=new MemoryStream();
+            var name=string.Concat(Enumerable.Repeat("장비가동확인",80))+"END";
+            var trials=report.Trials.Concat(new[]{report.Trials.First() with {Scenario=name}}).ToArray();
+            EvidencePdf.Write(stream,report with {Trials=trials});
+            using var pdf=UglyToad.PdfPig.PdfDocument.Open(stream.ToArray());
+            Assert.True(pdf.NumberOfPages>1);
+            var text=string.Concat(pdf.GetPages().Select(p=>p.Text)).Replace(" ","");
+            Assert.Contains("부분결과",text);
+            Assert.Contains("3/4(75%)",text);
+            Assert.Contains("미시험분기",text);
+            Assert.Contains("S02-11Fail",text);
+            Assert.Contains("S02-12Pass",text);
+            Assert.Contains("장비가동확인END",text);
+            Assert.DoesNotContain("127.0.0.1",text);
+            Assert.All(pdf.GetPages().SelectMany(p=>p.Letters),l=>Assert.InRange(l.Location.X,30d,555d));
+        }
+        [Fact]
         public void Workbook_matches_attempts_and_redacts_payload_without_formula_cells()
         {
             var session=Mixed();
@@ -58,6 +79,7 @@ namespace NexaTestBench.Runs.Tests
             Assert.True(filtered.Partial);
             Assert.Null(filtered.Branches.Percent);
             Assert.Equal(2,filtered.FailedAttempts);
+            Assert.Equal(new[]{"T/2","T/10"},EvidenceCoverage.Measure(new[]{"T/2","T/10","T/2"},Array.Empty<string>()).Missing);
             Assert.Null(EvidenceCoverage.Measure(targets,targets,true).Percent);
             Assert.Null(EvidenceCoverage.Measure(null,targets).Percent);
             Assert.Null(EvidenceCoverage.Measure(targets,new[]{"unrelated"}).Percent);

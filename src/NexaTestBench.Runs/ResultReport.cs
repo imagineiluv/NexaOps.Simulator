@@ -70,7 +70,7 @@ code{font:13px Consolas,""D2Coding"",monospace}
             html.Append("<dl>\n");
             Info(html, "프로그램", profile.Name + (profile.Version is { Length: > 0 } version ? $" · 프로필 {version}" : string.Empty));
             Info(html, "시험 방식", $"{mode.Name} · 시험 대상 {string.Join(", ", mode.Target.Select(profile.NameOf))}");
-            var evidence = EvidenceReport.Capture(session,filter);
+            var evidence = EvidenceReport.Capture(session,filter,includeDetails:false);
             Info(html, "단계 실행", EvidenceWorkbook.CoverageText(evidence.Nodes));
             Info(html, "실패 횟수 (재시험 포함)", evidence.FailedAttempts.ToString(CultureInfo.InvariantCulture));
             Info(html, "재시험 횟수", evidence.Retests.ToString(CultureInfo.InvariantCulture));
