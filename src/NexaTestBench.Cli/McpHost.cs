@@ -648,6 +648,9 @@ internal static class McpHost
                     profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, visibleSteps = plan.Visible.Count,
                     manualChecks = plan.Visible.Count(i => plan.KindOf(i) == StepKind.Manual),
                     profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(written))).ToLowerInvariant(),
+                    devices = ScenarioGroupPreview.DevicesFor(plan),
+                    links = LinkSetup.For(plan.Profile,plan.Mode).Where(s=>plan.Links.Contains(s.Link))
+                        .Select(s=>new { s.Link.Id, protocol=s.Link.Kind, role=s.Role.ToString(), localOnly=McpWorkspace.IsLocalHost(s.Host), s.Port }),
                     blockers, saved = false, executed = false
                 };
             }

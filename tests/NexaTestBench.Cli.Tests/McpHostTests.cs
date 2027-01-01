@@ -1198,6 +1198,11 @@ public sealed class McpHostTests : IDisposable
         args["scenario"]="T1";
         var single=await session.Call("tb_plan",args);
         Assert.True(JsonNode.DeepEquals(device,single["devices"]));
+        var draft=await session.Call("tb_validate_draft",new() { ["json"]=root.ToJsonString(),["mode"]="test",["scenario"]="T1" });
+        Assert.False((bool)draft["localRunEligible"]!);
+        Assert.True(JsonNode.DeepEquals(device,draft["devices"]));
+        Assert.True(JsonNode.DeepEquals(single["links"],draft["links"]));
+        Assert.False((bool)draft["executed"]!);
         await using var runner=new Session(_root,true);
         await runner.Initialize();
         args["confirm"]=true;
