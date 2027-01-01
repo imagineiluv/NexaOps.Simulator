@@ -1,0 +1,7 @@
+# Reality View label line — roadmap handoff
+Goal: show an operator-grade, native 3D simulation view in TestBench, driven only by the existing LabelSuite LineEvent stream and available without NexaCoder. Current roadmap is net10 Wpf; main is net48 Desktop. Do not merge into main until the engine is ported and native net48 verified. Keep Coder's existing monitor until replacement parity is verified.
+1. Test combined label profile entry button exists, only on the correct profile, and window opening never connects. RED then add entry and modal.
+2. Test run projection: exact sequence, distinct job identity, counts only on PLC response, reject duplicate/out-of-order, reader and printer values remain independent, reset clears previous run. Then implement.
+3. Render built-in WPF 3D isometric meshes for cabinet, printer, reader gantry, roller bed, robot, sensor, and PC. Dashboard includes observed vs expected, per-device state, recent timestamped event log, explicit simulation-only badge, controlled run/cancel, zoom, and actual Code128 evidence. Use existing theme; no new dependency or physical I/O.
+4. Verify actual synthetic loopback line-reconnect/misread and sensor-retry via existing suite, UI state mapping and headless layout/render; use no foreground until user authorizes. No claim real equipment. Keep original sample and existing trial.
+5. Verify scope, no private artifacts, native tests; fast-forward only the real roadmap branch if remote head unchanged, no main merge.

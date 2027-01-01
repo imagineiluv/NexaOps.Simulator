@@ -88,6 +88,7 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Top">
                 <nexa:ButtonWidget x:Name="LabelStart" Content="라벨 시험 시작" Click="StartLabelTrial" IsEnabled="{Binding CanChangeSelection}" Visibility="Collapsed"/>
+                <nexa:ButtonWidget x:Name="RealityLineStart" Content="공정 모니터링 • 3D" Click="OpenRealityLine" IsEnabled="{Binding CanChangeSelection}" Visibility="Collapsed" ToolTip="로컬 모의 공정 모니터링을 엽니다. 실행 전에는 통신하지 않습니다."/>
                 <TextBlock Text="시험 방식" FontWeight="SemiBold" Margin="1,0,0,4"/>
                 <ComboBox IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" DisplayMemberPath="Name" AutomationProperties.Name="시험 방식" Margin="0,0,0,6" ToolTip="{Binding Mode.Note}"/>
                 <DockPanel Margin="0,3,0,3">
