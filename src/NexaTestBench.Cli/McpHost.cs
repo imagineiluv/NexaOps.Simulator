@@ -258,7 +258,7 @@ internal static class McpHost
                 Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,["settings","map","block","address"],("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
                 Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,["json","tag","address"],("json","string"),("tag","string"),("address","string")),
                 Tool("tb_label_plan","List isolated combined label simulator cases and expected paths. No execution.",true,["json"],("json","string")),
-                Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows without saving, connecting or executing.", true, ["json"], ("json", "string")),
+                Tool("tb_validate_all", "Validate an inline TestBench profile and compile all applicable mode/scenario workflows and report device conflicts without saving, connecting or executing.", true, ["json"], ("json", "string")),
                 Tool("tb_validate_draft", "Validate an inline generated profile and compile its selected canonical Framework workflow. No save, run, network or payload output.", true, ["json", "mode", "scenario"], ("json", "string"), ("mode", "string"), ("scenario", "string")),
                 Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case.", true, ["profile", "mode"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
                 Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, ["profile", "mode", "scenario"], ("profile", "string"), ("mode", "string"), ("scenario", "string")),
@@ -685,8 +685,19 @@ internal static class McpHost
                     problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(), errorCount = read.Problems.Count };
             try
             {
-                var (plans, steps) = CompileAll(profile, stop);
-                return new { valid = true, workflowValid = true, saved = false, executed = false, plans, visibleSteps = steps,
+                int deviceConflictCount=0;
+                var deviceConflicts=new List<string>();
+                var (plans, steps) = CompileAll(profile, stop,plan =>
+                {
+                    foreach (var conflict in ScenarioGroupPreview.DevicesFor(plan).Conflicts)
+                    {
+                        deviceConflictCount++;
+                        if (deviceConflicts.Count>=12) continue;
+                        string message=$"{plan.Mode.Id} / {plan.Scenario.Id} • {conflict}";
+                        deviceConflicts.Add(message.Length<=400 ? message : message[..399]+"…");
+                    }
+                });
+                return new { valid = true, workflowValid = true, saved = false, executed = false, plans, visibleSteps = steps, deviceConflictCount, deviceConflicts,
                     profileRevision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(written))).ToLowerInvariant() };
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -703,7 +714,7 @@ internal static class McpHost
             CompileAll(profile, stop);
         }
 
-        private static (int Plans, int Steps) CompileAll(Profile profile, CancellationToken stop)
+        private static (int Plans, int Steps) CompileAll(Profile profile, CancellationToken stop, Action<ScenarioPlan>? inspect=null)
         {
             int plans = 0, steps = 0;
             foreach (var mode in profile.Modes)
@@ -712,6 +723,7 @@ internal static class McpHost
                 var plan = new ScenarioPlan(profile, mode, scenario);
                 if (++plans > 128 || (steps += plan.Visible.Count) > 2048)
                     throw new ArgumentException("Draft exceeds bounded workflow validation limits (128 plans/2048 visible steps).");
+                inspect?.Invoke(plan);
                 ValidateWorkflow(plan, stop);
             }
             if (plans == 0) throw new ArgumentException("Draft contains no workflow plan.");

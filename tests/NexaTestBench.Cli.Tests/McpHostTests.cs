@@ -1193,6 +1193,29 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task All_plans_detect_listener_collision_only_in_second_mode()
+    {
+        var root=JsonNode.Parse(Sample("127.0.0.1:48121"))!;
+        root["links"]![0]!["client"]="eqp";
+        root["links"]![0]!["server"]="cim";
+        root["participants"]!.AsArray().Add(JsonNode.Parse("""{"id":"aux","name":"Aux"}"""));
+        root["links"]!.AsArray().Add(JsonNode.Parse("""{"id":"auxlink","name":"Auxiliary","client":"aux","server":"cim","kind":"tcp","address":"127.0.0.1:48121"}"""));
+        root["modes"]!.AsArray().Add(JsonNode.Parse("""{"id":"dual","name":"Dual","target":["eqp","aux"],"hide":[],"caution":false}"""));
+        await using var session=new Session(_root,false);
+        await session.Initialize();
+        var all=await session.Call("tb_validate_all",new(){["json"]=root.ToJsonString()});
+        Assert.True((bool)all["workflowValid"]!,all.ToJsonString());
+        Assert.Equal(2,(int)all["plans"]!);
+        Assert.Equal(1,(int)all["deviceConflictCount"]!);
+        Assert.Contains("dual / T1",Assert.Single(Strings(all,"deviceConflicts")));
+        Assert.False((bool)all["executed"]!);
+        root["links"]![1]!["address"]="127.0.0.1:48122";
+        var fixedPlan=await session.Call("tb_validate_all",new(){["json"]=root.ToJsonString()});
+        Assert.Equal(0,(int)fixedPlan["deviceConflictCount"]!);
+        Assert.Empty(Strings(fixedPlan,"deviceConflicts"));
+    }
+
+    [Fact]
     public async Task Group_preview_reports_listener_collisions_before_execution()
     {
         var root=JsonNode.Parse(GroupSample("127.0.0.1:48121"))!;
