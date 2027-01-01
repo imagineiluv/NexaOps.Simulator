@@ -79,13 +79,14 @@ public sealed class LabelSuite
     }
 
     public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null,
-        string? secondCode=null,string? readerTrigger=null)
+        string? secondCode=null,string? readerTrigger=null,string? feedMode=null)
     {
         if (id is not ("line-reconnect" or "line-misread")) throw new ArgumentException("Unknown line case.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         var token=limit.Token;
         token.ThrowIfCancellationRequested();
+        if (feedMode is not (null or "normal" or "sensor-retry")) throw new ArgumentException("Unknown mock feed mode.");
         secondCode ??= code=="TB-SECOND" ? "TB-OTHER" : "TB-SECOND";
         readerTrigger ??= trigger;
         if (string.IsNullOrWhiteSpace(secondCode) || secondCode==code || secondCode.Length>128 ||
@@ -134,6 +135,22 @@ public sealed class LabelSuite
                     Emit("reader",result.State,response);
                 }
             }
+            if (feedMode!=null)
+            {
+                Emit("pc-mock","dispatch",product);
+                Emit("robot-mock","load",product);
+                bool detected=false;
+                for (int attempt=1;attempt<=2 && !detected;attempt++)
+                {
+                    Emit("conveyor-mock","move",product);
+                    await Task.Delay(120,token);
+                    detected=feedMode!="sensor-retry" || i!=2 || attempt==2;
+                    Emit("sensor-mock",detected?"present":"timeout",detected?product:null);
+                    Emit("conveyor-mock","stop",product);
+                    if (!detected) await Task.Delay(250,token);
+                }
+                if (!detected) throw new TimeoutException("Mock product sensor did not confirm arrival.");
+            }
             Emit("plc-mock","request",product);
             session.Updated+=Observe;
             try { await session.RunAsync(command,false,token); }
@@ -144,6 +161,12 @@ public sealed class LabelSuite
             bool match=response==product;
             if (match) good++; else rejected++;
             Emit("plc-mock",match?"OK":"NG",response);
+            if (feedMode!=null)
+            {
+                Emit("robot-mock",match?"pack":"reject",product);
+                Emit("sensor-mock","clear",null);
+                Emit("pc-mock",match?"accepted":"rejected",response);
+            }
         }
         return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events };
     }

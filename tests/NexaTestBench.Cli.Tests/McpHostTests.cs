@@ -384,6 +384,29 @@ public sealed class McpHostTests : IDisposable
             Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
         }
         args.Remove("secondCode");
+        args["feedMode"]="unsupported";
+        Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
+        foreach (var feed in new[]{"normal","sensor-retry"})
+        {
+            session.Progress.Clear();
+            args["caseId"]="line-misread";
+            args["feedMode"]=feed;
+            var batch=await session.Call("tb_label_case",args);
+            Assert.True(JsonNode.DeepEquals(batch["events"],session.Progress));
+            var jobs=batch["events"]!.AsArray().GroupBy(e=>(string)e!["job"]!).ToArray();
+            Assert.Equal(2,jobs.Length);
+            foreach (var job in jobs)
+            {
+                var states=job.Select(e=>(string)e!["state"]!).ToArray();
+                Assert.Single(job,e=>(string?)e!["device"]=="printer");
+                Assert.Single(job.Select(e=>(string)e!["product"]!).Distinct());
+                Assert.Equal("dispatch",states[0]);
+                Assert.True(Array.IndexOf(states,"present")>=0 && Array.IndexOf(states,"present")<Array.IndexOf(states,"request"));
+                Assert.Equal(job==jobs[1] && feed=="sensor-retry"?1:0,states.Count(x=>x=="timeout"));
+                Assert.Equal(job==jobs[1]?"rejected":"accepted",states.Last());
+            }
+        }
+        args.Remove("feedMode");
         foreach (var item in plan["cases"]!.AsArray().Concat(plan["extendedCases"]!.AsArray()))
         {
             args["caseId"]=item!["id"]!.DeepClone();

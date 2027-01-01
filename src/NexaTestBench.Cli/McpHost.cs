@@ -270,7 +270,7 @@ internal static class McpHost
                 Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, ["profile", "mode", "log"], ("profile", "string"), ("mode", "string"), ("log", "string"))
             ];
             return execution ? [.. items,
-                Tool("tb_label_case","Run one confirmed label simulator case on fresh temporary loopback ports. No physical devices.",false,["json","caseId","confirm"],("json","string"),("caseId","string"),("confirm","boolean"),("secondCode","string"),("readerTrigger","string")),
+                Tool("tb_label_case","Run one confirmed label simulator case on fresh temporary loopback ports. No physical devices. Optional feedMode on line cases: normal or sensor-retry for mock PC, robot, conveyor and sensor.",false,["json","caseId","confirm"],("json","string"),("caseId","string"),("confirm","boolean"),("secondCode","string"),("readerTrigger","string"),("feedMode","string")),
                 Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group.", false, ["profile", "mode", "scenario", "confirm"], ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("breakpoints", "array"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("resetConfirmed", "boolean")),
                 Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite.", false, ["priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed"], ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("profileRevision", "string"), ("sourceRevision", "string"), ("candidateJson", "string"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string")),
                 Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, ["runId"], ("runId", "string")),
@@ -352,8 +352,9 @@ internal static class McpHost
                     string labelCase=Need(args,"caseId");
                     if (labelCase.StartsWith("line-",StringComparison.Ordinal)) return suite.RunLineAsync(labelCase,stop,notify,
                         args.ContainsKey("secondCode") ? Need(args,"secondCode") : null,
-                        args.ContainsKey("readerTrigger") ? Need(args,"readerTrigger") : null).GetAwaiter().GetResult();
-                    if (args.ContainsKey("secondCode") || args.ContainsKey("readerTrigger"))
+                        args.ContainsKey("readerTrigger") ? Need(args,"readerTrigger") : null,
+                        args.ContainsKey("feedMode") ? Need(args,"feedMode") : null).GetAwaiter().GetResult();
+                    if (args.ContainsKey("secondCode") || args.ContainsKey("readerTrigger") || args.ContainsKey("feedMode"))
                         throw new ArgumentException("Product and trigger overrides require a line case.");
                     return suite.RunAsync(labelCase,stop).GetAwaiter().GetResult();
                 case "tb_validate_all": return CheckAll(Need(args, "json"), stop);
@@ -417,7 +418,7 @@ internal static class McpHost
                 "tb_map_impact" => ["settings","map","block","address","workflows","expect"],
                 "tb_signal_impact" => ["json","tag","address"],
                 "tb_label_plan" => ["json"],
-                "tb_label_case" => ["json","caseId","confirm","secondCode","readerTrigger"],
+                "tb_label_case" => ["json","caseId","confirm","secondCode","readerTrigger","feedMode"],
                 "tb_validate_all" => ["json"],
                 "tb_validate_draft" => ["json", "mode", "scenario"],
                 "tb_plan" => ["profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds"],
