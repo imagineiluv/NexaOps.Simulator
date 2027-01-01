@@ -875,8 +875,10 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.NotEqual("matched", (string?)unsafeResult["recordStatus"]);
         }
 
-        [Fact]
-        public async Task Definite_local_failure_retest_requires_reset_and_approval_and_preserves_prior_result()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Definite_local_failure_retest_requires_reset_and_approval_and_preserves_prior_result(bool draft)
         {
             using var listener = new TestListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
@@ -919,7 +921,30 @@ namespace NexaTestBench.ConsoleHost.Tests
             File.AppendAllText(full, "\n");
             Assert.True((bool)(await session.RawCall("tb_run_retest", args))["isError"]!);
             File.WriteAllBytes(full, before);
+            string original = File.ReadAllText(Path.Combine(_root,"candidate.json"));
+            if (draft)
+            {
+                static string Hash(string text) => RenamePatches.Digest(text);
+                args["sourceRevision"] = Hash(original);
+                string weaker = original.Replace("ACK","BAD");
+                args["candidateJson"] = weaker;
+                args["profileRevision"] = Hash(weaker);
+                Assert.True((bool)(await session.RawCall("tb_run_retest",args))["isError"]!);
+                string fixedTime = original.Replace("0.4,","0.5,");
+                Assert.NotEqual(original,fixedTime);
+                args["candidateJson"] = fixedTime;
+                Assert.True((bool)(await session.RawCall("tb_run_retest",args))["isError"]!);
+                args["profileRevision"] = Hash(fixedTime);
+                args["breakpoints"] = new JsonArray(0);
+                Assert.True((bool)(await session.RawCall("tb_run_retest",args))["isError"]!);
+                args.Remove("breakpoints");
+                args["sourceRevision"] = Hash(fixedTime);
+                Assert.True((bool)(await session.RawCall("tb_run_retest",args))["isError"]!);
+                args["sourceRevision"] = Hash(original);
+            }
             JsonNode second = await session.Call("tb_run_retest", args);
+            Assert.Equal(original,File.ReadAllText(Path.Combine(_root,"candidate.json")));
+            if (draft) Assert.Equal((string?)args["profileRevision"],(string?)second["profileRevision"]);
             string secondId = (string)second["runId"]!;
             Assert.NotEqual(priorId, secondId);
             Assert.Equal(priorId, (string?)second["priorRunId"]);

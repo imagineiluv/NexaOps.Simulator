@@ -302,7 +302,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
                         new[]{"runId","profileRevision","requestId","pauseId","target","version","value","confirm"},                        ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
                     Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use change:var.Name or change:tag.Name to pause at the next boundary after a numeric value changes. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, new[]{"runId","action"}, ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
-                    Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
+                    Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("sourceRevision","string"), ("candidateJson","string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("sourceRevision","string"), ("candidateJson","string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
             }
 
             public object Call(string name, JsonObject args, CancellationToken stop, Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null)
@@ -448,8 +448,8 @@ namespace NexaTestBench.ConsoleHost
                     "tb_replay_preview" => new[] { "profile", "mode", "log" },
                     "tb_debug_write" => new[]{"runId","profileRevision","requestId","pauseId","target","version","value","confirm"},
                     "tb_debug_control" => new[]{"runId","action","pauseId","targetIndex","profileRevision","breakpoints"},
-                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "breakpoints", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision", "resetConfirmed" },
-                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "breakpoints", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
+                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "breakpoints", "sourceRevision", "candidateJson", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision", "resetConfirmed" },
+                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "breakpoints", "sourceRevision", "candidateJson", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_run_status" or "tb_run_cancel" => new[] { "runId" },
                     _ => throw new ArgumentException("Unknown or disabled tool.")
                 };
@@ -890,7 +890,12 @@ namespace NexaTestBench.ConsoleHost
             private string? MapAdmissionProblem(JsonObject args,ScenarioPlan plan,ScenarioGroupPreview? group)
             {
                 if(plan.Profile.EffectiveBindingRevision is not string binding)
-                    return (args.ContainsKey("profileRevision") && (!args.ContainsKey("breakpoints") || Text(args,"profileRevision")!=ProfileRevision(plan.Profile))) || args.ContainsKey("effectiveBindingRevision")?"Canonical MAP revision arguments require a bound profile.":null;
+                {
+                    if (args.ContainsKey("effectiveBindingRevision")) return "Canonical MAP revision arguments require a bound profile.";
+                    if (args.ContainsKey("profileRevision") && Text(args,"profileRevision") != ProfileRevision(plan.Profile))
+                        return "The approved scenario revision changed. Preview again.";
+                    return null;
+                }
                 string raw=ProfileRevision(plan.Profile);
                 if(Text(args,"profileRevision")!=raw||Text(args,"effectiveBindingRevision")!=binding)
                     return "Canonical MAP approval revisions differ. Preview again.";
@@ -924,13 +929,58 @@ namespace NexaTestBench.ConsoleHost
                 }
             }
 
+            private ScenarioPlan ExecutionPlan(JsonObject args, CancellationToken stop, McpDiagnosis? prior = null)
+            {
+                var source = Plan(args);
+                if (!args.ContainsKey("candidateJson"))
+                {
+                    if(args.ContainsKey("sourceRevision")) throw new ArgumentException("A source revision requires a candidate.");
+                    return source;
+                }
+                if(source.Profile.NativeMapBindings != null || HasGroupArguments(args))
+                    throw new ArgumentException("Use a separate preview for bound MAP and group plans.");
+                var sourceRevision = ProfileRevision(source.Profile);
+                if (Need(args,"sourceRevision") != sourceRevision ||
+                    (prior != null && prior.ProfileRevision != sourceRevision))
+                    throw new ArgumentException("The source must match the approved revision and prior evidence.");
+                if (args["resetConfirmed"]?.GetValue<bool>() != true || args.ContainsKey("breakpoints"))
+                    throw new ArgumentException("A candidate run requires an isolated reset and no debugger.");
+                string json = Need(args,"candidateJson");
+                ValidateEntireDraft(json,stop);
+                var candidate = SelectPlan(ProfileFile.Read(json).Profile!,args);
+                if (ProfileRevision(candidate.Profile) != Need(args,"profileRevision"))
+                    throw new ArgumentException("Candidate revision mismatch.");
+
+                // Only step schedule changes are supported. Keep inputs, link settings and checks intact.
+                var original = JsonNode.Parse(source.Profile.Written)!;
+                var proposed = JsonNode.Parse(json)!;
+                var scenarios = proposed["scenarios"]!.AsArray();
+                var originals = original["scenarios"]!.AsArray();
+                if (scenarios.Count != originals.Count) throw new ArgumentException("Scenario set changed.");
+                for (int i = 0; i < scenarios.Count; i++)
+                {
+                    var steps = scenarios[i]!["steps"]!.AsArray();
+                    var before = originals[i]!["steps"]!.AsArray();
+                    if (steps.Count != before.Count) throw new ArgumentException("Step set changed.");
+                    for (int j = 0; j < steps.Count; j++)
+                    {
+                        if (steps[j]!["t"] is not JsonValue time || !time.TryGetValue<decimal>(out var t) || t < 0)
+                            throw new ArgumentException("Invalid candidate time.");
+                        steps[j]!["t"] = before[j]!["t"]?.DeepClone();
+                    }
+                }
+                if (!JsonNode.DeepEquals(original,proposed))
+                    throw new ArgumentException("Only scheduling changes are allowed.");
+                return candidate;
+            }
+
             private object RetestRun(JsonObject args, CancellationToken request)
             {
                 Confirm(args);
                 if (args["resetConfirmed"] is not JsonValue reset || !reset.TryGetValue<bool>(out bool confirmed) || !confirmed)
                     throw new ArgumentException("Explicit owner confirmation of the isolated simulator reset is required.");
                 var prior = McpDiagnosis.Read(_workspace, Need(args, "priorResult"), request);
-                var plan = Plan(args);
+                var plan = ExecutionPlan(args,request,prior);
                 ValidateWorkflow(plan, request);
                 return StartPlan(args, plan, request, prior);
             }
@@ -938,7 +988,7 @@ namespace NexaTestBench.ConsoleHost
             private object StartRun(JsonObject args, CancellationToken request)
             {
                 Confirm(args);
-                return StartPlan(args, Plan(args), request);
+                return StartPlan(args, ExecutionPlan(args,request), request);
             }
 
             private object StartPlan(JsonObject args, ScenarioPlan plan, CancellationToken request, McpDiagnosis? prior = null)
