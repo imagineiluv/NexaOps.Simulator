@@ -37,6 +37,7 @@
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
@@ -71,6 +72,8 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="EvidenceWorkbook.cs" />
+    <Compile Include="EvidenceReport.cs" />
     <Compile Include="ComparisonReport.cs" />
     <Compile Include="MessageWork.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

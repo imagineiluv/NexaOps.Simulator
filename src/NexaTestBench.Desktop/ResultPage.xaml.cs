@@ -37,6 +37,26 @@ namespace NexaTestBench.Desktop
             var dialog=new OpenFileDialog{Filter="시험 기록 (*.json)|*.json"};
             if(dialog.ShowDialog(Owner)==true)Model.ImportResult(dialog.FileName);
         }
+        private void Excel(object sender,RoutedEventArgs e)
+        {
+            if (Model.SelectedSession is not { } session || Model.ResultFileName("xlsx") is not { } name) return;
+            var dialog = new SaveFileDialog { Filter="Excel (*.xlsx)|*.xlsx",FileName=name,DefaultExt=".xlsx",OverwritePrompt=true };
+            if (dialog.ShowDialog(Owner)!=true) return;
+            var choice = MessageBox.Show(Owner,"단계 설명, 기대값, 실제값과 비고에 민감한 정보가 있을 수 있습니다. 원문을 포함하시겠습니까?\n아니요를 선택하면 해당 항목과 시나리오 이름을 가립니다. ID는 유지됩니다.",
+                "Excel 시험 보고서",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.No);
+            if (choice is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
+            var temp=dialog.FileName+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                var evidence=EvidenceReport.Capture(session,Model.ResultFilter.Filter);
+                using (var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write))
+                    EvidenceWorkbook.Write(stream,evidence,choice==MessageBoxResult.Yes);
+                if (File.Exists(dialog.FileName)) File.Replace(temp,dialog.FileName,null);
+                else File.Move(temp,dialog.FileName);
+            }
+            catch (Exception error) { MessageBox.Show(Owner,error.Message,"Excel 저장 실패"); }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
         private void Csv(object sender,RoutedEventArgs e)=>Save(Model.ResultCsv(),"CSV (*.csv)|*.csv","csv");
         private void Html(object sender,RoutedEventArgs e)=>Save(Model.ResultHtml(),"HTML (*.html)|*.html","html");
         private void Save(string text,string filter,string extension)

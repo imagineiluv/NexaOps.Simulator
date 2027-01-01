@@ -17,6 +17,53 @@ namespace NexaTestBench.Runs.Tests
         private static readonly DateTimeOffset Noon = new(2026, 12, 17, 12, 0, 0, TimeSpan.FromHours(9));
 
         [Fact]
+        public void Workbook_matches_attempts_and_redacts_payload_without_formula_cells()
+        {
+            var session=Mixed();
+            var report=EvidenceReport.Capture(session,ResultFilter.All,new[]{"A","B","C","D"},new[]{"A","B","C","A"});
+            using var stream=new MemoryStream();
+            var rows=report.Details.Concat(new[]{new[]{"=2+3","name","Fail","1","2","text","secret","secret"}}).ToArray();
+            EvidenceWorkbook.Write(stream,report with { Details=rows });
+            stream.Position=0;
+            using var zip=new System.IO.Compression.ZipArchive(stream,System.IO.Compression.ZipArchiveMode.Read);
+            System.Xml.Linq.XDocument Sheet(int i)
+            {
+                using var source=zip.GetEntry($"xl/worksheets/sheet{i}.xml")!.Open();
+                return System.Xml.Linq.XDocument.Load(source);
+            }
+            System.Xml.Linq.XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            Assert.Contains("3/4 (75%)",Sheet(1).ToString());
+            Assert.Equal(report.Trials.Count+1,Sheet(2).Descendants(ns+"row").Count());
+            Assert.Equal(2,Sheet(2).Descendants(ns+"t").Count(c=>c.Value=="Fail"));
+            Assert.DoesNotContain("secret",Sheet(3).ToString());
+            Assert.Empty(Sheet(3).Descendants(ns+"f"));
+            Assert.Contains("=2+3",Sheet(3).ToString());
+            Assert.Contains("D",Sheet(4).Descendants(ns+"t").Select(c=>c.Value));
+            Assert.Contains("실패 횟수 (재시험 포함)</dt><dd>2",ResultReport.Html(session,ResultFilter.All));
+        }
+        [Fact]
+        public void Evidence_keeps_retry_history_and_counts_unique_branch_hits()
+        {
+            var session = Mixed();
+            var targets = new[] { "a","b","c","d" };
+            var report = EvidenceReport.Capture(session, ResultFilter.All, targets, new[] { "c","b","a","a" });
+            Assert.True(report.Partial);
+            Assert.Equal(75d,report.Branches.Percent);
+            Assert.Equal("d",Assert.Single(report.Branches.Missing));
+            Assert.Equal(2,report.FailedAttempts);
+            Assert.Equal(1,report.Retests);
+            Assert.Equal(new[] { "Fail","Pass" }, report.Trials.Where(t => t.Scenario == "S02-1").Select(t => t.Verdict));
+            Assert.Equal(report.ScenarioCount-3,report.Trials.Count(t => t.Verdict == "NotRun"));
+            var filtered = EvidenceReport.Capture(session,ResultFilter.Fail);
+            Assert.True(filtered.Partial);
+            Assert.Null(filtered.Branches.Percent);
+            Assert.Equal(2,filtered.FailedAttempts);
+            Assert.Null(EvidenceCoverage.Measure(targets,targets,true).Percent);
+            Assert.Null(EvidenceCoverage.Measure(null,targets).Percent);
+            Assert.Null(EvidenceCoverage.Measure(targets,new[]{"unrelated"}).Percent);
+            Assert.Equal(0d,EvidenceCoverage.Measure(targets,Array.Empty<string>()).Percent);
+        }
+        [Fact]
         public void Result_table_and_exports_show_recorded_values_even_when_they_match()
         {
             var run=Passed("S01",Noon);
