@@ -99,10 +99,31 @@ namespace NexaEmulator.Testing
         /// <summary><see cref="ExpectationPaths.Resolve"/>: 기대 파일 경로를 파일 목록으로 푼다.</summary>
         public static IReadOnlyList<string> Resolve(string path) => ExpectationPaths.Resolve(path);
 
-        public static ExpectationFile Load(string path)
+        public static ExpectationFile Load(string path) => Load(path, null);
+
+        public static ExpectationFile Load(string path, string? selection)
         {
             var full = System.IO.Path.GetFullPath(path);
-            var file = Parse(File.ReadAllText(full), System.IO.Path.GetFileName(full));
+            var text = File.ReadAllText(full);
+            var file = Parse(text, System.IO.Path.GetFileName(full));
+            if (selection != null)
+            {
+                // Bind one-based IDs to the exact suite parsed above, even for repeated display names.
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var digest = BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(
+                    text.Replace("\r\n", "\n")))).Replace("-", "");
+                var parts = selection.Split(':');
+                if (parts.Length != 2 || !digest.Equals(parts[0], StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("기대 파일 변경으로 영향 재분석 필요");
+                var selected = new HashSet<int>();
+                foreach (var id in parts[1].Split(','))
+                    if (!int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out int index) ||
+                        index < 1 || index > file.Expectations.Count || !selected.Add(index))
+                        throw new ArgumentException("잘못된 기대 시험 번호");
+                // Keep the original stimulus sequence and all negative assertions.
+                file.Expectations = file.Expectations.Where((item, i) =>
+                    selected.Contains(i + 1) || !string.IsNullOrWhiteSpace(item.Never)).ToList();
+            }
             file.Path = full;
             return file;
         }

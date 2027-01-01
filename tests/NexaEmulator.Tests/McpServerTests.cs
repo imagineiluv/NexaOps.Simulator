@@ -25,6 +25,228 @@ namespace NexaEmulator.Tests
     public sealed class McpServerTests
     {
         [Fact]
+        public async Task Isolated_debug_steps_into_over_out_and_honors_child_breakpoints()
+        {
+            using var folder=new SampleFolder();
+            string dir=Path.Combine(folder.Path,"workflows","EQ01_PLC");
+            File.WriteAllText(Path.Combine(dir,"dbg.workflow"),
+                "{'id':'dbg','trigger':{'on':'manual'},'nodes':[{'id':'call','type':'flow.call','properties':{'workflow':'subdbg'}},{'id':'finish','type':'log','properties':{'message':'end'}}],'edges':['call.out -> finish']}".Replace((char)39,'"'));
+            File.WriteAllText(Path.Combine(dir,"subdbg.workflow"),
+                "{'id':'subdbg','trigger':{'on':'manual'},'nodes':[{'id':'first','type':'var.set','properties':{'name':'mode','value':'old'}},{'id':'last','type':'log','properties':{'message':'b'}}],'edges':['first -> last']}".Replace((char)39,'"'));
+            File.WriteAllText(Path.Combine(dir,"bad.workflow"),
+                "{'id':'bad','trigger':{'on':'manual'},'nodes':[{'id':'init','type':'var.set','properties':{'name':'mode','value':'sample'}},{'id':'roll','type':'var.random','properties':{'name':'pick','min':1,'max':999999}},{'id':'badRange','type':'var.random','properties':{'name':'number','min':5,'max':1}}],'edges':['init -> roll','roll -> badRange']}".Replace((char)39,'"'));
+            await using var mcp=new Harness(folder.Settings);
+            string? session=null;
+            int pause=0;
+            async Task<JsonNode> Send(string action,string points="",string? runTo=null,bool noDebug=false,string workflow="dbg")
+            {
+                var args=new JsonObject { ["action"]=action,["session"]=session,["pauseId"]=pause };
+                if (action=="start")
+                {
+                    args["confirm"]=true;
+                    args["workflow"]=workflow;
+                    args["watches"]="EQ_STATUS.ALARM_CODE";
+                    args["noDebug"]=noDebug;
+                    args["breakpoints"]=points;
+                }
+                if (action=="move") args["confirm"]=true;
+                if (runTo!=null) args["runTo"]=runTo;
+                if (action=="breakpoints") args["breakpoints"]=points;
+                var result=await mcp.CallAsync("emu_debug",args);
+                Assert.False(result.IsError,result.Text);
+                var data=JsonNode.Parse(result.Text)!;
+                session=(string?)data["session"];
+                pause=(int)data["pauseId"]!;
+                return data;
+            }
+            async Task Wait(string state,string? node=null)
+            {
+                for(int i=0;i<200;i++)
+                {
+                    var data=await Send("status");
+                    if ((string?)data["state"]==state)
+                    {
+                        if (node!=null) Assert.Equal(node,(string?)data["location"]!["node"]);
+                        return;
+                    }
+                    if(i==199) Assert.True(false,data.ToJsonString());
+                    await Task.Delay(10);
+                }
+            }
+            await Send("start");
+            await Wait("paused","call");
+            await Send("into");
+            await Wait("paused","first");
+            var firstChild=(await Send("status"))["child"]!;
+            Assert.Equal("subdbg",(string?)firstChild["workflow"]);
+            Assert.Equal(2,firstChild["nodes"]!.AsArray().Count);
+            Assert.Equal("last",(string?)firstChild["edges"]![0]!["to"]);
+            Assert.Equal(2,(int)firstChild["visits"]!["first"]!);
+            Assert.Empty(firstChild["ports"]!.AsObject());
+            Assert.Equal(1,(int)(await Send("status"))["location"]!["depth"]!);
+            Assert.NotNull((await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="continue",["session"]=session,["pauseId"]=pause-1})).IsError);
+            await Send("out");
+            await Wait("paused","finish");
+            Assert.Null((await Send("status"))["child"]);
+            Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
+            Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
+            Assert.Null((await Send("status"))["rootVisits"]!["first"]);
+            Assert.Equal(4,(int)(await Send("status"))["rootVisits"]!["finish"]!);
+            Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
+                (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start");
+            await Wait("paused","call");
+            await Send("over");
+            await Wait("paused","finish");
+            Assert.Null((await Send("status"))["child"]);
+            Assert.Equal(4,(int)(await Send("status"))["visits"]!);
+            Assert.True((bool)(await Send("status"))["rootPorts"]!["call"]!["out"]!);
+            Assert.Null((await Send("status"))["rootPorts"]!["finish"]);
+            Assert.Null((await Send("status"))["rootVisits"]!["first"]);
+            Assert.Equal(4,(int)(await Send("status"))["rootVisits"]!["finish"]!);
+            Assert.Equal(new[]{"dbg/call","subdbg/first","subdbg/last","dbg/finish"},
+                (await Send("status"))["recent"]!.AsArray().Select(v=>v!.GetValue<string>()).ToArray());
+            await Send("continue");
+            await Wait("Succeeded");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="start",["workflow"]="dbg",["confirm"]=true,
+                ["filename"]="dbg.workflow",["revision"]="stale"})).IsError);
+            await Send("start","subdbg/first if EQ_STATUS.ALARM_CODE != 7\nsubdbg/last if EQ_STATUS.ALARM_CODE == 7\ndbg/finish if $mode == new");
+            await Wait("paused","call");
+            async Task<(string Text,bool IsError)> Edit(string target,string value,int id,bool confirm=true) =>
+                await mcp.CallAsync("emu_debug",new JsonObject { ["action"]="set",["session"]=session,
+                    ["pauseId"]=id,["target"]=target,["value"]=value,["confirm"]=confirm });
+            Assert.True((await Edit("EQ_STATUS.ALARM_CODE","7",pause,false)).IsError);
+            Assert.True((await Edit("$missing","x",pause)).IsError);
+            Assert.True((await Edit("EQ_STATUS.OTHER","7",pause)).IsError);
+            Assert.False((await Edit("EQ_STATUS.ALARM_CODE","7",pause)).IsError);
+            Assert.True((await Edit("EQ_STATUS.ALARM_CODE","0",pause)).IsError);
+            Assert.Equal("7",(string?)(await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            await Send("continue");
+            await Wait("paused","last");
+            Assert.False((await Edit("$mode","new",pause)).IsError);
+            await Send("status");
+            await Send("continue");
+            await Wait("paused","finish");
+            Assert.Equal("new",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start","subdbg/first","dbg/finish");
+            await Wait("paused","first");
+            Assert.Null((await Send("status"))["runTo"]);
+            await Send("breakpoints");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {
+                ["action"]="runTo",["session"]=session,["pauseId"]=pause,["runTo"]="dbg/missing" })).IsError);
+            await Send("runTo",runTo:"subdbg/last");
+            await Wait("paused","last");
+            Assert.Equal("runTo",(string?)(await Send("status"))["location"]!["reason"]);
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start",runTo:"subdbg/last");
+            await Wait("paused","last");
+            Assert.True((await mcp.CallAsync("emu_debug",new JsonObject {["action"]="move",["confirm"]=true,
+                ["session"]=session,["pauseId"]=pause,["runTo"]="dbg/finish"})).IsError);
+            Assert.False((await Edit("$mode","retained",pause)).IsError);
+            await Send("status");
+            await Send("move",runTo:"subdbg/first");
+            await Wait("paused","first");
+            Assert.Equal("retained",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("out");
+            await Wait("paused","finish");
+            Assert.Equal("old",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            await Send("move",runTo:"dbg/call");
+            await Wait("paused","call");
+            await Send("move",runTo:"dbg/finish");
+            await Wait("paused","finish");
+            Assert.Equal(8,(int)(await Send("status"))["visits"]!);
+            await Send("continue");
+            await Wait("Succeeded");
+            await Send("start","dbg/call",noDebug:true);
+            await Wait("Succeeded");
+            Assert.Equal(0,pause);
+            await Send("start",runTo:"bad/badRange",workflow:"bad");
+            await Wait("paused","badRange");
+            var failedSession=session;
+            Assert.False((await Edit("$mode","manual",pause)).IsError);
+            await Send("status");
+            Assert.False((await Edit("EQ_STATUS.ALARM_CODE","17",pause)).IsError);
+            await Send("status");
+            await Send("continue");
+            await Wait("Faulted");
+            var error=(await Send("status"))["firstError"]!;
+            Assert.Equal("badRange",(string?)error["node"]);
+            Assert.Equal("manual",(string?)error["variables"]!["mode"]);
+            Assert.NotNull(error["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            Assert.Equal("bad/init",(string?)error["recent"]![0]);
+            var source=Path.Combine(dir,"bad.workflow");
+            var original=File.ReadAllText(source);
+            using var sha=System.Security.Cryptography.SHA256.Create();
+            var revision=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(source))).Replace("-","");
+            var check=new JsonObject { ["action"]="start",["workflow"]="bad",["filename"]="bad.workflow",
+                ["revision"]=revision,["noDebug"]=true,["confirm"]=true,["verifyNode"]="bad/badRange",
+                ["candidate"]=original.Replace("\"min\":5","\"min\":1") };
+            async Task Retest(string expected,bool reached)
+            {
+                var reply=await mcp.CallAsync("emu_debug",check.DeepClone().AsObject());
+                Assert.False(reply.IsError,reply.Text);
+                session=(string?)JsonNode.Parse(reply.Text)!["session"];
+                await Wait(expected);
+                Assert.Equal(reached,(bool)(await Send("status"))["verifiedNode"]!);
+                Assert.Equal(original,File.ReadAllText(source));
+            }
+            check["replaySession"]=failedSession;
+            var trace=check.DeepClone().AsObject();
+            trace.Remove("candidate");
+            trace["noDebug"]=false;
+            trace["traceIndex"]=1;
+            var started=await mcp.CallAsync("emu_debug",trace);
+            Assert.False(started.IsError,started.Text);
+            session=(string?)JsonNode.Parse(started.Text)!["session"];
+            await Wait("paused","roll");
+            Assert.True((await Edit("$mode","overwrite",pause)).IsError);
+            await Send("into");
+            await Wait("paused","badRange");
+            Assert.Equal("manual",(string?)(await Send("status"))["location"]!["variables"]!["mode"]);
+            Assert.Equal("17",(string?)(await Send("status"))["location"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            await Send("into");
+            await Wait("Faulted");
+            Assert.True((bool)(await Send("status"))["reproduced"]!);
+            check["candidate"]=original;
+            await Retest("Faulted",false);
+            var repeat=await Send("status");
+            Assert.True((bool)repeat["matchedInputs"]!);
+            Assert.Equal(2,(int)repeat["appliedEdits"]!);
+            Assert.True(JsonNode.DeepEquals(error["variables"],repeat["firstError"]!["variables"]));
+            Assert.Equal("17",(string?)repeat["firstError"]!["tags"]!["EQ_STATUS.ALARM_CODE"]);
+            check["candidate"]=original.Replace("\"min\":5","\"min\":1");
+            await Retest("Succeeded",true);
+            Assert.True((bool)(await Send("status"))["matchedInputs"]!);
+            check["candidate"]=original.Replace("\"min\":5","\"min\":1").Replace("roll","other");
+            await Retest("Succeeded",true);
+            Assert.False((bool)(await Send("status"))["matchedInputs"]!);
+            check.Remove("replaySession");
+            check["verifyNode"]="bad/missing";
+            await Retest("Succeeded",false);
+            check["verifyNode"]="bad/badRange";
+            check["candidate"]=original;
+            await Retest("Faulted",false);
+            check["revision"]="stale";
+            Assert.True((await mcp.CallAsync("emu_debug",check)).IsError);
+            await Send("start","subdbg/last");
+            Assert.Null((await Send("status"))["firstError"]);
+            await Wait("paused","call");
+            await Send("continue");
+            await Wait("paused","last");
+            var nextChild=(await Send("status"))["child"]!;
+            Assert.NotEqual((int)firstChild["run"]!,(int)nextChild["run"]!);
+            Assert.True((bool)nextChild["ports"]!["first"]!["out"]!);
+            await Send("stop");
+            await Wait("Canceled");
+        }
+        [Fact]
         public void Options_take_mcp_only_with_a_settings_file()
         {
             Assert.True(HeadlessOptions.Parse(new[] { "emulator.yaml", "--mcp" }).Mcp);
@@ -49,7 +271,7 @@ namespace NexaEmulator.Tests
             mcp.Send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
 
             var tools = ((JsonArray)(await mcp.RequestAsync("tools/list"))["result"]!["tools"]!).Cast<JsonObject>().ToList();
-            Assert.Equal(new[] { "emu_devices", "emu_tags", "emu_nodes", "emu_check", "emu_expect", "emu_start", "emu_stop", "emu_read", "emu_write", "emu_run", "emu_log", "emu_api" },
+            Assert.Equal(new[] { "emu_devices", "emu_tags", "emu_nodes", "emu_check", "emu_expect", "emu_start", "emu_stop", "emu_read", "emu_write", "emu_run", "emu_log", "emu_debug", "emu_api" },
                 tools.Select(t => (string?)t["name"]));
             Assert.All(tools, t => Assert.Equal("object", (string?)t["inputSchema"]!["type"]));
             Assert.All(tools, t => Assert.True(((string?)t["description"])!.Length < 2000, (string?)t["name"] + " 설명이 길다"));

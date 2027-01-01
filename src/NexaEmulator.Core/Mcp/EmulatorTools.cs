@@ -204,6 +204,19 @@ namespace NexaEmulator.Mcp
                     "emu_start로 띄운 장치의 진행 기록: 연결·끊김, 받은 클라이언트 쓰기, 워크플로우 진행(간격 트리거는 빼고)·실패, 통신 이상, 원격 조작. since를 주면 그 뒤를 앞에서부터, 없으면 최근 것을 보인다. 끝에 다음 since를 적는다.",
                     Schema(P("since", "integer", "이 번호 뒤의 줄부터(앞의 결과 끝에 적힌 번호)."), P("max", "integer", "보일 줄 수(1~1000). 기본 100."),
                         P("device", "string", "이 장치의 줄만.")), true, LogAsync),
+                new McpTool("emu_debug","워크플로우 디버그",
+                    "Isolated manual PLC simulation without external connections. Actions start, status, into, over, out, continue, pause, breakpoints, runTo, move, set, stop. Confirm move with runTo in the paused frame; memory is retained. Confirm set at a current pause. Use session and current pauseId.",
+                    Schema(device,P("action","string","Debugger action.",true),P("workflow","string","Workflow ID."),
+                        P("confirm","boolean","Approve start."),P("session","string","Session ID."),P("pauseId","integer","Current pause."),
+                        P("watches","string","Comma-separated Block.Item signals (up to 16)."),P("filename","string","Root workflow file name."),P("revision","string","Root file SHA256."),
+                        P("target","string","Displayed $variable or watched Block.Item."),P("value","string","New simulated value."),
+                        P("runTo","string","One-shot workflow/node on start or runTo. Any pause consumes it."),
+                        P("traceIndex","integer","Zero-based entry in the failed session recent history for read-only tracing."),
+                        P("replaySession","string","Repeat original debug inputs for candidate verification."),
+                        P("candidate","string","In-memory root workflow for noDebug retest with filename and revision."),
+                        P("verifyNode","string","Prior failing workflow/node required to complete."),
+                        P("noDebug","boolean","Start without pauses or breakpoint handling."),
+                        P("stopOnEntry","boolean","Pause on entry."),P("breakpoints","string","One workflowId/nodeId per line, optionally followed by if $var == value or if Block.Item != value.")),false,DebugAsync),
                 new McpTool("emu_api", "원격 제어 API",
                     "띄운(붙은) 장치의 원격 제어 API를 그대로 부른다. 다른 도구에 없는 것: 통신 이상 넣기·빼기(/devices/{장치}/faults), 접속 끊기(disconnect), 받지 않기·다시 받기(suspend·resume), " +
                     "워크플로우 정지·재개(/workflows/{id}/pause·resume), 메모리 스냅숏(snapshot). path \"/\"를 GET하면 목록과 본문 모양을 보인다.",
@@ -215,11 +228,47 @@ namespace NexaEmulator.Mcp
 
         public IReadOnlyList<McpTool> All { get; }
 
+        private WorkflowDebugSession? debug;
+        private WorkflowDebugSession.Replay? replaySource;
+
+        private async Task<McpToolResult> DebugAsync(JsonObject args,CancellationToken cancel)
+        {
+            await _gate.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                string action=Need(args,"action","start");
+                if (action=="start")
+                {
+                    if (!Flag(args,"confirm",false)) throw new ArgumentException("Confirm isolated simulation first.");
+                    if (debug!=null)
+                    {
+                        if (!debug.Finished) throw new ArgumentException("Stop the current debug session first.");
+                        if (args["replaySession"]==null || debug.Inputs.Session==(string?)args["replaySession"])
+                            replaySource=debug.Inputs;
+                        var old=debug;
+                        debug=null;
+                        await old.DisposeAsync().ConfigureAwait(false);
+                    }
+                    var settings=LoadSettings();
+                    var device=PickDevice(settings,Str(args,"device"));
+                    var folder=WorkflowFolder(settings,device);
+                    var isolated=new PlcDevice(device.Name,System.Net.IPAddress.Loopback,0,Catalog(settings,device));
+                    var next=new WorkflowDebugSession(isolated,folder);
+                    try { next.Start(Need(args,"workflow","main"),args,replaySource); }
+                    catch { await next.DisposeAsync().ConfigureAwait(false); throw; }
+                    debug=next;
+                }
+                if (debug==null) throw new ArgumentException("Start a debug session first.");
+                return new McpToolResult(debug.Command(action,args));
+            }
+            finally { _gate.Release(); }
+        }
         public async ValueTask DisposeAsync()
         {
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (debug!=null) await debug.DisposeAsync().ConfigureAwait(false);
                 await StopOwnedAsync().ConfigureAwait(false);
             }
             finally

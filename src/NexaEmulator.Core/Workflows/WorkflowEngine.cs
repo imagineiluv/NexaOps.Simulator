@@ -183,6 +183,8 @@ namespace NexaEmulator.Workflows
         private int _runCount;
         private TaskCompletionSource<bool>? _idle;
 
+        internal WorkflowDebugSession? DebugSession { get; set; }
+
         public WorkflowEngine(PlcDevice device, string folder)
         {
             Device = device ?? throw new ArgumentNullException(nameof(device));
@@ -463,14 +465,14 @@ namespace NexaEmulator.Workflows
                     foreach (var pair in slot.Target.Variables) variables[pair.Key] = pair.Value;
                 using var writes = new ClientWriteJournal(Device);
                 if (WaitsForWrites()) writes.Start(); // 앞 노드가 도는 동안 온 쓰기도 놓치지 않게 처음부터 받는다
-                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token);
+                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes) { DebugSession=DebugSession };
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token, DebugSession?.Token ?? CancellationToken.None);
                 var token = linked.Token;
                 try
                 {
                     run.Emit(RunEventKind.RunStarted, null, null, reason);
                     var runner = new WorkflowRunner(new EmulatorScopeFactory(run));
-                    var result = await runner.RunAsync(entry.Compiled!, new WorkflowRunnerOptions(), token).ConfigureAwait(false);
+                    var result = await RunSegmentsAsync(run, runner, entry.Compiled!, token).ConfigureAwait(false);
                     var fault = result.Fault is null ? null : result.Fault.Message + (result.Fault.NodeId is null ? string.Empty : " (" + result.Fault.NodeId + ")");
 
                     // 실행기는 취소를 예외 대신 Canceled 결과로 돌려주기도 한다. 그때도 왜 멈췄는지 남긴다.
@@ -567,6 +569,30 @@ namespace NexaEmulator.Workflows
         /// 노드(flow.call·flow.repeat)가 다른 워크플로우를 부른다. 부른 쪽 실행 안에서 돌고(트리거의 실행 중·정지 상태와 관계없다),
         /// 변수를 같이 쓰고, 부른 쪽이 취소되면 같이 취소된다. 진행 기록에는 따로 실행 번호를 받아 "호출"로 남는다.
         /// </summary>
+        private static async Task<WorkflowRunResult> RunSegmentsAsync(RunContext run, WorkflowRunner runner,
+            CompiledWorkflow workflow, CancellationToken token)
+        {
+            if (run.DebugSession==null)
+                return await runner.RunAsync(workflow,new WorkflowRunnerOptions(),token).ConfigureAwait(false);
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                using var segment=CancellationTokenSource.CreateLinkedTokenSource(token);
+                run.SegmentStop=segment;
+                try
+                {
+                    var result=await runner.RunAsync(workflow,new WorkflowRunnerOptions(),segment.Token).ConfigureAwait(false);
+                    if (run.NextSegment==null) return result;
+                }
+                catch (OperationCanceledException) when (run.NextSegment!=null && segment.IsCancellationRequested) { }
+                finally { run.SegmentStop=null; }
+                token.ThrowIfCancellationRequested();
+                workflow=run.NextSegment!;
+                run.NextSegment=null;
+                runner=new WorkflowRunner(new EmulatorScopeFactory(run));
+            }
+        }
+
         private async Task<RunSummary> CallAsync(string workflow, RunContext caller, CancellationToken token)
         {
             var key = workflow.Trim();
@@ -582,12 +608,12 @@ namespace NexaEmulator.Workflows
             if (caller.Depth + 1 > MaxCallDepth)
                 throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘음(" + caller.WorkflowName + " → " + entry.Name + "). 서로 호출하는지 확인 필요.");
 
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes);
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes) { DebugSession=caller.DebugSession, Parent=caller };
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
             try
             {
                 var runner = new WorkflowRunner(new EmulatorScopeFactory(run));
-                var result = await runner.RunAsync(entry.Compiled, new WorkflowRunnerOptions(), token).ConfigureAwait(false);
+                var result = await RunSegmentsAsync(run, runner, entry.Compiled!, token).ConfigureAwait(false);
                 var fault = result.Fault is null ? null : result.Fault.Message + (result.Fault.NodeId is null ? string.Empty : " (" + result.Fault.NodeId + ")");
                 if (fault is null && result.Status == WorkflowRunStatus.Canceled) fault = "부른 쪽 실행이 멈춤";
                 run.Emit(RunEventKind.RunFinished, null, result.Status.ToString(), fault ?? string.Empty);

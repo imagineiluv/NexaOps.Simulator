@@ -324,6 +324,8 @@ namespace NexaEmulator.Workflows
 
     internal sealed class RunContext
     {
+        internal WorkflowDebugSession? DebugSession { get; set; }
+        internal RunContext? Parent { get; set; }
         private readonly Action<RunEvent> _sink;
 
         public RunContext(int runId, string workflowId, string workflowName, PlcDevice device, Action<RunEvent> sink,
@@ -349,6 +351,8 @@ namespace NexaEmulator.Workflows
         public RunSteps Steps { get; }
 
         /// <summary>실행 변수. 부른 워크플로우와 같이 쓴다.</summary>
+        public NexaFramework.Workflow.Compilation.CompiledWorkflow? NextSegment { get; set; }
+        public CancellationTokenSource? SegmentStop { get; set; }
         public ConcurrentDictionary<string, string> Variables { get; }
 
         /// <summary>호출 깊이(맨 위 실행은 0).</summary>
@@ -433,11 +437,13 @@ namespace NexaEmulator.Workflows
 
         public async ValueTask<WorkflowNodeResult> ExecuteAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
         {
+            if (Run.DebugSession!=null) await Run.DebugSession.BeforeAsync(Run,context.NodeId,cancellationToken).ConfigureAwait(false);
             Run.Emit(RunEventKind.NodeStarted, context.NodeId, null, context.NodeTypeId);
             try
             {
                 Run.Steps.Use();
                 var (port, message) = await ExecuteCoreAsync(context, cancellationToken).ConfigureAwait(false);
+                Run.DebugSession?.RecordOutput(Run, context.NodeId, port ?? "out");
                 Run.Emit(RunEventKind.NodeFinished, context.NodeId, port ?? "out", message + ShownNames(), Resolved);
                 return port is null
                     ? new WorkflowNodeResult(WorkflowNodeStatus.Succeeded)
@@ -451,6 +457,7 @@ namespace NexaEmulator.Workflows
             catch (Exception ex)
             {
                 Run.Emit(RunEventKind.NodeFinished, context.NodeId, "실패", ErrorText.Of(ex), Resolved);
+                Run.DebugSession?.RecordFailure(Run,context.NodeId,ErrorText.Of(ex));
                 return WorkflowNodeResult.Failed(ErrorText.Of(ex));
             }
         }
