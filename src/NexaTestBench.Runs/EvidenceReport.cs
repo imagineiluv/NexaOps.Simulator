@@ -33,12 +33,21 @@ namespace NexaTestBench.Runs
         bool Partial, int ScenarioCount, IReadOnlyList<TrialEvidence> Trials, EvidenceCoverage Nodes,
         EvidenceCoverage Branches, IReadOnlyList<IReadOnlyList<string?>> Details)
     {
+        public string? ProfileVersion { get; init; }
+        public IReadOnlyDictionary<string,string?> Groups { get; init; }=new Dictionary<string,string?>();
         public string Schema => "nexa-evidence/1";
         public int FailedAttempts => Trials.Count(t => t.Verdict == nameof(RunVerdict.Fail));
         public int Retests => Trials.Count(t => t.Round > 1);
         public double? AverageSeconds => Trials.Average(t => t.Seconds);
         public double? MaximumSeconds => Trials.Max(t => t.Seconds);
 
+        public static EvidenceReport ReadSummary(string path)
+        {
+            var result=RecordFile.Read(path,_=>null);
+            if (result.Session is not RunSession session || session.Runs.Count==0)
+                throw new ArgumentException("A saved TestBench session with recorded trials is required.");
+            return Capture(session,ResultFilter.All,includeDetails:false);
+        }
         public static EvidenceReport Capture(RunSession session, ResultFilter filter,
             IEnumerable<string>? branches = null, IEnumerable<string>? branchHits = null, bool lost = false, bool includeDetails = true)
         {
@@ -66,7 +75,11 @@ namespace NexaTestBench.Runs
                 trials.Any(t => t.Verdict is "NotRun" or "Incomplete" or "Stopped" or "Unchecked") ||
                 nodes.Percent != 100 || (branches != null && edges.Percent != 100);
             return new EvidenceReport(session.Profile.Id, session.Mode.Id, session.CreatedAt, filter.ToString(),
-                partial, scenarios.Length, trials, nodes, edges, includeDetails ? ResultTable.CsvRows(session, filter) : Array.Empty<IReadOnlyList<string?>>());
+                partial, scenarios.Length, trials, nodes, edges, includeDetails ? ResultTable.CsvRows(session, filter) : Array.Empty<IReadOnlyList<string?>>())
+            {
+                ProfileVersion=session.Profile.Version,
+                Groups=scenarios.ToDictionary(s=>s.Id,s=>s.Group,StringComparer.Ordinal)
+            };
         }
     }
 }

@@ -293,6 +293,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case. Canonical MAP plans also require exact profileRevision and effectiveBindingRevision for execution.", true, new[] { "profile", "mode" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
                     Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, new[] { "profile", "mode", "scenario" }, ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                     Tool("tb_create_draft", "With explicit user approval, create a schema- and canonical-workflow-validated JSON profile at a new project-relative path. Never overwrites or runs.", false, new[] { "path", "json", "confirm" }, ("path", "string"), ("json", "string"), ("confirm", "boolean")),
+                    Tool("tb_evidence_report", "Read trial history and measured coverage from a saved session. No payloads, writes or execution.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_diagnose", "Read bounded result.json and matching sibling run record. Structured observed failures, missing/slow/manual/stopped steps and residual counts; no payloads or invented root cause.", true, new[] { "path" }, ("path", "string"), ("scenario", "string")),
                     Tool("tb_retest_plan", "Recommend a fresh isolated test after diagnosing a prior failure. If group preview exists, pass its exact group selector and planFingerprint. Never runs or retries.", true, new[] { "priorResult", "profile", "mode", "scenario" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")),
@@ -399,6 +400,7 @@ namespace NexaTestBench.ConsoleHost
                         ValidateEntireDraft(Need(args, "json"), stop);
                         _workspace.CreateDraft(Need(args, "path"), Need(args, "json"));
                         return new { created = true, workflowValidated = true, path = Need(args, "path") };
+                    case "tb_evidence_report": return Evidence(Need(args,"path"));
                     case "tb_result": return Result(Need(args, "path"));
                     case "tb_diagnose": return McpDiagnosis.Read(_workspace, Need(args, "path"), stop).View(Text(args, "scenario"));
                     case "tb_retest_plan": return RetestPlan(args, stop);
@@ -450,7 +452,7 @@ namespace NexaTestBench.ConsoleHost
                     "tb_plan" => new[] { "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds" },
                     "tb_workflow_export" => new[] { "profile", "mode", "scenario" },
                     "tb_create_draft" => new[] { "path", "json", "confirm" },
-                    "tb_result" => new[] { "path" },
+                    "tb_result" or "tb_evidence_report" => new[] { "path" },
                     "tb_diagnose" => new[] { "path", "scenario" },
                     "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_trace_compare" => new[] { "profile", "mode", "baseline", "actual" },
@@ -511,6 +513,32 @@ namespace NexaTestBench.ConsoleHost
                     ? "Credential-related profile validation error (details omitted)." : bounded;
             }
 
+            private object Evidence(string path)
+            {
+                if (!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Choose a TestBench session JSON file.");
+                string full=_workspace.File(path);
+                try
+                {
+                    var report=EvidenceReport.ReadSummary(full);
+                    string? Label(string? value) => value is { Length: >0 and <=96 } && value.All(c=>char.IsLetterOrDigit(c) || "-_. ".Contains(c)) ? value : null;
+                    string Id(string value) => value.Length is >0 and <=96 && value.All(c=>char.IsLetterOrDigit(c) || c is '-' or '_' or '.')
+                        ? value : throw new ArgumentException();
+                    return new
+                    {
+                        report.Schema,profile=Id(report.Profile),mode=Id(report.Mode),profileVersion=Label(report.ProfileVersion),report.Created,report.Partial,
+                        report.ScenarioCount,report.FailedAttempts,report.Retests,report.AverageSeconds,report.MaximumSeconds,
+                        nodes=new { report.Nodes.Total, executed=report.Nodes.Executed.Count,report.Nodes.Percent },
+                        branches=new { report.Branches.Total, executed=report.Branches.Executed.Count,report.Branches.Percent },
+                        trials=report.Trials.Select(t=>new { scenario=Id(t.Scenario),group=Label(report.Groups[t.Scenario]),t.Round,t.Verdict,t.Started,t.Seconds,steps=t.Steps.Count }).ToArray(),
+                        containsRawPayload=false
+                    };
+                }
+                catch (Exception e) when (e is not OutOfMemoryException && e is not OperationCanceledException)
+                {
+                    throw new ArgumentException("Choose a valid local TestBench session record with supported IDs.");
+                }
+            }
             private object Result(string path)
             {
                 if (!Path.GetFileName(path).Equals("result.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Only result.json is supported.");

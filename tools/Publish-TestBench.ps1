@@ -25,6 +25,7 @@ foreach ($project in @('Desktop','Console')) {
 Copy-Item -LiteralPath (Join-Path $repo 'src/NexaTestBench.Desktop/bin/Release/profiles') -Destination $folder -Recurse
 foreach ($file in @('NexaTestBench.exe','NexaTestBench.Console.exe','NexaTestBench.Mcp.v1')) { if (-not (Test-Path -LiteralPath (Join-Path $folder $file) -PathType Leaf)) { throw "Package missing $file" } }
 if ([IO.File]::ReadAllText((Join-Path $folder 'NexaTestBench.Mcp.v1')).Trim() -ne 'NexaTestBench.Mcp.v1') { throw 'Invalid MCP marker.' }
+Copy-Item -LiteralPath (Join-Path $repo 'src/NexaTestBench.Runs/PDFsharp-LICENSE.txt') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $repo 'docs/testbench/OFFLINE-QUICKSTART.md') -Destination (Join-Path $folder 'README.md')
 $guideDir=Join-Path $folder 'docs/testbench'
 New-Item -ItemType Directory -Force -Path $guideDir | Out-Null

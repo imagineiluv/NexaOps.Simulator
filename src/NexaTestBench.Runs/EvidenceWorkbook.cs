@@ -21,6 +21,7 @@ namespace NexaTestBench.Runs
         {
             yield return new[]{"시험 결과",report.Schema};
             yield return new[]{"프로필",report.Profile};
+            yield return new[]{"프로필 버전",report.ProfileVersion??"기록 없음"};
             yield return new[]{"시험 방식",report.Mode};
             yield return new[]{"기록 범위",report.Partial?"부분 결과":"전체 시나리오"};
             yield return new[]{"필터",report.Filter};
@@ -38,10 +39,10 @@ namespace NexaTestBench.Runs
 
         static IEnumerable<IReadOnlyList<string?>> Attempts(EvidenceReport report)
         {
-            yield return new[]{"시나리오","회차","판정","시작 시각","시간(초)","실행 단계 수"};
+            yield return new[]{"시나리오","회차","판정","시작 시각","시간(초)","실행 단계 수","시험 그룹"};
             foreach (var t in report.Trials)
                 yield return new[]{t.Scenario,t.Round==0?"":t.Round.ToString(),t.Verdict,t.Started?.ToString("O"),
-                    t.Seconds?.ToString(CultureInfo.InvariantCulture),t.Steps.Count.ToString()};
+                    t.Seconds?.ToString(CultureInfo.InvariantCulture),t.Steps.Count.ToString(),report.Groups.TryGetValue(t.Scenario,out var group)?group:null};
         }
 
         static IEnumerable<IReadOnlyList<string?>> Coverage(EvidenceReport report)

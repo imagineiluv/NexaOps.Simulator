@@ -187,6 +187,41 @@ namespace NexaTestBench.ConsoleHost.Tests
         }
 
         [Fact]
+        public async Task Evidence_summary_keeps_rounds_without_raw_content_or_local_paths()
+        {
+            var source=JsonNode.Parse(LabelProject.Sample(LabelTemplate.Cognex))!;
+            source["version"]="1.2.3";
+            source["scenarios"]![0]!["group"]="Line A";
+            var data=new
+            {
+                schema="nexa-scenario-record/0.1", createdAt=DateTimeOffset.UtcNow, mode="listen", tester="private-name",
+                equipment="private-device", memo="private-memo", profile=source.ToJsonString(),
+                runs=new[]{"Fail","Pass"}.Select((result,i)=>new
+                {
+                    scenario="label-test",startedAt=DateTimeOffset.UtcNow.AddMinutes(i),links=new[]{"private-link"},over=true,
+                    steps=new[]{new { index=0,result,time=0.5,why="private-error" }}
+                })
+            };
+            string record=Path.Combine(_root,"history.json");
+            File.WriteAllText(record,System.Text.Json.JsonSerializer.Serialize(data));
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var evidence=await session.Call("tb_evidence_report",new(){["path"]="history.json"});
+            Assert.Equal("nexa-evidence/1",(string?)evidence["schema"]);
+            Assert.Equal("1.2.3",(string?)evidence["profileVersion"]);
+            Assert.Equal("Line A",(string?)evidence["trials"]![0]!["group"]);
+            Assert.Equal(1,(int)evidence["failedAttempts"]!);
+            Assert.Equal(1,(int)evidence["retests"]!);
+            Assert.Equal(2,evidence["trials"]!.AsArray().Count);
+            Assert.Equal(1,(int)evidence["nodes"]!["executed"]!);
+            Assert.Null(evidence["branches"]!["percent"]);
+            Assert.True((bool)evidence["partial"]!);
+            foreach (string hidden in new[]{"private-","127.0.0.1","ABC123","TRIGGER",_root})
+                Assert.DoesNotContain(hidden,evidence.ToJsonString());
+            Assert.True((bool)(await session.RawCall("tb_evidence_report",new(){["path"]="../history.json"}))["isError"]!);
+            Assert.Single(Directory.GetFiles(_root));
+        }
+        [Fact]
         public async Task TemplatePreviewSeparatesReadersAndExportsOnlyVersionedReferences()
         {
             await using var session=new Session(_root,false);
