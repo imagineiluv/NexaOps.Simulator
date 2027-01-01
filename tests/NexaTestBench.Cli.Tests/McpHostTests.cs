@@ -304,6 +304,15 @@ public sealed class McpHostTests : IDisposable
             Assert.Equal(0,(int)line["pending"]!);
             Assert.Equal(id=="line-reconnect"?2:1,(int)line["good"]!);
             var events=line["events"]!.AsArray();
+            foreach (var print in events.Where(e=>(string?)e!["device"]=="printer"))
+            {
+                var bits=(string)print!["code128"]!;
+                var row=bits.SelectMany(bit=>Enumerable.Repeat(bit=='1'?(byte)0:(byte)255,3)).ToArray();
+                var pixels=Enumerable.Range(0,80).SelectMany(_=>row).ToArray();
+                var decoded=new ZXing.BarcodeReaderGeneric().Decode(pixels,row.Length,80,ZXing.RGBLuminanceSource.BitmapFormat.Gray8);
+                Assert.Equal(ZXing.BarcodeFormat.CODE_128,decoded.BarcodeFormat);
+                Assert.Equal((string?)print["product"],decoded.Text);
+            }
             var replies=events.Where(e=>(string?)e!["state"] is "OK" or "NG").ToArray();
             Assert.Equal(2,replies.Length);
             foreach (var key in new[]{"job","product","label"})

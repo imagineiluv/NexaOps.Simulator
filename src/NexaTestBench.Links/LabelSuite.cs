@@ -69,7 +69,13 @@ public sealed class LabelSuite
         return setups;
     }
 
-    public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value);
+    public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value,string? Code128);
+
+    private static string Modules(string value)
+    {
+        var row=new ZXing.OneD.Code128Writer().encode(value);
+        return new string('0',12)+string.Concat(row.Select(bar=>bar?'1':'0'))+new string('0',12);
+    }
 
     public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null)
     {
@@ -90,13 +96,14 @@ public sealed class LabelSuite
             string product=i==1 ? code : code=="TB-SECOND" ? "TB-OTHER" : "TB-SECOND";
             string command=zpl.Replace("^FD"+code+"^FS","^FD"+product+"^FS",StringComparison.Ordinal);
             if (LabelStation.Parse(command).Code!=product) throw new InvalidDataException("Cannot map the barcode field.");
+            var bars=Modules(product);
             session.ReconnectAfterPrint=i==2 && id=="line-reconnect";
             session.Misread=i==2 && id=="line-misread" ? code : null;
             long? label=null;
             string? response=null;
             void Emit(string device,string state,string? value=null)
             {
-                var update=new LineEvent(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value);
+                var update=new LineEvent(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value,device=="printer"?bars:null);
                 events.Add(update);
                 progress?.Invoke(update);
             }
