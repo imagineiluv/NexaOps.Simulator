@@ -55,6 +55,10 @@ namespace NexaEmulator.Workflows
 
         /// <summary>돌지 않을 노드를 앞에서부터. 연결이 되돌아가는 곳은 보지 않는다(코덱이 알린다).</summary>
         public static IReadOnlyList<Join> Find(IReadOnlyCollection<Node> nodes, IReadOnlyCollection<(string From, string Port, string To)> edges)
+            => Find(nodes, edges, null);
+
+        public static IReadOnlyList<Join> Find(IReadOnlyCollection<Node> nodes, IReadOnlyCollection<(string From, string Port, string To)> edges,
+            Dictionary<string, Dictionary<string, string>>? requiredPorts)
         {
             var known = new Dictionary<string, Node>(StringComparer.Ordinal);
             foreach (var node in nodes) known[node.Id] = node;
@@ -81,6 +85,8 @@ namespace NexaEmulator.Workflows
                 left.RemoveAll(n => passed.ContainsKey(n.Id));
             }
 
+            if (requiredPorts != null)
+                foreach (var pair in passed) requiredPorts.Add(pair.Key, pair.Value);
             return found;
         }
 

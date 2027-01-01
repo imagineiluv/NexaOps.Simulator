@@ -206,7 +206,7 @@ namespace NexaTestBench.ConsoleHost
             }
 
             private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
-                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = "string" } } : new { type = f.type }),
+                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : new { type = f.type }),
                     required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
 
             public object[] List()
@@ -216,6 +216,8 @@ namespace NexaTestBench.ConsoleHost
                     Tool("authoring_catalog","TestBench scenario tools.",true,Array.Empty<string>()),
                     Tool("tb_authoring_guide","Scenario guide and offline sample.",true,Array.Empty<string>()),
                     Tool("tb_validate_all","Validate all modes and scenarios without execution.",true,new[]{"json"},("json","string")),
+                Tool("tb_workflow_compare","Compare baseline and current inline PLC graph or scenario JSON. Optional restore array of change indexes returns a checked draft only. No writes or execution.",true,new[]{"baseline","current"},("baseline","string"),("current","string"),("restore","array")),
+                Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source). Optional subflows JSON array string. Target child nodes by callId/nodeId.",true,new[]{"json"},("json","string"),("interlocks","string"),("subflows","string")),
                     Tool("tb_label_plan","Review label simulation cases.",true,new[]{"json"},("json","string")),
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
@@ -258,7 +260,18 @@ namespace NexaTestBench.ConsoleHost
                     return new { skillId="testbench-scenario",version="1.0",steps=new[]{"Review participants, modes and links. Validate with tb_validate_all and tb_validate_draft. Obtain confirmation before execution."},
                         example=new {mode="listen",scenario="label-test",json=LabelProject.Sample(LabelTemplate.Combined)} };
                 case "tb_validate_all": return CheckAll(Need(args,"json"),stop);
-case "tb_label_plan":
+                case "tb_workflow_compare": return WorkflowVersions.Compare(Need(args,"baseline"),Need(args,"current"),
+                    args["restore"]?.AsArray(),stop,text=>
+                    {
+                        var profile=ProfileFile.Read(text).Profile ?? throw new ArgumentException("Restore would produce an invalid scenario profile.");
+                        CompileAll(profile,stop,plan=>
+                        {
+                            if (ScenarioGroupPreview.DevicesFor(plan).Conflicts.FirstOrDefault() is string reason)
+                                throw new ArgumentException(reason);
+                        });
+                    });
+                case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"],(string?)args["subflows"]);
+                case "tb_label_plan":
                 case "tb_label_case" when _execution:
                     string writtenLabel = Need(args,"json");
                     ValidateEntireDraft(writtenLabel,stop);
@@ -336,6 +349,8 @@ case "tb_label_plan":
                 string[] allowed = name switch
                 {
                     "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => Array.Empty<string>(),
+                "tb_workflow_compare" => new[]{"baseline","current","restore"},
+                "tb_workflow_quality" => new[]{"json","interlocks","subflows"},
                     "tb_validate_all" or "tb_label_plan" => new[]{"json"},
                     "tb_label_case" => new[]{"json","caseId","confirm","secondCode","readerTrigger","feedMode"},
                     "tb_validate" => new[] { "profile", "json" },

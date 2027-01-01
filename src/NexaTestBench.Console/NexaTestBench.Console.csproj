@@ -83,6 +83,9 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../NexaEmulator.Core/Workflows/BranchJoins.cs" />
+    <Compile Include="WorkflowVersions.cs" />
+    <Compile Include="WorkflowQuality.cs" />
     <Compile Include="CliOptions.cs" />
     <Compile Include="CliRun.cs" />
     <Compile Include="McpDiagnosis.cs" />
