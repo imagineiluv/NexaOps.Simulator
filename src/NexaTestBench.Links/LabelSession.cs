@@ -8,6 +8,9 @@ using NexaTestBench.Core;
 
 namespace NexaTestBench.Links;
 
+public sealed class LabelStartException(string device,int port,Exception cause)
+    : IOException($"Cannot start {device} on 127.0.0.1:{port}. Check TCP port availability.",cause);
+
 public sealed record LabelResult(string State, PrintedLabel? Label, string Raw, int Remaining, int Attempt);
 
 public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, string? fixedCode) : IAsyncDisposable
@@ -15,7 +18,7 @@ public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, strin
     private readonly LabelStation station = new() { Trigger = trigger, FixedResponse = fixedCode };
     private readonly List<ILinkConnection> endpoints = [];
     private TcpClient? printer, reader;
-    private readonly TaskCompletionSource disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal bool ReconnectAfterPrint { get; set; }
     private TaskCompletionSource<PrintedLabel>? printed;
     private volatile LabelEvent? reading;
@@ -25,11 +28,37 @@ public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, strin
     public int Remaining => station.Remaining;
     public ReadMode Mode { set => station.Mode = value; }
 
+    private readonly SemaphoreSlim lifecycle = new(1,1);
+    private bool disposed;
+
+    internal static void ValidatePorts(IReadOnlyList<LinkSetup> links)
+    {
+        var duplicate=links.GroupBy(s=>s.PortNumber).FirstOrDefault(g=>g.Count()>1);
+        if (duplicate!=null)
+            throw new ArgumentException($"TCP port {duplicate.Key} conflict: {string.Join(" / ",duplicate.Select(s=>s.Link.Id=="zpl"?"printer (zpl)":"reader (dmcc)"))}.");
+        if (links.Select(s=>s.Link.Id).Distinct().Count()!=links.Count)
+            throw new ArgumentException("A label station supports one ZPL printer and one DMCC reader.");
+    }
+
     public async Task StartAsync(CancellationToken token)
+    {
+        await lifecycle.WaitAsync(token);
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed,this);
+            if (endpoints.Count!=0) throw new InvalidOperationException("Label station already started.");
+            try { await OpenAsync(token); }
+            catch { await ReleaseAsync(); throw; }
+        }
+        finally { lifecycle.Release(); }
+    }
+
+    private async Task OpenAsync(CancellationToken token)
     {
         if (setups.Count == 0 || setups.Any(s => s.Host != "127.0.0.1" || s.Role != LinkRole.Listen ||
             s.PortNumber == null || s.Link.Id is not ("zpl" or "dmcc")))
             throw new InvalidDataException("라벨 시험에는 127.0.0.1의 TCP 수신 대기 연결이 필요합니다.");
+        ValidatePorts(setups);
         station.Changed += Change;
         foreach (var setup in setups)
         {
@@ -43,12 +72,19 @@ public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, strin
                 if (status.State == ConnectionState.Failed) ready.TrySetException(new IOException(status.Reason));
             };
             endpoint.Noted += note => printed?.TrySetException(new InvalidDataException(note));
-            endpoint.Start();
-            await ready.Task.WaitAsync(token);
-            var socket = new TcpClient();
-            if (print) printer = socket;
-            else reader = socket;
-            await socket.ConnectAsync(IPAddress.Loopback, setup.PortNumber!.Value, token);
+            try
+            {
+                endpoint.Start();
+                await ready.Task.WaitAsync(token);
+                var socket = new TcpClient();
+                if (print) printer = socket;
+                else reader = socket;
+                await socket.ConnectAsync(IPAddress.Loopback, setup.PortNumber!.Value, token);
+            }
+            catch (Exception ex) when (ex is IOException or SocketException)
+            {
+                throw new LabelStartException(print?"printer (zpl)":"reader (dmcc)",setup.PortNumber!.Value,ex);
+            }
         }
     }
 
@@ -125,9 +161,24 @@ public class LabelSession(IReadOnlyList<LinkSetup> setups, string trigger, strin
 
     public async ValueTask DisposeAsync()
     {
+        await lifecycle.WaitAsync();
+        try
+        {
+            if (disposed) return;
+            disposed=true;
+            await ReleaseAsync();
+        }
+        finally { lifecycle.Release(); }
+    }
+
+    private async ValueTask ReleaseAsync()
+    {
         station.Changed -= Change;
         printer?.Dispose();
         reader?.Dispose();
-        foreach (var endpoint in endpoints) await endpoint.DisposeAsync();
+        printer=reader=null;
+        foreach (var endpoint in endpoints.AsEnumerable().Reverse()) await endpoint.DisposeAsync();
+        endpoints.Clear();
+        disconnected=new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

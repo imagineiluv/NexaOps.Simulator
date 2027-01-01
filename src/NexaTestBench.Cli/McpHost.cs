@@ -116,6 +116,7 @@ internal static class McpHost
                     }
                     catch (OperationCanceledException) { result = "Cancelled."; isError = true; }
                     catch (ArgumentException e) { result = SafeError(e.Message); isError = true; }
+                    catch (NexaTestBench.Links.LabelStartException e) { result = e.Message; isError = true; }
                     catch (McpPolicyException e) { result = e.Message; isError = true; }
                     catch (Exception) { result = "Tool failed. Check the allowed path, arguments and file access."; isError = true; }
                     await Reply(id, new { content = new[] { new { type = "text", text = result } }, isError });

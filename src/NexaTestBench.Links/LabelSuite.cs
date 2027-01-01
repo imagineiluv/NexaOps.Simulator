@@ -42,6 +42,7 @@ public sealed class LabelSuite
             !LinkSetup.For(profile,mode).Select(s => s.Link.Id).Order().SequenceEqual(["dmcc","zpl"]) ||
             LinkSetup.For(profile,mode).Any(s => s.Host != "127.0.0.1" || s.Role != LinkRole.Listen))
             throw new ArgumentException("Expected the combined five-step loopback template.");
+        LabelSession.ValidatePorts(LinkSetup.For(profile,mode).ToArray());
         zpl = steps[0].Text;
         trigger = steps[2].Text;
         var parsed = LabelStation.Parse(zpl);

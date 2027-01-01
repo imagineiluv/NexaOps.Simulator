@@ -1,4 +1,7 @@
 using System.Text;
+using System.Net;
+using System.Net.Sockets;
+using NexaTestBench.Links;
 using NexaTestBench.Runs;
 using System.Text.Json.Nodes;
 using NexaTestBench.Core;
@@ -9,6 +12,53 @@ public sealed class McpHostTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("work-mcp-test-").FullName;
     public void Dispose() => Directory.Delete(_root, true);
+
+    [Fact]
+    public async Task Label_ports_are_preflighted_and_partial_start_is_reversible()
+    {
+        var project=BenchProject.Create(_root,"line",[],template:LabelTemplate.Combined);
+        var text=File.ReadAllText(ProfileFile.BundledPaths(project.Profiles).Single());
+        await using var mcp=new Session(_root,true);
+        await mcp.Initialize();
+        var conflict=await mcp.RawCall("tb_label_plan",new JsonObject {["json"]=text.Replace(":10023",":9100")});
+        Assert.True((bool)conflict["isError"]!);
+        string detail=(string)conflict["content"]![0]!["text"]!;
+        Assert.Contains("9100",detail);
+        Assert.Contains("zpl",detail);
+        Assert.Contains("dmcc",detail);
+
+        using var limit=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var occupied=new TcpListener(IPAddress.Loopback,0);
+        occupied.ExclusiveAddressUse=true;
+        occupied.Start();
+        int reader=((IPEndPoint)occupied.LocalEndpoint).Port;
+        using var probe=new TcpListener(IPAddress.Loopback,0);
+        probe.Start();
+        int printer=((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var profile=ProfileFile.Read(text).Profile!;
+        var links=LinkSetup.For(profile,profile.Modes.Single()).OrderBy(s=>s.Link.Id=="zpl"?0:1).ToArray();
+        links[0].Set(LinkSetup.PortField,printer.ToString());
+        links[1].Set(LinkSetup.PortField,reader.ToString());
+        await using var line=new LabelSession(links,"||>TRIGGER ON",null);
+        var error=await Assert.ThrowsAsync<LabelStartException>(()=>line.StartAsync(limit.Token));
+        Assert.Contains("dmcc",error.Message);
+        Assert.Contains(reader.ToString(),error.Message);
+        using (var freed=new TcpListener(IPAddress.Loopback,printer)) freed.Start();
+        using (var client=new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback,reader,limit.Token);
+            using var peer=await occupied.AcceptTcpClientAsync(limit.Token);
+        }
+        occupied.Stop();
+        await line.StartAsync(limit.Token);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>line.StartAsync(limit.Token));
+        LabelResult? last=null;
+        line.Updated+=e=>last=e;
+        await line.RunAsync("^XA^BC^FDRESTART^FS^XZ",false,limit.Token);
+        Assert.Equal("일치",last?.State);
+        Assert.Equal(0,line.Remaining);
+    }
 
     [Fact]
     public async Task SignalEvidenceMustAgreeWithMapBeforeOfflineDraftCompilation()
