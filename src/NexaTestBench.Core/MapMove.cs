@@ -8,7 +8,7 @@ using System.Xml;
 using System.Xml.Linq;
 using NexaEmulator.Tags;
 
-namespace NexaTestBench.Links {
+namespace NexaTestBench.Core {
 
 public sealed record MapMove(string Block,string Before,string After,int Points,int Offset,string Original,string Replacement,
     string[] Conflicts,string[] Items,string SourceRevision,string TargetRevision)

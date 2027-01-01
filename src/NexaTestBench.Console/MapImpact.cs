@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using NexaTestBench.Links;
+using NexaTestBench.Core;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;

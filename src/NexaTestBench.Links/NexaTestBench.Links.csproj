@@ -51,10 +51,6 @@
       <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F05}</Project>
       <Name>NexaOps.Common</Name>
     </ProjectReference>
-    <ProjectReference Include="..\NexaEmulator.Core\NexaEmulator.Core.csproj">
-      <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F01}</Project>
-      <Name>NexaEmulator.Core</Name>
-    </ProjectReference>
     <ProjectReference Include="..\NexaSimulator.Core\NexaSimulator.Core.csproj">
       <Project>{7D3A2C41-5B8E-4F19-9C62-1A4E8B7D3F07}</Project>
       <Name>NexaSimulator.Core</Name>
@@ -77,7 +73,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SignalImpact.cs" />
-    <Compile Include="MapMove.cs" />
     <Compile Include="LabelSuite.cs" />
     <Compile Include="LabelStation.cs" />
     <Compile Include="LabelSession.cs" />
