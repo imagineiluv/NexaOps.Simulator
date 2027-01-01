@@ -29,7 +29,17 @@ public sealed class ProjectLibraryTests : IDisposable
         File.WriteAllText(combined,File.ReadAllText(combined).Replace("CellA","CellC"));
         BenchProject.Open(project.Folder);
         Assert.Equal(original,File.ReadAllText(printer));
-        Assert.DoesNotContain("CellA",File.ReadAllText(Path.Combine(project.Folder,"templates.json")));
+        string package = File.ReadAllText(Path.Combine(project.Folder,"templates.json"));
+        Assert.DoesNotContain("CellA",package);
+        Assert.Equal(new[] { LabelTemplate.Combined, LabelTemplate.Printer }, ProcessLibrary.ReadPackage(package));
+        foreach (var invalid in new[] {
+            package.Replace("1.0.0","2.0.0"),
+            package.Replace("testbench.label.tcp","other"),
+            package.Replace("combined","unknown"),
+            package.Replace("combined","combined\",\"address\":\"M10"),
+            package.Replace("combined","combined\",\"template\":\"printer"),
+            package.Replace("templates\"", "password\":\"secret\",\"templates\"")
+        }) Assert.Throws<ArgumentException>(() => ProcessLibrary.ReadPackage(invalid));
     }
     [Fact]
     public void ProjectsIsolateProfileLinksAndRecords()

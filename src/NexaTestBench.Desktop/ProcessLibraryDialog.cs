@@ -1,3 +1,6 @@
+using System.IO;
+using System.Linq;
+using Microsoft.Win32;
 using System;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -37,6 +40,13 @@ namespace NexaTestBench.Desktop
                 button.Click += (_,__) => Add(type);
                 bar.Children.Add(button);
             }
+            var import = new Button { Content = "가져오기", Margin = new Thickness(4), Padding = new Thickness(10,6,10,6) };
+            var export = new Button { Content = "선택 내보내기", Margin = new Thickness(4), Padding = new Thickness(10,6,10,6),
+                ToolTip = "템플릿 및 버전만 저장합니다. 이름, 신호, 주소, 포트는 제외합니다." };
+            import.Click += (_,__) => ImportPackage();
+            export.Click += (_,__) => ExportPackage();
+            bar.Children.Add(import);
+            bar.Children.Add(export);
             var bottom = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom);
             root.Children.Add(bottom);
@@ -48,6 +58,41 @@ namespace NexaTestBench.Desktop
             Add(LabelTemplate.Combined);
         }
 
+        void ImportPackage()
+        {
+            var picker = new OpenFileDialog { Filter = "공정 템플릿 (*.json)|*.json" };
+            if (picker.ShowDialog(this) != true) return;
+            try
+            {
+                if (new FileInfo(picker.FileName).Length > 65536) throw new ArgumentException("패키지가 너무 큽니다.");
+                var types = ProcessLibrary.ReadPackage(File.ReadAllText(picker.FileName));
+                var summary = string.Join(Environment.NewLine, types.GroupBy(t => t).Select(g => LabelProject.Title(g.Key) + " × " + g.Count()));
+                var choice = MessageBox.Show(this, summary + "\n\n이름과 신호, 포트는 새로 지정합니다.\n예 — 현재 목록에 추가\n아니요 — 현재 목록 교체",
+                    "공정 가져오기 · v" + ProcessLibrary.Version, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+                if (choice != MessageBoxResult.Yes && choice != MessageBoxResult.No) return;
+                if (choice == MessageBoxResult.No) { rows.Children.Clear(); serial = 0; }
+                if (rows.Children.Count + types.Count > 16) throw new ArgumentException("기존 장비 포함 최대 16개까지 추가할 수 있습니다.");
+                foreach (var type in types) Add(type);
+            }
+            catch (Exception e) { MessageBox.Show(this, e.Message, "가져오기 실패"); }
+        }
+
+        void ExportPackage()
+        {
+            try
+            {
+                var selected = new JsonArray();
+                foreach (StackPanel row in rows.Children)
+                    if (row.Children.OfType<CheckBox>().Single().IsChecked == true)
+                        selected.Add(((JsonObject)row.Tag).DeepClone());
+                if (selected.Count == 0) throw new ArgumentException("내보낼 장비를 선택하세요.");
+                var package = ProcessLibrary.Package(ProcessLibrary.Prepare(selected.ToJsonString()));
+                var picker = new SaveFileDialog { FileName = "templates.json", Filter = "공정 템플릿 (*.json)|*.json", OverwritePrompt = true };
+                if (picker.ShowDialog(this) == true)
+                    File.WriteAllText(picker.FileName, System.Text.Json.JsonSerializer.Serialize(package));
+            }
+            catch (Exception e) { MessageBox.Show(this, e.Message, "내보내기 실패"); }
+        }
         void Add(LabelTemplate type)
         {
             if (rows.Children.Count >= 16) return;
@@ -75,6 +120,7 @@ namespace NexaTestBench.Desktop
             Field("address", "PLC 주소", "M" + n);
             if (type != LabelTemplate.Printer) Field("readerPort", "리더 포트", (10300+n).ToString(), true);
             if (type != LabelTemplate.Cognex) Field("printerPort", "프린터 포트", (9100+n).ToString(), true);
+            row.Children.Add(new CheckBox { Content = "내보내기", IsChecked = true, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4,0,12,6) });
             var remove = new Button { Content = "삭제", VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(8,4,8,4) };
             remove.Click += (_,__) => { rows.Children.Remove(row); ValidateRows(); };
             row.Children.Add(remove);

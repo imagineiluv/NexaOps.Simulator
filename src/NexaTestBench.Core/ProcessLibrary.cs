@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -33,6 +34,41 @@ namespace NexaTestBench.Core
             templates=instances.Select(i=>new { template=i.Template,version=Version }).ToArray()
         };
 
+        public static IReadOnlyList<LabelTemplate> ReadPackage(string json)
+        {
+            if (json.Length > 65536) throw new ArgumentException("패키지가 너무 큽니다.");
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 6 });
+            var root = document.RootElement;
+            void CheckKeys(JsonElement item, params string[] expected)
+            {
+                var keys = new HashSet<string>(expected, StringComparer.Ordinal);
+                if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => !keys.Remove(p.Name)) || keys.Count != 0)
+                    throw new ArgumentException("패키지에 누락되거나 허용되지 않은 항목이 있습니다.");
+            }
+            CheckKeys(root, "schema", "runner", "templates");
+            if (!root.GetProperty("schema").ValueEquals("nexa-process-library/1") || !root.GetProperty("runner").ValueEquals(Runner))
+                throw new ArgumentException("지원하지 않는 패키지 형식 또는 실행기입니다.");
+            var rows = root.GetProperty("templates");
+            if (rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() is < 1 or > 16)
+                throw new ArgumentException("템플릿은 1~16개까지 불러올 수 있습니다.");
+            var result = new List<LabelTemplate>();
+            foreach (var row in rows.EnumerateArray())
+            {
+                CheckKeys(row, "template", "version");
+                if (!row.GetProperty("version").ValueEquals(Version))
+                    throw new ArgumentException($"요청 버전 {row.GetProperty("version")} · 설치 버전 {Version}. 자동 변경하지 않습니다.");
+                result.Add(Resolve(row.GetProperty("template").GetString()));
+            }
+            return result;
+        }
+
+        static LabelTemplate Resolve(string? template) => template switch
+        {
+            "cognex" => LabelTemplate.Cognex,
+            "printer" => LabelTemplate.Printer,
+            "combined" => LabelTemplate.Combined,
+            _ => throw new ArgumentException("Unknown process template.")
+        };
         public static IReadOnlyList<Instance> Prepare(string request)
         {
             if(request.Length>65536)throw new ArgumentException("Template request too large.");
@@ -49,10 +85,7 @@ namespace NexaTestBench.Core
                 string Required(string key) => fields[key] is JsonValue v && v.TryGetValue<string>(out var text) &&
                     !string.IsNullOrWhiteSpace(text) ? text.Trim() : throw new ArgumentException("Missing binding: "+key);
                 var template=Required("template");
-                var type=template switch {
-                    "cognex"=>LabelTemplate.Cognex,"printer"=>LabelTemplate.Printer,"combined"=>LabelTemplate.Combined,
-                    _=>throw new ArgumentException("Unknown process template.")
-                };
+                var type=Resolve(template);
                 if(Required("version")!=Version || Required("runner")!=Runner)throw new ArgumentException("Incompatible template version or runner.");
                 foreach(var key in fields.Select(f=>f.Key))
                     if(key is not ("template" or "version" or "runner" or "name" or "tag" or "address") &&
