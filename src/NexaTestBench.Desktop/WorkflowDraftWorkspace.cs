@@ -40,6 +40,19 @@ namespace NexaTestBench.Desktop
         internal IReadOnlyList<DraftProblem> Check()=>Draft.Check(ReadDraft);
         internal ProfileReadResult ReadDraft(string written)=>_bound?.NativeMapBindings is { } native?
             ProfileFile.ReadHistoricalMap(written,native.Evidence()):ProfileFile.Read(written);
+        internal string ReferenceLabel(string key, string id)
+        {
+            if (key is not ("sig" or "plcItem")) return id;
+            var kind = key=="sig" ? NativeMapBindingKind.Signal : NativeMapBindingKind.Typed;
+            var address = _bound?.NativeMapBindings?.Fields.FirstOrDefault(f=>f.Kind==kind && f.Alias==id)?.Address;
+            if (address==null)
+            {
+                var node = (Draft.Root[key=="sig"?"signals":"plcItems"] as JsonObject)?[id];
+                address = key=="sig" ? node?.ToString() : (node as JsonObject)?["address"]?.ToString();
+            }
+            return string.IsNullOrWhiteSpace(address) ? id : id+" · "+address;
+        }
+
         internal IEnumerable<string> NativeAliases(NativeMapBindingKind kind)=>
             _bound?.NativeMapBindings is { } binding?binding.Fields.Where(f=>f.Kind==kind).Select(f=>f.Alias):
             kind==NativeMapBindingKind.Signal?Draft.ItemsOf(DraftList.Signals).Select(i=>i.Id):

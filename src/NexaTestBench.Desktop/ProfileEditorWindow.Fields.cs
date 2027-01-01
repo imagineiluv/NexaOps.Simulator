@@ -47,7 +47,19 @@ namespace NexaTestBench.Desktop
             else if(!General&&!Steps&&List==DraftList.Signals)
             {
                 string id=Draft.ItemsOf(List)[ItemIndex].Id;
-                Text("address",node,true,value=>Draft.Root["signals"]![id]=value);
+                var address = new TextBox { Text=node?.ToString()??"", MinHeight=30 };
+                Typed("address",address,"",text=>{Draft.Root["signals"]![id]=text;return true;});
+                var pick = new Button { Content="M 주소 선택…", Margin=new Thickness(3,0,3,8), HorizontalAlignment=HorizontalAlignment.Left };
+                _fields.Children.Add(pick);
+                pick.Click+=(_,__) =>
+                {
+                    int? Bit(string text) => text.StartsWith("M",StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(text.Substring(1),NumberStyles.None,CultureInfo.InvariantCulture,out int n) && n<=65535 ? n : null;
+                    var used = new HashSet<int>(Draft.Root["signals"]!.AsObject().Where(s=>s.Key!=id)
+                        .Select(s=>Bit(s.Value?.ToString()??"")).OfType<int>());
+                    var number=ProcessLibraryDialog.PickNumber(this,"PLC 신호 · "+id,"M",Bit(address.Text)??0,used);
+                    if (number.HasValue) address.Text="M"+number.Value;
+                };
             }
             Validate();
         }
@@ -95,6 +107,11 @@ namespace NexaTestBench.Desktop
             {
                 if(ChoicesOf(field.Name) is { } choices)
                 {
+                    if(Steps && field.Name=="link" && Node() is JsonObject step && (step["sig"]??step["plcItem"]??step["at"])!=null)
+                    {
+                        Choice(key,new Pick[]{new(null,"자동 연결")},text,next=>set(next));
+                        return;
+                    }
                     if(!field.Required)choices=new Pick[]{new(null,"정하지 않음")}.Concat(choices).ToArray();
                     Choice(key,choices,text,next=>
                     {
@@ -121,7 +138,7 @@ namespace NexaTestBench.Desktop
         {
             "from" or "to" or "at" or "client" or "server"=>Named(DraftList.Participants).ToArray(),
             "link"=>Draft.ItemsOf(DraftList.Links).Select(link=>new Pick(link.Id,$"{ProfileDraft.TextOf(link.Node,"name")} ({link.Id}) · {ProfileDraft.TextOf(link.Node,"kind")?.ToUpperInvariant()} · {ProfileDraft.TextOf(link.Node,"client")} → {ProfileDraft.TextOf(link.Node,"server")}")).ToArray(),
-            "sig"=>_workspace.NativeMapBindings is { } map?map.Fields.Where(f=>f.Kind==NativeMapBindingKind.Signal).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address)).ToArray():Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id)).ToArray(),
+            "sig"=>_workspace.NativeMapBindings is { } map?map.Fields.Where(f=>f.Kind==NativeMapBindingKind.Signal).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address)).ToArray():Draft.ItemsOf(DraftList.Signals).Select(signal=>new Pick(signal.Id,signal.Id+" / "+Draft.Root["signals"]?[signal.Id])).ToArray(),
             "plcItem"=>_workspace.NativeMapBindings is { } native?native.Fields.Where(f=>f.Kind==NativeMapBindingKind.Typed).Select(f=>new Pick(f.Alias,f.Alias+" / "+f.Address+" / "+f.Representation)).ToArray():(Draft.Root["plcItems"] as JsonObject)?.Select(pair=>new Pick(pair.Key,pair.Key+" / "+(string?)pair.Value?["address"])).ToArray()??Array.Empty<Pick>(),
             "msg"=>Draft.ItemsOf(DraftList.Messages).Select(message=>new Pick(message.Id,$"{ProfileDraft.TextOf(message.Node,"title")} ({message.Id})")).ToArray(),
             "kind"=>new Pick[]{new("frame","TCP 전문"),new("secs","SECS"),new("json","JSON")},

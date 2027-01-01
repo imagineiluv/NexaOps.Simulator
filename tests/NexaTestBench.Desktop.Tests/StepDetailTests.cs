@@ -51,6 +51,11 @@ namespace NexaTestBench.Desktop.Tests
             Assert.StartsWith("다른 종류",FoldOf(Field(editor,"PLC 신호 ID")));Assert.StartsWith("다른 종류",FoldOf(Field(editor,"메시지 ID (SECS / 기타)")));
 
             Select(editor,1);
+            foreach (string key in new[]{"PLC 신호 ID","보내는 참여자","받는 참여자","메시지 ID (SECS / 기타)","연결 ID"})
+                Assert.False(Assert.IsType<ComboBox>(Field(editor,key)).IsEditable);
+            Assert.False(Field(editor,"연결 ID").IsEnabled);
+            Assert.IsType<ComboBox>(Field(editor,"판정 방법 (JSON)"));
+            Assert.Equal("Ready · M100",((ComboBox)Field(editor,"PLC 신호 ID")).SelectedItem.ToString());
             foreach(string label in new[]{"PLC 신호 ID","PLC 값","보내는 참여자","받는 참여자","설명"})Assert.Null(FoldOf(Field(editor,label)));
             Assert.StartsWith("고급",FoldOf(Field(editor,"수동 확인 질문")));
             foreach(string label in new[]{"메시지 ID (SECS / 기타)","표시명","정보 단계 SKIP","참여자(로컬 확인)"})Assert.StartsWith("다른 종류",FoldOf(Field(editor,label)));

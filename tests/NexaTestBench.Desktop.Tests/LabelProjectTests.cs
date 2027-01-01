@@ -13,6 +13,39 @@ namespace NexaTestBench.Desktop.Tests {
 public class LabelProjectTests
 {
     [Fact]
+    public void Signal_picker_binds_profile_address_and_releases_it_when_changed() => PreviewTests.OnSta(() =>
+    {
+        var profile = ProfileFile.Read(LabelProject.Sample(LabelTemplate.Combined)).Profile!;
+        profile.Signals.Add("LineReady","M1");
+        var dialog = new ProcessLibraryDialog(profile);
+        try
+        {
+            dialog.Add(LabelTemplate.Cognex);
+            var panel = (System.Windows.Controls.DockPanel)dialog.Content;
+            var scroll = panel.Children.OfType<System.Windows.Controls.ScrollViewer>().Single();
+            var rows = (System.Windows.Controls.StackPanel)scroll.Content;
+            T Field<T>(int i,int col) where T : System.Windows.Controls.Control
+            {
+                var row = (System.Windows.Controls.StackPanel)rows.Children[i];
+                return (T)((System.Windows.Controls.StackPanel)row.Children[col]).Children[1];
+            }
+            var first = Field<System.Windows.Controls.ComboBox>(0,1);
+            var second = Field<System.Windows.Controls.ComboBox>(1,1);
+            Assert.False(first.IsEditable);
+            Assert.DoesNotContain("\"M1\"",dialog.Request);
+            first.SelectedIndex=first.Items.Count-1;
+            Assert.Contains("LineReady",dialog.Request);
+            Assert.Contains("\"M1\"",dialog.Request);
+            Assert.False(Field<System.Windows.Controls.Button>(0,2).IsEnabled);
+            Assert.DoesNotContain(second.Items.Cast<object>(),s => s.ToString()!.Contains("LineReady"));
+            first.SelectedIndex=0;
+            Assert.True(Field<System.Windows.Controls.Button>(0,2).IsEnabled);
+            Assert.Contains(second.Items.Cast<object>(),s => s.ToString()!.Contains("LineReady"));
+            Assert.Equal(2, ProcessLibrary.Prepare(dialog.Request).Count);
+        }
+        finally { dialog.Close(); }
+    });
+    [Fact]
     public void Printed_pixels_decode_with_leading_zeroes()
     {
         var pixels = LabelTrial.Barcode("001ABC");

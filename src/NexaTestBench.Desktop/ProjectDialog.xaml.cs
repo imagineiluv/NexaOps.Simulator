@@ -39,7 +39,7 @@ internal partial class ProjectDialog : Window
         Loaded += (_, _) => Query.Focus();
         QuickButton("공정 라이브러리", () =>
         {
-            var dialog = new ProcessLibraryDialog { Owner = this };
+            var dialog = new ProcessLibraryDialog(source?.Profile?.Profile) { Owner = this };
             if (dialog.ShowDialog() == true) Create(Array.Empty<string>(), libraryRequest: dialog.Request);
         });
         foreach (var template in (LabelTemplate[])Enum.GetValues(typeof(LabelTemplate)))

@@ -55,6 +55,11 @@ namespace NexaTestBench.Desktop
         {
             switch(field.Key)
             {
+                case "check" when step["check"]==null || step["check"]?.GetValueKind()==JsonValueKind.String:
+                    ChoiceField(panel,step,field,new Option[]{new("\"auto\"","테스터가 판정"),new("\"manual\"","사람이 확인"),
+                        new("\"self\"","테스터가 대신 처리"),new("\"send\"","송신"),new("\"wait\"","대기"),new("\"none\"","판정하지 않음")},"기본 규칙");break;
+                case "tone":
+                    ChoiceField(panel,step,field,new Option[]{new("\"ok\"","정상"),new("\"warn\"","보류"),new("\"fail\"","이상 발생")},"기본 색");break;
                 case "skip":SkipField(panel,step,field);break;
                 case "plcValue":PlcValueField(panel,step,field);break;
                 case "on":ChoiceField(panel,step,field,new Option[]{new("true","ON"),new("false","OFF")});break;
@@ -133,8 +138,14 @@ namespace NexaTestBench.Desktop
             Func<string> read;Control control;
             if(choices is not null)
             {
-                var combo=new ComboBox{ItemsSource=new[]{""}.Concat(choices).Distinct().ToArray(),IsEditable=true,Text=before,MinHeight=30,Margin=new Thickness(5,0,5,4)};
-                control=combo;read=()=>combo.Text;
+                var options=choices.Where(id=>id.Length>0).Distinct().Select(id=>new Option(id,_workspace.ReferenceLabel(key,id))).ToList();
+                bool automatic=key=="link" && (step["sig"]??step["plcItem"]??step["at"])!=null;
+                if (automatic) options.Clear();
+                options.Insert(0,new Option("",automatic?"자동 연결":"선택 안 함"));
+                if (!options.Any(o=>o.Json==before)) options.Add(new Option(before,before+" (목록에 없음)"));
+                var combo=new ComboBox{ItemsSource=options,SelectedItem=options.First(o=>o.Json==before),IsEditable=false,
+                    IsEnabled=!automatic || before.Length>0,IsTextSearchEnabled=true,MaxDropDownHeight=280,MinHeight=30,Margin=new Thickness(5,0,5,4)};
+                control=combo;read=()=>(combo.SelectedItem as Option)?.Json??before;
             }
             else
             {

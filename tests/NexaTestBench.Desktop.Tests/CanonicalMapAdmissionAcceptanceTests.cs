@@ -73,8 +73,9 @@ namespace NexaTestBench.Desktop.Tests
             {
                 var all=EmulatorShellTests.Descendants((System.Windows.DependencyObject)editor.Content).ToArray();
                 var combo=all.OfType<System.Windows.Controls.ComboBox>().Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==StepDetail.Fields.Single(f=>f.Key=="plcItem").Label);
-                Assert.Contains("Main.Other",combo.Items.Cast<object>().Select(x=>x.ToString()));
-                combo.Text="Main.Other";
+                Assert.False(combo.IsEditable);
+                Assert.Equal("Main.Quantity · D18608",combo.SelectedItem.ToString());
+                combo.SelectedItem=Assert.Single(combo.Items.Cast<object>().Where(x=>x.ToString()=="Main.Other · D18609"));
                 var value=all.OfType<System.Windows.Controls.TextBox>().Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==StepDetail.Fields.Single(f=>f.Key=="plcValue").Label);
                 value.Text="42";
                 var apply=typeof(WorkflowEditorWindow).GetMethod("ApplyInspector",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
