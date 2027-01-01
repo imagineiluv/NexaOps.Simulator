@@ -218,6 +218,10 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_validate_all","Validate all modes and scenarios without execution.",true,new[]{"json"},("json","string")),
                 Tool("tb_workflow_compare","Compare baseline and current inline PLC graph or scenario JSON. Optional restore array of change indexes returns a checked draft only. No writes or execution.",true,new[]{"baseline","current"},("baseline","string"),("current","string"),("restore","array")),
                 Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source). Optional subflows JSON array string. Target child nodes by callId/nodeId.",true,new[]{"json"},("json","string"),("interlocks","string"),("subflows","string")),
+                Tool("tb_map_rename","Preview device-scoped MAP block rename patches for explicitly selected files. No writes.",true,new[]{"settings","map","block","replacement"},("settings","string"),("map","string"),("block","string"),("replacement","string"),("workflows","array"),("expect","string")),
+                Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,new[]{"json","map"},("json","string"),("map","string")),
+                Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,new[]{"settings","map","block","address"},("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
+                Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,new[]{"json","tag","address"},("json","string"),("tag","string"),("address","string")),
                     Tool("tb_label_plan","Review label simulation cases.",true,new[]{"json"},("json","string")),
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
@@ -271,6 +275,16 @@ namespace NexaTestBench.ConsoleHost
                         });
                     });
                 case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"],(string?)args["subflows"]);
+                case "tb_map_rename": return MapImpact.Preview(_workspace,args,stop,true);
+                case "tb_spec_preview": return Specification.Preview(_workspace,args,stop,ValidateEntireDraft);
+                case "tb_map_impact": return MapImpact.Preview(_workspace,args,stop);
+                case "tb_signal_impact":
+                    string sourceText = Need(args,"json");
+                    ValidateEntireDraft(sourceText,stop);
+                    var impact = NexaTestBench.Links.SignalImpact.Analyze(ProfileFile.Read(sourceText).Profile!,
+                        Need(args,"tag"),Need(args,"address"),stop);
+                    return new { impact, scope = "profile", completeProject = false, saved = false, executed = false,
+                        profileRevision = RenamePatches.Digest(sourceText) };
                 case "tb_label_plan":
                 case "tb_label_case" when _execution:
                     string writtenLabel = Need(args,"json");
@@ -351,6 +365,10 @@ namespace NexaTestBench.ConsoleHost
                     "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => Array.Empty<string>(),
                 "tb_workflow_compare" => new[]{"baseline","current","restore"},
                 "tb_workflow_quality" => new[]{"json","interlocks","subflows"},
+                "tb_map_rename" => new[]{"settings","map","block","replacement","workflows","expect"},
+                "tb_spec_preview" => new[]{"json","map"},
+                "tb_map_impact" => new[]{"settings","map","block","address","workflows","expect"},
+                "tb_signal_impact" => new[]{"json","tag","address"},
                     "tb_validate_all" or "tb_label_plan" => new[]{"json"},
                     "tb_label_case" => new[]{"json","caseId","confirm","secondCode","readerTrigger","feedMode"},
                     "tb_validate" => new[] { "profile", "json" },

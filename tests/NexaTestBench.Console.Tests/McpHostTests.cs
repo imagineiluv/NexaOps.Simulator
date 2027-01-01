@@ -18,6 +18,134 @@ namespace NexaTestBench.ConsoleHost.Tests
         public void Dispose() => Directory.Delete(_root, true);
 
         [Fact]
+        public async Task SignalImpactReportsAConflictWithoutSavingOrExecuting()
+        {
+            await using var session = new Session(_root, false);
+            await session.Initialize();
+            var profile = JsonNode.Parse(Sample("127.0.0.1:48123"))!;
+            profile["signals"] = new JsonObject { ["Ready"]="M10", ["Busy"]="M11" };
+            var result = await session.Call("tb_signal_impact", new JsonObject
+            {
+                ["json"]=profile.ToJsonString(), ["tag"]="Ready", ["address"]="M11"
+            });
+            Assert.Equal("Busy", Assert.Single(Strings(result["impact"]!, "conflicts")));
+            Assert.False((bool)result["saved"]!);
+            Assert.False((bool)result["executed"]!);
+            Assert.Equal(64, ((string)result["profileRevision"]!).Length);
+        }
+        [Fact]
+        public async Task SignalEvidenceMustAgreeWithMapBeforeOfflineDraftCompilation()
+        {
+            File.WriteAllText(Path.Combine(_root,"a.xml"),@"<PLCDriver><BlockMap>
+                <Block Name=""REQ"" DeviceCode=""M"" HeadDevice=""100"" Points=""1""><Item Name=""START"" Offset=""0"" Points=""1"" Representation=""BIT""/></Block>
+                <Block Name=""STATUS"" DeviceCode=""M"" HeadDevice=""200"" Points=""1""><Item Name=""READY"" Offset=""0"" Points=""1"" Representation=""BIT""/></Block>
+                </BlockMap></PLCDriver>");
+            await using var session = new Session(_root,false);
+            await session.Initialize();
+            JsonObject Row(string signal,string address,string relation) => new() {
+                ["device"]="PLC1",["signal"]=signal,["address"]=address,["width"]="1",["type"]="BIT",["unit"]="bool",
+                ["protocol"]="mc3e",["role"]="listen",["port"]="5001",["relation"]=relation,["value"]="1",
+                ["source"]="signals.xlsx",["location"]="PLC!A2:K2",["raw"]=signal+" "+address };
+            var first = Row("REQ.START","M100","trigger");
+            var second = Row("STATUS.READY","M200","reply");
+            var rows = new JsonArray(first,second);
+            var doc = new JsonObject { ["schema"]="nexa-signals/1",["rows"]=rows };
+            JsonObject Args() => new() { ["json"]=doc.ToJsonString(),["map"]="a.xml" };
+            var report = await session.Call("tb_spec_preview",Args());
+            Assert.True((bool)report["workflowValid"]!,report.ToJsonString());
+            var profile = ProfileFile.Read((string)report["draft"]!).Profile!;
+            Assert.Equal(2,profile.Signals.Count);
+            Assert.Contains("  - wait: 'STATUS.READY = 1'",(string?)report["expectation"]);
+            var copy = first.DeepClone();
+            copy["source"]="manual.pdf";
+            copy["location"]="p.3";
+            rows.Add(copy);
+            Assert.Equal((string?)report["draft"],(string?)(await session.Call("tb_spec_preview",Args()))["draft"]);
+            copy["address"]="M101";
+            var conflict = await session.Call("tb_spec_preview",Args());
+            Assert.Null(conflict["draft"]);
+            Assert.Equal("[0,2]",conflict["issues"]![0]!["indices"]!.ToJsonString());
+            rows.RemoveAt(2);
+            foreach (var change in new[]{"M100","M201","M99999999"})
+            {
+                second["address"]=change;
+                Assert.Null((await session.Call("tb_spec_preview",Args()))["draft"]);
+            }
+            Assert.Single(Directory.GetFiles(_root));
+        }
+        [Fact]
+        public async Task MapRelocationIsDeviceScopedChecksRangesAndTraversesCycles()
+        {
+            const string map = @"<PLCDriver><BlockMap>
+                <Block Name=""Lot"" DeviceCode=""D"" HeadDevice=""100"" Points=""2""><Item Name=""Id"" Offset=""0"" Points=""1"" Representation=""I""/></Block>
+                <Block Name=""Lots"" DeviceCode=""D"" HeadDevice=""1000"" Points=""2""><Item Name=""Id"" Offset=""0"" Points=""1"" Representation=""I""/></Block>
+                </BlockMap></PLCDriver>";
+            void Put(string name,string text) => File.WriteAllText(Path.Combine(_root,name),text);
+            Put("a.xml",map);
+            Put("b.xml",map);
+            Put("settings.yaml","devices:\n  - {name: A, mapFile: a.xml, workflowFolder: a}\n  - {name: B, mapFile: b.xml, workflowFolder: b}\n");
+            Directory.CreateDirectory(Path.Combine(_root,"a"));
+            Put("a/sub.workflow",@"{""nodes"":[{""id"":""write"",""properties"":{""tag"":""Lot""}},{""id"":""repeat"",""typeId"":""flow.call"",""properties"":{""workflow"":""root""}}]}");
+            Put("a/root.workflow",@"{""nodes"":[{""id"":""call"",""typeId"":""flow.repeat"",""properties"":{""workflow"":""sub""}}]}");
+            Put("tests.yaml","expectations:\n  - {name: match, device: A, then: Lot.Id = 1}\n  - {name: wrong, device: B, then: Lot.Id = 1}\n  - {name: prefix, device: A, then: Lots.Id = 1}");
+            await using var session = new Session(_root,false);
+            await session.Initialize();
+            var args = new JsonObject { ["settings"]="settings.yaml", ["map"]="a.xml", ["block"]="Lot", ["address"]="D200",
+                ["workflows"]=new JsonArray("a/sub.workflow","a/root.workflow"),["expect"]="tests.yaml" };
+            var report = await session.Call("tb_map_impact",args);
+            Assert.Equal("A",(string?)report["device"]);
+            var move = report["move"]!;
+            Assert.Equal("D100",(string?)move["before"]);
+            Assert.Empty(move["conflicts"]!.AsArray());
+            var hits = report["hits"]!.AsArray();
+            Assert.Equal(4,hits.Count);
+            Assert.Contains(hits,h => (string?)h!["flow"]=="match");
+            Assert.Contains(hits,h => (string?)h!["node"]=="call");
+            var rename = args.DeepClone().AsObject();
+            rename.Remove("address");
+            rename["replacement"]="LotCode";
+            Put("a/sub.workflow",@"{""nodes"":[{""id"":""write"",""properties"":{""tag"":""Lot"",""writes"":""Lot.Id = 1\nLots.Id = 2"",""value"":""Lot"",""text"":""Lot.Id""}}]}");
+            var renamed = await session.Call("tb_map_rename",rename);
+            var patches = renamed["patches"]!.AsArray();
+            Assert.Equal(3,patches.Count);
+            string Apply(string file)
+            {
+                string source = File.ReadAllText(Path.Combine(_root,file)).Replace("\r\n","\n");
+                var edit = patches.Single(p => (string?)p!["file"] == file)!;
+                foreach (var pos in edit["positions"]!.AsArray())
+                    source = source.Remove((int)pos!,3).Insert((int)pos!,"LotCode");
+                return source;
+            }
+            Assert.Contains("Name=\"LotCode\"",Apply("a.xml"));
+            Assert.Contains("LotCode.Id = 1",Apply("a/sub.workflow"));
+            Assert.Contains("Lots.Id = 2",Apply("a/sub.workflow"));
+            Assert.Contains("\"value\":\"Lot\"",Apply("a/sub.workflow"));
+            Assert.Contains("device: A, then: LotCode.Id",Apply("tests.yaml"));
+            Assert.Contains("device: B, then: Lot.Id",Apply("tests.yaml"));
+            Assert.Equal("1",report["regression"]!["selection"]!.GetValue<string>().Split(':')[1]);
+            Put("tests.yaml","device: A\nexpectations:\n  - {then: Other.Id = 1}\n  - {never: Lot.Id = 3}\n  - {device: B, never: Lot.Id = 4}\nclient:\n  - delay: 1s\n");
+            var review = await session.Call("tb_map_rename",rename);
+            var plan = review["regression"]!;
+            Assert.Equal(plan["revision"]!.GetValue<string>() + ":2",(string?)plan["selection"]);
+            Assert.Equal(2,plan["guards"]!.AsArray().Count);
+            Assert.Single(review["patches"]!.AsArray().Single(p => (string?)p!["file"]=="tests.yaml")!["positions"]!.AsArray());
+            Put("tests.yaml","device: A\nrun:\n  - workflow: root\nexpectations:\n  - then: Lot.Id = 1\nclient:\n  - write: Lot.Id = 1\n");
+            var broad = (await session.Call("tb_map_impact",args))["regression"]!;
+            Assert.True((bool)broad["fullSuite"]!);
+            Assert.Equal(2,broad["reasons"]!.AsArray().Count);
+            Assert.Null(broad["selection"]);
+            rename["replacement"]="lots";
+            Assert.True((bool)(await session.RawCall("tb_map_rename",rename))["isError"]!);
+            args["address"]="D999";
+            var conflict = await session.Call("tb_map_impact",args);
+            Assert.Equal("Lots",(string?)conflict["move"]!["conflicts"]![0]);
+            args["map"]="b.xml";
+            Assert.True((bool)(await session.RawCall("tb_map_impact",args))["isError"]!);
+            Assert.Equal(map,File.ReadAllText(Path.Combine(_root,"a.xml")));
+            Assert.Equal(map,File.ReadAllText(Path.Combine(_root,"b.xml")));
+        }
+
+        [Fact]
         public async Task VersionsKeepScenarioStepOrderAndRequireCompatibleSchemas()
         {
             await using var session=new Session(_root,false);
