@@ -103,6 +103,67 @@ public sealed class McpHostTests : IDisposable
         Assert.Single(Directory.GetFiles(_root));
     }
     [Fact]
+    public async Task VersionsKeepScenarioStepOrderAndRequireCompatibleSchemas()
+    {
+        await using var session=new Session(_root,false);
+        await session.Initialize();
+        var previous=Sample("127.0.0.1:48123");
+        var current=JsonNode.Parse(previous)!;
+        current["scenarios"]![0]!["steps"]![0]!["text"]="Uncommitted";
+        var args=new JsonObject { ["baseline"]=previous,["current"]=current.ToJsonString() };
+        var diff=await session.Call("tb_workflow_compare",args);
+        Assert.Equal("ordered-array",(string?)Assert.Single(diff["changes"]!.AsArray())!["category"]);
+        Assert.Equal("T1",Assert.Single(Strings(diff,"affected")));
+        args["restore"]=new JsonArray(0);
+        var restored=await session.Call("tb_workflow_compare",args);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(previous),JsonNode.Parse((string)restored["candidate"]!)));
+        current["schema"]="nexa-scenario/0.2";
+        args["current"]=current.ToJsonString();
+        Assert.True((bool)(await session.RawCall("tb_workflow_compare",args))["isError"]!);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task VersionsSeparateLayoutOrderAndConditionsAndRejectDanglingRestore()
+    {
+        await using var session=new Session(_root,false);
+        await session.Initialize();
+        const string baseline="""{"graph":{"nodes":[{"id":"a","typeId":"start"},{"id":"b","typeId":"delay"}],"edges":[{"id":"e","from":{"nodeId":"a","portId":"out"},"to":{"nodeId":"b"},"condition":"ok"}]},"editor":{"nodes":{"a":{"position":{"x":1,"y":2}}}}}""";
+        var draft=JsonNode.Parse(baseline)!;
+        draft["editor"]!["nodes"]!["a"]!["position"]!["x"]=20;
+        JsonObject Args()=>new(){["baseline"]=baseline,["current"]=draft.ToJsonString()};
+        var layout=await session.Call("tb_workflow_compare",Args());
+        Assert.Equal("layout",(string?)Assert.Single(layout["changes"]!.AsArray())!["category"]);
+        var graph=draft["graph"]!;
+        graph["nodes"]!.AsArray().Add(JsonNode.Parse("""{"id":"c","typeId":"delay"}"""));
+        graph["edges"]![0]!["to"]!["nodeId"]="c";
+        graph["edges"]![0]!["condition"]="changed";
+        draft["extension"]="unsaved";
+        var result=await session.Call("tb_workflow_compare",Args());
+        int Find(string path)=>(int)result["changes"]!.AsArray().Single(n=>(string?)n!["path"]==path)!["index"]!;
+        var args=Args();
+        args["restore"]=new JsonArray(Find("/graph/nodes/@c"));
+        Assert.True((bool)(await session.RawCall("tb_workflow_compare",args))["isError"]!);
+        args["restore"]!.AsArray().Add(Find("/graph/edges/@e/to/nodeId"));
+        var restored=await session.Call("tb_workflow_compare",args);
+        var candidate=JsonNode.Parse((string)restored["candidate"]!)!;
+        Assert.Equal("unsaved",(string?)candidate["extension"]);
+        Assert.Equal("changed",(string?)candidate["graph"]!["edges"]![0]!["condition"]);
+        Assert.Equal(2,candidate["graph"]!["nodes"]!.AsArray().Count);
+        Assert.False((bool)restored["saved"]!);
+        Assert.False((bool)restored["executed"]!);
+        var other=JsonNode.Parse(baseline)!;
+        var second=JsonNode.Parse("""{"id":"f","from":{"nodeId":"a","portId":"alt"},"to":{"nodeId":"b"}}""");
+        other["graph"]!["edges"]!.AsArray().Add(second);
+        var ordered=other.ToJsonString();
+        other["graph"]!["edges"]!.AsArray().RemoveAt(1);
+        other["graph"]!["edges"]!.AsArray().Insert(0,second);
+        var diff=await session.Call("tb_workflow_compare",new(){["baseline"]=ordered,["current"]=other.ToJsonString()});
+        Assert.Equal("reordered",(string?)Assert.Single(diff["changes"]!.AsArray())!["kind"]);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
     public async Task WorkflowQualitySeparatesImpossibleJoinsFromConditionalHazards()
     {
         await using var session = new Session(_root,false);

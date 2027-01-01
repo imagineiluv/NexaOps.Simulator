@@ -238,7 +238,7 @@ internal static class McpHost
         }
 
         private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
-            new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = "string" } } : new { type = f.type }),
+            new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : new { type = f.type }),
                 required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
 
         public object[] List()
@@ -253,6 +253,7 @@ internal static class McpHost
                     ("plcWorkflow", "string"), ("plcMap", "string"), ("secsScenario", "string"), ("secsSmd", "string"), ("order", "string"), ("secsOwner", "string"),
                     ("secsT3Seconds", "number"), ("plcAddress", "string"), ("secsAddress", "string"), ("profileId", "string"), ("profileName", "string")),
                 Tool("tb_map_rename","Preview device-scoped MAP block rename patches for explicitly selected files. No writes.",true,["settings","map","block","replacement"],("settings","string"),("map","string"),("block","string"),("replacement","string"),("workflows","array"),("expect","string")),
+                Tool("tb_workflow_compare","Compare baseline and current inline PLC graph or scenario JSON. Optional restore array of change indexes returns a checked draft only. No writes or execution.",true,["baseline","current"],("baseline","string"),("current","string"),("restore","array")),
                 Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source). Optional subflows JSON array string. Target child nodes by callId/nodeId.",true,["json"],("json","string"),("interlocks","string"),("subflows","string")),
                 Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,["json","map"],("json","string"),("map","string")),
                 Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,["settings","map","block","address"],("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
@@ -332,6 +333,16 @@ internal static class McpHost
                         errorCount = read.Problems.Count, profile = read.Profile?.Id };
                 case "tb_import_native": return ImportNative(args, stop);
                 case "tb_map_rename": return MapImpact.Preview(workspace,args,stop,true);
+                case "tb_workflow_compare": return WorkflowVersions.Compare(Need(args,"baseline"),Need(args,"current"),
+                    args["restore"]?.AsArray(),stop,text=>
+                    {
+                        var profile=ProfileFile.Read(text).Profile ?? throw new ArgumentException("Restore would produce an invalid scenario profile.");
+                        CompileAll(profile,stop,plan=>
+                        {
+                            if (ScenarioGroupPreview.DevicesFor(plan).Conflicts.FirstOrDefault() is string reason)
+                                throw new ArgumentException(reason);
+                        });
+                    });
                 case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"],(string?)args["subflows"]);
                 case "tb_spec_preview": return Specification.Preview(workspace,args,stop,ValidateEntireDraft);
                 case "tb_map_impact": return MapImpact.Preview(workspace,args,stop);
@@ -413,6 +424,7 @@ internal static class McpHost
                 "tb_validate" => ["profile", "json"],
                 "tb_import_native" => ["plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName"],
                 "tb_map_rename" => ["settings","map","block","replacement","workflows","expect"],
+                "tb_workflow_compare" => ["baseline","current","restore"],
                 "tb_workflow_quality" => ["json","interlocks","subflows"],
                 "tb_spec_preview" => ["json","map"],
                 "tb_map_impact" => ["settings","map","block","address","workflows","expect"],
