@@ -37,7 +37,7 @@ public sealed class LabelSuite
     public LabelSuite(Profile source)
     {
         profile = source;
-        if (profile.Id != "label-combined" || profile.Modes.Count != 1 || profile.Scenarios.Count != 1)
+        if (!ProcessLibrary.Matches(profile.Id, LabelTemplate.Combined) || profile.Modes.Count != 1 || profile.Scenarios.Count != 1)
             throw new ArgumentException("Select a combined label project.");
         mode = profile.Modes.Single();
         var scenario = profile.Scenarios.Single();

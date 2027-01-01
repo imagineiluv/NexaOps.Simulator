@@ -281,6 +281,8 @@ namespace NexaTestBench.ConsoleHost
                 Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,new[]{"json","map"},("json","string"),("map","string")),
                 Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,new[]{"settings","map","block","address"},("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
                 Tool("tb_signal_impact","Preview one TestBench signal bit address change within this profile. Includes affected checks and safety dependencies. No writes.",true,new[]{"json","tag","address"},("json","string"),("tag","string"),("address","string")),
+                    Tool("tb_template_catalog","Read versioned process templates and required bindings.",true,Array.Empty<string>()),
+                    Tool("tb_template_preview","Compile isolated template instances from an inline JSON array. No writes or execution.",true,new[]{"json"},("json","string")),
                     Tool("tb_label_plan","Review label simulation cases.",true,new[]{"json"},("json","string")),
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
@@ -347,6 +349,13 @@ namespace NexaTestBench.ConsoleHost
                         Need(args,"tag"),Need(args,"address"),stop);
                     return new { impact, scope = "profile", completeProject = false, saved = false, executed = false,
                         profileRevision = RenamePatches.Digest(sourceText) };
+                case "tb_template_catalog": return new { templates=ProcessLibrary.Catalog() };
+                case "tb_template_preview":
+                {
+                    var instances=ProcessLibrary.Prepare(Need(args,"json"));
+                    foreach(var instance in instances) ValidateEntireDraft(instance.ProfileJson,stop);
+                    return new { instances, package=ProcessLibrary.Package(instances), saved=false, executed=false };
+                }
                 case "tb_label_plan":
                 case "tb_label_case" when _execution:
                     string writtenLabel = Need(args,"json");
@@ -426,14 +435,14 @@ namespace NexaTestBench.ConsoleHost
             {
                 string[] allowed = name switch
                 {
-                    "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => Array.Empty<string>(),
+                    "authoring_catalog" or "tb_authoring_guide" or "tb_template_catalog" or "tb_profiles" => Array.Empty<string>(),
                 "tb_workflow_compare" => new[]{"baseline","current","restore"},
                 "tb_workflow_quality" => new[]{"json","interlocks","subflows"},
                 "tb_map_rename" => new[]{"settings","map","block","replacement","workflows","expect"},
                 "tb_spec_preview" => new[]{"json","map"},
                 "tb_map_impact" => new[]{"settings","map","block","address","workflows","expect"},
                 "tb_signal_impact" => new[]{"json","tag","address"},
-                    "tb_validate_all" or "tb_label_plan" => new[]{"json"},
+                    "tb_validate_all" or "tb_template_preview" or "tb_label_plan" => new[]{"json"},
                     "tb_label_case" => new[]{"json","caseId","confirm","secondCode","readerTrigger","feedMode"},
                     "tb_validate" => new[] { "profile", "json" },
                     "tb_import_native" => new[] { "plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "explicitStepOrder", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName" },

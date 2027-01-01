@@ -42,7 +42,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         return project;
     }
 
-    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null)
+    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null, string? libraryRequest = null)
     {
         name = ValidName(name);
         parent = Path.GetFullPath(parent);
@@ -50,6 +50,9 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         if (Directory.Exists(target) || File.Exists(target)) throw new IOException("같은 이름의 경로가 이미 있습니다.");
         var id = Guid.NewGuid();
         var draft = new BenchProject(id, name, Path.Combine(parent, ".creating-" + id.ToString("N")));
+        var instances = libraryRequest == null ? null : ProcessLibrary.Prepare(libraryRequest);
+        if (instances != null && (template.HasValue || links != null || profiles.Any()))
+            throw new ArgumentException("라이브러리 프로젝트는 별도 구성으로 생성하세요.");
         Directory.CreateDirectory(draft.Folder);
         try
         {
@@ -59,6 +62,12 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
             foreach (string path in profiles)
                 File.Copy(path, Path.Combine(draft.Profiles, Path.GetFileName(path)));
             if (links != null) File.Copy(links, Path.Combine(draft.Data, "links.json"));
+            if (instances != null)
+            {
+                foreach (var instance in instances)
+                    File.WriteAllText(Path.Combine(draft.Profiles, instance.Id + ".json"), instance.ProfileJson);
+                SaveJson(Path.Combine(draft.Folder, "templates.json"), ProcessLibrary.Package(instances));
+            }
             draft.WriteMetadata();
             Open(draft.Folder);
             Directory.Move(draft.Folder, target);

@@ -48,7 +48,9 @@ namespace NexaTestBench.ConsoleHost
         var all=LinkSetup.For(plan.Profile,plan.Mode).ToArray();
         var used=all.Where(s=>plan.Links.Contains(s.Link)).ToArray();
         var conflicts=new List<string>();
-        if (plan.Scenario.Id=="label-test" && plan.Profile.Id is "label-combined" or "label-printer" or "label-cognex")
+        if (plan.Scenario.Id=="label-test" && (ProcessLibrary.Matches(plan.Profile.Id, LabelTemplate.Combined) ||
+            ProcessLibrary.Matches(plan.Profile.Id, LabelTemplate.Printer) ||
+            ProcessLibrary.Matches(plan.Profile.Id, LabelTemplate.Cognex)))
             foreach (var device in all.Where(s=>s.Link.Id is "zpl" or "dmcc"))
                 if (device.Link.Kind!="tcp" || device.Role!=LinkRole.Listen || device.Link.Server!=device.Link.Id ||
                     device.Link.Client!="client" || device.Host!="127.0.0.1")

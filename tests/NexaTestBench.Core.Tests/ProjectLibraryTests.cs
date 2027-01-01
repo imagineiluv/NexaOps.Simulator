@@ -13,6 +13,25 @@ public sealed class ProjectLibraryTests : IDisposable
     private static string Example => Path.Combine("profiles", "sample-minimal.json");
 
     [Fact]
+    public void LibraryCreatesIndependentProfilesAndRejectsConflictsBeforeWriting()
+    {
+        const string request = @"[{""template"":""combined"",""version"":""1.0.0"",""runner"":""testbench.label.tcp"",""name"":""CellA"",""tag"":""ReadyA"",""address"":""M101"",""readerPort"":10301,""printerPort"":9101},
+            {""template"":""printer"",""version"":""1.0.0"",""runner"":""testbench.label.tcp"",""name"":""CellB"",""tag"":""ReadyB"",""address"":""M102"",""printerPort"":9102}]";
+        Assert.Throws<ArgumentException>(() => BenchProject.Create(root,"bad",Array.Empty<string>(),libraryRequest:request.Replace("9102","9101")));
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+        var project = BenchProject.Create(root,"cells",Array.Empty<string>(),libraryRequest:request);
+        var files = Directory.GetFiles(project.Profiles);
+        Assert.Equal(2, files.Length);
+        var combined = files.Single(f => f.Contains("combined"));
+        Assert.True(ProcessLibrary.Matches(Path.GetFileNameWithoutExtension(combined),LabelTemplate.Combined));
+        var printer = files.Single(f => f.Contains("printer"));
+        var original = File.ReadAllText(printer);
+        File.WriteAllText(combined,File.ReadAllText(combined).Replace("CellA","CellC"));
+        BenchProject.Open(project.Folder);
+        Assert.Equal(original,File.ReadAllText(printer));
+        Assert.DoesNotContain("CellA",File.ReadAllText(Path.Combine(project.Folder,"templates.json")));
+    }
+    [Fact]
     public void ProjectsIsolateProfileLinksAndRecords()
     {
         var a = BenchProject.Create(root, "라인 A", new[]{Example});

@@ -170,7 +170,7 @@ namespace NexaTestBench.Desktop
             current=model.MonitorPlan;
             bool observe=source.SelectedIndex==1;
             sample=source.SelectedIndex==0?ProfileFile.Read(LabelProject.Sample(LabelTemplate.Combined)).Profile:
-                !observe && model.Profile?.Profile.Id=="label-combined"?model.Profile.Profile:null;
+                !observe && model.Profile?.Profile is Profile activeProfile && ProcessLibrary.Matches(activeProfile.Id, LabelTemplate.Combined)?activeProfile:null;
             attributes.Clear();entries.Clear();prints.Children.Clear();verdicts.Clear();line.Reset();scene?.Reset();lastLog="";
             map.Editing=true;Toggle();
             test.IsEnabled=second.IsEnabled=trigger.IsEnabled=sample!=null;

@@ -187,6 +187,46 @@ namespace NexaTestBench.ConsoleHost.Tests
         }
 
         [Fact]
+        public async Task TemplatePreviewSeparatesReadersAndExportsOnlyVersionedReferences()
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var catalog=await session.Call("tb_template_catalog",new());
+            Assert.Equal(3,catalog["templates"]!.AsArray().Count);
+            JsonObject Reader(string name,string tag,string address,int port) => new()
+            {
+                ["template"]="cognex",["version"]="1.0.0",["runner"]="testbench.label.tcp",
+                ["name"]=name,["tag"]=tag,["address"]=address,["readerPort"]=port
+            };
+            var a=Reader("CellA","ReadyA","M101",10301);
+            var b=Reader("CellB","ReadyB","M102",10302);
+            var rows=new JsonArray(a,b);
+            JsonObject Args()=>new(){["json"]=rows.ToJsonString()};
+            var result=await session.Call("tb_template_preview",Args());
+            var items=result["instances"]!.AsArray();
+            Assert.NotEqual((string?)items[0]!["id"],(string?)items[1]!["id"]);
+            JsonObject Profile(int i)=>JsonNode.Parse((string)items[i]!["profileJson"]!)!.AsObject();
+            Assert.Equal("M101",(string?)Profile(0)["signals"]!["ReadyA"]);
+            Assert.Equal("M102",(string?)Profile(1)["signals"]!["ReadyB"]);
+            Assert.Equal("127.0.0.1:10302",(string?)Profile(1)["links"]![0]!["address"]);
+            var package=result["package"]!.ToJsonString();
+            foreach(string local in new[]{"CellA","ReadyB","M101","127.0.0.1","10302","password","history"})
+                Assert.DoesNotContain(local,package);
+            Assert.Contains("1.0.0",package);
+            Assert.False((bool)result["saved"]!);
+            Assert.False((bool)result["executed"]!);
+            foreach(var change in new JsonObject {["readerPort"]=10301,["tag"]="ReadyA",["address"]="M101",["name"]="CellA",
+                ["version"]="2.0",["runner"]="other",["password"]="private",["unknown"]=true})
+            {
+                var old=b[change.Key]?.DeepClone();
+                b[change.Key]=change.Value!.DeepClone();
+                Assert.True((bool)(await session.RawCall("tb_template_preview",Args()))["isError"]!);
+                if(old==null)b.Remove(change.Key);else b[change.Key]=old;
+            }
+            b.Remove("tag");
+            Assert.True((bool)(await session.RawCall("tb_template_preview",Args()))["isError"]!);
+        }
+        [Fact]
         public async Task Moving_paused_position_skips_sends_and_reenters_without_replaying_prior_steps()
         {
             using var listener = new TestListener(System.Net.IPAddress.Loopback,0);

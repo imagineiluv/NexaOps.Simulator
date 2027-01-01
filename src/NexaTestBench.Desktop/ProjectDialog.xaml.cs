@@ -37,6 +37,11 @@ internal partial class ProjectDialog : Window
         BenchTheme.Apply(this, false);
         Closed += (_, _) => scan?.Cancel();
         Loaded += (_, _) => Query.Focus();
+        QuickButton("공정 라이브러리", () =>
+        {
+            var dialog = new ProcessLibraryDialog { Owner = this };
+            if (dialog.ShowDialog() == true) Create(Array.Empty<string>(), libraryRequest: dialog.Request);
+        });
         foreach (var template in (LabelTemplate[])Enum.GetValues(typeof(LabelTemplate)))
             QuickButton(LabelProject.Title(template), () => Create(Array.Empty<string>(), template: template));
         if (Directory.Exists(samples))
@@ -221,12 +226,12 @@ internal partial class ProjectDialog : Window
         Refresh();
     });
 
-    private void Create(IEnumerable<string> paths, string? source = null, LabelTemplate? template = null)
+    private void Create(IEnumerable<string> paths, string? source = null, LabelTemplate? template = null, string? libraryRequest = null)
     {
         string? links = source == null ? null : Path.Combine(source, "links.json");
         var input = AskName("", Path.Combine(home, "Projects"), File.Exists(links));
         if (input == null) return;
-        var project = BenchProject.Create(input.Value.Parent, input.Value.Name, paths, input.Value.Copy ? links : null, template);
+        var project = BenchProject.Create(input.Value.Parent, input.Value.Name, paths, input.Value.Copy ? links : null, template, libraryRequest);
         Choose(project);
     }
 
