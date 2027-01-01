@@ -22,6 +22,10 @@ namespace NexaTestBench.ConsoleHost
     /// <param name="linkFile">창에서 바꾼 연결 주소를 저장한 파일. 읽기만 한다.</param>
     internal sealed class CliRun
     {
+        internal Func<ScenarioRun,int,Task>? BeforeStep {get; init;}
+        internal Action<IReadOnlyDictionary<string,decimal>>? Watch {get; init;}
+        internal Action<int?,string,string,decimal?,decimal?>? ValueChanged {get; init;}
+        internal Action<int?,StepRecord?>? Progress {get; init;}
         private readonly TextWriter _output;
         private readonly TextWriter _error;
         private readonly string _linkFile;
@@ -183,7 +187,8 @@ namespace NexaTestBench.ConsoleHost
 
         private async Task<(RunRecord Record, string? Wrong)> RunOneAsync(OneThread thread, LinkDesk desk, ScenarioPlan plan, TimeSpan wait, string folder)
         {
-            var run = new ScenarioRun(desk, plan) { Alone = wait,IsConfirmed=plan.Profile.NativeMapBindings is not null };
+            var run = new ScenarioRun(desk, plan) { Alone = wait, BeforeStep=BeforeStep, WatchChanged=Watch, ValueChanged=ValueChanged,
+                StepRecorded=step=>Progress?.Invoke(step.Index,step), IsConfirmed=plan.Profile.NativeMapBindings is not null };
             using var wire = new WireRecord(Path.Combine(folder, WireRecord.NameOf(plan.Scenario)), desk, run);
             int told = 0;
             bool late = false;
@@ -224,6 +229,7 @@ namespace NexaTestBench.ConsoleHost
                     _output.WriteLine($"      {came.Mark}: {came.Why}");
                 }
 
+                Progress?.Invoke(run.Position,null);
                 if (run.Todo != todo && run.Todo is not null) _output.WriteLine($"  할 일: {run.Todo.ReplaceLineEndings(" / ")}");
                 todo = run.Todo;
             }

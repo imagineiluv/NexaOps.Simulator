@@ -183,6 +183,7 @@ namespace NexaTestBench.ConsoleHost
             // Do not evict an existing preview and silently weaken group admission.
             private readonly Dictionary<(string Path, string Mode), GroupBinding> groups = new();
             private readonly Dictionary<(string Path,string Mode,string Scenario),(string Profile,string Binding)> mapPreviews=new();
+            private sealed record DebugEdit(string RequestId, string Target, int Version, decimal Before, int Value);
             private sealed class Run
             {
                 public Run(string id, string folder, CancellationTokenSource stop)
@@ -203,6 +204,64 @@ namespace NexaTestBench.ConsoleHost
                 public string? PlanFingerprint { get; set; }
                 public string? ScenarioId { get; set; }
                 public string State { get; set; } = "running";
+                public string Revision { get; init; } = "";
+                public int? Current { get; set; }
+                public HashSet<int>? Breakpoints { get; init; }
+                public Dictionary<int,DebugCondition> Conditions { get; set; } = new();
+                public IReadOnlyDictionary<string,decimal>? Watch { get; set; }
+                public Dictionary<string,int> Versions { get; } = new();
+                public Dictionary<string,string> Writable { get; } = new();
+                public Dictionary<string,DebugEdit> Requests { get; } = new();
+                public DebugEdit? Pending { get; set; }
+                public object? LastEdit { get; set; }
+                public bool Edited { get; set; }
+                public TaskCompletionSource<bool> EditReady { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                public HashSet<string> DataPoints { get; set; } = new();
+                public Dictionary<string,object> PendingChanges { get; } = new();
+                public object[] DataHits { get; set; } = Array.Empty<object>();
+                public Queue<object> Changes { get; } = new();
+                private int changeNumber;
+
+                public void Track(int? index,string target,string origin,decimal? before,decimal? after)
+                {
+                    if (Changes.Count == 32) Changes.Dequeue();
+                    var change = new { sequence = ++changeNumber,index,target,origin,before,after };
+                    Changes.Enqueue(change);
+                    if (before != null && after != null && before != after && DataPoints.Contains(target))
+                        PendingChanges.TryAdd(target,change);
+                }
+
+                public void Observe(IReadOnlyDictionary<string,decimal> values)
+                {
+                    foreach (var pair in values)
+                        if (Watch == null || !Watch.TryGetValue(pair.Key,out var old) || old != pair.Value)
+                            Versions[pair.Key] = Versions.GetValueOrDefault(pair.Key) + 1;
+                    foreach (var pair in values)
+                        if (pair.Key.StartsWith("tag.",StringComparison.Ordinal) && Watch != null &&
+                            Watch.TryGetValue(pair.Key,out var before) && before != pair.Value)
+                            Track(Current,pair.Key,"observed",before,pair.Value);
+                    Watch = values;
+                }
+
+                public object? Evaluation { get; set; }
+                public int EvaluationId { get; set; }
+                public int[] Visible { get; init; } = Array.Empty<int>();
+                public int? Redirect { get; set; }
+                public int Moves { get; set; }
+                public int EventNumber { get; set; }
+                public object? Failure { get; set; }
+                public Queue<object> History { get; } = new();
+                public void Trace(string kind,int index,int? from = null,string? result = null)
+                {
+                    if (History.Count >= 256) History.Dequeue();
+                    History.Enqueue(new { sequence = ++EventNumber,kind,index,from,result });
+                }
+                public int? RunTo { get; set; }
+                public bool PauseNext { get; set; }
+                public int PauseId { get; set; }
+                public TaskCompletionSource<bool>? Barrier { get; set; }
+                public Dictionary<int,string> Results { get; } = new();
             }
 
             private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
@@ -240,7 +299,10 @@ namespace NexaTestBench.ConsoleHost
                 };
                 return _execution ? items.Concat(new[] {
                     Tool("tb_label_case","Run a confirmed isolated label simulation.",false,new[]{"json","caseId","confirm"},("json","string"),("caseId","string"),("confirm","boolean"),("secondCode","string"),("readerTrigger","string"),("feedMode","string")),
-                    Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
+                    Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
+                        new[]{"runId","profileRevision","requestId","pauseId","target","version","value","confirm"},                        ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
+                    Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use change:var.Name or change:tag.Name to pause at the next boundary after a numeric value changes. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, new[]{"runId","action"}, ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
+                    Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("breakpoints","array"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
             }
 
             public object Call(string name, JsonObject args, CancellationToken stop, Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null)
@@ -350,6 +412,8 @@ namespace NexaTestBench.ConsoleHost
                         var draft = new ReplayMaker(replayProfile, mode, TimeZoneInfo.Local) { Places = new[] { _workspace.File(Need(args, "log")) } }.Draft();
                         return new { valid = draft.Json is not null, partial = draft.IsPartial, steps = draft.Steps,
                             notes = draft.Notes.Select(n => new { n.Blocks }).ToArray(), candidateScenarios = draft.Json is null ? null : ProfileFile.Read(draft.Json).Profile?.Scenarios.Select(s => new { s.Id, steps = s.Steps.Count, s.Replay }).ToArray(), containsRawPayload = false };
+                    case "tb_debug_write" when _execution: return WriteDebug(args);
+                    case "tb_debug_control" when _execution: return Control(args);
                     case "tb_run_start" when _execution: return StartRun(args, stop);
                     case "tb_run_retest" when _execution: return RetestRun(args, stop);
                     case "tb_run_status" when _execution: return Status(args, false);
@@ -382,8 +446,10 @@ namespace NexaTestBench.ConsoleHost
                     "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_trace_compare" => new[] { "profile", "mode", "baseline", "actual" },
                     "tb_replay_preview" => new[] { "profile", "mode", "log" },
-                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision", "resetConfirmed" },
-                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
+                    "tb_debug_write" => new[]{"runId","profileRevision","requestId","pauseId","target","version","value","confirm"},
+                    "tb_debug_control" => new[]{"runId","action","pauseId","targetIndex","profileRevision","breakpoints"},
+                    "tb_run_start" => new[] { "profile", "mode", "scenario", "confirm", "timeoutSeconds", "breakpoints", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision", "resetConfirmed" },
+                    "tb_run_retest" => new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed", "timeoutSeconds", "breakpoints", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
                     "tb_run_status" or "tb_run_cancel" => new[] { "runId" },
                     _ => throw new ArgumentException("Unknown or disabled tool.")
                 };
@@ -824,7 +890,7 @@ namespace NexaTestBench.ConsoleHost
             private string? MapAdmissionProblem(JsonObject args,ScenarioPlan plan,ScenarioGroupPreview? group)
             {
                 if(plan.Profile.EffectiveBindingRevision is not string binding)
-                    return args.ContainsKey("profileRevision")||args.ContainsKey("effectiveBindingRevision")?"Canonical MAP revision arguments require a bound profile.":null;
+                    return (args.ContainsKey("profileRevision") && (!args.ContainsKey("breakpoints") || Text(args,"profileRevision")!=ProfileRevision(plan.Profile))) || args.ContainsKey("effectiveBindingRevision")?"Canonical MAP revision arguments require a bound profile.":null;
                 string raw=ProfileRevision(plan.Profile);
                 if(Text(args,"profileRevision")!=raw||Text(args,"effectiveBindingRevision")!=binding)
                     return "Canonical MAP approval revisions differ. Preview again.";
@@ -880,6 +946,14 @@ namespace NexaTestBench.ConsoleHost
                 if (plan.Mode.Caution is not null || plan.Scenario.Replay)
                     throw new ArgumentException("Caution and replay scenarios are not executable by MCP.");
                 foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode)) McpWorkspace.Guard(setup);
+                HashSet<int>? breakpoints = null;
+                Dictionary<int,DebugCondition> conditions = new();
+                HashSet<string> dataPoints = new();
+                if (args.ContainsKey("breakpoints"))
+                {
+                    if (Text(args,"profileRevision")!=ProfileRevision(plan.Profile)) throw new ArgumentException("Debugging requires profileRevision.");
+                    breakpoints = ReadBreakpoints(args,plan.Visible,out conditions,out dataPoints);
+                }
                 int seconds = 60;
                 if (args["timeoutSeconds"] is not null && (args["timeoutSeconds"] is not JsonValue timeout || !timeout.TryGetValue<int>(out seconds) || seconds is < 1 or > 300))
                     throw new ArgumentException("timeoutSeconds must be between 1 and 300.");
@@ -913,7 +987,7 @@ namespace NexaTestBench.ConsoleHost
                         JsonSerializer.Serialize(stream, new { planFingerprint = boundGroup.Fingerprint, boundGroup.ProfileRevision,boundGroup.EffectiveBindingRevision,
                             group = boundGroup.Selector, scenario = plan.Scenario.Id, boundGroup.SelectedIds, boundGroup.SkippedIds, resetConfirmed = true }, Json);
                     }
-                    var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(_lifetime)) { PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
+                    var run = new Run(id, folder, CancellationTokenSource.CreateLinkedTokenSource(_lifetime)) { DataPoints=dataPoints, Conditions=conditions, Visible=plan.Visible.ToArray(), Breakpoints=breakpoints, Revision=ProfileRevision(plan.Profile), PriorRunId = priorRunId, PlanFingerprint = boundGroup?.Fingerprint, ScenarioId = plan.Scenario.Id };
                     run.Stop.CancelAfter(TimeSpan.FromSeconds(seconds));
                     latest = run;
                     run.Task = Task.Run(() =>
@@ -921,7 +995,36 @@ namespace NexaTestBench.ConsoleHost
                         try
                         {
                             string resultFolder = Path.Combine(folder, "result");
-                            var cli=new CliRun(TextWriter.Null,TextWriter.Null,Path.Combine(folder,"unused-links.json"),run.Stop.Token,mcpLocalOnly:true);
+                            var cli=new CliRun(TextWriter.Null,TextWriter.Null,Path.Combine(folder,"unused-links.json"),run.Stop.Token,mcpLocalOnly:true) {
+                                ValueChanged = breakpoints == null ? null : (index,target,origin,before,after) =>
+                                {
+                                    lock (gate) run.Track(index,target,origin,before,after);
+                                },
+                                Watch = breakpoints == null ? null : values => { lock (gate) run.Observe(values); },
+                                BeforeStep = breakpoints == null ? null : (engine,index) => BeforeStep(run,engine,index),
+                                Progress = (position, step) =>
+                                {
+                                    lock (gate)
+                                    {
+                                        run.Current = position;
+                                        if (step != null)
+                                        {
+                                            run.Results[step.Index] = step.Mark == "SKIP" ? "SKIP" : step.Result.ToString();
+                                            if (step.Result == StepResult.Fail && step.Mark != "SKIP")
+                                            {
+                                                run.Failure = new
+                                                {
+                                                    index = step.Index, elapsedSeconds = step.Used,
+                                                    missed = step.Missed, slow = step.Slow,
+                                                    checks = step.Checks.Take(64).Select(c => c.State.ToString()).ToArray(),
+                                                    checkCount = step.Checks.Count,
+                                                    watch = run.Watch?.Take(128).ToDictionary(p => p.Key,p => p.Value)
+                                                };
+                                            }
+                                            if (run.Breakpoints != null) run.Trace("step",step.Index,result:run.Results[step.Index]);
+                                        }
+                                    }
+                                } };
                             var cliArgs=new[]{snapshot,"--mode",plan.Mode.Id,"--scenario",plan.Scenario.Id,"--out",resultFolder,"--wait",seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)};
                             int code=plan.Profile.NativeMapBindings is null?cli.Start(cliArgs):
                                 cli.StartPrepared(cliArgs,plan.Profile,()=>MapCurrent(args,plan.Profile));
@@ -948,13 +1051,205 @@ namespace NexaTestBench.ConsoleHost
                 }
             }
 
+            private static HashSet<int> ReadBreakpoints(JsonObject args, IEnumerable<int> visible, out Dictionary<int,DebugCondition> conditions,out HashSet<string> dataPoints)
+            {
+                if (args["breakpoints"] is not JsonArray points || points.Count > 2064)
+                    throw new ArgumentException("Expected an array of zero-based step index strings.");
+                conditions = new();
+                dataPoints = new();
+                var allowed = visible.ToHashSet();
+                HashSet<int> result = new();
+                foreach (var point in points)
+                {
+                    if (point is not JsonValue value || !value.TryGetValue<string>(out var text))
+                        throw new ArgumentException("Expected a breakpoint string.");
+                    if (text.StartsWith("change:",StringComparison.Ordinal))
+                    {
+                        string name = text.Substring(7);
+                        if (!(name.StartsWith("var.",StringComparison.Ordinal) || name.StartsWith("tag.",StringComparison.Ordinal)) ||
+                            !ScenarioRun.SafeWatchName(name.Substring(4)) || dataPoints.Count >= 16 || !dataPoints.Add(name))
+                            throw new ArgumentException("Expected up to 16 distinct watch targets.");
+                        continue;
+                    }
+                    if (result.Count >= 2048) throw new ArgumentException("Too many step breakpoints.");
+                    string[] parts = text.Split(':',2);
+                    if (!int.TryParse(parts[0],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var index) ||
+                        !allowed.Contains(index) || !result.Add(index)) throw new ArgumentException("Duplicate or invisible breakpoint.");
+                    if (parts.Length == 2) conditions[index] = new DebugCondition(parts[1]);
+                }
+                return result;
+            }
+
+            private object WriteDebug(JsonObject args)
+            {
+                Confirm(args);
+                int Number(string key) => args[key] is JsonValue n && n.TryGetValue<int>(out int v) ? v : throw new ArgumentException("Invalid " + key);
+                string id = Need(args,"requestId"), target = Need(args,"target");
+                int version = Number("version"), value = Number("value");
+                lock (gate)
+                {
+                    if (latest is not Run run || run.Id != Need(args,"runId") || run.Revision != Need(args,"profileRevision") ||
+                        run.State != "running" || run.Breakpoints == null || run.Stop.IsCancellationRequested ||
+                        !Guid.TryParseExact(id,"N",out _)) throw new ArgumentException("Invalid debug run or request.");
+                    if (run.Requests.TryGetValue(id,out var previous))
+                    {
+                        if (previous.Target != target || previous.Version != version || previous.Value != value)
+                            throw new ArgumentException("Request ID already used.");
+                        return Status(args,false);
+                    }
+                    if (run.Barrier == null && run.Current == run.Visible.LastOrDefault())
+                        throw new ArgumentException("No remaining step boundary.");
+                    if (run.Requests.Count >= 256 || run.Pending != null ||
+                        Number("pauseId") != (run.Barrier == null ? 0 : run.PauseId) ||
+                        !run.Writable.TryGetValue(target,out var type) || run.Watch == null ||
+                        !run.Watch.TryGetValue(target,out var before) || run.Versions[target] != version ||
+                        value < 0 || (type == "bool" ? value > 1 : value.ToString(System.Globalization.CultureInfo.InvariantCulture).Length > type[^1]-'0'))
+                        throw new ArgumentException("Stale, busy, read-only or out-of-range debug value.");
+                    var edit = new DebugEdit(id,target,version,before,value);
+                    run.Requests.Add(id,edit);
+                    run.Pending = edit;
+                    run.EditReady.TrySetResult(true);
+                    return Status(args,false);
+                }
+            }
+
+            private static void ApplyEdit(Run run, ScenarioRun engine)
+            {
+                if (run.Pending is not DebugEdit edit) return;
+                run.Pending = null;
+                run.EditReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                bool applied = run.Watch != null && run.Versions.GetValueOrDefault(edit.Target) == edit.Version &&
+                    engine.TryDebugSet(edit.Target,edit.Before,edit.Value);
+                if (applied)
+                {
+                    run.Watch = run.Watch!.ToDictionary(p=>p.Key,p=>p.Key==edit.Target?edit.Value:p.Value);
+                    run.Versions[edit.Target]++;
+                    run.Edited = true;
+                    run.Track(run.Current,edit.Target,"debugger",edit.Before,edit.Value);
+                }
+                run.LastEdit = new { edit.RequestId, edit.Target, edit.Before, after = applied ? edit.Value : run.Watch?.GetValueOrDefault(edit.Target),
+                    applied, sequence = run.Requests.Count, index = run.Current };
+            }
+
+            private async Task BeforeStep(Run run, ScenarioRun engine, int index)
+            {
+                lock (gate)
+                {
+                    run.Stop.Token.ThrowIfCancellationRequested();
+                    run.Writable.Clear();
+                    if (run.Watch != null)
+                        foreach (string key in run.Watch.Keys)
+                            if (engine.WritableType(key) is string type) run.Writable[key] = type;
+                    ApplyEdit(run,engine);
+                    bool hit = run.Breakpoints!.Contains(index);
+                    if (hit && run.Conditions.TryGetValue(index,out var condition))
+                    {
+                        string? error = null;
+                        var snapshot = run.Watch ?? new Dictionary<string,decimal>();
+                        try { hit = condition.Matches(snapshot); }
+                        catch (KeyNotFoundException ex) { hit = false; error = ex.Message; }
+                        run.Evaluation = new { sequence = ++run.EvaluationId, index, condition = condition.Text, hit, error, snapshot };
+                    }
+                    if (!run.PauseNext && run.RunTo != index && !hit && run.PendingChanges.Count == 0) return;
+                    run.DataHits = run.PendingChanges.Values.ToArray();
+                    run.PendingChanges.Clear();
+                    run.RunTo = null;
+                    run.PauseNext = false;
+                    run.PauseId++;
+                    run.Barrier = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+                while (true)
+                {
+                    Task wake;
+                    lock (gate)
+                    {
+                        run.Stop.Token.ThrowIfCancellationRequested();
+                        if (run.Barrier == null)
+                        {
+                            if (run.Redirect is int target)
+                            {
+                                engine.RedirectAtBoundary(target);
+                                run.Trace("move",target,index);
+                                run.Redirect = null;
+                            }
+                            return;
+                        }
+                        ApplyEdit(run,engine);
+                        wake = Task.WhenAny(run.Barrier.Task,run.EditReady.Task);
+                    }
+                    await wake.WaitAsync(run.Stop.Token);
+                }
+            }
+
+            private object Control(JsonObject args)
+            {
+                lock (gate)
+                {
+                    if (latest is not Run run || run.Id != Need(args,"runId") || run.State != "running" ||
+                        run.Stop.IsCancellationRequested || run.Breakpoints == null)
+                        throw new ArgumentException("No matching active debug run.");
+                    string action = Need(args,"action");
+                    if (action == "breakpoints")
+                    {
+                        var replacement = ReadBreakpoints(args, run.Visible,out var conditions,out var dataPoints);
+                        run.DataPoints = dataPoints;
+                        foreach (var key in run.PendingChanges.Keys.Where(k => !dataPoints.Contains(k)).ToArray())
+                            run.PendingChanges.Remove(key);
+                        run.Conditions = conditions;
+                        run.Breakpoints.Clear();
+                        run.Breakpoints.UnionWith(replacement);
+                    }
+                    else if (action == "pause")
+                    {
+                        if (run.Barrier == null) run.PauseNext = true;
+                    }
+                    else
+                    {
+                        if (run.Pending != null) throw new ArgumentException("Wait for pending edit.");
+                        if (action is not ("continue" or "step" or "runTo" or "move") || run.Barrier == null ||
+                            args["pauseId"] is not JsonValue value || !value.TryGetValue<int>(out var pauseId) || pauseId != run.PauseId)
+                            throw new ArgumentException("Expected step, continue or runTo with the current pauseId.");
+                        if (action == "runTo")
+                        {
+                            if (args["targetIndex"] is not JsonValue target || !target.TryGetValue<int>(out int index) ||
+                                run.Current is not int current || Array.IndexOf(run.Visible,index) <= Array.IndexOf(run.Visible,current))
+                                throw new ArgumentException("Choose a later visible step.");
+                            run.RunTo = index;
+                        }
+                        if (action == "move")
+                        {
+                            if (Need(args,"profileRevision") != run.Revision || run.Moves >= 100 ||
+                                args["targetIndex"] is not JsonValue destination || !destination.TryGetValue<int>(out int next) ||
+                                !run.Visible.Contains(next) || next == run.Current)
+                                throw new ArgumentException("Expected current revision and a different visible step in this scenario (100 moves maximum).");
+                            run.Moves++;
+                            run.Redirect = next;
+                        }
+                        run.PauseNext = action is "step" or "move";
+                        var barrier = run.Barrier;
+                        run.Barrier = null;
+                        barrier.SetResult(true);
+                    }
+                    return Status(args,false);
+                }
+            }
             private object Status(JsonObject args, bool cancel)
             {
                 lock (gate)
                 {
                     if (latest is not Run run || run.Id != Need(args, "runId")) throw new ArgumentException("Unknown run ID.");
                     if (cancel && run.Task is { IsCompleted: false }) { run.UserCancelled = true; run.Stop.Cancel(); }
-                    return new { runId = run.Id, priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
+                    return new { runId = run.Id, profileRevision = run.Revision,
+                        coveragePlan = run.State == "running" ? null : new { indices = run.Visible, modified = run.Edited || run.Moves > 0 },
+                        failure = run.State == "fail" ? run.Failure : null, history = run.History.ToArray(), moves = run.Moves, cleanupComplete = run.Task?.IsCompleted == true,
+                        currentStepIndex = run.State == "running" ? run.Current : null,
+                        writable = new Dictionary<string,string>(run.Writable), versions = new Dictionary<string,int>(run.Versions), pendingEdit = run.State == "running" ? run.Pending?.RequestId : null, lastEdit = run.LastEdit,
+                        unappliedEdit = run.State == "running" ? null : run.Pending?.RequestId,
+                        changes = run.Changes.ToArray(), watch = run.Watch, evaluation = run.Evaluation, conditions = run.Conditions.ToDictionary(p => p.Key,p => p.Value.Text),
+                        dataPoints = run.DataPoints.Order().ToArray(), dataHits = run.Barrier == null ? null : run.DataHits,
+                        breakpoints = run.Breakpoints?.Order().ToArray(), runTo = run.RunTo,
+                        pauseId = run.PauseId, paused = run.State == "running" && run.Barrier != null && !run.Stop.IsCancellationRequested,
+                        steps = run.Results.Select(pair => new { index = pair.Key, result = pair.Value }).ToArray(), priorRunId = run.PriorRunId, planFingerprint = run.PlanFingerprint, scenario = run.ScenarioId, state = cancel && run.Task is { IsCompleted: false } ? "cancelling" : run.State, exitCode = run.ExitCode,
                         output = PathTools.Relative(_workspace.Root, Path.Combine(run.Folder, "result", "result.json")) };
                 }
             }

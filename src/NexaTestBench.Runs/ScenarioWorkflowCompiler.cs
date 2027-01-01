@@ -38,7 +38,9 @@ namespace NexaTestBench.Runs
 
         /// <summary>The graph contains no connection addresses, messages, credentials or PLC values. An external host must
         /// supply the exact profile/mode/scenario and a prepared Work step executor; exporting is not authorization to run.</summary>
-        public static ScenarioWorkflow Compile(ScenarioPlan plan)
+        public static ScenarioWorkflow Compile(ScenarioPlan plan) => CompileFrom(plan,null);
+
+        internal static ScenarioWorkflow CompileFrom(ScenarioPlan plan, int? start)
         {
             if (plan is null) throw new ArgumentNullException(nameof(plan));
             foreach (int index in plan.Visible)
@@ -49,6 +51,11 @@ namespace NexaTestBench.Runs
             IReadOnlyList<int> indices = plan.Visible.Count == 0 ? new[] { -1 } : plan.Visible;
             string planId = $"{plan.Profile.Id}/{plan.Mode.Id}/{plan.Scenario.Id}";
             string profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(plan.Profile.Written))).ToLowerInvariant();
+            if (start is int indexToResume)
+            {
+                indices = indices.SkipWhile(i => i != indexToResume).ToArray();
+                if (indices.Count == 0) throw new InvalidOperationException("Invisible debug position.");
+            }
             var nodes = indices.Select(index =>
             {
                 var props=new Dictionary<string,JsonElement>

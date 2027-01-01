@@ -421,6 +421,8 @@ namespace NexaTestBench.Runs
                     : new Halt("아직 ON", $"{signal} 신호를 껐지만 다시 읽으니 아직 ON이라 시험을 중단했습니다. {NotCounted}");
             }
 
+        if (ValueChanged != null && SafeWatchName(signal))
+            ValueChanged(Position,"tag." + signal,"confirmed-write",null,on ? 1 : 0);
             if (!on) _on.Remove(signal);
             return stamp;
         }

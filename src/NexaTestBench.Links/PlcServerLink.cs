@@ -20,6 +20,18 @@ namespace NexaTestBench.Links
         private readonly (string Name, PlcAddress Address)[] _signals;
         private readonly PlcDriverMemory _driver = new();
         private readonly IReadOnlyDictionary<string, PlcItemDefinition> _fields;
+        internal bool TryDebugSet(string name, bool expected, bool value)
+        {
+            lock (_gate)
+            {
+                var address = _signals.First(s => s.Name == name).Address;
+                if (_driver.ReadBit(address) != expected) return false;
+                _driver.SetBit(address,value);
+            }
+            TellSignals();
+            return true;
+        }
+
         internal McStationMemory SharedMemory => _driver.Primary;
         private readonly HashSet<byte> _nativeBitDevices;
         private bool IsBitDevice(byte code) => PlcAddress.IsBit(code) || _nativeBitDevices.Contains(code);

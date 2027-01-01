@@ -287,7 +287,7 @@ namespace NexaTestBench.Runs
         private string ValueToSend(Example example, MessageDefinition definition)
         {
             string value = _values.Find(example.Name, example.Value) ?? (definition.Renew?.Contains(example.Name) == true ? RunValues.Renumber(example.Value) : example.Value);
-            _values.Keep(example.Name, example.Value, value);
+            _values.Keep(example.Name, example.Value, value, definition.Renew?.Contains(example.Name) == true);
             return value;
         }
 
@@ -298,11 +298,11 @@ namespace NexaTestBench.Runs
             if (definition.Vary?.Contains(example.Name) == true)
             {
                 if (actual.Length == 0) return new(example.Name, "빈 값이 아님", shown, ValueState.Different);
-                _values.Keep(example.Name, example.Value, actual);
+                _values.Keep(example.Name, example.Value, actual, dynamicField: true, origin: "receive");
                 return new(example.Name, "받은 값 사용", shown, ValueState.Taken);
             }
 
-            if (example.Values.Count == 1) _values.Keep(example.Name, example.Value, example.Value);
+            if (example.Values.Count == 1) _values.Keep(example.Name, example.Value, example.Value, origin: "example");
             return new(example.Name, string.Join(" 또는 ", example.Values), shown, example.Values.Any(isSame) ? ValueState.Same : ValueState.Different);
         }
 

@@ -97,6 +97,8 @@ namespace NexaTestBench.Core
         public IReadOnlyList<string> Links { get; }
 
         /// <summary>시험한 순서대로 적은 단계.</summary>
+        public bool PositionChanged { get; private set; }
+        public void MarkPositionChanged() => PositionChanged = true;
         public IEnumerable<StepRecord> Steps => Plan.Visible.Where(_steps.ContainsKey).Select(index => _steps[index]);
 
         /// <summary>어느 단계에서도 기다리지 않은 메시지. 판정에는 넣지 않는다.</summary>
@@ -112,7 +114,7 @@ namespace NexaTestBench.Core
 
         public RunVerdict Verdict =>
             _steps.Values.Any(step => step.Result == StepResult.Fail) ? RunVerdict.Fail
-            : !IsOver || _steps.Count == 0 || _steps.Values.Any(step => step.Result == StepResult.Stopped) ? RunVerdict.Stopped
+            : PositionChanged || !IsOver || _steps.Count == 0 || _steps.Values.Any(step => step.Result == StepResult.Stopped) ? RunVerdict.Stopped
             : _steps.Values.Any(step => step.Result == StepResult.Unchecked) ? RunVerdict.Unchecked
             : RunVerdict.Pass;
 

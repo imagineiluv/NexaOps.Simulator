@@ -22,7 +22,60 @@ namespace NexaTestBench.Runs
         public string? Find(string name, string example) => _real.GetValueOrDefault(KeyOf(name, example));
 
         /// <summary>처음 나온 값만 기억한다.</summary>
-        public void Keep(string name, string example, string real) => _real.TryAdd(KeyOf(name, example), real);
+    public void Keep(string name, string example, string real, bool dynamicField = false, string origin = "send")
+    {
+        string key = KeyOf(name, example);
+        bool added = _real.TryAdd(key, real);
+        if (Watch == null) return;
+        if (added && dynamicField) _dynamic.Add(key);
+        bool rebound = _keys.TryGetValue(name,out var previous) && previous != key;
+        if (rebound) _ambiguous.Add(name);
+        decimal? before = Watch.TryGetValue(name,out var prior) ? prior : null;
+        _keys[name] = key;
+        string actual = _real[key];
+        if (bool.TryParse(actual,out bool flag)) Watch[name] = flag ? 1 : 0;
+        else if (decimal.TryParse(actual,NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,out decimal number)) Watch[name] = number;
+        else Watch.Remove(name);
+        if (added || rebound || previous == null)
+            Bound?.Invoke(name,rebound ? "rebind" : added ? origin : "alias",before,
+                Watch.TryGetValue(name,out var after) ? after : null);
+    }
+
+    private readonly Dictionary<string,string> _keys = new();
+    private readonly HashSet<string> _dynamic = new(), _ambiguous = new();
+
+    internal string? WritableType(string name)
+    {
+        if (_ambiguous.Contains(name) || !_keys.TryGetValue(name,out var key) || !_dynamic.Contains(key)) return null;
+        string current = _real[key];
+        if (bool.TryParse(current,out _)) return "bool";
+        return current.Length is > 0 and <= 9 && current.All(Bcl.IsAsciiDigit) ? "uint" + current.Length : null;
+    }
+
+    internal bool TrySet(string name, decimal expected, int value)
+    {
+        if (Watch == null || !Watch.TryGetValue(name,out var actual) || actual != expected ||
+            WritableType(name) is not string type || value < 0) return false;
+        string key = _keys[name];
+        if (type == "bool")
+        {
+            if (value > 1) return false;
+            _real[key] = value == 1 ? "true" : "false";
+        }
+        else
+        {
+            string text = value.ToString(CultureInfo.InvariantCulture);
+            int width = _real[key].Length;
+            if (text.Length > width) return false;
+            _real[key] = text.PadLeft(width,'0');
+        }
+        Watch[name] = value;
+        return true;
+    }
+
+    internal Action<string,string,decimal?,decimal?>? Bound { get; set; }
+    internal Dictionary<string,decimal>? Watch { get; set; }
 
         /// <summary>예시 끝의 숫자를 같은 자릿수의 새 번호로 바꾼다.</summary>
         public static string Renumber(string example)

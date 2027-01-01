@@ -83,6 +83,7 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="DebugCondition.cs" />
     <Compile Include="RenamePatches.cs" />
     <Compile Include="MapImpact.cs" />
     <Compile Include="Specification.cs" />
