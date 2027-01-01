@@ -122,6 +122,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="ProcessMonitorTests.cs" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="BoundedFlowDraftWindowTests.cs" />
     <Compile Include="BoundedFlowSaveTests.cs" />

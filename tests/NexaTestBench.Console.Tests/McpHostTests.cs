@@ -18,6 +18,38 @@ namespace NexaTestBench.ConsoleHost.Tests
         public void Dispose() => Directory.Delete(_root, true);
 
         [Fact]
+        public async Task LabelProcessRequiresOptInAndPreservesTwoDistinctReceiptsAcrossRetry()
+        {
+            string json=LabelProject.Sample(LabelTemplate.Combined);
+            var args=new JsonObject {["json"]=json,["confirm"]=true,["caseId"]="line-normal"};
+            await using var observer=new Session(_root,false);
+            await observer.Initialize();
+            Assert.True((bool)(await observer.RawCall("tb_label_case",args))["isError"]!);
+            var plan=await observer.Call("tb_label_plan",new(){["json"]=json});
+            await using var runner=new Session(_root,true);
+            await runner.Initialize();
+            foreach(var row in plan["cases"]!.AsArray().Concat(plan["extendedCases"]!.AsArray()))
+            {
+                args["caseId"]=(string)row!["id"]!;
+                var result=await runner.Call("tb_label_case",args);
+                Assert.True((bool)result["passed"]!,result.ToJsonString());
+            }
+            args["secondCode"]="LOT-204";args["readerTrigger"]="||>SCAN";args["feedMode"]="sensor-retry";
+            foreach(string id in new[]{"line-normal","line-misread","line-reconnect"})
+            {
+                args["caseId"]=id;
+                var result=await runner.Call("tb_label_case",args);
+                Assert.Equal(id=="line-misread"?1:2,(int)result["good"]!);
+                Assert.Equal(0,(int)result["pending"]!);
+                var events=result["events"]!.AsArray();
+                Assert.Single(events,e=>(string?)e!["state"]=="timeout");
+                Assert.Equal(2,events.Where(e=>(string?)e!["device"]=="printer").Select(e=>(int)e!["label"]!).Distinct().Count());
+                Assert.Equal(2,events.Where(e=>(string?)e!["state"] is "OK" or "NG").Select(e=>(string)e!["job"]!).Distinct().Count());
+            }
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        }
+
+        [Fact]
         public async Task Stdio_initialize_and_tools_list_do_not_run_or_expose_run_by_default()
         {
             using var input = new StringReader(@"{""jsonrpc"":""2.0"",""id"":1,""method"":""initialize"",""params"":{""protocolVersion"":""2025-06-18""}}

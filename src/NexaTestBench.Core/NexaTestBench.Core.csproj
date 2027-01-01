@@ -70,6 +70,7 @@
     <PackageReference Include="System.Threading.Tasks.Dataflow" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="LabelProject.cs" />
     <Compile Include="Compat\BclExtensions.cs" />
     <Compile Include="Compat\CompilerTypes.cs" />
     <Compile Include="Compat\OrderedDictionary.cs" />

@@ -23,6 +23,7 @@ namespace NexaTestBench.Links
 
         private readonly Dictionary<TcpSession, Task> _sessions = new();
 
+        protected virtual void Listening() { }
         protected abstract ITcpFraming Framing { get; }
 
         /// <summary>동시에 받을 접속의 수.</summary>
@@ -88,6 +89,7 @@ namespace NexaTestBench.Links
             try
             {
                 server.Start(backlog: 16);
+                Listening();
             }
             catch (SocketException error)
             {

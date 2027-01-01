@@ -111,6 +111,10 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="RealityLineScene.cs" />
+    <Compile Include="ProcessMonitorWindow.cs" />
+    <Compile Include="ProcessMap.cs" />
+    <Compile Include="RealityLineState.cs" />
     <Compile Include="BatchSummaryWindow.cs" />
     <Compile Include="BenchDialogs.cs" />
     <Compile Include="BenchIcons.cs" />

@@ -109,7 +109,15 @@ namespace NexaTestBench.ConsoleHost
                         try
                         {
                             cancellation.Token.ThrowIfCancellationRequested();
-                            object value = tools.Call(name, args, cancellation.Token);
+                            Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null;
+                        if (name=="tb_label_case" && p["_meta"] is JsonObject meta && meta["progressToken"] is JsonValue key &&
+                            ((key.TryGetValue<string>(out var token) && token.Length<=256) || key.TryGetValue<long>(out _)))
+                        {
+                            notify=e=>Write(new { jsonrpc="2.0", method="notifications/progress",
+                                @params=new { progressToken=key,progress=e.Sequence,message=JsonSerializer.Serialize(e,Json) }
+                            }).GetAwaiter().GetResult();
+                        }
+                        object value = tools.Call(name, args, cancellation.Token,notify);
                             result = JsonSerializer.Serialize(value, Json);
                             if (result.Length > MaxResult) throw new ArgumentException("Result exceeds 64 KiB. Use a smaller profile or trace.");
                         }
@@ -205,6 +213,10 @@ namespace NexaTestBench.ConsoleHost
             {
                 object[] items =
                 new[] {
+                    Tool("authoring_catalog","TestBench scenario tools.",true,Array.Empty<string>()),
+                    Tool("tb_authoring_guide","Scenario guide and offline sample.",true,Array.Empty<string>()),
+                    Tool("tb_validate_all","Validate all modes and scenarios without execution.",true,new[]{"json"},("json","string")),
+                    Tool("tb_label_plan","Review label simulation cases.",true,new[]{"json"},("json","string")),
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
                     Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc OR explicitStepOrder (exact source locators, one per generated step); for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, Array.Empty<string>(),
@@ -220,16 +232,48 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_trace_compare", "Compare two local trace files with existing Work comparison engine. No output files or connections.", true, new[] { "profile", "mode", "baseline", "actual" }, ("profile", "string"), ("mode", "string"), ("baseline", "string"), ("actual", "string")),
                     Tool("tb_replay_preview", "Preview trace-derived replay candidate without saving or executing.", true, new[] { "profile", "mode", "log" }, ("profile", "string"), ("mode", "string"), ("log", "string"))
                 };
-                return _execution ? items.Concat(new[] { Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
+                return _execution ? items.Concat(new[] {
+                    Tool("tb_label_case","Run a confirmed isolated label simulation.",false,new[]{"json","caseId","confirm"},("json","string"),("caseId","string"),("confirm","boolean"),("secondCode","string"),("readerTrigger","string"),("feedMode","string")),
+                    Tool("tb_run_start", "After explicit user approval start one named scenario on isolated literal 127.0.0.1. If a group was previewed for this profile/mode, provide matching group or ungrouped:true, planFingerprint and resetConfirmed:true for that exact eligible case. Never runs a group. Canonical MAP requires a matching preview and both revisions.", false, new[] { "profile", "mode", "scenario", "confirm" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string"), ("resetConfirmed", "boolean")), Tool("tb_run_retest", "Start a NEW isolated run only after explicit approval and confirmed reset. Requires unchanged prior evidence of latest definite failure; active group preview also requires exact selector/planFingerprint. Never resend or overwrite. Canonical MAP requires both matching preview revisions.", false, new[] { "priorResult", "profile", "mode", "scenario", "confirm", "resetConfirmed" }, ("priorResult", "string"), ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("confirm", "boolean"), ("resetConfirmed", "boolean"), ("timeoutSeconds", "integer"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array"), ("planFingerprint", "string"), ("profileRevision", "string"), ("effectiveBindingRevision", "string")), Tool("tb_run_status", "Read the state of the current/latest MCP run. Manual-pending, failed and cancelled are not pass.", true, new[] { "runId" }, ("runId", "string")), Tool("tb_run_cancel", "Cancel the active MCP run and request safe cleanup.", false, new[] { "runId" }, ("runId", "string")) }).ToArray() : items;
             }
 
-            public object Call(string name, JsonObject args, CancellationToken stop)
+            public object Call(string name, JsonObject args, CancellationToken stop, Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null)
             {
                 stop.ThrowIfCancellationRequested();
                 CheckArguments(name, args);
                 switch (name)
                 {
-                    case "tb_profiles": return new { profiles = _workspace.Profiles(stop) };
+                    case "authoring_catalog":
+                    return new
+                    {
+                        version = 1,
+                        skills = new[] { new {
+                            skillId = "testbench-scenario", version = "1.0", artifactKind = "scenario",
+                            format = ProfileFile.Schema, guideTool = "tb_authoring_guide", checkTool = "tb_validate_draft", checkAllTool = "tb_validate_all",
+                            expectTool = _execution ? "tb_run_start" : null,
+                            executionPolicy = _execution ? "approved-loopback-only" : "offline"
+                        } }
+                    };
+                                case "tb_authoring_guide":
+                    return new { skillId="testbench-scenario",version="1.0",steps=new[]{"Review participants, modes and links. Validate with tb_validate_all and tb_validate_draft. Obtain confirmation before execution."},
+                        example=new {mode="listen",scenario="label-test",json=LabelProject.Sample(LabelTemplate.Combined)} };
+                case "tb_validate_all": return CheckAll(Need(args,"json"),stop);
+case "tb_label_plan":
+                case "tb_label_case" when _execution:
+                    string writtenLabel = Need(args,"json");
+                    ValidateEntireDraft(writtenLabel,stop);
+                    var suite = new NexaTestBench.Links.LabelSuite(ProfileFile.Read(writtenLabel).Profile!);
+                    if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, extendedCases = NexaTestBench.Links.LabelSuite.ExtendedCases, lineCases = new[]{"line-normal","line-reconnect","line-misread"}, timeoutSeconds = 10 };
+                    Confirm(args);
+                    string labelCase=Need(args,"caseId");
+                    if (labelCase.StartsWith("line-",StringComparison.Ordinal)) return suite.RunLineAsync(labelCase,stop,notify,
+                        args.ContainsKey("secondCode") ? Need(args,"secondCode") : null,
+                        args.ContainsKey("readerTrigger") ? Need(args,"readerTrigger") : null,
+                        args.ContainsKey("feedMode") ? Need(args,"feedMode") : null).GetAwaiter().GetResult();
+                    if (args.ContainsKey("secondCode") || args.ContainsKey("readerTrigger") || args.ContainsKey("feedMode"))
+                        throw new ArgumentException("Product and trigger overrides require a line case.");
+                    return suite.RunAsync(labelCase,stop).GetAwaiter().GetResult();
+                case "tb_profiles": return new { profiles = _workspace.Profiles(stop) };
                     case "tb_validate":
                         ProfileReadResult read = Text(args, "json") is string json
                             ? ProfileFile.Read(json) : _workspace.ReadProfile(Need(args, "profile"));
@@ -291,7 +335,9 @@ namespace NexaTestBench.ConsoleHost
             {
                 string[] allowed = name switch
                 {
-                    "tb_profiles" => Array.Empty<string>(),
+                    "authoring_catalog" or "tb_authoring_guide" or "tb_profiles" => Array.Empty<string>(),
+                    "tb_validate_all" or "tb_label_plan" => new[]{"json"},
+                    "tb_label_case" => new[]{"json","caseId","confirm","secondCode","readerTrigger","feedMode"},
                     "tb_validate" => new[] { "profile", "json" },
                     "tb_import_native" => new[] { "plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "explicitStepOrder", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName" },
                     "tb_validate_draft" => new[] { "json", "mode", "scenario" },
@@ -528,6 +574,8 @@ namespace NexaTestBench.ConsoleHost
                         profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, visibleSteps = plan.Visible.Count,
                         manualChecks = plan.Visible.Count(i => plan.KindOf(i) == StepKind.Manual),
                         profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(written))).ToLowerInvariant(),
+                        devices=ScenarioGroupPreview.DevicesFor(plan),
+                        links=LinkSetup.For(plan.Profile,plan.Mode).Where(s=>plan.Links.Contains(s.Link)).Select(s=>new {s.Link.Id,protocol=s.Link.Kind,role=s.Role.ToString(),localOnly=McpWorkspace.IsLocalHost(s.Host),s.Port}),
                         blockers, saved = false, executed = false
                     };
                 }
@@ -553,7 +601,54 @@ namespace NexaTestBench.ConsoleHost
                 stop.ThrowIfCancellationRequested();
             }
 
-            private static void ValidateEntireDraft(string written, CancellationToken stop)
+            private static object CheckAll(string written, CancellationToken stop)
+        {
+            if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
+            var read = ProfileFile.Read(written);
+            if (read.Profile is not Profile profile)
+                return new { valid = false, workflowValid = false, saved = false, executed = false,
+                    problems = read.Problems.Take(50).Select(SafeDiagnostic).ToArray(), errorCount = read.Problems.Count };
+            try
+            {
+                int deviceConflictCount=0;
+                var deviceConflicts=new List<string>();
+                var (plans, steps) = CompileAll(profile, stop,plan =>
+                {
+                    foreach (var conflict in ScenarioGroupPreview.DevicesFor(plan).Conflicts)
+                    {
+                        deviceConflictCount++;
+                        if (deviceConflicts.Count>=12) continue;
+                        string message=$"{plan.Mode.Id} / {plan.Scenario.Id} • {conflict}";
+                        deviceConflicts.Add(message.Length<=400 ? message : message.Substring(0,399)+"…");
+                    }
+                });
+                return new { valid = true, workflowValid = true, saved = false, executed = false, plans, visibleSteps = steps, deviceConflictCount, deviceConflicts,
+                    profileRevision = Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(written))).ToLowerInvariant() };
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return new { valid = true, workflowValid = false, saved = false, executed = false,
+                    problems = new[] { ex is ArgumentException ? SafeDiagnostic(ex.Message) : "Canonical workflow validation failed." } };
+            }
+        }
+
+        private static (int Plans, int Steps) CompileAll(Profile profile, CancellationToken stop, Action<ScenarioPlan>? inspect=null)
+        {
+            int plans = 0, steps = 0;
+            foreach (var mode in profile.Modes)
+            foreach (var scenario in profile.ScenariosOf(mode))
+            {
+                var plan = new ScenarioPlan(profile, mode, scenario);
+                if (++plans > 128 || (steps += plan.Visible.Count) > 2048)
+                    throw new ArgumentException("Draft exceeds bounded workflow validation limits (128 plans/2048 visible steps).");
+                inspect?.Invoke(plan);
+                ValidateWorkflow(plan, stop);
+            }
+            if (plans == 0) throw new ArgumentException("Draft contains no workflow plan.");
+            return (plans, steps);
+        }
+
+        private static void ValidateEntireDraft(string written, CancellationToken stop)
             {
                 if (Encoding.UTF8.GetByteCount(written) > McpWorkspace.MaximumFileBytes) throw new ArgumentException("Draft exceeds 4 MiB.");
                 Profile profile = ProfileFile.Read(written).Profile ?? throw new ArgumentException("Invalid profile. Run tb_validate_draft first.");

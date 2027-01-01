@@ -40,7 +40,36 @@ namespace NexaTestBench.ConsoleHost
         internal sealed record Member(string Id, string Status, bool Eligible, string[] Blockers,
             int[] OriginalStepIndexes, int[] StaticSkippedStepIndexes, LinkView[] Links);
 
-        private ScenarioGroupPreview(Profile profile, TestMode mode, ScenarioGroupSelector selector, Member[] members,
+        internal sealed record DevicePlan(string StartPolicy,string[] StartOrder,string ReadyWhen,string[] DisconnectOrder,string[] Conflicts);
+
+    // Reflect the isolated MCP runner. Fresh scenarios open links inside individual steps.
+    internal static DevicePlan DevicesFor(ScenarioPlan plan)
+    {
+        var all=LinkSetup.For(plan.Profile,plan.Mode).ToArray();
+        var used=all.Where(s=>plan.Links.Contains(s.Link)).ToArray();
+        var conflicts=new List<string>();
+        if (plan.Scenario.Id=="label-test" && plan.Profile.Id is "label-combined" or "label-printer" or "label-cognex")
+            foreach (var device in all.Where(s=>s.Link.Id is "zpl" or "dmcc"))
+                if (device.Link.Kind!="tcp" || device.Role!=LinkRole.Listen || device.Link.Server!=device.Link.Id ||
+                    device.Link.Client!="client" || device.Host!="127.0.0.1")
+                    conflicts.Add($"Label template requires TCP Listen on 127.0.0.1 for {device.Link.Id} (client → {device.Link.Id}).");
+        foreach (var group in all.Where(s=>s.Role==LinkRole.Listen && s.PortNumber!=null).GroupBy(s=>s.PortNumber))
+        {
+            if (!group.Any(used.Contains)) continue;
+            var listeners=string.Join(",",group.Select(s=>s.Link.Id));
+            if (group.Count()>1) conflicts.Add($"duplicate-listener port={group.Key} links={listeners}");
+            foreach (var dial in used.Where(s=>s.Role==LinkRole.Dial && s.PortNumber==group.Key && McpWorkspace.IsLocalHost(s.Host)))
+                if (group.Any(s=>used.Contains(s) && McpWorkspace.IsLocalHost(s.Host)))
+                    conflicts.Add($"self-connection port={group.Key} dial={dial.Link.Id} listen={listeners}");
+        }
+        string[] order=plan.Scenario.Fresh ? Array.Empty<string>() : used.OrderBy(s=>StartPriority(s)).Select(s=>s.Link.Id).ToArray();
+        return new(plan.Scenario.Fresh?"step-driven":"listeners-first",order,
+            plan.Scenario.Fresh?"step-condition":"all-connected",order.Reverse().ToArray(),conflicts.ToArray());
+    }
+
+    internal static int StartPriority(LinkSetup setup) => setup.Role==LinkRole.Listen ? 0 : 1;
+
+    private ScenarioGroupPreview(Profile profile, TestMode mode, ScenarioGroupSelector selector, Member[] members,
             string[] selected, string[] skipped, string fingerprint, string revision)
         {
             ProfileId = profile.Id; ModeId = mode.Id; Selector = selector; Members = members;
@@ -122,6 +151,7 @@ namespace NexaTestBench.ConsoleHost
                 try { McpWorkspace.Guard(setup); }
                 catch (McpPolicyException) { blockers.Add("non-loopback-or-unsupported-link"); break; }
             }
+            blockers.AddRange(DevicesFor(plan).Conflicts);
             return blockers.ToArray();
         }
 

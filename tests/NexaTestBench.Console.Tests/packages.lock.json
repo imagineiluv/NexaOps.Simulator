@@ -246,6 +246,11 @@
           "xunit.extensibility.core": "[2.4.2]"
         }
       },
+      "ZXing.Net": {
+        "type": "Transitive",
+        "resolved": "0.16.11",
+        "contentHash": "OZfAVu88hl87BffQ+rlWCj/vLvAhhCK4QnFaoveeF/MY8SjHNSYBQ3qyUEWlPKNgBQGh1syXhCDg10vUnCsqkg=="
+      },
       "nexaemulator.core": {
         "type": "Project",
         "dependencies": {
@@ -343,7 +348,8 @@
           "System.Threading.Channels": "[10.0.14, )",
           "System.Threading.Tasks.Dataflow": "[10.0.14, )",
           "System.Threading.Tasks.Extensions": "[4.6.3, )",
-          "YamlDotNet": "[18.1.2, )"
+          "YamlDotNet": "[18.1.2, )",
+          "ZXing.Net": "[0.16.11, )"
         }
       },
       "nexatestbench.runs": {

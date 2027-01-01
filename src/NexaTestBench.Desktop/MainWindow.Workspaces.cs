@@ -222,6 +222,16 @@ namespace NexaTestBench.Desktop
             var window=new DetachedBenchLog(Model){Owner=this};_detachedLog=window;
             window.Closed+=(_,_)=>{if(ReferenceEquals(_detachedLog,window))_detachedLog=null;};window.Show();
         }
+        private ProcessMonitorWindow? _processMonitor;
+        private void ShowProcessMonitor(object sender,RoutedEventArgs e)
+        {
+            if(_processMonitor is {IsVisible:true}){_processMonitor.Activate();return;}
+            var monitor=new ProcessMonitorWindow(Model,_dark){Owner=this};
+            BenchTheme.SetDensity(monitor,_memory.Density);
+            _processMonitor=monitor;
+            monitor.Closed+=(_,_)=>_processMonitor=null;
+            monitor.Show();
+        }
         private void ShowRunMonitor(object sender,RoutedEventArgs e)
         {
             if(_runMonitor is {IsVisible:true}){_runMonitor.Activate();return;}
@@ -235,6 +245,7 @@ namespace NexaTestBench.Desktop
         {
             if(_detachedLog is { } log)BenchTheme.Apply(log,_dark);
             _runMonitor?.SetDark(_dark);
+            _processMonitor?.SetDark(_dark);
         }
         private void OpenCommandPalette(object sender,RoutedEventArgs e)=>ShowPalette(false);
         private void OpenNavigationPalette(object sender,RoutedEventArgs e)=>ShowPalette(true);
@@ -277,6 +288,7 @@ namespace NexaTestBench.Desktop
                 Add("시험 실행 화면","작업 환경","run F5",View,()=>ApplyWorkspace(BenchWorkspace.Run));
                 Add("시험 기록","작업 환경","result",View,()=>ApplyWorkspace(BenchWorkspace.Results));
                 Add("분리 통신 로그","통신","log detach",View,()=>ShowDetachedLog(this,args));
+                Add("공정 모니터","시험","process monitor 라벨",View,()=>ShowProcessMonitor(this,args));
                 Add("장시간 시험 모니터","시험","monitor 진행 상태",View,()=>ShowRunMonitor(this,args));
                 Add("레이아웃 초기화","작업 환경","reset",View,ResetWorkspaceLayout);
                 Add("Framework 워크플로우 내보내기","파일","export",Change,()=>ExportWorkflow(this,args));
