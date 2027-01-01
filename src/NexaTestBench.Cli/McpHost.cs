@@ -102,7 +102,15 @@ internal static class McpHost
                     try
                     {
                         cancellation.Token.ThrowIfCancellationRequested();
-                        object value = tools.Call(name, args, cancellation.Token);
+                        Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null;
+                        if (name=="tb_label_case" && p["_meta"] is JsonObject meta && meta["progressToken"] is JsonValue key &&
+                            ((key.TryGetValue<string>(out var token) && token.Length<=256) || key.TryGetValue<long>(out _)))
+                        {
+                            notify=e=>Write(new { jsonrpc="2.0", method="notifications/progress",
+                                @params=new { progressToken=key,progress=e.Sequence,message=JsonSerializer.Serialize(e,Json) }
+                            }).GetAwaiter().GetResult();
+                        }
+                        object value = tools.Call(name, args, cancellation.Token,notify);
                         result = JsonSerializer.Serialize(value, Json);
                         if (result.Length > MaxResult) throw new ArgumentException("Result exceeds 64 KiB. Use a smaller profile or trace.");
                     }
@@ -273,7 +281,7 @@ internal static class McpHost
             ] : items;
         }
 
-        public object Call(string name, JsonObject args, CancellationToken stop)
+        public object Call(string name, JsonObject args, CancellationToken stop,Action<NexaTestBench.Links.LabelSuite.LineEvent>? notify=null)
         {
             stop.ThrowIfCancellationRequested();
             CheckArguments(name, args);
@@ -341,7 +349,7 @@ internal static class McpHost
                     if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, extendedCases = NexaTestBench.Links.LabelSuite.ExtendedCases, lineCases = new[]{"line-reconnect","line-misread"}, timeoutSeconds = 10 };
                     Confirm(args);
                     string labelCase=Need(args,"caseId");
-                    if (labelCase.StartsWith("line-",StringComparison.Ordinal)) return suite.RunLineAsync(labelCase,stop).GetAwaiter().GetResult();
+                    if (labelCase.StartsWith("line-",StringComparison.Ordinal)) return suite.RunLineAsync(labelCase,stop,notify).GetAwaiter().GetResult();
                     return suite.RunAsync(labelCase,stop).GetAwaiter().GetResult();
                 case "tb_validate_all": return CheckAll(Need(args, "json"), stop);
                 case "tb_validate_draft": return ValidateDraft(args, stop);

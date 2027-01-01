@@ -297,7 +297,9 @@ public sealed class McpHostTests : IDisposable
         foreach (var id in new[]{"line-reconnect","line-misread","line-reconnect"})
         {
             args["caseId"]=id;
+            session.Progress.Clear();
             var line=await session.Call("tb_label_case",args);
+            Assert.True(JsonNode.DeepEquals(line["events"],session.Progress));
             Assert.True(runs.Add((string)line["runId"]!));
             Assert.Equal(0,(int)line["pending"]!);
             Assert.Equal(id=="line-reconnect"?2:1,(int)line["good"]!);
@@ -1274,11 +1276,22 @@ public sealed class McpHostTests : IDisposable
             Assert.False((bool)result["isError"]!, result["content"]![0]!["text"]!.ToString());
             return JsonNode.Parse(result["content"]![0]!["text"]!.ToString())!;
         }
+        public JsonArray Progress { get; }=new();
         private async Task<JsonNode> Request(string method, JsonObject args)
         {
             int id = ++_id;
+            if (args["arguments"] is JsonObject a && ((string?)a["caseId"])?.StartsWith("line-")==true)
+                args["_meta"]=new JsonObject { ["progressToken"]="job-"+id };
             _input.Send(new JsonObject { ["jsonrpc"]="2.0", ["id"]=id, ["method"]=method, ["params"]=args }.ToJsonString() + "\n");
             var reply = JsonNode.Parse(await _output.Lines.Reader.ReadAsync(_stop.Token))!;
+            while ((string?)reply["method"]=="notifications/progress")
+            {
+                var data=reply["params"]!;
+                Assert.Equal("job-"+id,(string?)data["progressToken"]);
+                Assert.Equal(Progress.Count+1,(int)data["progress"]!);
+                Progress.Add(JsonNode.Parse((string)data["message"]!));
+                reply=JsonNode.Parse(await _output.Lines.Reader.ReadAsync(_stop.Token))!;
+            }
             Assert.Equal(id, (int)reply["id"]!);
             return reply["result"]!;
         }

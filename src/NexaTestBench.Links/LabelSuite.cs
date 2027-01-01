@@ -71,7 +71,7 @@ public sealed class LabelSuite
 
     public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value);
 
-    public async Task<object> RunLineAsync(string id,CancellationToken stop)
+    public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null)
     {
         if (id is not ("line-reconnect" or "line-misread")) throw new ArgumentException("Unknown line case.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -94,8 +94,12 @@ public sealed class LabelSuite
             session.Misread=i==2 && id=="line-misread" ? code : null;
             long? label=null;
             string? response=null;
-            void Emit(string device,string state,string? value=null) =>
-                events.Add(new(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value));
+            void Emit(string device,string state,string? value=null)
+            {
+                var update=new LineEvent(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value);
+                events.Add(update);
+                progress?.Invoke(update);
+            }
             void Observe(LabelResult result)
             {
                 if (result.Label!=null)
