@@ -40,7 +40,8 @@ public sealed class LabelSuite
             steps.Count != 5 || steps[0].To != "zpl" || steps[1].At != "zpl" || steps[2].To != "dmcc" ||
             steps[3].From != "dmcc" || steps[4].At != "client" ||
             !LinkSetup.For(profile,mode).Select(s => s.Link.Id).Order().SequenceEqual(["dmcc","zpl"]) ||
-            LinkSetup.For(profile,mode).Any(s => s.Host != "127.0.0.1" || s.Role != LinkRole.Listen))
+            LinkSetup.For(profile,mode).Any(s => s.Host != "127.0.0.1" || s.Role != LinkRole.Listen || s.Link.Kind!="tcp" ||
+                s.Link.Client!="client" || s.Link.Server!=s.Link.Id))
             throw new ArgumentException("Expected the combined five-step loopback template.");
         LabelSession.ValidatePorts(LinkSetup.For(profile,mode).ToArray());
         zpl = steps[0].Text;

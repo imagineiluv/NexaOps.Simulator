@@ -334,6 +334,22 @@ public sealed class McpHostTests : IDisposable
         var args = new JsonObject { ["json"]=json,["caseId"]="normal",["confirm"]=true };
         await using var read = new Session(_root,false);
         await read.Initialize();
+        foreach (var reverse in new[]{false,true})
+        {
+            var broken=JsonNode.Parse(json)!;
+            var device=broken["links"]![0]!;
+            if (reverse)
+            {
+                device["client"]=device["server"]!.DeepClone();
+                device["server"]="client";
+            }
+            else device["kind"]="hsms";
+            var invalid=broken.ToJsonString();
+            var preview=await read.Call("tb_validate_draft",new() { ["json"]=invalid,["mode"]="listen",["scenario"]="label-test" });
+            Assert.False((bool)preview["localRunEligible"]!);
+            Assert.Contains("TCP Listen",preview["blockers"]!.ToJsonString());
+            Assert.True((bool)(await read.RawCall("tb_label_plan",new() { ["json"]=invalid }))["isError"]!);
+        }
         var plan = await read.Call("tb_label_plan",new() { ["json"]=json });
         Assert.Equal(5,plan["cases"]!.AsArray().Count);
         Assert.True((bool)(await read.RawCall("tb_label_case",args))["isError"]!);
