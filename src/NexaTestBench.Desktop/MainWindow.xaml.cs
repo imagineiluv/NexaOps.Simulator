@@ -61,6 +61,9 @@ namespace NexaTestBench.Desktop
             _memory=WindowPrefs.Load(_memoryPath);
             model.RestoreChoices(_memory);
             DataContext = model;
+            void UpdateTrial() => LabelStart.Visibility = model.Scenario?.Id=="label-test" ? Visibility.Visible : Visibility.Collapsed;
+            UpdateTrial();
+            model.PropertyChanged += (_,e) => { if(e.PropertyName==nameof(BenchViewModel.Scenario) || e.PropertyName==nameof(BenchViewModel.Profile)) UpdateTrial(); };
             _dark=_memory.Dark;ApplyTheme();
             InitializeSharedCanvas();
             InitializeShell();

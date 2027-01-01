@@ -111,6 +111,8 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="LabelWindow.cs" />
+    <Compile Include="LabelTrial.cs" />
     <Compile Include="DiscoveryDialog.cs" />
     <Compile Include="ProjectDialog.xaml.cs" />
     <Compile Include="RealityLineScene.cs" />

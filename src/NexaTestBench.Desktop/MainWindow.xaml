@@ -69,6 +69,7 @@
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Ellipse Width="7" Height="7" Fill="{DynamicResource Nx.Accent}" Margin="0,0,7,0"/>
           <TextBlock Text="{Binding ConnectionSummary}" FontSize="11" Foreground="{DynamicResource Nx.TextMuted}" Margin="0,0,10,0"/><TextBlock Text="{Binding RunStatus}" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip="{Binding RunStatus}" VerticalAlignment="Center"/>
+          <nexa:ButtonWidget x:Name="LabelStart" Content="TCP 라벨 시험" Click="StartLabelTrial" IsEnabled="{Binding CanChangeSelection}" ToolTip="127.0.0.1 모의 인쇄 및 판독"/>
           <nexa:ButtonWidget Content="공정 모니터" FillMode="Flat" Margin="6,0,0,0" MinHeight="24" FontSize="11" Click="ShowProcessMonitor" ToolTip="프로필 관찰 및 라벨 모의 시험"/>
           <nexa:ButtonWidget x:Name="RunMonitorButton" Content="시험 모니터" FillMode="Flat" Margin="6,0,0,0" MinHeight="24" FontSize="11" Click="ShowRunMonitor" ToolTip="장시간 시험의 실제 진행·연결·기록을 별도 관찰 창에서 확인" AutomationProperties.Name="장시간 시험 모니터"/>
         </StackPanel>
