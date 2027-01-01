@@ -201,4 +201,9 @@
     </Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <ItemGroup Condition="'$(NexaSplashDirectory)' != '' and Exists('$(NexaSplashDirectory)\NexaEmulator.jpg')">
+    <EmbeddedResource Include="$(NexaSplashDirectory)\NexaEmulator.jpg">
+      <LogicalName>Nexa.Startup.jpg</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 </Project>

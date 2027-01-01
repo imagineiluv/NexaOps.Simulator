@@ -97,6 +97,40 @@ namespace NexaTestBench.Desktop
             Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] files) foreach(string file in files)if(!OpenProfilePath(file,dropped:true))break; };
         }
 
+        private ProjectDialog? pending;
+        internal MainWindow? Replacement { get; private set; }
+        internal BenchProject? Project { get; private set; }
+
+        internal static MainWindow PrepareProject(BenchProject? project, string home, string samples)
+        {
+            if (project != null) project = new ProjectLibrary(home).Resolve(project);
+            var model = new BenchViewModel(project?.Profiles ?? samples, project?.Data ?? home);
+            try
+            {
+                if (project != null && model.Profile == null)
+                    throw new InvalidDataException("프로젝트에서 유효한 프로필을 열 수 없습니다.");
+                var window = new MainWindow(model) { Project = project };
+                if (project != null) window.Title += "  ·  " + project.Name;
+                return window;
+            }
+            catch
+            {
+                // No connection has been opened during preparation.
+                model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                throw;
+            }
+        }
+
+        private void ManageProjects(object sender, RoutedEventArgs e)
+        {
+            if (!Model.CanChangeSelection || _closing) return;
+            var dialog = new ProjectDialog(TesterFolder.Current, Path.Combine(AppContext.BaseDirectory, "profiles"), Model)
+                { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            if (dialog.ShowDialog() != true || !Model.CanChangeSelection) return;
+            pending = dialog;
+            Close();
+        }
+
         private void OpenProfile(object sender, RoutedEventArgs e)
         {
             var picker = new OpenFileDialog { Filter = "프로필 (*.json)|*.json" };
@@ -289,12 +323,26 @@ namespace NexaTestBench.Desktop
                 if(!Model.MayLoseUnsaved()) return;
                 if(_connections.Unsaved is {Count:>0} unsaved && !Model.Confirm("저장하지 않고 닫기",$"저장하지 않은 시뮬레이터 설정 변경이 있습니다: {string.Join(", ",unsaved)}\n닫으면 변경한 내용이 사라집니다.")) return;
                 SavePlace();
+                if(pending!=null)
+                    Replacement=PrepareProject(pending.Choice,TesterFolder.Current,Path.Combine(AppContext.BaseDirectory,"profiles"));
                 await Model.CloseAsync(leave);
                 _closeApproved=true;
                 _ = Dispatcher.BeginInvoke(new Action(Close));
             }
             catch(Exception error) {BenchDialogs.Tell(this,"창을 닫지 못함",error.Message,VisualTone.Danger);}
-            finally{_closing=false;}
+            finally
+            {
+                pending=null;
+                _closing=false;
+                if(!_closeApproved && Replacement!=null)
+                {
+                    var discarded=Replacement;
+                    Replacement=null;
+                    await discarded.Model.DisposeAsync();
+                    discarded._closeApproved=true;
+                    discarded.Close();
+                }
+            }
         }
         internal void SelectScenario()=>Tabs.SelectedIndex=1;
         /// <summary>연결 상태와 목록을 보인다. 시뮬레이터 설정을 보던 중이어도 목록으로 돌아온다.</summary>

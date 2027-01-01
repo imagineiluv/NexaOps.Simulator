@@ -111,6 +111,8 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="DiscoveryDialog.cs" />
+    <Compile Include="ProjectDialog.xaml.cs" />
     <Compile Include="RealityLineScene.cs" />
     <Compile Include="ProcessMonitorWindow.cs" />
     <Compile Include="ProcessMap.cs" />
@@ -229,6 +231,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="ProjectDialog.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -281,5 +284,10 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\samples\testbench\client-plc-tc-demo.map.xml"><LogicalName>NexaTestBench.DefaultPlcMap</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\samples\testbench\client-plc-tc-demo.smd"><LogicalName>NexaTestBench.DefaultSecsSmd</LogicalName></EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup Condition="'$(NexaSplashDirectory)' != '' and Exists('$(NexaSplashDirectory)\NexaOps.Simulator.jpg')">
+    <EmbeddedResource Include="$(NexaSplashDirectory)\NexaOps.Simulator.jpg">
+      <LogicalName>Nexa.Startup.jpg</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

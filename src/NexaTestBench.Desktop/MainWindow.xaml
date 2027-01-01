@@ -34,6 +34,7 @@
         <ComboBox Grid.Column="1" Width="190" Margin="14,0,6,0" VerticalAlignment="Center"
                   IsEnabled="{Binding CanChangeSelection}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" DisplayMemberPath="Name" AutomationProperties.Name="프로필"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <nexa:ButtonWidget Content="프로젝트" Click="ManageProjects" IsEnabled="{Binding CanChangeSelection}" ToolTip="최근 프로젝트 및 새 프로젝트"/>
           <nexa:ButtonWidget x:Name="OpenProfileButton" DisabledReason="{Binding ChangeLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.FolderOpen}" Margin="0" Click="OpenProfile" IsEnabled="{Binding CanChangeSelection}" AutomationProperties.Name="프로필 열기" ToolTip="프로필 열기 (Ctrl+O)"/>
           <nexa:ButtonWidget x:Name="ReloadProfileButton" DisabledReason="{Binding EditLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.Refresh}" Margin="0" Click="ReloadProfile" IsEnabled="{Binding CanReloadProfile}" AutomationProperties.Name="프로필 다시 읽기" ToolTip="프로필 다시 읽기 (Ctrl+R)"/>
           <nexa:ButtonWidget x:Name="EditProfileButton" DisabledReason="{Binding EditLock}" FillMode="Flat" Icon="{x:Static nexa:Icons.Edit}" Margin="0" Click="EditProfile" IsEnabled="{Binding CanEditProfile}" AutomationProperties.Name="프로필 편집" ToolTip="프로필 편집"/>

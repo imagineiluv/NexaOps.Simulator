@@ -70,6 +70,8 @@
     <PackageReference Include="System.Threading.Tasks.Dataflow" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="ProjectDiscovery.cs" />
+    <Compile Include="ProjectLibrary.cs" />
     <Compile Include="MapMove.cs" />
     <Compile Include="LabelProject.cs" />
     <Compile Include="Compat\BclExtensions.cs" />

@@ -29,6 +29,7 @@ namespace NexaSimulator.Desktop
                 return;
             }
 
+            using var splash = Nexa.Startup.StartupImage.Show("NexaOps.Simulator");
             ThemeManager.Product = SimulatorProduct.Name;
             if (!options.IsEditOnly) KeepLegacyTheme();
             ThemeManager.LoadSaved();
