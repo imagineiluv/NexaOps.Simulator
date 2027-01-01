@@ -31,7 +31,30 @@ internal sealed class ScenarioGroupPreview
     private const int MaximumMembers = 128, MaximumIndexes = 4096;
     internal sealed record LinkView(string Id, string? Protocol, string Role, bool LocalOnly, string? Port);
     internal sealed record Member(string Id, string Status, bool Eligible, string[] Blockers,
-        int[] OriginalStepIndexes, int[] StaticSkippedStepIndexes, LinkView[] Links);
+        int[] OriginalStepIndexes, int[] StaticSkippedStepIndexes, LinkView[] Links, DevicePlan Devices);
+    internal sealed record DevicePlan(string StartPolicy,string[] StartOrder,string ReadyWhen,string[] DisconnectOrder,string[] Conflicts);
+
+    // Reflect the isolated MCP runner. Fresh scenarios open links inside individual steps.
+    internal static DevicePlan DevicesFor(ScenarioPlan plan)
+    {
+        var all=LinkSetup.For(plan.Profile,plan.Mode).ToArray();
+        var used=all.Where(s=>plan.Links.Contains(s.Link)).ToArray();
+        var conflicts=new List<string>();
+        foreach (var group in all.Where(s=>s.Role==LinkRole.Listen && s.PortNumber!=null).GroupBy(s=>s.PortNumber))
+        {
+            if (!group.Any(used.Contains)) continue;
+            var listeners=string.Join(",",group.Select(s=>s.Link.Id));
+            if (group.Count()>1) conflicts.Add($"duplicate-listener port={group.Key} links={listeners}");
+            foreach (var dial in used.Where(s=>s.Role==LinkRole.Dial && s.PortNumber==group.Key && McpWorkspace.IsLocalHost(s.Host)))
+                if (group.Any(s=>used.Contains(s) && McpWorkspace.IsLocalHost(s.Host)))
+                    conflicts.Add($"self-connection port={group.Key} dial={dial.Link.Id} listen={listeners}");
+        }
+        string[] order=plan.Scenario.Fresh ? [] : [.. used.OrderBy(s=>StartPriority(s)).Select(s=>s.Link.Id)];
+        return new(plan.Scenario.Fresh?"step-driven":"listeners-first",order,
+            plan.Scenario.Fresh?"step-condition":"all-connected",[.. order.Reverse()],conflicts.ToArray());
+    }
+
+    internal static int StartPriority(LinkSetup setup) => setup.Role==LinkRole.Listen ? 0 : 1;
 
     private ScenarioGroupPreview(Profile profile, TestMode mode, ScenarioGroupSelector selector, Member[] members,
         string[] selected, string[] skipped, string fingerprint, string revision)
@@ -75,7 +98,7 @@ internal sealed class ScenarioGroupPreview
                 !excluded && blockers.Length == 0, blockers, [.. plan.Visible],
                 [.. plan.Visible.Where(i => scenario.Steps[i].Skip)],
                 [.. setups.Where(s => plan.Links.Contains(s.Link)).Select(s => new LinkView(s.Link.Id,
-                    s.Link.Kind, s.Role.ToString(), McpWorkspace.IsLocalHost(s.Host), s.Port))]));
+                    s.Link.Kind, s.Role.ToString(), McpWorkspace.IsLocalHost(s.Host), s.Port))], DevicesFor(plan)));
         }
         string revision = Digest(Encoding.UTF8.GetBytes(profile.Written));
         string fingerprint = Digest(JsonSerializer.SerializeToUtf8Bytes(new
@@ -110,6 +133,7 @@ internal sealed class ScenarioGroupPreview
             try { McpWorkspace.Guard(setup); }
             catch (McpPolicyException) { blockers.Add("non-loopback-or-unsupported-link"); break; }
         }
+        blockers.AddRange(DevicesFor(plan).Conflicts);
         return [.. blockers];
     }
 

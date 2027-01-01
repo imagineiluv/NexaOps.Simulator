@@ -134,6 +134,9 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
         }
         finally
         {
+            if (mcpLocalOnly)
+                foreach (var item in desk.ItemsOf(profile,mode).OrderBy(i=>ScenarioGroupPreview.StartPriority(i.Setup)).Reverse())
+                    desk.Disconnect(item);
             await desk.DisposeAsync();
         }
 
@@ -197,6 +200,7 @@ internal sealed class CliRun(TextWriter output, TextWriter error, string linkFil
             if (desk.ProblemsOf(item).FirstOrDefault() is LinkProblem problem) return $"{item.Setup.Link.Name} 연결 설정을 확인하세요. {problem.Text}";
         if (plan.Scenario.Fresh) return null;
 
+        if (mcpLocalOnly) items=items.OrderBy(i=>ScenarioGroupPreview.StartPriority(i.Setup)).ToArray();
         foreach (LinkItem item in items) desk.Connect(item);
         long start = Stopwatch.GetTimestamp();
         while (items.FirstOrDefault(item => item.Status.State != ConnectionState.Connected) is LinkItem left)

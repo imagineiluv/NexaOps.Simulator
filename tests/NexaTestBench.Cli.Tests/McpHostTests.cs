@@ -1177,6 +1177,60 @@ public sealed class McpHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Group_preview_reports_listener_collisions_before_execution()
+    {
+        var root=JsonNode.Parse(GroupSample("127.0.0.1:48121"))!;
+        root["links"]![0]!["client"]="eqp";
+        root["links"]![0]!["server"]="cim";
+        root["participants"]!.AsArray().Add(JsonNode.Parse("""{"id":"aux","name":"Aux"}"""));
+        root["links"]!.AsArray().Add(JsonNode.Parse("""{"id":"auxlink","name":"Auxiliary","client":"eqp","server":"aux","kind":"tcp","address":"127.0.0.1:48121"}"""));
+        var read=NexaTestBench.Core.ProfileFile.Read(root.ToJsonString());
+        Assert.True(read.Profile!=null,string.Join(" / ",read.Problems));
+        File.WriteAllText(Path.Combine(_root,"collision.json"),root.ToJsonString());
+        await using var session=new Session(_root,true);
+        await session.Initialize();
+        var args=new JsonObject { ["profile"]="collision.json",["mode"]="test",["group"]="Batch" };
+        var preview=await session.Call("tb_plan",args);
+        Assert.Empty(Strings(preview,"eligibleIds"));
+        var device=preview["members"]![0]!["devices"]!;
+        Assert.Contains("duplicate-listener port=48121 links=cmd,auxlink",Strings(device,"conflicts"));
+        args.Remove("group");
+        args["scenario"]="T1";
+        var single=await session.Call("tb_plan",args);
+        Assert.True(JsonNode.DeepEquals(device,single["devices"]));
+        await using var runner=new Session(_root,true);
+        await runner.Initialize();
+        args["confirm"]=true;
+        var refusal=await runner.RawCall("tb_run_start",args);
+        Assert.True((bool)refusal["isError"]!);
+        Assert.Contains("duplicate-listener",refusal.ToJsonString());
+
+        // Dial is first in the source, but its local listener must be initiated first.
+        root["links"]![0]!["client"]="cim";
+        root["links"]![0]!["server"]="eqp";
+        var steps=root["scenarios"]![0]!["steps"]!.AsArray();
+        var extra=steps[1]!.DeepClone();
+        extra["from"]="aux";
+        extra["t"]=0.8;
+        steps.Add(extra);
+        var changed=NexaTestBench.Core.ProfileFile.Read(root.ToJsonString());
+        Assert.True(changed.Profile!=null,string.Join(" / ",changed.Problems));
+        File.WriteAllText(Path.Combine(_root,"self.json"),root.ToJsonString());
+        args["profile"]="self.json";
+        var self=await runner.RawCall("tb_run_start",args);
+        Assert.Contains("self-connection",self.ToJsonString());
+        root["links"]![1]!["address"]="127.0.0.1:48122";
+        File.WriteAllText(Path.Combine(_root,"ordered.json"),root.ToJsonString());
+        args["profile"]="ordered.json";
+        args.Remove("confirm");
+        var ordered=(await runner.Call("tb_plan",args))["devices"]!;
+        Assert.Empty(Strings(ordered,"conflicts"));
+        Assert.Equal(new[]{"auxlink","cmd"},Strings(ordered,"startOrder"));
+        Assert.Equal(new[]{"cmd","auxlink"},Strings(ordered,"disconnectOrder"));
+        Assert.Equal("all-connected",(string?)ordered["readyWhen"]);
+    }
+
+    [Fact]
     public async Task Group_preview_is_stable_ordered_and_preserves_static_skip_original_indexes()
     {
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);

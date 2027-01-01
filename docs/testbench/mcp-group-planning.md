@@ -56,3 +56,18 @@ is unchanged. For a validated static step SKIP, CLI checks the effective
 machine override and any already-open link address before attempting ReachAsync,
 then records the engine's SKIP/Unchecked marker; it never bypasses protocol,
 PLC, timing or manual checks.
+
+## Device preflight
+
+The single-case tb_plan response and each group member include a devices object.
+Match startOrder and disconnectOrder IDs to links for the protocol, role and port.
+The isolated MCP runner initiates listeners before outbound connections, waits
+for all links to connect, and requests disconnect in reverse order. Shutdown
+tasks can overlap. For fresh scenarios the steps control connection timing,
+so the preview reports step-driven with empty order arrays.
+
+A duplicate-listener conflict names the port and listener IDs, including other
+listeners reserved by the mode. A self-connection conflict identifies a local
+dial that could connect to a listener in the same case. Resolve these conflicts
+before starting. Preview opens no sockets and cannot guarantee that other
+processes will leave the ports free.

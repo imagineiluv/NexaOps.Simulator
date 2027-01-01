@@ -363,7 +363,7 @@ internal static class McpHost
                     if (HasGroupArguments(args)) return GroupPlan(args, stop);
                     var plan = Plan(args);
                     return new { profile = plan.Profile.Id, mode = plan.Mode.Id, scenario = plan.Scenario.Id, caution = plan.Mode.Caution is not null,
-                        replay = plan.Scenario.Replay, links = LinkSetup.For(plan.Profile, plan.Mode).Where(s => plan.Links.Contains(s.Link))
+                        replay = plan.Scenario.Replay, devices = ScenarioGroupPreview.DevicesFor(plan), links = LinkSetup.For(plan.Profile, plan.Mode).Where(s => plan.Links.Contains(s.Link))
                             .Select(s => new { s.Link.Id, protocol = s.Link.Kind, role = s.Role.ToString(), localOnly = McpWorkspace.IsLocalHost(s.Host), s.Port }),
                         steps = plan.Visible.Select(i => new { index = i, kind = plan.KindOf(i).ToString(), plan.Scenario.Steps[i].Message, plan.Scenario.Steps[i].Signal,
                             plan.Scenario.Steps[i].From, plan.Scenario.Steps[i].To, skip = plan.Scenario.Steps[i].Skip, limitSeconds = plan.LimitOf(i)?.Seconds }).ToArray() };
@@ -917,6 +917,8 @@ internal static class McpHost
             if (plan.Mode.Caution is not null || plan.Scenario.Replay)
                 throw new ArgumentException("Caution and replay scenarios are not executable by MCP.");
             foreach (var setup in LinkSetup.For(plan.Profile, plan.Mode)) McpWorkspace.Guard(setup);
+            if (ScenarioGroupPreview.DevicesFor(plan).Conflicts.FirstOrDefault() is string conflict)
+                throw new ArgumentException(conflict);
             HashSet<int>? breakpoints = null;
             Dictionary<int,DebugCondition> conditions = [];
             HashSet<string> dataPoints = [];
