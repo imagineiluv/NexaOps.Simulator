@@ -78,14 +78,25 @@ public sealed class LabelSuite
         return new string('0',12)+string.Concat(row.Select(bar=>bar?'1':'0'))+new string('0',12);
     }
 
-    public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null)
+    public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null,
+        string? secondCode=null,string? readerTrigger=null)
     {
         if (id is not ("line-reconnect" or "line-misread")) throw new ArgumentException("Unknown line case.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
         var token=limit.Token;
         token.ThrowIfCancellationRequested();
-        await using var session=new LabelSession(TemporaryLinks(),trigger,null);
+        secondCode ??= code=="TB-SECOND" ? "TB-OTHER" : "TB-SECOND";
+        readerTrigger ??= trigger;
+        if (string.IsNullOrWhiteSpace(secondCode) || secondCode==code || secondCode.Length>128 ||
+            secondCode.Any(c=>c is < ' ' or >= '~' or '^' or '>'))
+            throw new ArgumentException("Use a distinct printable Code 128 product ID without ^, > or ~ (1-128 characters).");
+        if (string.IsNullOrWhiteSpace(readerTrigger) || readerTrigger.Length>256 || readerTrigger.Any(c=>c is < ' ' or > '~'))
+            throw new ArgumentException("Use a printable ASCII reader trigger (1-256 characters).");
+        int offset=zpl.IndexOf("^FD",zpl.IndexOf("^BC",StringComparison.Ordinal),StringComparison.Ordinal)+3;
+        string secondCommand=zpl.Remove(offset,code.Length).Insert(offset,secondCode);
+        if (LabelStation.Parse(secondCommand).Code!=secondCode) throw new InvalidDataException("Cannot map the barcode field.");
+        await using var session=new LabelSession(TemporaryLinks(),readerTrigger,null);
         var events=new List<LineEvent>();
         string run=Guid.NewGuid().ToString("N");
         var replied=new HashSet<long>();
@@ -94,8 +105,8 @@ public sealed class LabelSuite
         for (int i=1;i<=2;i++)
         {
             string job=run+"-"+i;
-            string product=i==1 ? code : code=="TB-SECOND" ? "TB-OTHER" : "TB-SECOND";
-            string command=zpl.Replace("^FD"+code+"^FS","^FD"+product+"^FS",StringComparison.Ordinal);
+            string product=i==1 ? code : secondCode;
+            string command=i==1 ? zpl : secondCommand;
             if (LabelStation.Parse(command).Code!=product) throw new InvalidDataException("Cannot map the barcode field.");
             var bars=Modules(product);
             session.ReconnectAfterPrint=i==2 && id=="line-reconnect";
@@ -134,7 +145,7 @@ public sealed class LabelSuite
             if (match) good++; else rejected++;
             Emit("plc-mock",match?"OK":"NG",response);
         }
-        return new { id,runId=run,good,rejected,pending=session.Remaining,events };
+        return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events };
     }
     public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
     {

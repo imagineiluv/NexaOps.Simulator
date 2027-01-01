@@ -369,6 +369,21 @@ public sealed class McpHostTests : IDisposable
                 Assert.NotEqual(replies[0]![key]!.ToString(),replies[1]![key]!.ToString());
             Assert.Equal(id=="line-reconnect"?1:0,events.Count(e=>(string?)e!["state"]=="재접속"));
         }
+        args["secondCode"]="LOT-204";
+        args["readerTrigger"]="||>SCAN";
+        session.Progress.Clear();
+        var mapped=await session.Call("tb_label_case",args);
+        Assert.Equal("||>SCAN",(string?)mapped["readerTrigger"]);
+        Assert.Equal("LOT-204",(string?)mapped["events"]!.AsArray().Last()!["value"]);
+        args["readerTrigger"]="SCAN\r\n";
+        Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
+        args.Remove("readerTrigger");
+        foreach (var invalid in new[]{"^FS","ABC123","BAD>CODE",new string('A',129)})
+        {
+            args["secondCode"]=invalid;
+            Assert.True((bool)(await session.RawCall("tb_label_case",args))["isError"]!);
+        }
+        args.Remove("secondCode");
         foreach (var item in plan["cases"]!.AsArray().Concat(plan["extendedCases"]!.AsArray()))
         {
             args["caseId"]=item!["id"]!.DeepClone();
