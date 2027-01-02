@@ -1,3 +1,4 @@
+using NexaOps.Common.Labels;
 using NexaOps.Common.Tcp;
 using System;
 using System.Collections.Generic;
@@ -192,14 +193,16 @@ namespace NexaEmulator.Workflows
             Folder = folder ?? throw new ArgumentNullException(nameof(folder));
         }
 
-        internal WorkflowEngine(string deviceName, string folder, TcpEventHost tcp, System.Text.Encoding encoding)
-        { DeviceName = deviceName; Folder = folder; Tcp = tcp; TcpEncoding = encoding; }
+        internal WorkflowEngine(string deviceName, string folder, TcpEventHost tcp, System.Text.Encoding encoding, LabelStationEngine? label=null, string? labelRole=null)
+        { DeviceName = deviceName; Folder = folder; Tcp = tcp; TcpEncoding = encoding; Label=label; LabelRole=labelRole; }
 
         public PlcDevice? Plc { get; }
         public PlcDevice Device => Plc ?? throw new InvalidOperationException("TCP device has no PLC memory.");
         public string DeviceName { get; }
         public TagCatalog Catalog => Plc?.Catalog ?? TagCatalog.Empty;
         public TcpEventHost? Tcp { get; }
+        internal LabelStationEngine? Label {get;}
+        internal string? LabelRole {get;}
         private System.Text.Encoding? TcpEncoding { get; }
         public event Action<TcpWorkflowTrace>? TcpTrace;
         private void Trace(TcpWorkflowTrace trace)
@@ -251,7 +254,7 @@ namespace NexaEmulator.Workflows
         {
             // 읽기 전에 적어 둔다. 읽는 사이에 바뀐 파일은 다음 검사에서 다르게 보여 다시 읽힌다.
             var stamps = Stamp(Folder);
-            var entries = LoadFolder(Folder, Catalog, Tcp != null);
+            var entries = LoadFolder(Folder, Catalog, Tcp != null, LabelRole);
 
             lock (_gate)
             {
@@ -514,7 +517,7 @@ namespace NexaEmulator.Workflows
                     Trace(new TcpWorkflowTrace(message.ObservedAt, DeviceName, message.SessionId, runId, message.Kind.ToString(), message.Text, message.WireBytes, message.Error));
                 }
                 var run = new RunContext(runId, entry.Id, entry.Name, Plc, Emit, variables, call: CallAsync, lane: slot.Lane,
-                    steps: new RunSteps(MaxRunSteps), writes: writes, deviceName: DeviceName, tcpEvent: slot.Message, tcpHost: Tcp, tcpEncoding: TcpEncoding, tcpTrace: Trace) { DebugSession=DebugSession };
+                    steps: new RunSteps(MaxRunSteps), writes: writes, deviceName: DeviceName, tcpEvent: slot.Message, tcpHost: Tcp, tcpEncoding: TcpEncoding, tcpTrace: Trace, label:Label, labelRole:LabelRole) { DebugSession=DebugSession };
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token, DebugSession?.Token ?? CancellationToken.None, slot.EventToken);
                 var token = linked.Token;
                 try
@@ -659,7 +662,7 @@ namespace NexaEmulator.Workflows
             if (caller.Depth + 1 > MaxCallDepth)
                 throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘음(" + caller.WorkflowName + " → " + entry.Name + "). 서로 호출하는지 확인 필요.");
 
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Plc, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.WritesOrNull, DeviceName, caller.TcpEvent, Tcp, TcpEncoding, Trace) { DebugSession=caller.DebugSession, Parent=caller };
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Plc, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.WritesOrNull, DeviceName, caller.TcpEvent, Tcp, TcpEncoding, Trace, Label, LabelRole) { DebugSession=caller.DebugSession, Parent=caller };
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
             try
             {
@@ -709,12 +712,12 @@ namespace NexaEmulator.Workflows
 
         /// <summary>폴더의 *.workflow를 이름 순서로 읽고 컴파일한다. 폴더가 없으면 빈 목록.</summary>
         /// <param name="catalog">태그 이름을 볼 목록. null이면 이름은 보지 않는다.</param>
-        internal static List<WorkflowEntry> LoadFolder(string folder, TagCatalog? catalog, bool tcp = false) =>
+        internal static List<WorkflowEntry> LoadFolder(string folder, TagCatalog? catalog, bool tcp = false, string? labelRole=null) =>
             Directory.Exists(folder)
-                ? Directory.GetFiles(folder, "*.workflow").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => LoadEntry(p, catalog, tcp)).ToList()
+                ? Directory.GetFiles(folder, "*.workflow").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => LoadEntry(p, catalog, tcp, labelRole)).ToList()
                 : new List<WorkflowEntry>();
 
-        private static WorkflowEntry LoadEntry(string path, TagCatalog? catalog, bool tcp)
+        private static WorkflowEntry LoadEntry(string path, TagCatalog? catalog, bool tcp, string? labelRole)
         {
             WorkflowModel model;
             try
@@ -728,6 +731,7 @@ namespace NexaEmulator.Workflows
 
             var (compiled, errors) = model.Compile();
             var incompatible = tcp ? model.Trigger.Kind == TriggerKind.Write || model.Nodes.Any(n => n.TypeId.StartsWith("plc.", StringComparison.Ordinal)) : model.Trigger.IsTcp || model.Nodes.Any(n => n.TypeId.StartsWith("tcp.", StringComparison.Ordinal));
+            if (model.Nodes.Any(n=>n.TypeId=="label.print" && labelRole!="Printer" || n.TypeId=="label.read" && labelRole!="Reader")) incompatible=true;
             if (incompatible) return new WorkflowEntry(path, model, null, errors.Concat(new[] { "Workflow protocol does not match device type." }).ToArray(), Array.Empty<string>());
             return catalog is null
                 ? new WorkflowEntry(path, model, compiled, errors, Array.Empty<string>())

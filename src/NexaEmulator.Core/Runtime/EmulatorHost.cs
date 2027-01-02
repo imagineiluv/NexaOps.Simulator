@@ -1,3 +1,4 @@
+using NexaOps.Common.Labels;
 using NexaOps.Common.Tcp;
 using System;
 using System.Collections.Generic;
@@ -34,6 +35,7 @@ namespace NexaEmulator.Runtime
 
         public WorkflowEngine? Engine { get; }
         public TcpEventHost? Tcp { get; internal set; }
+        public LabelStationEngine? Label {get;internal set;}
 
         public string? Error { get; }
         public string? DisplayError => PortInUse ? $"포트 {Settings.Port} 사용 중 · 설정 편집에서 포트 변경" : Error;
@@ -82,10 +84,19 @@ namespace NexaEmulator.Runtime
         {
             if (settings is null) throw new ArgumentNullException(nameof(settings));
             var devices = new List<DeviceRuntime>();
+            var stations = new Dictionary<string,LabelStationEngine>(StringComparer.Ordinal);
+            foreach(var group in settings.Devices.Where(d=>d.Enabled && d.Tcp?.Label!=null).GroupBy(d=>d.Tcp!.Label!.StationId,StringComparer.Ordinal))
+            {
+                var labels=group.Select(d=>d.Tcp!.Label!).ToArray();
+                if(labels.GroupBy(l=>l.Role).Any(g=>g.Count()>1)) throw new InvalidDataException("Duplicate label role for station "+group.Key);
+                foreach(var device in group) device.Tcp!.Label!.Validate(device.Tcp);
+                var reader=labels.FirstOrDefault(l=>!l.IsPrinter);
+                stations.Add(group.Key,new LabelStationEngine { Trigger=reader?.Trigger??"||>TRIGGER ON", NoRead=reader?.NoRead??"NO READ", FixedResponse=reader?.FixedResponse, Delay=TimeSpan.FromMilliseconds(reader?.DelayMs??100) });
+            }
             try
             {
                 foreach (var deviceSettings in settings.Devices)
-                    devices.Add(await StartDeviceAsync(settings, deviceSettings, beforeStart).ConfigureAwait(false));
+                    devices.Add(await StartDeviceAsync(settings, deviceSettings, beforeStart, stations).ConfigureAwait(false));
             }
             catch (Exception)
             {
@@ -178,11 +189,11 @@ namespace NexaEmulator.Runtime
                 StopTimeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "초 안에 멈추지 않음. 실행이 남은 채 장치를 닫음.");
         }
 
-        private static async Task<DeviceRuntime> StartDeviceAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart)
+        private static async Task<DeviceRuntime> StartDeviceAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart, Dictionary<string,LabelStationEngine> stations)
         {
             if (!settings.Enabled) return new DeviceRuntime(settings, null, null, "설정에서 꺼져 있음(enabled: false).");
 
-            if (settings.Tcp != null) return await StartTcpAsync(root, settings, beforeStart).ConfigureAwait(false);
+            if (settings.Tcp != null) return await StartTcpAsync(root, settings, beforeStart, settings.Tcp.Label==null?null:stations[settings.Tcp.Label.StationId]).ConfigureAwait(false);
             PlcDevice? device = null;
             WorkflowEngine? engine = null;
             try
@@ -227,7 +238,7 @@ namespace NexaEmulator.Runtime
         }
 
         /// <summary>설정의 메모리 상태 파일을 쓴다. 파일을 읽지 못해도 장치는 띄운다(이유는 <see cref="WriteReport.Problems"/>에).</summary>
-        private static async Task<DeviceRuntime> StartTcpAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart)
+        private static async Task<DeviceRuntime> StartTcpAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart, LabelStationEngine? label)
         {
             TcpEventHost? tcp = null;
             WorkflowEngine? engine = null;
@@ -236,12 +247,12 @@ namespace NexaEmulator.Runtime
                 settings.Validate();
                 var options = settings.Tcp!;
                 tcp = options.CreateHost(settings);
-                engine = new WorkflowEngine(settings.Name, root.Resolve(settings.WorkflowFolder)!, tcp, options.TextEncoding()) { WatchFolder = true };
+                engine = new WorkflowEngine(settings.Name, root.Resolve(settings.WorkflowFolder)!, tcp, options.TextEncoding(), label, options.Label?.Role) { WatchFolder = true };
                 engine.Reload(); beforeStart?.Invoke(engine); engine.Start();
                 if (options.IsConnect)
                     await tcp.ConnectAsync(options.Host, settings.Port, TimeSpan.FromMilliseconds(options.ConnectTimeoutMs), engine.DispatchTcpAsync).ConfigureAwait(false);
                 else await tcp.ListenAsync(IPAddress.Parse(settings.ListenAddress), settings.Port, engine.DispatchTcpAsync).ConfigureAwait(false);
-                return new DeviceRuntime(settings, null, engine, null) { Tcp = tcp };
+                return new DeviceRuntime(settings, null, engine, null) { Tcp = tcp, Label=label };
             }
             catch (Exception error)
             {

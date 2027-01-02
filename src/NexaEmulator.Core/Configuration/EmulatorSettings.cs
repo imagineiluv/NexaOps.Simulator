@@ -272,6 +272,31 @@ namespace NexaEmulator.Configuration
         /// <summary>값을 그대로 옮긴 새 객체(설정 화면에서 고치다가 취소할 수 있게).</summary>
         public DeviceSettings Clone() { var clone = (DeviceSettings)MemberwiseClone(); clone.Tcp = Tcp?.Clone(); return clone; }
     }
+    public sealed class LabelDeviceSettings
+    {
+        public string Role {get;set;}="Reader";
+        public string StationId {get;set;}="label";
+        public string Trigger {get;set;}="||>TRIGGER ON";
+        public string NoRead {get;set;}="NO READ";
+        public string? FixedResponse {get;set;}
+        public int DelayMs {get;set;}=100;
+        public LabelDeviceSettings Clone() => (LabelDeviceSettings)MemberwiseClone();
+        public bool IsPrinter => Role=="Printer";
+        internal void Validate(TcpDeviceSettings tcp)
+        {
+            if (Role!="Reader" && Role!="Printer" || string.IsNullOrWhiteSpace(StationId) || StationId.Length>128 ||
+                DelayMs<0 || DelayMs>60000 || Trigger.Length==0 || Trigger.Any(c=>c<32||c>126) ||
+                NoRead.Length==0 || NoRead.Any(c=>c<32||c>126) ||
+                (FixedResponse!=null && (FixedResponse.Length==0 || FixedResponse.Any(c=>c<32||c>126))))
+                throw new InvalidDataException("Invalid label station settings.");
+            var start=TcpDeviceSettings.ParseHex(tcp.StartHex); var end=TcpDeviceSettings.ParseHex(tcp.EndHex);
+            if (tcp.TextEncoding().CodePage!=20127 || (IsPrinter ?
+                !start.SequenceEqual(System.Text.Encoding.ASCII.GetBytes("^XA")) || !end.SequenceEqual(System.Text.Encoding.ASCII.GetBytes("^XZ")) :
+                start.Length!=0 || !end.SequenceEqual(new byte[]{13,10})))
+                throw new InvalidDataException("Label station requires ASCII ZPL or CRLF reader framing.");
+        }
+    }
+
     public sealed class TcpDeviceSettings
     {
         public string Role { get; set; } = "Listen";
@@ -286,7 +311,8 @@ namespace NexaEmulator.Configuration
         public int ReadTimeoutMs { get; set; } = 0;
         public int WriteTimeoutMs { get; set; } = 3000;
         [YamlIgnore] public bool IsConnect => string.Equals(Role, "Connect", StringComparison.OrdinalIgnoreCase);
-        public TcpDeviceSettings Clone() => (TcpDeviceSettings)MemberwiseClone();
+        public LabelDeviceSettings? Label {get;set;}
+        public TcpDeviceSettings Clone() { var copy=(TcpDeviceSettings)MemberwiseClone(); copy.Label=Label?.Clone(); return copy; }
 
         public void Validate(DeviceSettings device)
         {
@@ -300,7 +326,7 @@ namespace NexaEmulator.Configuration
                 throw new InvalidDataException("TCP timeout is out of range.");
             if (device.WriteInitValues || !string.IsNullOrWhiteSpace(device.IoConfigFile) || !string.IsNullOrWhiteSpace(device.SnapshotFile))
                 throw new InvalidDataException("TCP device cannot use PLC IOConfig, initial values or memory snapshots.");
-            try { using var probe = CreateHost(device); }
+            try { Label?.Validate(this); using var probe = CreateHost(device); }
             catch (ArgumentException error) { throw new InvalidDataException("TCP framing/encoding/queue settings are invalid.", error); }
             catch (FormatException error) { throw new InvalidDataException("TCP framing HEX is invalid.", error); }
         }

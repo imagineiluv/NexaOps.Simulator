@@ -1,3 +1,4 @@
+using NexaOps.Common.Labels;
 using NexaOps.Common.Tcp;
 using NexaEmulator.Configuration;
 using System;
@@ -174,6 +175,8 @@ namespace NexaEmulator.Workflows
                 "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽은 같은 순간의 값. 뒤에서 {$변수}나 조건 $변수 = 값으로 사용.",
                 typeof(PlcReadNode), new[] { "out" },
                 new[] { new NodePropertyInfo("reads", "읽을 값 목록(한 줄에 하나. 예: lot = LOT_START_REQ.LOT_ID)", NodePropertyKind.Reads, true) }),
+            new NodeTypeInfo("label.print", "Label print", "Parse one framed ZPL job; no implicit ACK.", typeof(LabelPrintNode), new[]{"out"}, Array.Empty<NodePropertyInfo>()),
+            new NodeTypeInfo("label.read", "Label reader", "Match configured trigger and reply from the station FIFO.", typeof(LabelReadNode), new[]{"out"}, Array.Empty<NodePropertyInfo>()),
             new NodeTypeInfo("tcp.reply", "TCP Reply", "Send one framed text or HEX payload to the originating session.",
                 typeof(TcpReplyNode), new[] { "out" },
                 new[] { new NodePropertyInfo("value", "Payload", NodePropertyKind.Text, false),
@@ -337,11 +340,11 @@ namespace NexaEmulator.Workflows
         private readonly Action<RunEvent> _sink;
 
         public RunContext(int runId, string workflowId, string workflowName, PlcDevice? device, Action<RunEvent> sink,
-            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null, ClientWriteJournal? writes = null, string? deviceName = null, TcpEvent? tcpEvent = null, TcpEventHost? tcpHost = null, System.Text.Encoding? tcpEncoding = null, Action<TcpWorkflowTrace>? tcpTrace = null)
+            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null, ClientWriteJournal? writes = null, string? deviceName = null, TcpEvent? tcpEvent = null, TcpEventHost? tcpHost = null, System.Text.Encoding? tcpEncoding = null, Action<TcpWorkflowTrace>? tcpTrace = null, LabelStationEngine? label=null, string? labelRole=null)
         {
             WritesOrNull = writes ?? (device == null ? null : new ClientWriteJournal(device));
             DeviceName = deviceName ?? device?.Name ?? throw new ArgumentNullException(nameof(deviceName));
-            TcpEvent = tcpEvent; TcpHost = tcpHost; TcpEncoding = tcpEncoding; TcpTrace = tcpTrace;
+            TcpEvent = tcpEvent; TcpHost = tcpHost; TcpEncoding = tcpEncoding; TcpTrace = tcpTrace; Label=label; LabelRole=labelRole;
             RunId = runId;
             WorkflowId = workflowId;
             WorkflowName = workflowName;
@@ -385,6 +388,8 @@ namespace NexaEmulator.Workflows
         public PlcDevice Device => DeviceOrNull ?? throw new InvalidOperationException("PLC context unavailable in TCP workflow.");
         public string DeviceName { get; }
         public TcpEvent? TcpEvent { get; }
+        public LabelStationEngine? Label {get;}
+        public string? LabelRole {get;}
         public TcpEventHost? TcpHost { get; }
         public System.Text.Encoding? TcpEncoding { get; }
         public Action<TcpWorkflowTrace>? TcpTrace { get; }
@@ -421,6 +426,8 @@ namespace NexaEmulator.Workflows
                 if (type == typeof(PlcCheckNode)) return new PlcCheckNode(_run);
                 if (type == typeof(PlcCopyNode)) return new PlcCopyNode(_run);
                 if (type == typeof(PlcReadNode)) return new PlcReadNode(_run);
+                if (type == typeof(LabelPrintNode)) return new LabelPrintNode(_run);
+                if (type == typeof(LabelReadNode)) return new LabelReadNode(_run);
                 if (type == typeof(TcpReplyNode)) return new TcpReplyNode(_run);
                 if (type == typeof(TcpDisconnectNode)) return new TcpDisconnectNode(_run);
                 if (type == typeof(DelayNode)) return new DelayNode(_run);
@@ -1114,6 +1121,33 @@ namespace NexaEmulator.Workflows
             }
 
             return ("done", workflow + " " + done + "번 실행함(" + ending + ").");
+        }
+    }
+    internal sealed class LabelPrintNode : EmulatorNode
+    {
+        public LabelPrintNode(RunContext run):base(run){}
+        protected override Task<(string? Port,string Message)> ExecuteCoreAsync(WorkflowNodeContext context,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var message=Run.TcpEvent ?? throw new InvalidOperationException("Label request unavailable.");
+            if(Run.LabelRole!="Printer" || message.Kind!=TcpEventKind.Received || Run.Label==null) throw new InvalidOperationException("Printer context required.");
+            var receipt=Run.Label.Print(Run.TcpEncoding!.GetString(message.WireBytes));
+            return Task.FromResult<(string?,string)>(("out","Print job "+receipt.Job+" accepted."));
+        }
+    }
+    internal sealed class LabelReadNode : EmulatorNode
+    {
+        public LabelReadNode(RunContext run):base(run){}
+        protected override async Task<(string? Port,string Message)> ExecuteCoreAsync(WorkflowNodeContext context,CancellationToken token)
+        {
+            var message=Run.TcpEvent ?? throw new InvalidOperationException("Label request unavailable.");
+            if(Run.LabelRole!="Reader" || message.Kind!=TcpEventKind.Received || Run.Label==null) throw new InvalidOperationException("Reader context required.");
+            if(message.Text!=Run.Label.Trigger) return ("out","Trigger ignored.");
+            var receipt=await Run.Label.TriggerAsync(async value=>{
+                byte[] wire=await Run.TcpHost!.ReplyAsync(message.SessionId,Run.TcpEncoding!.GetBytes(value),token).ConfigureAwait(false);
+                Run.TcpTrace?.Invoke(new TcpWorkflowTrace(DateTimeOffset.UtcNow,Run.DeviceName,message.SessionId,Run.RunId,"TX",value,wire));
+            },token).ConfigureAwait(false);
+            return ("out","Label read "+receipt.Outcome);
         }
     }
     internal sealed class TcpReplyNode : EmulatorNode

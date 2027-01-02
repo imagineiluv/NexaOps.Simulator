@@ -123,6 +123,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="LabelProjectTests.cs" />
+    <Compile Include="SharedLabelStationTests.cs" />
     <Compile Include="ProcessMonitorTests.cs" />
     <Compile Include="AssemblyInfo.cs" />
     <Compile Include="BoundedFlowDraftWindowTests.cs" />

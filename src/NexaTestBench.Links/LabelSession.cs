@@ -118,7 +118,15 @@ public class LabelSession : IAsyncDisposable
         }
     }
 
+    private int activeRun;
     public async Task RunAsync(string zpl, bool retry, CancellationToken token)
+    {
+        if(Interlocked.CompareExchange(ref activeRun,1,0)!=0) throw new InvalidOperationException("Label station already has an active run.");
+        try { await RunCoreAsync(zpl,retry,token); }
+        finally { Volatile.Write(ref activeRun,0); }
+    }
+
+    private async Task RunCoreAsync(string zpl, bool retry, CancellationToken token)
     {
         if (station.Misread is { } wrong && (wrong.Length is 0 or > 128 || wrong.Any(c => c < ' ' || c > '~')))
             throw new InvalidDataException("오독값은 ASCII 1~128자로 입력하세요.");
