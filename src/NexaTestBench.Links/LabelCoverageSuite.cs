@@ -12,9 +12,9 @@ namespace NexaTestBench.Links
 {
     public sealed record CoverageCase(string CaseId,int Round,string? WrongCode,string Status,string Reason,
         string Preconditions,string Input,string Expected,int ExpectedRemaining,int CaseTimeoutSeconds,string Postcondition,
-        IReadOnlyList<string> ExpectedPath,IReadOnlyList<string> ActualPath,IReadOnlyList<string> ExpectedBranches,IReadOnlyList<string> ObservedBranches);
+        IReadOnlyList<string> ExpectedPath,IReadOnlyList<string> ActualPath,IReadOnlyList<string> ExpectedBranches,IReadOnlyList<string> ObservedBranches) { public bool PathTruncated { get; init; } }
     public sealed record CoverageAttempt(string CaseId,int Round,int Attempt,string RequestId,string RunId,string Status,string Reason,
-        string? Actual,int? Remaining,IReadOnlyList<string> ActualPath);
+        string? Actual,int? Remaining,IReadOnlyList<string> ActualPath) { public bool PathTruncated { get; init; } }
     public sealed record CoverageReport(string PlanFingerprint,int Seed,int Rounds,int TimeoutSeconds,
         IReadOnlyList<CoverageCase> Cases,IReadOnlyList<CoverageAttempt> Attempts)
     {
@@ -34,7 +34,7 @@ namespace NexaTestBench.Links
     public sealed class LabelCoverageSession
     {
         // The bounded ledger must fit the MCP response envelope, even after repeated requests.
-        private const int MaxRounds=3, MaxAttempts=3, MaxRequests=12;
+        private const int MaxRounds=2, MaxAttempts=3, MaxRequests=12, MaxObservedNodes=8;
         private readonly LabelSuite suite;
         private readonly object gate=new();
         private readonly string fingerprint;
@@ -50,7 +50,7 @@ namespace NexaTestBench.Links
 
         private LabelCoverageSession(Profile source,int seed,int rounds,int timeout,IEnumerable<string> exclude)
         {
-            if (rounds<1||rounds>MaxRounds||timeout<10||timeout>120) throw new ArgumentException("Rounds must be 1-3; timeout must be 10-120 seconds.");
+            if (rounds<1||rounds>MaxRounds||timeout<10||timeout>120) throw new ArgumentException("Rounds must be 1-2; timeout must be 10-120 seconds.");
             if (source.NativeMapBindings!=null || source.FlowLocalOnly || source.Written.Length>65536)
                 throw new ArgumentException("Use a bounded inline synthetic label profile.");
             var profile=ProfileFile.Read(source.Written).Profile??throw new ArgumentException("Invalid label profile.");
@@ -139,18 +139,20 @@ namespace NexaTestBench.Links
                     if(limit.IsCancellationRequested)break;
                     var c=cases[i]; var def=definitions[c.CaseId];
                     string status="failed",reason="Unexpected runner evidence.",runId=Guid.NewGuid().ToString("N");
-                    string? actual=null; int? remaining=null; IReadOnlyList<string> path=Empty;
+                    string? actual=null; int? remaining=null; IReadOnlyList<string> path=Empty; bool truncated=false;
                     try
                     {
                         var evidence=await runner(c.CaseId,c.WrongCode,limit.Token).ConfigureAwait(false);
                         // Never manufacture a branch: project only the states the runner actually observed.
-                        path=Frozen(evidence.Path.Take(32).Select(n=>nodes.TryGetValue(n,out var node)?node:"unmatched"));
+                        truncated=evidence.Path.Length>MaxObservedNodes;
+                        path=Frozen(evidence.Path.Take(MaxObservedNodes).Select(n=>nodes.TryGetValue(n,out var node)?node:"unmatched"));
                         actual=nodes.TryGetValue(evidence.Actual,out var final)?final:"unmatched";
                         remaining=evidence.Remaining;
                         bool identity=Guid.TryParseExact(evidence.RunId,"N",out _)&&
                             !attempts.Any(a=>a.RunId==evidence.RunId);
                         if(identity)runId=evidence.RunId;
                         if(limit.IsCancellationRequested){status="interrupted";reason="Run canceled or deadline elapsed before verification.";}
+                        else if(truncated){reason="Observed path exceeds evidence limit; retained prefix only, no verified outcome.";}
                         else if(identity&&evidence.Id==c.CaseId&&evidence.Passed&&evidence.Path.SequenceEqual(def.Path)&&
                             evidence.Actual==def.Expected&&evidence.Remaining==def.Remaining)
                         {status="passed";reason="Observed path, outcome and remaining labels match isolated expectation.";}
@@ -161,8 +163,8 @@ namespace NexaTestBench.Links
                     lock(gate)
                     {
                         int attempt=attempts.Count(a=>a.CaseId==c.CaseId&&a.Round==c.Round)+1;
-                        attempts.Add(new(c.CaseId,c.Round,attempt,request,runId,status,reason,actual,remaining,path));
-                        cases[i]=c with {Status=status,Reason=reason,ActualPath=path,ObservedBranches=Branches(path)};
+                        attempts.Add(new(c.CaseId,c.Round,attempt,request,runId,status,reason,actual,remaining,path){PathTruncated=truncated});
+                        cases[i]=c with {Status=status,Reason=reason,ActualPath=path,ObservedBranches=Branches(path),PathTruncated=truncated};
                     }
                 }
                 lock(gate)

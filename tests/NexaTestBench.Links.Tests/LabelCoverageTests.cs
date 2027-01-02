@@ -93,6 +93,28 @@ namespace NexaTestBench.Links.Tests
         }
 
         [Fact]
+        public async Task Worst_case_retry_ledger_fits_Mcp_envelope_and_truncation_is_explicit()
+        {
+            Assert.Throws<ArgumentException>(()=>LabelCoverageSession.Create(Profile(),1,3,120,Array.Empty<string>()));
+            var session=LabelCoverageSession.Create(Profile(),1,2,120,Array.Empty<string>());
+            string hash=session.View().PlanFingerprint;
+            Task<LabelEvidence> Overflow(string id,string? wrong,CancellationToken ct)
+                =>Task.FromResult(new LabelEvidence(id,true,"fake",0,Enumerable.Repeat("fake",1000).ToArray(),Request()));
+            await session.RunWithAsync(hash,Request(),"initial",Overflow,CancellationToken.None);
+            await session.RunWithAsync(hash,Request(),"failed",Overflow,CancellationToken.None);
+            var report=await session.RunWithAsync(hash,Request(),"failed",Overflow,CancellationToken.None);
+            Assert.Equal(48,report.Attempts.Count);
+            Assert.Equal(16,report.Failed);
+            Assert.Equal(0,report.Passed);
+            Assert.All(report.Attempts,a=>{Assert.True(a.PathTruncated);Assert.Equal(8,a.ActualPath.Count);});
+            Assert.All(report.Cases.Where(c=>c.Status=="failed"),c=>Assert.True(c.PathTruncated));
+            string json=System.Text.Json.JsonSerializer.Serialize(report,new System.Text.Json.JsonSerializerOptions
+                { PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.CamelCase });
+            Assert.True(json.Length<=65536,"MCP envelope exceeded: "+json.Length);
+            Assert.Equal(48,(await session.RunWithAsync(hash,Request(),"failed",Overflow,CancellationToken.None)).Attempts.Count);
+        }
+
+        [Fact]
         public async Task Unexpected_observed_path_never_qualifies_even_if_runner_claims_pass()
         {
             var s=LabelCoverageSession.Create(Profile(),99,1,30,Extended().Concat(new[]{"misread","no-read","timeout","reconnect"}).ToArray());
