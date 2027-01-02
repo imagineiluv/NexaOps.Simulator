@@ -487,6 +487,7 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Empty(move["conflicts"]!.AsArray());
             var hits = report["hits"]!.AsArray();
             Assert.Equal(4,hits.Count);
+            Assert.Equal("a",(string?)report["workflowScope"]!["directory"]);
             Assert.True((bool)report["workflowScope"]!["complete"]!);
             args["workflows"]=new JsonArray("a/sub.workflow");
             var partialReport=await session.Call("tb_map_impact",args);

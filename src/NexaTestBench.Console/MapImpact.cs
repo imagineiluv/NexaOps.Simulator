@@ -144,7 +144,11 @@ internal static class MapImpact
         var selectedPaths = new HashSet<string>(paths.Select(p => Relative(p!.GetValue<string>())),StringComparer.OrdinalIgnoreCase);
         var missing = (inventory ?? Array.Empty<string>()).Where(p => !selectedPaths.Contains(Relative(p))).ToArray();
         bool complete = inventory != null && missing.Length == 0 && inventory.Length == selectedPaths.Count;
-        var workflowScope = new { complete, missing, total = inventory?.Length };
+        var workflowScope = new
+        {
+            complete, missing, total = inventory?.Length,
+            directory = inventory == null ? null : folder.Substring(workspace.Root.Length).TrimStart(Path.DirectorySeparatorChar).Replace('\\','/')
+        };
         object? regression = null;
         if (args["expect"] is JsonValue expectation)
         {
