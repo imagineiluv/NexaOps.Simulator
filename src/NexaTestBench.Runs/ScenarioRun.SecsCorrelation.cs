@@ -39,6 +39,7 @@ namespace NexaTestBench.Runs
         private void SecsConnectionLeft(LinkItem item)
         {
             if(item.Setup.Link.Kind!="hsms")return;
+            ObserveSecs(SecsObservationPhase.ConnectionLost,item,epoch:_secsEpochs.GetValueOrDefault(item)?.Current);
             _secsGeneration[item]=_secsGeneration.GetValueOrDefault(item)+1;
             RetireSecsEpoch(item);
         }
@@ -60,30 +61,31 @@ namespace NexaTestBench.Runs
         private bool RegisterSecsArrival(LinkItem item,LinkMessage message)
         {
             if(message is not HsmsMessage hsms)return true;
+            bool Observed(SecsObservationPhase phase,bool eligible){ObserveSecs(phase,item,hsms);return eligible;}
             if(hsms.SessionEpoch is not Guid epoch)
-                return hsms.Message.IsPrimary&&!hsms.NeedsAnswer; // no transaction provenance means no paired evidence
+                return Observed(SecsObservationPhase.Uncorrelated,hsms.Message.IsPrimary&&!hsms.NeedsAnswer); // no transaction provenance means no paired evidence
             if(!_secsEpochs.TryGetValue(item,out var state))_secsEpochs[item]=state=new();
-            if(state.Retired.Contains(epoch))return false;
+            if(state.Retired.Contains(epoch))return Observed(SecsObservationPhase.RetiredEpoch,false);
             if(state.Current!=epoch)
             {
                 if(state.Current.HasValue)SecsConnectionLeft(item);
                 state.Current=epoch;
             }
-            if(_secsCorrelationOverflow)return false;
+            if(_secsCorrelationOverflow)return Observed(SecsObservationPhase.CapacityExceeded,false);
             if(hsms.NeedsAnswer)
             {
                 var key=(hsms.Message.SystemBytes,hsms.Message.DeviceId);
-                if(state.SeenPrimary.Contains(key))return false;
-                if(state.SeenPrimary.Count>=MaximumSecsTransactionsPerEpoch){_secsCorrelationOverflow=true;return false;}
+                if(state.SeenPrimary.Contains(key))return Observed(SecsObservationPhase.Duplicate,false);
+                if(state.SeenPrimary.Count>=MaximumSecsTransactionsPerEpoch){_secsCorrelationOverflow=true;return Observed(SecsObservationPhase.CapacityExceeded,false);}
                 state.SeenPrimary.Add(key);
             }
             if(hsms.OperationId is Guid operation)
             {
-                if(state.SeenResponse.Contains(operation))return false;
-                if(state.SeenResponse.Count>=MaximumSecsTransactionsPerEpoch){_secsCorrelationOverflow=true;return false;}
+                if(state.SeenResponse.Contains(operation))return Observed(SecsObservationPhase.Duplicate,false);
+                if(state.SeenResponse.Count>=MaximumSecsTransactionsPerEpoch){_secsCorrelationOverflow=true;return Observed(SecsObservationPhase.CapacityExceeded,false);}
                 state.SeenResponse.Add(operation);
             }
-            return true;
+            return Observed(SecsObservationPhase.EligibleReceived,true);
         }
 
         private void EnsureSecsCapacity()

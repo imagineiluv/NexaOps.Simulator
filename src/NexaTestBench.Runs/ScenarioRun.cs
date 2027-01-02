@@ -235,8 +235,8 @@ namespace NexaTestBench.Runs
             DeskOwnership ownership = DeskOwners.GetValue(_desk, _ => new DeskOwnership());
             if (Interlocked.CompareExchange(ref ownership.Busy, 1, 0) != 0)
                 throw new InvalidOperationException("A scenario is already active on this connection desk.");
-            try { return await RunOwnedAsync(); }
-            finally { Volatile.Write(ref ownership.Busy, 0); }
+            try { InitializeSecsObservation(); return await RunOwnedAsync(); }
+            finally { _secsObservation?.Complete(); Volatile.Write(ref ownership.Busy, 0); }
         }
 
         private async Task<RunRecord> RunOwnedAsync()

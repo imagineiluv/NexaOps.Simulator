@@ -44,9 +44,11 @@ namespace NexaTestBench.Runs
             bool mustAskAnswer = question?.IsPrimary == true && Plan.Visible.Any(later => later > index && IsAnswerTo(later, step));
             IReadOnlyList<ValueCheck> checks = _messages.Compare(step, found.Message, mustAskAnswer);
             Outcome outcome = new(StepResult.Pass, found.Stamp) { Checks = checks, Content = _messages.ContentOf(step, found.Message) };
-            if (IsTooEarly(step, found.Stamp, item)) return OutOfOrder(outcome);
+            if (IsTooEarly(step, found.Stamp, item)) {if(found.Message is HsmsMessage early)ObserveSecs(SecsObservationPhase.Rejected,item,early,index);return OutOfOrder(outcome);}
             _floor = (Math.Max(_floor.Stamp, found.Stamp), item, StepText.NameOf(step, Plan.Profile));
-            if (!checks.Any(check => check.State == ValueState.Different)) RecordAcceptedSecsPrimary(index,found);
+            bool matches=!checks.Any(check=>check.State==ValueState.Different);
+            if(found.Message is HsmsMessage received)ObserveSecs(matches?SecsObservationPhase.Accepted:SecsObservationPhase.Rejected,item,received,index);
+            if (matches) RecordAcceptedSecsPrimary(index,found);
             return checks.Any(check => check.State == ValueState.Different)
                 ? outcome with { Result = StepResult.Fail, Mark = "내용 다름", Why = "받은 내용이 기대한 값과 다릅니다." }
                 : outcome;
@@ -57,6 +59,7 @@ namespace NexaTestBench.Runs
             {
                 if (Find(late: true) is not Arrival came) return null;
                 came.Taken = true;
+                if(came.Message is HsmsMessage lateMessage)ObserveSecs(SecsObservationPhase.Late,item,lateMessage,index);
                 Outcome late = LateOf(index, came.Stamp, "늦게 옴", "옴") with { Checks = _messages.Compare(step, came.Message, mustAskAnswer: false), Content = _messages.ContentOf(step, came.Message) };
                 return late.Checks.Any(check => check.State == ValueState.Different) ? late with { Why = $"{late.Why} 내용도 다름." } : late;
             }
@@ -294,17 +297,21 @@ namespace NexaTestBench.Runs
                 if(wantsAnswer)_sentSecsOperations[index]=operation=BeginSecsOperation(item,stamp);
                 message=hsms with { SessionEpoch=acceptedQuestion?.SessionEpoch,OperationId=operation?.Id };
             }
+            var sendingSecs=message as HsmsMessage;
+            if(sendingSecs!=null)ObserveSecs(SecsObservationPhase.SendRequested,item,sendingSecs,index,headerKnown:acceptedQuestion!=null);
             Task sending = _desk.SendAsync(item, message, _over.Token);
             // 답을 요청한 SECS 메시지는 답이 올 때까지 끝나지 않는다. 답은 받은 메시지로도 오므로 여기서 기다리지 않는다.
-            if (operation is not null) _ = WatchAsync(sending, operation);
+            if (operation is not null) _ = WatchAsync(sending, operation,index,sendingSecs!);
             else
             {
                 try
                 {
                     await sending;
+                    if(sendingSecs!=null)ObserveSecs(SecsObservationPhase.LocalSendCompleted,item,sendingSecs,index,headerKnown:acceptedQuestion!=null);
                 }
                 catch (Exception error) when (error is not Halt)
                 {
+                    if(sendingSecs!=null)ObserveSecs(SecsObservationPhase.SendOutcomeUnknown,item,sendingSecs,index,headerKnown:acceptedQuestion!=null);
                     throw IsLost(item) ? Broken(item) : new Halt("보내지 못함", $"메시지를 보내지 못해 시험을 중단했습니다. {NotCounted} {error.Message}");
                 }
             }
@@ -313,17 +320,19 @@ namespace NexaTestBench.Runs
             return new(StepResult.Done, stamp) { Content = _messages.ContentOf(step, message) };
         }
 
-        private async Task WatchAsync(Task sending, SecsOperation operation)
+        private async Task WatchAsync(Task sending, SecsOperation operation,int index,HsmsMessage message)
         {
             try
             {
                 await sending;
+                ObserveSecs(SecsObservationPhase.LocalSendCompleted,operation.Item,message,index,headerKnown:false);
             }
             catch (OperationCanceledException) when (_over.IsCancellationRequested)
             {
             }
             catch (Exception error)
             {
+                ObserveSecs(SecsObservationPhase.SendOutcomeUnknown,operation.Item,message,index,headerKnown:false);
                 operation.Error = error is NexaGEM.Abstractions.Exceptions.SecsTimeoutException ? "T3 시간 안에 답하지 않았습니다." : $"보낸 메시지에 답하지 않았습니다. {error.Message}";
                 Wake();
             }

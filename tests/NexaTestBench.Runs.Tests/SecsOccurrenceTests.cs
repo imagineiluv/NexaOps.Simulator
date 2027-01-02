@@ -95,6 +95,85 @@ namespace NexaTestBench.Runs.Tests
         }
 
         [Fact]
+        public void Metadata_ring_is_bounded_reports_cursor_gap_and_rejects_cross_run_reads()
+        {
+            var scope=new SecsObservationScope(Guid.NewGuid(),"synthetic",new string('a',64),"", "client", "REPEAT");
+            var journal=new SecsObservationJournal(scope,capacity:3);
+            var epoch=Guid.NewGuid();
+            SecsObservationSnapshot? frozen=null;
+            for(int i=1;i<=6;i++)
+            {
+                journal.Append(SecsObservationPhase.EligibleReceived,"tc",null,epoch,null,6,11,true,0,(uint)i,new DateTimeOffset(1970,1,1,0,0,0,TimeSpan.Zero),i);
+                if(i==2)frozen=journal.Read(scope,0);
+            }
+            Assert.NotNull(frozen);Assert.Equal(2,frozen!.Events.Count);
+            var latest=journal.Read(scope,0);Assert.True(latest.Gap);Assert.Equal(6,latest.Cursor);
+            Assert.Equal(new long[]{4,5,6},latest.Events.Select(e=>e.Sequence));
+            Assert.False(journal.Read(scope,3).Gap);Assert.Empty(journal.Read(scope,6).Events);
+            Assert.Throws<ArgumentException>(()=>journal.Read(scope with{ScenarioId="other"},0));
+            Assert.Throws<ArgumentException>(()=>journal.Read(scope,-1));
+            journal.Complete();journal.Append(SecsObservationPhase.Duplicate,"tc",null,epoch,null,6,11,true,0,7,new DateTimeOffset(1970,1,1,0,0,0,TimeSpan.Zero),7);
+            Assert.True(journal.Read(scope,6).Completed);Assert.Empty(journal.Read(scope,6).Events);
+        }
+
+        [Fact]
+        public void Native_debug_observation_preserves_read_only_scope_and_exact_occurrences()
+        {
+            Execute(false, async (wire,scenario,run,received,sent)=>{
+                var scope=Assert.IsType<SecsObservationScope>(scenario.SecsObservationScope);
+                var initial=scenario.ReadSecsObservation(scope,0);
+                Assert.Empty(initial.Events);
+                await Report(wire,41);
+                Assert.Equal(41u,await ReadAck(wire));
+                var frozen=scenario.ReadSecsObservation(scope,0);
+                var first=Assert.Single(frozen.Events.Where(e=>e.Phase==SecsObservationPhase.Accepted));
+                Assert.Equal(41u,first.SystemBytes); Assert.NotNull(first.SessionEpoch);
+                Assert.Equal(0,first.StepIndex); Assert.Equal("tc",first.LinkId);
+                await Report(wire,42);
+                Assert.Equal(42u,await ReadAck(wire));
+                Assert.Equal(RunVerdict.Pass,(await run).Verdict);
+                var delta=scenario.ReadSecsObservation(scope,frozen.Cursor);
+                var next=Assert.Single(delta.Events.Where(e=>e.Phase==SecsObservationPhase.Accepted));
+                Assert.Equal(42u,next.SystemBytes);Assert.Equal(first.SessionEpoch,next.SessionEpoch);Assert.Equal(2,next.StepIndex);
+                Assert.Single(frozen.Events.Where(e=>e.Phase==SecsObservationPhase.Accepted));
+                Assert.True(delta.Completed);Assert.False(delta.Gap);
+                Assert.Throws<ArgumentException>(()=>scenario.ReadSecsObservation(scope with{RunId=Guid.NewGuid()},0));
+                Assert.Throws<ArgumentException>(()=>scenario.ReadSecsObservation(scope with{ProfileRevision=new string('a',64)},0));
+                Assert.Throws<ArgumentException>(()=>scenario.ReadSecsObservation(scope,delta.Cursor+1));
+                var json=System.Text.Json.JsonSerializer.Serialize(scenario.ReadSecsObservation(scope,0));
+                Assert.DoesNotContain("LOT001",json);Assert.DoesNotContain("127.0.0.1",json);
+                Assert.Equal(2,sent.Count(x=>x.Function==12));
+            },observeMetadata:true);
+        }
+
+        [Fact]
+        public void Native_debug_observation_marks_duplicate_without_reaccepting_or_resending()
+        {
+            Execute(false, async (wire,scenario,run,received,sent)=>{
+                await Report(wire,41); Assert.Equal(41u,await ReadAck(wire));
+                await Report(wire,41);
+                Assert.Equal(RunVerdict.Fail,(await run).Verdict);
+                var scope=scenario.SecsObservationScope!;
+                var report=scenario.ReadSecsObservation(scope,0);
+                Assert.Single(report.Events.Where(e=>e.Phase==SecsObservationPhase.Accepted));
+                Assert.Contains(report.Events,e=>e.Phase==SecsObservationPhase.Duplicate && e.SystemBytes==41);
+                Assert.Single(sent.Where(x=>x.Function==12));
+            },receiveLimit:.5,replyGap:.15,observeMetadata:true);
+        }
+
+        [Fact]
+        public void Native_debug_observation_is_disabled_by_default()
+        {
+            Execute(false, async (wire,scenario,run,received,sent)=>{
+                Assert.Null(scenario.SecsObservationScope);
+                await Report(wire,41);Assert.Equal(41u,await ReadAck(wire));
+                await Report(wire,42);Assert.Equal(42u,await ReadAck(wire));
+                Assert.Equal(RunVerdict.Pass,(await run).Verdict);
+                Assert.Null(scenario.SecsObservationScope);
+            });
+        }
+
+        [Fact]
         public void Native_sequential_same_code_remains_two_distinct_acknowledged_occurrences()
         {
             Execute(false, async (wire,scenario,run,received,sent)=>{
@@ -219,7 +298,7 @@ namespace NexaTestBench.Runs.Tests
             finally{directory.Delete(true);}
         }
 
-        private static void Execute(bool outgoing,Func<NetworkStream,ScenarioRun,Task<RunRecord>,List<SecsMessage>,List<SecsMessage>,Task> test,double receiveLimit=1,double replyGap=.6)
+        private static void Execute(bool outgoing,Func<NetworkStream,ScenarioRun,Task<RunRecord>,List<SecsMessage>,List<SecsMessage>,Task> test,double receiveLimit=1,double replyGap=.6,bool observeMetadata=false)
         {
             int port=MirrorTests.FreePort();
             var parsed=ProfileFile.Read(Fixture(port,outgoing,receiveLimit,replyGap));
@@ -238,7 +317,7 @@ namespace NexaTestBench.Runs.Tests
                     using var peer=await Handshake(port,item);
                     using var wire=peer.GetStream();
 
-                    var scenario=new ScenarioRun(desk,new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0])){IsConfirmed=true};
+                    var scenario=new ScenarioRun(desk,new ScenarioPlan(profile,profile.Modes[0],profile.Scenarios[0])){IsConfirmed=true,ObserveSecsMetadata=observeMetadata};
                     var run=scenario.RunAsync();
                     try
                     {

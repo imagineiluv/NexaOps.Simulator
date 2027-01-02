@@ -92,6 +92,7 @@
     <Compile Include="ScenarioRun.cs" />
     <Compile Include="ScenarioRun.Steps.cs" />
     <Compile Include="ScenarioRun.SecsCorrelation.cs" />
+    <Compile Include="SecsObservation.cs" />
     <Compile Include="ScenarioRun.TypedPlc.cs" />
     <Compile Include="ScenarioWorkflowCompiler.cs" />
     <Compile Include="ScenarioWorkflowNode.cs" />
