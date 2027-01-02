@@ -10,17 +10,22 @@ namespace NexaTestBench.Runs
         int Incomplete, int Excluded, double? MedianUs);
     public sealed record CycleComparison(CycleStats Baseline, CycleStats Candidate, string[] Limitations, double? ChangePercent)
     {
-        public static CycleComparison Compare(CycleBatch baseline, CycleBatch candidate)
+        public static CycleAnalysis[] AnalyzeBatch(CycleBatch batch)
         {
             bool Valid(string id) => id is { Length: >0 and <=96 } &&
                 id.All(c=>char.IsLetterOrDigit(c) || c is '-' or '_' or '.');
+            if (batch.Schema!="nexa-cycle-batch/1" || !Valid(batch.Version) ||
+                batch.Conditions is not CycleConditions c || !Valid(c.Scenario) || !Valid(c.InputId) ||
+                c.Seed==null || c.Load is null or <=0 || c.Repetitions is null or <=0 or >128 ||
+                c.Method!="median" || batch.Runs is not { Length: <=128 }) throw new ArgumentException();
+            return batch.Runs.Select(CycleAnalysis.Analyze).ToArray();
+        }
+
+        public static CycleComparison Compare(CycleBatch baseline, CycleBatch candidate)
+        {
             CycleStats Measure(CycleBatch batch)
             {
-                if (batch.Schema!="nexa-cycle-batch/1" || !Valid(batch.Version) ||
-                    batch.Conditions is not CycleConditions c || !Valid(c.Scenario) || !Valid(c.InputId) ||
-                    c.Seed==null || c.Load is null or <=0 || c.Repetitions is null or <=0 or >128 ||
-                    c.Method!="median" || batch.Runs is not { Length: <=128 }) throw new ArgumentException();
-                var runs=batch.Runs.Select(CycleAnalysis.Analyze).ToArray();
+                var runs=AnalyzeBatch(batch);
                 var times=runs.Where(r=>r.Eligible && r.ElapsedUs>0).Select(r=>r.ElapsedUs).OrderBy(t=>t).ToArray();
                 int n=times.Length;
                 double? median=n==0 ? null : (times[(n-1)/2]+times[n/2])/2d;

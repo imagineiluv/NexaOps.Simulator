@@ -243,6 +243,15 @@ namespace NexaTestBench.ConsoleHost.Tests
             Save("b",10,seed:2);
             Assert.Null((await Read())["changePercent"]);
             Save("b",10,verdict:"Timeout",functionalPass:false);
+            var distribution=await session.Call("tb_cycle_batch",new(){["path"]="b.json"});
+            Assert.Equal(2,(int)distribution["timed"]!);
+            var node=Assert.Single(distribution["nodes"]!.AsArray())!;
+            Assert.Equal(504.5,(double)node["medianUs"]!);
+            Assert.Equal(999,(int)node["p95Us"]!);
+            Assert.DoesNotContain("private-input",distribution.ToJsonString());
+            var first=await session.Call("tb_cycle_batch",new(){["path"]="b.json",["round"]=1});
+            Assert.Equal("Timeout",(string?)first["verdict"]);
+            Assert.True((bool)(await session.RawCall("tb_cycle_batch",new(){["path"]="b.json",["round"]=4}))["isError"]!);
             var failed=await Read();
             Assert.Null(failed["changePercent"]);
             Assert.Equal(1,(int)failed["candidate"]!["failed"]!);
