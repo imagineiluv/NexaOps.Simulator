@@ -182,6 +182,7 @@
     <Compile Include="NativeImportAdapter.cs" />
     <Compile Include="NativeImportFileReader.cs" />
     <Compile Include="NativeImportReview.cs" />
+    <Compile Include="WorkflowQualityWindow.cs" />
     <Compile Include="NativeWorkflowImportWindow.cs" />
     <Compile Include="NoticeWindow.cs" />
     <Compile Include="PlanChart.cs" />

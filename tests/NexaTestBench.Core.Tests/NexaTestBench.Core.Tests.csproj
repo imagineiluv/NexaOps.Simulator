@@ -92,6 +92,7 @@
     <Compile Include="SafeStepSkipTests.cs" />
     <Compile Include="ScenarioFlowDraftTests.cs" />
     <Compile Include="SecsOutlineTests.cs" />
+    <Compile Include="WorkflowQualityTests.cs" />
     <Compile Include="ShortNumbersTests.cs" />
     <Compile Include="TesterFolderTests.cs" />
     <Compile Include="..\NexaTestBench.Shared\RepeatedSecsFixture.cs"><Link>Shared\RepeatedSecsFixture.cs</Link></Compile>

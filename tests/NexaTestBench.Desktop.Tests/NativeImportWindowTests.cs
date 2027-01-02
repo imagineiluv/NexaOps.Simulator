@@ -57,6 +57,36 @@ namespace NexaTestBench.Desktop.Tests
             window.Close();
         });
 
+        [Fact]
+        public void Quality_snapshot_keeps_original_content_and_detects_external_edits()
+        {
+            string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"quality-fixture-"+Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+            string file=System.IO.Path.Combine(folder,"test.workflow");
+            try
+            {
+                string text="{\"metadata\":{\"id\":\"root\"},\"graph\":{\"nodes\":[{\"id\":\"a\",\"typeId\":\"delay\",\"properties\":{\"ms\":\"100\"}}],\"edges\":[]}}";
+                System.IO.File.WriteAllText(file,text);
+                var snap=WorkflowQualitySnapshot.Read(file,"",Array.Empty<string>(),CancellationToken.None);
+                Assert.True(snap.IsCurrent());
+                Assert.Empty(snap.Check(CancellationToken.None).Findings);
+                Assert.Equal(text,System.IO.File.ReadAllText(file));
+                System.IO.File.AppendAllText(file," ");
+                Assert.False(snap.IsCurrent());
+            }
+            finally {System.IO.File.Delete(file);System.IO.Directory.Delete(folder);}
+        }
+        [Fact]
+        public void Canonical_quality_inspector_has_explicit_read_only_entry() => PreviewTests.OnSta(()=>
+        {
+            var import=new NativeWorkflowImportWindow(_=>throw new InvalidOperationException("Must not convert"));
+            Assert.Contains(Descendants((DependencyObject)import.Content).OfType<ContentControl>(),x=>Equals(x.Content,"PLC 품질 검사"));
+            var quality=new WorkflowQualityWindow("");
+            quality.Measure(new Size(820,600));quality.Arrange(new Rect(0,0,820,600));
+            Assert.Null(quality.Snapshot);
+            Assert.Contains("저장",quality.Status.Text);
+            quality.Close();import.Close();
+        });
         private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
             yield return parent;

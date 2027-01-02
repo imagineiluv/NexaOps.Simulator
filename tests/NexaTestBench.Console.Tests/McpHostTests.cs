@@ -712,6 +712,18 @@ namespace NexaTestBench.ConsoleHost.Tests
         }
 
         [Fact]
+        public async Task QualityDetectsRelativeItemWriteAndCopyCollision()
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var graph=new JsonObject{["nodes"]=new JsonArray(
+                new JsonObject{["id"]="one",["typeId"]="plc.write",["properties"]=new JsonObject{["tag"]="Block",["writes"]="Status = 1"}},
+                new JsonObject{["id"]="two",["typeId"]="plc.copy",["properties"]=new JsonObject{["tag"]="Block",["item"]="Status",["fromTag"]="Other"}}),
+                ["edges"]=new JsonArray()};
+            var result=await session.Call("tb_workflow_quality",new(){["json"]=graph.ToJsonString()});
+            Assert.Contains(result["findings"]!.AsArray(),x=>(string?)x!["rule"]=="PLC.WRITE_RACE");
+        }
+        [Fact]
         public async Task WorkflowQualitySeparatesImpossibleJoinsFromConditionalHazards()
         {
             await using var session = new Session(_root,false);

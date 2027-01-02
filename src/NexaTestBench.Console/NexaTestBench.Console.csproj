@@ -87,9 +87,7 @@
     <Compile Include="RenamePatches.cs" />
     <Compile Include="MapImpact.cs" />
     <Compile Include="Specification.cs" />
-    <Compile Include="../NexaEmulator.Core/Workflows/BranchJoins.cs" />
     <Compile Include="WorkflowVersions.cs" />
-    <Compile Include="WorkflowQuality.cs" />
     <Compile Include="CliOptions.cs" />
     <Compile Include="CliRun.cs" />
     <Compile Include="McpDiagnosis.cs" />

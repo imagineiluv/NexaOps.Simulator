@@ -39,7 +39,8 @@ namespace NexaTestBench.Desktop
             DockPanel.SetDock(disclaimer, Dock.Top); root.Children.Add(disclaimer);
 
             var cancel = BenchDialogs.Button("취소"); cancel.IsCancel = true;
-            var buttons = BenchDialogs.Footer(BenchDialogs.HelpButton(this), cancel, PreviewButton, AcceptButton);
+            var quality = BenchDialogs.Button("PLC 품질 검사", BenchIcons.Checklist, () => new WorkflowQualityWindow(_plcWorkflow.Text) { Owner = this }.ShowDialog());
+            var buttons = BenchDialogs.Footer(BenchDialogs.HelpButton(this), quality, cancel, PreviewButton, AcceptButton);
             DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
 
             var body = new StackPanel();
