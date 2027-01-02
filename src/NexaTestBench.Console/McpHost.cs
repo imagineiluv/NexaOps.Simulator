@@ -274,12 +274,12 @@ namespace NexaTestBench.ConsoleHost
             object AuthoringCatalogV2()
             {
                 var list=JsonSerializer.SerializeToNode(List(),Json)!.AsArray();
-                object Capability(string key,string name,string operation)
+                object Capability(string key,string name,string operation,params (string Name,string Type)[] required)
                 {
                     var tool=list.Single(t=>(string?)t?["name"]==name)!;
                     if((bool?)tool["annotations"]?["readOnlyHint"]!=true)throw new InvalidOperationException("Catalog only advertises read-only tools.");
                     return new { key,tool=name,operation,requestSchema=tool["inputSchema"]!.DeepClone(),
-                        receiptSchema=new { type="object" },requiresExactRevision=false,requiresFreshConfirmation=false };
+                        receiptSchema=new { type="object",properties=required.ToDictionary(r=>r.Name,r=>r.Type=="array"?(object)new {type="array",items=new {type="object"}}:new {type=r.Type}),required=required.Select(r=>r.Name).ToArray() },requiresExactRevision=false,requiresFreshConfirmation=false };
                 }
                 return new {
                     version=1,
@@ -292,12 +292,12 @@ namespace NexaTestBench.ConsoleHost
                     schema="nexa-authoring/2",
                     items=new[]{
                         new {skillId="testbench-scenario",version="1.0",artifactKind="scenario",formats=new[]{ProfileFile.Schema},
-                            capabilities=new[]{Capability("discoverProfiles","tb_profiles","discover"),
-                                Capability("readGuide","tb_authoring_guide","read"),
-                                Capability("checkDraft","tb_validate_draft","check"),
-                                Capability("checkAll","tb_validate_all","check")} },
+                            capabilities=new[]{Capability("discoverProfiles","tb_profiles","discover",("profiles","array")),
+                                Capability("readGuide","tb_authoring_guide","read",("skillId","string"),("version","string"),("example","object")),
+                                Capability("checkDraft","tb_validate_draft","check",("valid","boolean"),("workflowValid","boolean"),("localRunEligible","boolean")),
+                                Capability("checkAll","tb_validate_all","check",("valid","boolean"),("workflowValid","boolean"),("saved","boolean"),("executed","boolean"))} },
                         new {skillId="testbench-specification",version="1.0",artifactKind="specification",formats=new[]{"nexa-signals/1"},
-                            capabilities=new[]{Capability("previewSpecification","tb_spec_preview","preview")} }
+                            capabilities=new[]{Capability("previewSpecification","tb_spec_preview","preview",("schema","string"),("workflowValid","boolean"),("requiresReview","boolean"),("saved","boolean"),("executed","boolean"))} }
                     }
                 };
             }

@@ -910,6 +910,7 @@ namespace NexaTestBench.ConsoleHost.Tests
                 Assert.True(JsonNode.DeepEquals(listed["inputSchema"],c!["requestSchema"]));
                 Assert.Contains((string?)c["operation"],new[]{"read","discover","preview","check"});
                 Assert.Equal("object",(string?)c["receiptSchema"]!["type"]);
+                if((string?)c["operation"]=="check") Assert.Contains(c["receiptSchema"]!["required"]!.AsArray(),r=>(string?)r=="workflowValid");
                 Assert.False((bool)c["requiresExactRevision"]!); // Preview only, no authority or revision claim.
             }
             Assert.Empty(Directory.EnumerateFiles(_root));
