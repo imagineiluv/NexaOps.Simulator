@@ -42,7 +42,14 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         return project;
     }
 
-    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null, string? libraryRequest = null, Action<BenchProject>? initializeData = null)
+    public static BenchProject Create(string parent,string name,IEnumerable<string> profiles,string? links=null,LabelTemplate? template=null,string? libraryRequest=null)
+        => CreateWithData(parent,name,profiles,links,template,libraryRequest);
+
+    // Trusted in-process staged creation: prepare writes the package, then normal
+    // validation runs; finalize is for data-only import or a last read-only guard.
+    // The staging directory is never published if either hook throws.
+    public static BenchProject CreateWithData(string parent,string name,IEnumerable<string> profiles,string? links=null,
+        LabelTemplate? template=null,string? libraryRequest=null,Action<BenchProject>? prepareData=null,Action<BenchProject>? finalizeData=null)
     {
         name = ValidName(name);
         parent = Path.GetFullPath(parent);
@@ -68,9 +75,10 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
                     File.WriteAllText(Path.Combine(draft.Profiles, instance.Id + ".json"), instance.ProfileJson);
                 SaveJson(Path.Combine(draft.Folder, "templates.json"), ProcessLibrary.Package(instances));
             }
+            prepareData?.Invoke(draft);
             draft.WriteMetadata();
             Open(draft.Folder);
-            initializeData?.Invoke(draft);
+            finalizeData?.Invoke(draft);
             Directory.Move(draft.Folder, target);
             return draft with { Folder = target };
         }
@@ -174,8 +182,8 @@ public sealed partial class ProjectLibrary
             using(var manifest=ReadIndex(Path.Combine(folder,BenchProject.Manifest),64*1024))
             {
                 var root=manifest.RootElement;
-                if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("Version",out var version) || !version.TryGetInt32(out var v) || v!=1 ||
-                    !root.TryGetProperty("Id",out var identity)||!identity.TryGetGuid(out var id)||id!=entry.Project.Id||
+                if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("Version",out var version) || version.ValueKind!=JsonValueKind.Number || !version.TryGetInt32(out var v) || v!=1 ||
+                    !root.TryGetProperty("Id",out var identity)||identity.ValueKind!=JsonValueKind.String||!identity.TryGetGuid(out var id)||id!=entry.Project.Id||
                     !root.TryGetProperty("Name",out var name)||name.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(name.GetString()))
                     throw new InvalidDataException("프로젝트 메타데이터 또는 ID가 다릅니다.");
             }
@@ -222,7 +230,8 @@ public sealed partial class ProjectLibrary
     };
     private static void RejectLink(string path)
     {
-        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("연결된 경로는 검색하지 않습니다.");
+        for(string? current=path;current!=null;current=Path.GetDirectoryName(current))
+            if((File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("연결된 경로는 검색하지 않습니다.");
     }
     private static JsonDocument ReadIndex(string path,int bound)
     {

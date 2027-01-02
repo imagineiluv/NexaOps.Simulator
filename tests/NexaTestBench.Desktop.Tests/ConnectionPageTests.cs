@@ -89,6 +89,26 @@ namespace NexaTestBench.Desktop.Tests
         });
 
         [Fact]
+        public void Project_switch_can_save_discard_or_cancel_dirty_settings_without_connecting()=>PreviewTests.OnSta(()=>
+        {
+            using var place=new Place();var (window,page,_)=place.Open();
+            var view=page.View<SimulatorSettingsView>("plc");Click(view.ReadButton);
+            view.Yaml.Text+="# pending\n";
+            Assert.False(page.ResolveUnsaved(UnsavedSettingsChoice.Cancel));
+            Assert.True(page.ResolveUnsaved(UnsavedSettingsChoice.Discard));
+            Assert.Equal(Plc,File.ReadAllText(place.PlcPath));Assert.NotEmpty(page.Unsaved);
+            Assert.True(page.ResolveUnsaved(UnsavedSettingsChoice.Save));
+            Assert.EndsWith("# pending\n",File.ReadAllText(place.PlcPath));Assert.Empty(page.Unsaved);
+            view.Yaml.Text+="# private draft\n";
+            File.WriteAllText(place.PlcPath,Plc+"# external\n");
+            Assert.False(page.ResolveUnsaved(UnsavedSettingsChoice.Save));
+            Assert.EndsWith("# external\n",File.ReadAllText(place.PlcPath));
+            Assert.Equal(0,place.Runner.Calls);
+            Assert.NotEmpty(page.Unsaved);
+            place.Model.Confirm=(_,_)=>true;window.Close();
+        });
+
+        [Fact]
         public void Compatibility_check_shows_its_verdict_and_what_it_does_not_cover()=>PreviewTests.OnSta(()=>
         {
             using var place=new Place();var (window,page,panel)=place.Open();page.Show("check");Layout(panel);

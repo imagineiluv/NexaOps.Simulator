@@ -203,6 +203,14 @@ namespace NexaTestBench.Desktop
             if(_model.Load() is string problem)Say(problem,VisualTone.Danger);else Say("설정 파일을 읽음");
             _diagnostic.Clear();_changed();Refresh();
         }
+        internal bool SaveForSwitch()
+        {
+            if(!HasUnsavedChanges)return true;
+            if(_busy)return false;
+            Save();
+            return !HasUnsavedChanges;
+        }
+
         private void Save()
         {
             if(_model.Save() is string problem)Say(problem,VisualTone.Danger);

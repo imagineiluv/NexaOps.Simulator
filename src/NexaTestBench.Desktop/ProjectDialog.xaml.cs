@@ -22,6 +22,7 @@ internal partial class ProjectDialog : Window
     private CancellationTokenSource? scan;
     private CancellationTokenSource? probing;
     private readonly Dictionary<Guid,ProjectProbe> probes=new();
+    private string? filterMessage;
     private IReadOnlyList<ProjectEntry> entries = Array.Empty<ProjectEntry>();
     private sealed record Row(ProjectEntry Entry,ProjectProbe? Probe)
     {
@@ -129,7 +130,11 @@ internal partial class ProjectDialog : Window
         Recent.ItemsSource=rows;
         Recent.SelectedIndex=Array.FindIndex(rows,x=>x.Entry.Project.Id==selected);
         if(Recent.SelectedIndex<0 && rows.Length>0)Recent.SelectedIndex=0;
-        if(updateStatus)Status.Text=rows.Length==0?"프로젝트를 새로 만들거나 폴더에서 찾으세요.":$"{rows.Length}개 프로젝트";
+        if(updateStatus || Status.Text==filterMessage)
+        {
+            filterMessage=rows.Length==0?"프로젝트를 새로 만들거나 폴더에서 찾으세요.":$"{rows.Length}개 프로젝트";
+            Status.Text=filterMessage;
+        }
     }
 
     private void ImportLegacy()

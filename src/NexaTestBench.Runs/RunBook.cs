@@ -67,7 +67,9 @@ namespace NexaTestBench.Runs
         /// <summary>다른 곳에서 시험한 기록을 읽어 이 폴더에 사본을 저장한다. 원래 파일은 그대로 둔다.</summary>
         /// <param name="known">지금 연 프로필. 이 가운데 하나로 시험한 기록만 받는다. 아니면 가져와도 볼 곳이 없다.</param>
         /// <returns>가져온 기록. 이미 있는 기록이면 <c>Had</c>가 true이고 있던 것을 준다. 가져오지 못하면 까닭을 준다. 기록과 까닭을 함께 주면 기록은 가져왔고 통신 기록 가운데 저장하지 못한 것이 있다.</returns>
-        public (RunSession? Session, bool Had, string? Problem) Import(string path, IEnumerable<Profile> known, bool includeWireRecords = true)
+        public (RunSession? Session, bool Had, string? Problem) Import(string path, IEnumerable<Profile> known)=>Import(path,known,true);
+
+        public (RunSession? Session, bool Had, string? Problem) Import(string path,IEnumerable<Profile> known,bool includeWireRecords)
         {
             Profile[] profiles = known.ToArray();
             string from = Path.GetDirectoryName(Path.GetFullPath(path))!;

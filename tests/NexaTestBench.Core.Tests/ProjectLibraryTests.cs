@@ -154,7 +154,10 @@ public sealed class ProjectLibraryTests : IDisposable
         Assert.True(probe.Matches(profile.Id));
         Assert.True(probe.Matches(profile.Name));
         Assert.Equal(entry,Assert.Single(library.List()));
-        File.WriteAllText(Path.Combine(project.Folder,BenchProject.Manifest),"{");
+        string manifest=Path.Combine(project.Folder,BenchProject.Manifest);
+        File.WriteAllText(manifest,"{\"Version\":\"wrong\",\"Id\":42,\"Name\":{}}");
+        Assert.Equal(ProjectAvailability.Invalid,library.Probe(entry).Availability);
+        File.WriteAllText(manifest,"{");
         Assert.Equal(ProjectAvailability.Invalid,library.Probe(entry).Availability);
         Directory.Move(project.Folder,Path.Combine(root,"gone"));
         Assert.Equal(ProjectAvailability.Missing,library.Probe(entry).Availability);

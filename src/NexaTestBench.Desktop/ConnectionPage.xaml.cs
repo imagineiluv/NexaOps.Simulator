@@ -15,6 +15,7 @@ namespace NexaTestBench.Desktop
     /// <summary>연결 화면의 구역 하나.</summary>
     /// <param name="Id">창을 닫았다 열 때 기억하는 이름. 바꾸면 기억한 자리를 잃는다.</param>
     /// <param name="LinkKind">이 구역이 설정하는 통신 종류. 프로필의 연결 종류(kind)와 같다.</param>
+    internal enum UnsavedSettingsChoice { Save, Discard, Cancel }
     internal sealed record ConnectionSection(string Id,string Name,string? LinkKind,FrameworkElement View);
 
     /// <summary>
@@ -70,6 +71,17 @@ namespace NexaTestBench.Desktop
 
         /// <summary>고치고 저장하지 않은 설정의 이름. 없으면 빈 목록.</summary>
         internal IReadOnlyList<string> Unsaved=>Sections.Where(section=>section.View is SimulatorSettingsView{HasUnsavedChanges:true}).Select(section=>section.Name).ToArray();
+
+        // Discard is a close decision, not a mutation: retain drafts until the next project is ready.
+        internal bool ResolveUnsaved(UnsavedSettingsChoice choice)
+        {
+            if(choice==UnsavedSettingsChoice.Cancel)return false;
+            if(choice==UnsavedSettingsChoice.Discard)return true;
+            if(choice!=UnsavedSettingsChoice.Save)return false;
+            foreach(var view in Sections.Select(s=>s.View).OfType<SimulatorSettingsView>().Where(v=>v.HasUnsavedChanges))
+                if(!view.SaveForSwitch())return false;
+            return true;
+        }
 
         /// <summary>모르는 이름이면 연결 상태를 보인다. 예전 판이나 새 판에서 기억한 이름일 수 있다.</summary>
         internal void Show(string? id)

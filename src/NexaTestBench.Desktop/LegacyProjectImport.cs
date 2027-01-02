@@ -16,7 +16,30 @@ namespace NexaTestBench.Desktop
             var paths=records.Select(Path.GetFullPath).ToArray();
             if(paths.Length==0 || paths.Length>500 || paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=paths.Length)
                 throw new InvalidDataException("Select 1–500 distinct records.");
-            return BenchProject.Create(parent,name,profiles,links,initializeData:draft=>
+            var profilePaths=profiles.Select(Path.GetFullPath).ToArray();
+            if(profilePaths.Length==0||profilePaths.Length>128||profilePaths.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=profilePaths.Length)
+                throw new InvalidDataException("Select 1–128 distinct profiles.");
+            string target=Path.GetFullPath(Path.Combine(parent,name));
+            var inputs=profilePaths.Concat(paths).Concat(links==null?Array.Empty<string>():new[]{Path.GetFullPath(links)}).ToArray();
+            foreach(var input in inputs)
+            {
+                string directory=Path.GetDirectoryName(input)!.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+                if((target.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar).StartsWith(directory,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The new project must be outside the selected source folders.");
+            }
+            var holds=new List<FileStream>();
+            try
+            {
+                long profileBytes=0;
+                foreach(var file in profilePaths.Concat(links==null?Array.Empty<string>():new[]{Path.GetFullPath(links)}))
+                {
+                    RejectReparsePath(file);
+                    var hold=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read);
+                    holds.Add(hold);
+                    if(hold.Length<=0||hold.Length>16L*1024*1024||(profileBytes+=hold.Length)>64L*1024*1024)
+                        throw new InvalidDataException("Profile or link file exceeds import size limit.");
+                }
+            return BenchProject.CreateWithData(parent,name,profilePaths,links,finalizeData:draft=>
             {
                 var known=ProfileFile.BundledPaths(draft.Profiles).Select(path=>ProfileFile.Open(path).Profile ??
                     throw new InvalidDataException("Invalid destination profile.")).ToArray();
@@ -36,6 +59,7 @@ namespace NexaTestBench.Desktop
                         throw new InvalidDataException(imported.Problem??"Duplicate or invalid selected record.");
                 }
             });
+            } finally { foreach(var hold in holds)hold.Dispose(); }
         }
         static void RejectReparsePath(string path)
         {

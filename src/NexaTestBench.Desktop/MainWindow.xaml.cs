@@ -114,7 +114,7 @@ namespace NexaTestBench.Desktop
                 if (project != null && model.Profile == null)
                     throw new InvalidDataException("프로젝트에서 유효한 프로필을 열 수 없습니다.");
                 window = new MainWindow(model) { Project = project };
-                if(startupInput!=null && !model.OpenDropped(startupInput))
+                if(startupInput!=null && !model.OpenStartupInput(startupInput))
                     throw new InvalidDataException("Startup file could not be opened: "+model.Notice);
                 if (project != null) window.Title += "  ·  " + project.Name;
                 return window;
@@ -328,7 +328,21 @@ namespace NexaTestBench.Desktop
                 bool leave=Model.HasResidual;
                 if(leave && !Model.Confirm("남은 신호 확인",$"신호가 남았습니다: {Model.ResidualText}\n닫은 뒤에는 이 테스터에서 끌 수 없습니다.")) return;
                 if(!Model.MayLoseUnsaved()) return;
-                if(_connections.Unsaved is {Count:>0} unsaved && !Model.Confirm("저장하지 않고 닫기",$"저장하지 않은 시뮬레이터 설정 변경이 있습니다: {string.Join(", ",unsaved)}\n닫으면 변경한 내용이 사라집니다.")) return;
+                if(_connections.Unsaved is {Count:>0} unsaved)
+                {
+                    if(pending!=null)
+                    {
+                        var answer=MessageBox.Show(this,"프로젝트 전환 전 변경한 설정을 저장하시겠습니까?\n"+string.Join(", ",unsaved)+
+                            "\n예: 저장/아니요: 버리기/취소: 현재 프로젝트 유지","미저장 설정",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
+                        var choice=answer==MessageBoxResult.Yes?UnsavedSettingsChoice.Save:answer==MessageBoxResult.No?UnsavedSettingsChoice.Discard:UnsavedSettingsChoice.Cancel;
+                        if(!_connections.ResolveUnsaved(choice))
+                        {
+                            if(choice==UnsavedSettingsChoice.Save)Model.ShowNotice("설정을 저장하지 못했습니다. 현재 프로젝트를 유지합니다.");
+                            return;
+                        }
+                    }
+                    else if(!Model.Confirm("저장하지 않고 닫기",$"저장하지 않은 시뮬레이터 설정 변경이 있습니다: {string.Join(", ",unsaved)}\n닫으면 변경한 내용은 사라집니다."))return;
+                }
                 SavePlace();
                 if(pending!=null)
                     Replacement=PrepareProject(pending.Choice,TesterFolder.Current,Path.Combine(AppContext.BaseDirectory,"profiles"));

@@ -49,6 +49,30 @@ namespace NexaTestBench.Desktop
             }
         }
 
+        internal bool OpenStartupInput(string path)
+        {
+            if(!CanChangeSelection)return false;
+            FileStream Hold(string target)
+            {
+                try
+                {
+                    var stream=new FileStream(Path.GetFullPath(target),FileMode.Open,FileAccess.Read,FileShare.Read);
+                    if(stream.Length<=32L*1024*1024)return stream;
+                    stream.Dispose();
+                    throw new InvalidDataException("Startup file exceeds 32 MiB.");
+                }
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {throw new InvalidDataException("Startup file is unavailable: "+error.Message,error);}
+            }
+            using var input=Hold(path);
+            if(RunBook.RecordIn(path) is string record)
+            {
+                using var receipt=Hold(record);
+                return TryImportResult(record,includeWireRecords:false);
+            }
+            return Open(path);
+        }
+
         internal bool OpenDropped(string path)
         {
             if(!CanChangeSelection)return false;

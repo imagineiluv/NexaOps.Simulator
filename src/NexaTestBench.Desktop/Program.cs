@@ -57,7 +57,7 @@ namespace NexaTestBench.Desktop
                 window.Show();
                 if (project == null) return;
                 try { library.Register(project, opened: true); }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
                 {
                     MessageBox.Show(window, e.Message, "최근 프로젝트에 저장하지 못했습니다");
                 }
@@ -101,7 +101,7 @@ namespace NexaTestBench.Desktop
                         ShowBench(MainWindow.PrepareProject(project, home, samples));
                         return;
                     }
-                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
                     {
                         splash?.Dispose();
                         MessageBox.Show(e.Message, "프로젝트를 열지 못했습니다");
@@ -114,7 +114,7 @@ namespace NexaTestBench.Desktop
                     {
                         if (library.AutoOpen && library.LastOpened() is { } last) { ShowBench(MainWindow.PrepareProject(last, home, samples)); return; }
                     }
-                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
                     {
                         splash?.Dispose();
                         MessageBox.Show(e.Message, "이전 프로젝트를 열지 못했습니다");
@@ -131,7 +131,7 @@ namespace NexaTestBench.Desktop
                         ShowBench(MainWindow.PrepareProject(dialog.Choice, home, samples));
                         return;
                     }
-                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
                     {
                         splash?.Dispose();
                         MessageBox.Show(e.Message, "프로젝트를 열지 못했습니다");

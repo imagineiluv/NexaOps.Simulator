@@ -69,6 +69,10 @@ namespace NexaTestBench.Desktop.Tests
                 var library=new NexaTestBench.Core.ProjectLibrary(folder);
                 library.Register(project,opened:true);
                 Assert.Throws<InvalidDataException>(()=>MainWindow.PrepareProject(null,folder,samples,Path.Combine(folder,"missing.json")));
+                string large=Path.Combine(folder,"large.json");
+                using(var output=File.Create(large))output.SetLength(33L*1024*1024);
+                var tooLarge=Assert.Throws<InvalidDataException>(()=>MainWindow.PrepareProject(null,folder,samples,large));
+                Assert.Contains("32",tooLarge.Message);
                 Assert.Equal(project,library.LastOpened());
                 Assert.False(File.Exists(Path.Combine(folder,"window-wpf.json")));
             }
