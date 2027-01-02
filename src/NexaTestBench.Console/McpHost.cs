@@ -267,7 +267,7 @@ namespace NexaTestBench.ConsoleHost
             }
 
             private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
-                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : name=="tb_coverage_plan" && f.name=="rounds" ? new { type=f.type, minimum=1, maximum=2 } : (object)new { type = f.type }),
+                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name is "restore" or "selectedRows"?"integer":"string" } } : name=="tb_coverage_plan" && f.name=="rounds" ? new { type=f.type, minimum=1, maximum=2 } : (object)new { type = f.type }),
                     required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
 
             // Additive v2 descriptor alongside the original v1 response. Tool schemas are copied from
@@ -299,7 +299,8 @@ namespace NexaTestBench.ConsoleHost
                                 Capability("checkDraft","tb_validate_draft","check",("valid","boolean"),("workflowValid","boolean"),("localRunEligible","boolean")),
                                 Capability("checkAll","tb_validate_all","check",("valid","boolean"),("workflowValid","boolean"),("saved","boolean"),("executed","boolean"))} },
                         new {skillId="testbench-specification",version="1.0",artifactKind="specification",formats=new[]{"nexa-signals/1"},
-                            capabilities=new[]{Capability("previewSpecification","tb_spec_preview","preview",("schema","string"),("workflowValid","boolean"),("requiresReview","boolean"),("saved","boolean"),("executed","boolean"))} }
+                            capabilities=new[]{Capability("previewSpecification","tb_spec_preview","preview",("schema","string"),("workflowValid","boolean"),("requiresReview","boolean"),("saved","boolean"),("executed","boolean")),
+                                Capability("reviewSpecification","tb_spec_review","preview",("schema","string"),("revision","string"),("mapRevision","string"),("rows","array"),("canonicalRows","array"),("issues","array"),("references","array"),("workflowValid","boolean"),("requiresReview","boolean"),("saved","boolean"),("executed","boolean"))} }
                     }
                 };
             }

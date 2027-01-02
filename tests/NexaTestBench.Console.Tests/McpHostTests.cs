@@ -978,6 +978,8 @@ namespace NexaTestBench.ConsoleHost.Tests
             var skills=catalog["items"]!.AsArray();
             Assert.Contains(skills,s=>(string?)s?["artifactKind"]=="scenario");
             Assert.Contains(skills,s=>(string?)s?["artifactKind"]=="specification");
+            var review=Assert.Single(skills.SelectMany(s=>s!["capabilities"]!.AsArray()).Where(c=>(string?)c?["tool"]=="tb_spec_review"));
+            Assert.Equal("integer",(string?)review!["requestSchema"]!["properties"]!["selectedRows"]!["items"]!["type"]);
             foreach(var item in skills)
             foreach(var c in item!["capabilities"]!.AsArray())
             {
