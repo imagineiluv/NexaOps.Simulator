@@ -206,4 +206,9 @@
       <LogicalName>Nexa.Startup.jpg</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup Condition="Exists('Splash\NexaEmulator.jpg') and ('$(NexaSplashDirectory)' == '' or !Exists('$(NexaSplashDirectory)\NexaEmulator.jpg'))">
+    <EmbeddedResource Include="Splash\NexaEmulator.jpg">
+      <LogicalName>Nexa.Startup.jpg</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 </Project>
