@@ -312,7 +312,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("authoring_catalog","TestBench scenario tools.",true,Array.Empty<string>()),
                     Tool("tb_authoring_guide","Scenario guide and offline sample.",true,Array.Empty<string>()),
                     Tool("tb_validate_all","Validate all modes and scenarios without execution.",true,new[]{"json"},("json","string")),
-                Tool("tb_workflow_compare","Compare baseline and current inline PLC graph or scenario JSON. Optional restore array of change indexes returns a checked draft only. No writes or execution.",true,new[]{"baseline","current"},("baseline","string"),("current","string"),("restore","array")),
+                Tool("tb_workflow_compare","Compare baseline and current inline PLC graph or scenario JSON. Optional restore indexes and expectedRevision bind a checked draft to exact compared inputs. No writes or execution.",true,new[]{"baseline","current"},("baseline","string"),("current","string"),("restore","array"),("expectedRevision","string")),
                 Tool("tb_workflow_quality","Inspect inline canonical PLC workflow graph for structural errors and potential runtime hazards without execution. Optional interlocks JSON string with schema nexa-interlocks/1, workflow ID and rules (id, target, signal, value, source). Optional subflows JSON array string. Target child nodes by callId/nodeId.",true,new[]{"json"},("json","string"),("interlocks","string"),("subflows","string")),
                 Tool("tb_map_rename","Preview device-scoped MAP block rename patches for explicitly selected files. No writes.",true,new[]{"settings","map","block","replacement"},("settings","string"),("map","string"),("block","string"),("replacement","string"),("workflows","array"),("expect","string")),
                 Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,new[]{"json","map"},("json","string"),("map","string")),
@@ -374,7 +374,7 @@ namespace NexaTestBench.ConsoleHost
                             if (ScenarioGroupPreview.DevicesFor(plan).Conflicts.FirstOrDefault() is string reason)
                                 throw new ArgumentException(reason);
                         });
-                    });
+                    },(string?)args["expectedRevision"]);
                 case "tb_workflow_quality": return WorkflowQuality.Check(Need(args,"json"),stop,(string?)args["interlocks"],(string?)args["subflows"]);
                 case "tb_map_rename": return MapImpact.Preview(_workspace,args,stop,true);
                 case "tb_spec_preview": return Specification.Preview(_workspace,args,stop,ValidateEntireDraft);
@@ -491,7 +491,7 @@ namespace NexaTestBench.ConsoleHost
                 string[] allowed = name switch
                 {
                     "authoring_catalog" or "tb_authoring_guide" or "tb_template_catalog" or "tb_profiles" => Array.Empty<string>(),
-                "tb_workflow_compare" => new[]{"baseline","current","restore"},
+                "tb_workflow_compare" => new[]{"baseline","current","restore","expectedRevision"},
                 "tb_workflow_quality" => new[]{"json","interlocks","subflows"},
                 "tb_map_rename" => new[]{"settings","map","block","replacement","workflows","expect"},
                 "tb_spec_preview" => new[]{"json","map"},

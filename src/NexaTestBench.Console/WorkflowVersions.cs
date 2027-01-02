@@ -2,8 +2,10 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using NexaTestBench.Core;
 
 namespace NexaTestBench.ConsoleHost {
 
@@ -11,7 +13,7 @@ namespace NexaTestBench.ConsoleHost {
 internal static class WorkflowVersions
 {
     internal sealed record Change(int Index,string Path,string Kind,string Category,string? Element);
-    internal static object Compare(string baseline,string current,JsonArray? restore,CancellationToken token,Action<string> validateProfile)
+    internal static object Compare(string baseline,string current,JsonArray? restore,CancellationToken token,Action<string> validateProfile,string? expectedRevision=null)
     {
         JsonObject Read(string text)
         {
@@ -21,6 +23,10 @@ internal static class WorkflowVersions
         }
         var old=Read(baseline);
         var draft=Read(current);
+        // Hash framed exact inputs, not a mutable selection index or normalized JSON.
+        var revision=Bcl.ToHexString(Bcl.Sha256(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]{baseline,current})))).ToLowerInvariant();
+        if(expectedRevision!=null && !string.Equals(expectedRevision,revision,StringComparison.Ordinal))
+            throw new ArgumentException("The workflow comparison changed; preview again before restoring.");
         bool sequence=(string?)draft["schema"]=="nexa-scenario/0.1";
         bool compatible=JsonNode.DeepEquals(old["schema"],draft["schema"]) &&
             JsonNode.DeepEquals(old["schemaVersion"],draft["schemaVersion"]) &&
@@ -43,7 +49,7 @@ internal static class WorkflowVersions
         {
             if (a.Count!=b.Count || a.Count>2048) return false;
             var seen=new HashSet<string>(StringComparer.Ordinal);
-            var fields=new[]{"id","label","from","to","at","msg","reply"};
+            var fields=new[]{"id","label","from","to","at","msg","reply","link","sig","plcItem","modes"};
             for (int i=0;i<a.Count;i++)
             {
                 token.ThrowIfCancellationRequested();
@@ -144,8 +150,8 @@ internal static class WorkflowVersions
             if (sequence) validateProfile(candidate);
             else ValidateGraph(draft,token);
         }
-        return new {changes,compatible,candidate,affected=affected.Order().ToArray(),all,executed=false,saved=false,
-            limits="IDs are matched exactly. Add/remove pairs may be renames. Unique steps with unchanged timing, routing and order restore individually. Other unkeyed arrays restore as a unit. Review unknown fields and external dependencies."};
+        return new {revision,changes,compatible,candidate,affected=affected.Order().ToArray(),all,executed=false,saved=false,
+            limits="IDs are matched exactly. Add/remove pairs may be renames. Unique steps with unchanged timing, routing, signal/item identity and order restore individually. Use expectedRevision to bind restore selection to the exact compared inputs. Other unkeyed arrays restore as a unit. Review unknown fields and external dependencies."};
     }
 
     static void ValidateGraph(JsonObject document,CancellationToken token)

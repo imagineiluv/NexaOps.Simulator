@@ -716,6 +716,48 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Equal("ordered-array",(string?)Assert.Single(repeated["changes"]!.AsArray())!["category"]);
         }
 
+        [Theory]
+        [InlineData("link", "cmd-a", "cmd-b")]
+        [InlineData("sig", "StartRequest", "StopRequest")]
+        [InlineData("plcItem", "Data.Quantity", "Data.Lot")]
+        public async Task VersionsTreatChangedSignalOrLinkIdentityAsOrderedArray(string field,string before,string after)
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var previous=JsonNode.Parse(Sample("127.0.0.1:48123"))!;
+            var step=previous["scenarios"]![0]!["steps"]![0]!.AsObject();
+            if(field!="link") { step.Remove("msg"); step.Remove("frame"); }
+            step[field]=before;
+            var current=previous.DeepClone();
+            current["scenarios"]![0]!["steps"]![0]![field]=after;
+            var diff=await session.Call("tb_workflow_compare",new(){["baseline"]=previous.ToJsonString(),["current"]=current.ToJsonString()});
+            var change=Assert.Single(diff["changes"]!.AsArray());
+            Assert.Equal("ordered-array",(string?)change!["category"]);
+            Assert.Equal("/scenarios/@T1/steps",(string?)change["path"]);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        }
+
+        [Fact]
+        public async Task VersionsARevisionBoundRestoreRefusesStaleSelection()
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var baseline=Sample("127.0.0.1:48123");
+            var draft=JsonNode.Parse(baseline)!;
+            draft["scenarios"]![0]!["steps"]![0]!["text"]="Edited request";
+            var args=new JsonObject{["baseline"]=baseline,["current"]=draft.ToJsonString()};
+            var diff=await session.Call("tb_workflow_compare",args);
+            var revision=(string?)diff["revision"];
+            Assert.NotNull(revision);Assert.Equal(64,revision!.Length);
+            args["restore"]=new JsonArray(0);args["expectedRevision"]=revision;
+            var restored=await session.Call("tb_workflow_compare",args);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(baseline),JsonNode.Parse((string)restored["candidate"]!)));
+            draft["scenarios"]![0]!["steps"]![1]!["text"]="New unsaved reply";
+            args["current"]=draft.ToJsonString();
+            Assert.True((bool)(await session.RawCall("tb_workflow_compare",args))["isError"]!);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        }
+
         [Fact]
         public async Task VersionsKeepScenarioStepOrderAndRequireCompatibleSchemas()
         {
