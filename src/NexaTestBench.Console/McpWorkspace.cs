@@ -71,6 +71,13 @@ namespace NexaTestBench.ConsoleHost
             return files.ToArray();
         }
 
+        internal string ProjectDestination(string path)
+        {
+            string full=Resolve(path);
+            if(!Directory.Exists(Path.GetDirectoryName(full)))throw new ArgumentException("Project parent does not exist.");
+            return full;
+        }
+
         private string Resolve(string path)
         {
             if (string.IsNullOrWhiteSpace(path) || Path.IsPathRooted(path) || path.Contains(':') || path.Length > 512)
@@ -130,7 +137,8 @@ namespace NexaTestBench.ConsoleHost
         // Separate, narrow importer read capability; never broadens the log/profile file allowlist.
         // Only the explicitly selected artifact is read; source-internal references are never resolved here.
         public NativeImportArtifact ReadNativeArtifact(string path, params string[] extensions) => ReadNativeArtifact(path,out _,extensions);
-        public NativeImportArtifact ReadNativeArtifact(string path,out string revision,params string[] extensions)
+        public NativeImportArtifact ReadNativeArtifact(string path,out string revision,params string[] extensions) => ReadNativeArtifact(path,out revision,out _,extensions);
+        public NativeImportArtifact ReadNativeArtifact(string path,out string revision,out byte[] bytes,params string[] extensions)
         {
             string full = Resolve(path);
             if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
@@ -139,7 +147,7 @@ namespace NexaTestBench.ConsoleHost
             if (new[] { "password", "passwd", "token", "authorization", "api_key", "private_key" }
                 .Any(word => path.Contains(word, StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("Credential-like source names are not allowed.");
-            byte[] bytes = ReadBoundedFile(full);
+            bytes = ReadBoundedFile(full);
             revision=Bcl.ToHexString(Bcl.Sha256(bytes)).ToLowerInvariant();
             try
             {

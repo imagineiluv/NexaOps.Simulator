@@ -317,6 +317,7 @@ namespace NexaTestBench.ConsoleHost
                 Tool("tb_map_rename","Preview device-scoped MAP block rename patches for explicitly selected files. No writes.",true,new[]{"settings","map","block","replacement"},("settings","string"),("map","string"),("block","string"),("replacement","string"),("workflows","array"),("expect","string")),
                 Tool("tb_spec_preview","Review a PLC handshake against a workspace XML map. json is {schema: nexa-signals/1, rows: [...]} with string columns device, signal (Block.Item), address, width (1), type (BIT), unit, protocol (mc3e), role (listen), port, relation (trigger or reply), value, source, location, raw. No writes or execution.",true,new[]{"json","map"},("json","string"),("map","string")),
                 Tool("tb_spec_review","Read-only source evidence review, canonical MC3E BIT handshake, selectedRows (original zero-based indices) requires expectedRevision from initial preview. Returns original and canonical rows, conflict diagnostics and exact draft links. No save/run/network.",true,new[]{"json","map"},("json","string"),("map","string"),("selectedRows","array"),("expectedRevision","string")),
+                Tool("tb_spec_create","Create a new offline TestBench project from an explicitly approved current signal review. Requires exact review and selected draft revisions. Never overwrites, connects or runs.",false,new[]{"json","map","path","expectedRevision","expectedDraftRevision","confirm"},("json","string"),("map","string"),("path","string"),("expectedRevision","string"),("expectedDraftRevision","string"),("selectedRows","array"),("confirm","boolean")),
                 Tool("tb_map_impact","Preview a PLCDriver MAP block relocation with full range collision detection. No writes.",true,new[]{"settings","map","block","address"},("settings","string"),("map","string"),("block","string"),("address","string"),("workflows","array"),("expect","string")),
                 Tool("tb_signal_impact","Preview one TestBench signal or typed native PLC item address change within this profile. Preserves native representation and span; includes physical overlap and affected checks. No writes.",true,new[]{"json","tag","address"},("json","string"),("tag","string"),("address","string")),
                     Tool("tb_template_catalog","Read versioned process templates and required bindings.",true,Array.Empty<string>()),
@@ -378,6 +379,7 @@ namespace NexaTestBench.ConsoleHost
                 case "tb_map_rename": return MapImpact.Preview(_workspace,args,stop,true);
                 case "tb_spec_preview": return Specification.Preview(_workspace,args,stop,ValidateEntireDraft);
                 case "tb_spec_review": return Specification.Review(_workspace,args,stop,ValidateEntireDraft);
+                case "tb_spec_create": Confirm(args); return Specification.Create(_workspace,args,stop,ValidateEntireDraft);
                 case "tb_map_impact": return MapImpact.Preview(_workspace,args,stop);
                 case "tb_signal_impact":
                     string sourceText = Need(args,"json");
@@ -494,6 +496,7 @@ namespace NexaTestBench.ConsoleHost
                 "tb_map_rename" => new[]{"settings","map","block","replacement","workflows","expect"},
                 "tb_spec_preview" => new[]{"json","map"},
                 "tb_spec_review" => new[]{"json","map","selectedRows","expectedRevision"},
+                "tb_spec_create" => new[]{"json","map","path","selectedRows","expectedRevision","expectedDraftRevision","confirm"},
                 "tb_map_impact" => new[]{"settings","map","block","address","workflows","expect"},
                 "tb_signal_impact" => new[]{"json","tag","address"},
                     "tb_validate_all" or "tb_template_preview" or "tb_label_plan" => new[]{"json"},

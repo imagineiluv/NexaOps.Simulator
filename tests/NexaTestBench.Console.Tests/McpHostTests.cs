@@ -555,6 +555,43 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Null(invalid["draft"]);Assert.Single(Directory.GetFiles(_root));
         }
         [Fact]
+        public async Task SignalPackageCreatePinsSelectedDraftAndReopensExactlyOnceWithoutExecution()
+        {
+            const string map="<PLCDriver><BlockMap><Block Name=\"REQ\" DeviceCode=\"M\" HeadDevice=\"100\" Points=\"1\"><Item Name=\"START\" Offset=\"0\" Points=\"1\" Representation=\"BIT\"/></Block><Block Name=\"STATUS\" DeviceCode=\"M\" HeadDevice=\"200\" Points=\"1\"><Item Name=\"READY\" Offset=\"0\" Points=\"1\" Representation=\"BIT\"/></Block></BlockMap></PLCDriver>";
+            string mapPath=Path.Combine(_root,"spec-map.xml");File.WriteAllText(mapPath,map);
+            await using var session=new Session(_root,false);await session.Initialize();
+            JsonObject Row(string signal,string address,string relation,string source)=>new(){["device"]="PLC1",["signal"]=signal,["address"]=address,["width"]="1",["type"]="BIT",["unit"]="bool",["protocol"]="mc3e",["role"]="listen",["port"]="5001",["relation"]=relation,["value"]="1",["source"]=source,["location"]="row 1",["raw"]=signal+" "+address};
+            var rows=new JsonArray(Row("REQ.START","M100","trigger","signals.xlsx"),Row("STATUS.READY","M200","reply","signals.xlsx"),Row("REQ.START","M101","trigger","manual.pdf"));
+            var doc=new JsonObject{["schema"]="nexa-signals/1",["rows"]=rows};
+            var args=new JsonObject{["json"]=doc.ToJsonString(),["map"]="spec-map.xml"};
+            var initial=await session.Call("tb_spec_review",args);Assert.Null(initial["draft"]);
+            args["selectedRows"]=new JsonArray(0,1);args["expectedRevision"]=initial["revision"]!.DeepClone();
+            var review=await session.Call("tb_spec_review",args);Assert.True((bool)review["workflowValid"]!);
+            Assert.NotNull(review["draftRevision"]);args["expectedDraftRevision"]=review["draftRevision"]!.DeepClone();args["path"]="generated";args["confirm"]=false;
+            Assert.True((bool)(await session.RawCall("tb_spec_create",args))["isError"]!);Assert.False(Directory.Exists(Path.Combine(_root,"generated")));
+            args["confirm"]=true;args["selectedRows"]=new JsonArray(1,2);
+            Assert.True((bool)(await session.RawCall("tb_spec_create",args))["isError"]!);
+            args["selectedRows"]=new JsonArray(0,1);args["path"]="../escape";
+            Assert.True((bool)(await session.RawCall("tb_spec_create",args))["isError"]!);
+            args["path"]="generated";File.AppendAllText(mapPath,"\n");
+            Assert.True((bool)(await session.RawCall("tb_spec_create",args))["isError"]!);
+            File.WriteAllText(mapPath,map);Assert.Empty(Directory.GetDirectories(_root));
+            var created=await session.Call("tb_spec_create",args);Assert.True((bool)created["created"]!);Assert.False((bool)created["executed"]!);
+            string folder=Path.Combine(_root,"generated");var project=BenchProject.Open(folder);
+            var profile=ProfileFile.Open(Assert.Single(ProfileFile.BundledPaths(project.Profiles))).Profile!;Assert.Equal(2,profile.Signals.Count);
+            Assert.Equal("M100",profile.Signals["REQ.START"]);
+            Assert.Equal(map,File.ReadAllText(Path.Combine(project.Data,"map.xml")));
+            Assert.Contains("STATUS.READY = 1",File.ReadAllText(Path.Combine(project.Data,"reply.expect.yaml")));
+            var evidence=JsonNode.Parse(File.ReadAllText(Path.Combine(project.Data,"evidence.json")))!;
+            Assert.True(JsonNode.DeepEquals(rows,evidence["rows"]));Assert.Equal("[2]",evidence["excludedRows"]!.ToJsonString());
+            Assert.True(File.Exists(Path.Combine(project.Data,"workflows","reply.workflow")));
+            var repeated=await session.Call("tb_spec_create",args);Assert.False((bool)repeated["created"]!);Assert.True((bool)repeated["reused"]!);
+            Assert.Equal((string?)created["projectId"],(string?)repeated["projectId"]);Assert.Single(Directory.GetDirectories(_root));
+            File.AppendAllText(Path.Combine(project.Data,"reply.expect.yaml"),"\nchanged");
+            Assert.True((bool)(await session.RawCall("tb_spec_create",args))["isError"]!);
+            Assert.Single(Directory.GetDirectories(_root));Assert.Equal(map,File.ReadAllText(mapPath));
+        }
+        [Fact]
         public async Task MapRelocationIsDeviceScopedChecksRangesAndTraversesCycles()
         {
             const string map = @"<PLCDriver><BlockMap>

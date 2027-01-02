@@ -25,6 +25,7 @@ namespace NexaTestBench.Core
         int[] SelectedRows,int[] ExcludedRows,IReadOnlyList<SignalSpecificationIssue> Issues,string? Workflow,string? Draft,
         string? Expectation,string? Settings,object? Diagnostics,IReadOnlyList<SignalSpecificationReference> References)
     {
+        public string? DraftRevision { get; init; }
         public bool WorkflowValid=>Draft is not null;
         public bool RequiresReview=>true;
         public bool Saved=>false;
@@ -116,7 +117,8 @@ namespace NexaTestBench.Core
             bool valid=result.WorkflowValid&&issues.Count==0;
             var links=valid?Trace(allCanonical,selected,result.Draft!,result.Workflow!,result.Expectation!):Array.Empty<SignalSpecificationReference>();
             return new SignalSpecificationReview(ReviewSchema,revision,mapRawRevision,rows,allCanonical,selected,omitted,issues,
-                valid?result.Workflow:null,valid?result.Draft:null,valid?result.Expectation:null,valid?result.Settings:null,result.Diagnostics,links);
+                valid?result.Workflow:null,valid?result.Draft:null,valid?result.Expectation:null,valid?result.Settings:null,result.Diagnostics,links)
+                { DraftRevision=valid?Digest(JsonSerializer.Serialize(new{revision,selected,result.Workflow,result.Draft,result.Expectation,result.Settings,links})):null };
         }
         private static SignalSpecificationReference[] Trace(JsonArray evidence,int[] indices,string scenarioJson,string workflowJson,string expectation)
         {
