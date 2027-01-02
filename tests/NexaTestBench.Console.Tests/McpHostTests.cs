@@ -487,6 +487,13 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Empty(move["conflicts"]!.AsArray());
             var hits = report["hits"]!.AsArray();
             Assert.Equal(4,hits.Count);
+            Assert.True((bool)report["workflowScope"]!["complete"]!);
+            args["workflows"]=new JsonArray("a/sub.workflow");
+            var partialReport=await session.Call("tb_map_impact",args);
+            Assert.Equal("a/root.workflow",(string?)partialReport["workflowScope"]!["missing"]![0]);
+            Assert.Null(partialReport["regression"]!["selection"]);
+            Assert.True((bool)partialReport["regression"]!["fullSuite"]!);
+            args["workflows"]=new JsonArray("a/sub.workflow","a/root.workflow");
             Assert.Contains(hits,h => (string?)h!["flow"]=="match");
             Assert.Contains(hits,h => (string?)h!["node"]=="call");
             Put("a/sub.workflow",@"{""nodes"":[{""id"":""dynamic"",""properties"":{""tag"":""{input}""}},{""id"":""loop"",""typeId"":""flow.call"",""properties"":{""workflow"":""root""}}]}");

@@ -138,6 +138,13 @@ internal static class MapImpact
                 hits.Add(new { file = call.File,flow = call.Flow,node = call.Node,kind = "calls " + target,exact = true });
                 if (affected.Add(call.Flow)) queue.Enqueue(call.Flow);
             }
+        string[]? inventory = null;
+        try { inventory = workspace.WorkflowInventory(folder,stop); }
+        catch (Exception e) when (e is ArgumentException || e is IOException || e is UnauthorizedAccessException || e is McpPolicyException) { }
+        var selectedPaths = new HashSet<string>(paths.Select(p => Relative(p!.GetValue<string>())),StringComparer.OrdinalIgnoreCase);
+        var missing = (inventory ?? Array.Empty<string>()).Where(p => !selectedPaths.Contains(Relative(p))).ToArray();
+        bool complete = inventory != null && missing.Length == 0 && inventory.Length == selectedPaths.Count;
+        var workflowScope = new { complete, missing, total = inventory?.Length };
         object? regression = null;
         if (args["expect"] is JsonValue expectation)
         {
@@ -148,6 +155,7 @@ internal static class MapImpact
             var selected = new List<int>();
             var guards = new List<int>();
             var reasons = new List<string>();
+            if(!complete) reasons.Add("incomplete device workflow inventory");
             if(uncertain.Count>0)reasons.Add("dynamic or unresolved workflow dependencies");
             var defaultDevice = Field(suite,"device");
             int count = 0;
@@ -205,7 +213,7 @@ internal static class MapImpact
                 preserveRunAndClient = true };
             patches?.Suite(file,yaml,fields,s => ReadYaml(s));
         }
-        return new { device,move,hits,regression,patches = patches?.Files,completeProject = false, saved = false, executed = false };
+        return new { device,move,hits,workflowScope,regression,patches = patches?.Files,completeProject = false, saved = false, executed = false };
     }
 }
 }

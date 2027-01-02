@@ -52,6 +52,25 @@ namespace NexaTestBench.ConsoleHost
             return full;
         }
 
+        internal string[] WorkflowInventory(string folder, CancellationToken stop)
+        {
+            string prefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!folder.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Invalid device folder.");
+            var directory = Resolve(folder.Substring(prefix.Length));
+            var files = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(directory,"*.workflow",SearchOption.TopDirectoryOnly))
+            {
+                stop.ThrowIfCancellationRequested();
+                if (files.Count >= 128) throw new ArgumentException("Workflow inventory limit exceeded.");
+                var relative = file.Substring(prefix.Length);
+                Resolve(relative);
+                files.Add(relative.Replace('\\','/'));
+            }
+            files.Sort(StringComparer.OrdinalIgnoreCase);
+            return files.ToArray();
+        }
+
         private string Resolve(string path)
         {
             if (string.IsNullOrWhiteSpace(path) || Path.IsPathRooted(path) || path.Contains(':') || path.Length > 512)
