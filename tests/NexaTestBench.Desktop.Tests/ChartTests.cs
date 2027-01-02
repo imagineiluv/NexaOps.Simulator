@@ -15,6 +15,42 @@ namespace NexaTestBench.Desktop.Tests
     public sealed class ChartTests
     {
         [Fact]
+        public void Monitor_collects_three_real_loopback_trials_without_label_payloads() => PreviewTests.OnSta(() =>
+        {
+            string temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),temp,_=>throw new InvalidOperationException("No live link"),action=>action());
+                var window=new ProcessMonitorWindow(model);
+                var frame=new System.Windows.Threading.DispatcherFrame();
+                string path=Path.Combine(temp,"measured.json");
+                Exception? error=null;
+                window.Dispatcher.BeginInvoke(new Action(async ()=>{
+                    try { await window.ExecuteBatchAsync(3,path); }
+                    catch(Exception ex){error=ex;}
+                    finally {frame.Continue=false;}
+                }));
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                window.Close();
+                Assert.Null(error);
+                Assert.True(File.Exists(path),string.Join("\n",Directory.GetFiles(temp,"run-*.log",SearchOption.AllDirectories).Select(File.ReadAllText)));
+                var json=File.ReadAllText(path);
+                Assert.DoesNotContain("TB-SECOND",json);
+                Assert.DoesNotContain("^XA",json);
+                var batch=System.Text.Json.JsonSerializer.Deserialize<NexaTestBench.Runs.CycleBatch>(json,
+                    new System.Text.Json.JsonSerializerOptions {PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.CamelCase})!;
+                Assert.Equal(3,batch.Runs.Length);
+                Assert.True(batch.FunctionalPass);
+                Assert.All(batch.Runs,r=>Assert.True(NexaTestBench.Runs.CycleAnalysis.Analyze(r).ElapsedUs>0));
+                Assert.Empty(NexaTestBench.Runs.CycleComparison.Compare(batch,batch).Limitations);
+                if(Environment.GetEnvironmentVariable("NEXA_CYCLE_CAPTURE") is {Length:>0} folder)
+                    File.Copy(path,Path.Combine(folder,"monitor-batch.json"),true);
+            }
+            finally { Directory.Delete(temp,true); }
+        });
+
+        [Fact]
         public void Missing_signal_is_planned_but_never_drawn_as_observed() => PreviewTests.OnSta(() =>
         {
             var profile=ProfileFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"profiles","sample-minimal.json"))).Profile!;

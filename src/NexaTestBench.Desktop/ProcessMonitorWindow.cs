@@ -14,6 +14,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NexaTestBench.Core;
 using NexaTestBench.Links;
+using NexaTestBench.Runs;
 using static NexaTestBench.Desktop.ProcessMap;
 
 namespace NexaTestBench.Desktop
@@ -53,6 +54,7 @@ namespace NexaTestBench.Desktop
         }
         readonly RealityLineState line=new();
         readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(350)};
+        readonly ComboBox repeat=new(){Width=74,ItemsSource=new[]{"1회","3회","5회","10회"},SelectedIndex=0};
         readonly ComboBox source=new(){Width=170}, test=new(){Width=142}, filter=new(){Width=108};
         readonly TextBox second=new(){Width=112,MaxLength=128}, trigger=new(){Width=142,MaxLength=256}, search=new(){Width=175};
         readonly TextBox log=new(){IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12,AcceptsReturn=true,
@@ -113,6 +115,7 @@ namespace NexaTestBench.Desktop
             Top(metrics);Top(progress);
             inputs.Children.Add(Caption("두 번째 제품"));inputs.Children.Add(second);
             inputs.Children.Add(Caption("판독 트리거"));inputs.Children.Add(trigger);
+            inputs.Children.Add(Caption("반복 시험"));inputs.Children.Add(repeat);
             Command(editing,"배치 저장",Save);Command(editing,"불러오기",Load);Command(editing,"초기화",map.Reset);
             inputs.Children.Add(editing);Top(inputs);Top(hint);
             var body=new Grid();
@@ -173,7 +176,7 @@ namespace NexaTestBench.Desktop
                 !observe && model.Profile?.Profile is Profile activeProfile && ProcessLibrary.Matches(activeProfile.Id, LabelTemplate.Combined)?activeProfile:null;
             attributes.Clear();entries.Clear();prints.Children.Clear();verdicts.Clear();line.Reset();scene?.Reset();lastLog="";
             map.Editing=true;Toggle();
-            test.IsEnabled=second.IsEnabled=trigger.IsEnabled=sample!=null;
+            repeat.IsEnabled=test.IsEnabled=second.IsEnabled=trigger.IsEnabled=sample!=null;
             second.Text="";trigger.Text="";
             var nodes=new List<Device>();var routes=new List<Route>();
             if(sample!=null)
@@ -238,7 +241,22 @@ namespace NexaTestBench.Desktop
             entries.Add($"{e.Time.ToLocalTime():HH:mm:ss.fff}  {protocol,-6}  {e.Job}  {e.Product}  {RealityLineState.Title(e.Device)}  {text}  {e.Value}");
             Counts();Inspect();RefreshLog();
         }
-        internal async Task ExecuteAsync()
+        internal Task ExecuteAsync()
+        {
+            if(running!=null || sample==null || map.Editing || !map.Complete || repeat.SelectedIndex<=0)
+                return ExecuteBatchAsync(1,null);
+            int count=new[]{1,3,5,10}[repeat.SelectedIndex];
+            var save=new Microsoft.Win32.SaveFileDialog
+            {
+                Title="반복 시험 기록 저장 • NexaCoder 연동 시 TestBench 프로젝트 폴더 선택",
+                FileName=$"cycle-{DateTime.Now:yyyyMMdd-HHmmss}.json",Filter="반복 시험 기록|*.json",DefaultExt=".json"
+            };
+            if(save.ShowDialog(this)!=true)return Task.CompletedTask;
+            if(File.Exists(save.FileName)){hint.Text="기존 기록을 보호하려면 새 파일명을 선택하세요.";return Task.CompletedTask;}
+            return ExecuteBatchAsync(count,save.FileName);
+        }
+
+        internal async Task ExecuteBatchAsync(int count,string? output)
         {
             if(running!=null||sample==null||map.Editing)return;
             if(!map.Complete){hint.Text="끊어진 연결을 복구하세요.";return;}
@@ -257,12 +275,52 @@ namespace NexaTestBench.Desktop
             try
             {
                 var suite=new LabelSuite(sample);
-                await Task.Run(()=>suite.RunLineAsync(idCase,cts.Token,e=>Dispatcher.Invoke(()=>Record(e)),
-                    code,command,selection>=3?"sensor-retry":"normal",(protocol,value)=>Dispatcher.Invoke(()=>{
+                var traces=new List<CycleTrace>();
+                string feed=selection>=3?"sensor-retry":"normal";
+                for(int round=1;round<=count;round++)
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    if(round>1)
+                    {
+                        line.Reset();scene?.Reset();prints.Children.Clear();verdicts.Clear();Counts();
+                        foreach(string id in attributes.Keys)map.Status(id,"대기","idle",false);
+                    }
+                    if(count>1)entries.Add($"반복 시험 {round}/{count}");
+                    int index=round;
+                    await Task.Run(()=>suite.RunLineAsync(idCase,cts.Token,e=>Dispatcher.Invoke(()=>{
+                        Record(e);
+                        if(count>1)state.Text=$"{index}/{count}  ·  "+e.State;
+                    }),code,command,feed,(protocol,value)=>Dispatcher.Invoke(()=>{
                         entries.Add($"{DateTime.Now:HH:mm:ss.fff}  {protocol}  {value}");RefreshLog();
-                    })));
-                if(line.Good+line.Rejected!=2)throw new InvalidDataException("회신 수량 불일치");
-                state.Text=line.Rejected>0?"!  불일치 발생":"✓  정상 완료";
+                    }),traces.Add));
+                    if(line.Good+line.Rejected!=2 || traces.Count!=round ||
+                        (line.Rejected==0)!=(traces.Last().Verdict=="Pass"))throw new InvalidDataException("회신 수량 또는 판정 불일치");
+                }
+                cts.Token.ThrowIfCancellationRequested();
+                int failures=traces.Count(t=>t.Verdict!="Pass");
+                state.Text=failures>0?"!  불일치 발생":"✓  정상 완료";
+                if(output!=null)
+                {
+                    using var sha=System.Security.Cryptography.SHA256.Create();
+                    var steps=sample.Scenarios.Single().Steps;
+                    var input=JsonSerializer.SerializeToUtf8Bytes(new {sample.Id,zpl=steps[0].Text,code,trigger=command??steps[2].Text,feed});
+                    string inputId=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
+                    string version=sample.Version??"";
+                    if(version.Length is 0 or >96 || !version.All(c=>char.IsLetterOrDigit(c)||c is '-' or '_' or '.'))
+                        version="build-"+typeof(ProcessMonitorWindow).Assembly.GetName().Version;
+                    var batch=new CycleBatch("nexa-cycle-batch/1",version,
+                        new CycleConditions(idCase,inputId,0,2,count,"median"),failures==0,traces.ToArray());
+                    var options=new JsonSerializerOptions {PropertyNamingPolicy=JsonNamingPolicy.CamelCase};
+                    string temp=output+"."+Guid.NewGuid().ToString("N")+".tmp";
+                    try
+                    {
+                        File.WriteAllBytes(temp,JsonSerializer.SerializeToUtf8Bytes(batch,options));
+                        File.Move(temp,output);
+                    }
+                    finally { if(File.Exists(temp))File.Delete(temp); }
+                    hint.Text=$"{count}회 완료  ·  불일치 {failures}회  ·  {output}";
+                    entries.Add(hint.Text);
+                }
             }
             catch(OperationCanceledException){state.Text="■  중지됨";}
             catch(Exception ex){state.Text="!  시험 오류";hint.Text=ex.Message;entries.Add("오류  "+ex.Message);}

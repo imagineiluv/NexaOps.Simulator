@@ -89,7 +89,8 @@ public sealed class LabelSuite
     }
 
     public async Task<object> RunLineAsync(string id,CancellationToken stop,Action<LineEvent>? progress=null,
-        string? secondCode=null,string? readerTrigger=null,string? feedMode=null,Action<string,string>? wire=null)
+        string? secondCode=null,string? readerTrigger=null,string? feedMode=null,Action<string,string>? wire=null,
+        Action<CycleTrace>? measured=null)
     {
         if (id is not ("line-normal" or "line-reconnect" or "line-misread")) throw new ArgumentException("Unknown line case.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -217,6 +218,7 @@ public sealed class LabelSuite
             }
         }
         var cycle = new CycleTrace("nexa-cycle/1", rejected == 0 ? "Pass" : "Fail", segments.ToArray(), null);
+        measured?.Invoke(cycle);
         return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events,cycle };
     }
     public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
