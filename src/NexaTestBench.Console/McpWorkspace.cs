@@ -129,7 +129,8 @@ namespace NexaTestBench.ConsoleHost
 
         // Separate, narrow importer read capability; never broadens the log/profile file allowlist.
         // Only the explicitly selected artifact is read; source-internal references are never resolved here.
-        public NativeImportArtifact ReadNativeArtifact(string path, params string[] extensions)
+        public NativeImportArtifact ReadNativeArtifact(string path, params string[] extensions) => ReadNativeArtifact(path,out _,extensions);
+        public NativeImportArtifact ReadNativeArtifact(string path,out string revision,params string[] extensions)
         {
             string full = Resolve(path);
             if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
@@ -139,6 +140,7 @@ namespace NexaTestBench.ConsoleHost
                 .Any(word => path.Contains(word, StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("Credential-like source names are not allowed.");
             byte[] bytes = ReadBoundedFile(full);
+            revision=Bcl.ToHexString(Bcl.Sha256(bytes)).ToLowerInvariant();
             try
             {
                 // Native XML/YAML/workflow text: strict UTF-8 or BOM-declared UTF-16. No ANSI guess.

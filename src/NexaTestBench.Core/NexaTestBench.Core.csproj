@@ -99,6 +99,8 @@
     <Compile Include="Profile.cs" />
     <Compile Include="PlcItemDefinition.cs" />
     <Compile Include="NativeMapBinding.cs" />
+    <Compile Include="SignalSpecification.cs" />
+    <Compile Include="SignalSpecification.Review.cs" />
     <Compile Include="NativeMapProfileManifest.cs" />
     <Compile Include="ProfileDraft.Check.cs" />
     <Compile Include="ProfileDraft.Contents.cs" />

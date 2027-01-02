@@ -462,6 +462,70 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Single(Directory.GetFiles(_root));
         }
         [Fact]
+        public async Task SignalEvidenceReviewKeepsOriginalRowsAndRequiresExplicitCurrentSelection()
+        {
+            const string map = "<PLCDriver><BlockMap><Block Name=\"REQ\" DeviceCode=\"M\" HeadDevice=\"100\" Points=\"1\"><Item Name=\"START\" Offset=\"0\" Points=\"1\" Representation=\"BIT\"/></Block><Block Name=\"STATUS\" DeviceCode=\"M\" HeadDevice=\"200\" Points=\"1\"><Item Name=\"READY\" Offset=\"0\" Points=\"1\" Representation=\"BIT\"/></Block></BlockMap></PLCDriver>";
+            File.WriteAllText(Path.Combine(_root,"spec-map.xml"),map);
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            JsonObject Row(string signal,string address,string relation,string source,string location)=>new(){
+                ["device"]="PLC1",["signal"]=signal,["address"]=address,["width"]="1",["type"]="bit",["unit"]="bool",
+                ["protocol"]="MC3E",["role"]="listen",["port"]="5001",["relation"]=relation,["value"]="1",
+                ["source"]=source,["location"]=location,["raw"]=signal+" "+address };
+            var rows=new JsonArray(Row("REQ.START","m0100","trigger","signals.xlsx","Sheet1!A2:K2"),
+                Row("STATUS.READY","M200","reply","signals.xlsx","Sheet1!A3:K3"),
+                Row("REQ.START","M101","trigger","manual.pdf","p.3 row 1"));
+            var doc=new JsonObject{["schema"]="nexa-signals/1",["rows"]=rows};
+            var args=new JsonObject{["json"]=doc.ToJsonString(),["map"]="spec-map.xml"};
+            var first=await session.Call("tb_spec_review",args);
+            Assert.Equal("nexa-signal-review/1",(string?)first["schema"]);
+            Assert.False((bool)first["workflowValid"]!);
+            Assert.True(JsonNode.DeepEquals(rows,first["rows"]));
+            Assert.Equal("M100",(string?)first["canonicalRows"]![0]!["address"]);
+            var conflict=first["issues"]!.AsArray().Single(i=>(string?)i!["field"]=="address"&&(string?)i["code"]=="conflict");
+            Assert.Equal("[0,2]",conflict!["indices"]!.ToJsonString());
+            Assert.Null(first["draft"]);
+            args["selectedRows"]=new JsonArray(0,1);
+            Assert.True((bool)(await session.RawCall("tb_spec_review",args))["isError"]!);
+            args["expectedRevision"]=first["revision"]!.DeepClone();
+            var approved=await session.Call("tb_spec_review",args);
+            Assert.True((bool)approved["workflowValid"]!,approved.ToJsonString());
+            Assert.True(JsonNode.DeepEquals(rows,approved["rows"]));
+            Assert.Equal("[2]",approved["excludedRows"]!.ToJsonString());
+            Assert.Equal("M100",ProfileFile.Read((string)approved["draft"]!).Profile!.Signals["REQ.START"]);
+            Assert.Equal("[0,1]",approved["selectedRows"]!.ToJsonString());
+            Assert.Equal(2,approved["references"]!.AsArray().Count);
+            Assert.False((bool)approved["saved"]!);Assert.False((bool)approved["executed"]!);
+            args["selectedRows"]=new JsonArray(0,0,1);
+            Assert.True((bool)(await session.RawCall("tb_spec_review",args))["isError"]!);
+            args["selectedRows"]=new JsonArray(0,1);
+            File.AppendAllText(Path.Combine(_root,"spec-map.xml"),"\n");
+            Assert.True((bool)(await session.RawCall("tb_spec_review",args))["isError"]!);
+            Assert.Single(Directory.GetFiles(_root));
+        }
+
+        [Fact]
+        public async Task SignalEvidenceReviewDiagnosesPhysicalOverlapAndOutOfRangeBeforeDraft()
+        {
+            File.WriteAllText(Path.Combine(_root,"spec-map.xml"),"<PLCDriver/>");
+            await using var session=new Session(_root,false);await session.Initialize();
+            JsonObject Row(string signal,string address,string relation)=>new(){
+                ["device"]="PLC1",["signal"]=signal,["address"]=address,["width"]="1",["type"]="BIT",["unit"]="bool",
+                ["protocol"]="mc3e",["role"]="listen",["port"]="5001",["relation"]=relation,["value"]="1",
+                ["source"]="signals.xlsx",["location"]="Sheet1!A2:K2",["raw"]=signal+" "+address };
+            var rows=new JsonArray(Row("REQ.START","M100","trigger"),Row("STATUS.READY","m000100","reply"));
+            var doc=new JsonObject{["schema"]="nexa-signals/1",["rows"]=rows};
+            var args=new JsonObject{["json"]=doc.ToJsonString(),["map"]="spec-map.xml"};
+            var overlap=await session.Call("tb_spec_review",args);
+            var issue=Assert.Single(overlap["issues"]!.AsArray().Where(i=>(string?)i!["code"]=="overlap"));
+            Assert.Equal("[0,1]",issue!["indices"]!.ToJsonString());Assert.Null(overlap["draft"]);
+            rows[1]!["address"]="M16777216";rows[1]!["protocol"]="unknown";args["json"]=doc.ToJsonString();
+            var invalid=await session.Call("tb_spec_review",args);
+            Assert.Contains(invalid["issues"]!.AsArray(),i=>(string?)i!["field"]=="address"&&(string?)i["code"]=="range");
+            Assert.Contains(invalid["issues"]!.AsArray(),i=>(string?)i!["field"]=="protocol"&&(string?)i["code"]=="unsupported");
+            Assert.Null(invalid["draft"]);Assert.Single(Directory.GetFiles(_root));
+        }
+        [Fact]
         public async Task MapRelocationIsDeviceScopedChecksRangesAndTraversesCycles()
         {
             const string map = @"<PLCDriver><BlockMap>
