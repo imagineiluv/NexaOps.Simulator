@@ -888,6 +888,34 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CatalogV2MatchesListedToolSchemasAndDoesNotOfferExecution(bool execution)
+        {
+            await using var session=new Session(_root,execution);
+            await session.Initialize();
+            var tools=(await session.CatalogTools())["tools"]!.AsArray();
+            var catalog=await session.Call("authoring_catalog",new JsonObject());
+            Assert.Equal(1,(int)catalog["version"]!); // Preserve old clients.
+            Assert.Equal("nexa-authoring/2",(string?)catalog["schema"]);
+            var skills=catalog["items"]!.AsArray();
+            Assert.Contains(skills,s=>(string?)s?["artifactKind"]=="scenario");
+            Assert.Contains(skills,s=>(string?)s?["artifactKind"]=="specification");
+            foreach(var item in skills)
+            foreach(var c in item!["capabilities"]!.AsArray())
+            {
+                var listed=Assert.Single(tools.Where(t=>(string?)t?["name"]==(string?)c?["tool"]));
+                Assert.True((bool)listed!["annotations"]!["readOnlyHint"]!);
+                Assert.True(JsonNode.DeepEquals(listed["inputSchema"],c!["requestSchema"]));
+                Assert.Contains((string?)c["operation"],new[]{"read","discover","preview","check"});
+                Assert.Equal("object",(string?)c["receiptSchema"]!["type"]);
+                Assert.False((bool)c["requiresExactRevision"]!); // Preview only, no authority or revision claim.
+            }
+            Assert.Empty(Directory.EnumerateFiles(_root));
+        }
+
+
         [Fact]
         public async Task Stdio_initialize_and_tools_list_do_not_run_or_expose_run_by_default()
         {
@@ -1657,6 +1685,7 @@ steps:
             private readonly Task _task;
             private int _id;
             public Session(string root, bool execution) => _task = McpHost.RunAsync(root, execution, _input, _output, _stop.Token);
+            public Task<JsonNode> CatalogTools() => Request("tools/list",new JsonObject());
             public async Task Initialize() => await Request("initialize", new() { ["protocolVersion"] = "2025-06-18" });
             public async Task<JsonNode> RawCall(string name, JsonObject args) => await Request("tools/call", new() { ["name"] = name, ["arguments"] = args.DeepClone() });
             public async Task<JsonNode> Call(string name, JsonObject args)

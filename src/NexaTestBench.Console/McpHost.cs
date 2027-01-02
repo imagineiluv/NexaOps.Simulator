@@ -268,6 +268,40 @@ namespace NexaTestBench.ConsoleHost
                 new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : new { type = f.type }),
                     required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
 
+            // Additive v2 descriptor alongside the original v1 response. Tool schemas are copied from
+            // the actual tools/list registry; only present read-only capabilities are advertised.
+            // This initial contract has no execution, write, or source-revision mutation authority.
+            object AuthoringCatalogV2()
+            {
+                var list=JsonSerializer.SerializeToNode(List(),Json)!.AsArray();
+                object Capability(string key,string name,string operation)
+                {
+                    var tool=list.Single(t=>(string?)t?["name"]==name)!;
+                    if((bool?)tool["annotations"]?["readOnlyHint"]!=true)throw new InvalidOperationException("Catalog only advertises read-only tools.");
+                    return new { key,tool=name,operation,requestSchema=tool["inputSchema"]!.DeepClone(),
+                        receiptSchema=new { type="object" },requiresExactRevision=false,requiresFreshConfirmation=false };
+                }
+                return new {
+                    version=1,
+                    skills=new[]{new{
+                        skillId="testbench-scenario",version="1.0",artifactKind="scenario",
+                        format=ProfileFile.Schema,guideTool="tb_authoring_guide",checkTool="tb_validate_draft",checkAllTool="tb_validate_all",
+                        expectTool=_execution?"tb_run_start":null,
+                        executionPolicy=_execution?"approved-loopback-only":"offline"
+                    }},
+                    schema="nexa-authoring/2",
+                    items=new[]{
+                        new {skillId="testbench-scenario",version="1.0",artifactKind="scenario",formats=new[]{ProfileFile.Schema},
+                            capabilities=new[]{Capability("discoverProfiles","tb_profiles","discover"),
+                                Capability("readGuide","tb_authoring_guide","read"),
+                                Capability("checkDraft","tb_validate_draft","check"),
+                                Capability("checkAll","tb_validate_all","check")} },
+                        new {skillId="testbench-specification",version="1.0",artifactKind="specification",formats=new[]{"nexa-signals/1"},
+                            capabilities=new[]{Capability("previewSpecification","tb_spec_preview","preview")} }
+                    }
+                };
+            }
+
             public object[] List()
             {
                 object[] items =
@@ -319,18 +353,8 @@ namespace NexaTestBench.ConsoleHost
                 CheckArguments(name, args);
                 switch (name)
                 {
-                    case "authoring_catalog":
-                    return new
-                    {
-                        version = 1,
-                        skills = new[] { new {
-                            skillId = "testbench-scenario", version = "1.0", artifactKind = "scenario",
-                            format = ProfileFile.Schema, guideTool = "tb_authoring_guide", checkTool = "tb_validate_draft", checkAllTool = "tb_validate_all",
-                            expectTool = _execution ? "tb_run_start" : null,
-                            executionPolicy = _execution ? "approved-loopback-only" : "offline"
-                        } }
-                    };
-                                case "tb_authoring_guide":
+                    case "authoring_catalog": return AuthoringCatalogV2();
+                    case "tb_authoring_guide":
                     return new { skillId="testbench-scenario",version="1.0",steps=new[]{"Review participants, modes and links. Validate with tb_validate_all and tb_validate_draft. Obtain confirmation before execution."},
                         example=new {mode="listen",scenario="label-test",json=LabelProject.Sample(LabelTemplate.Combined)} };
                 case "tb_validate_all": return CheckAll(Need(args,"json"),stop);
