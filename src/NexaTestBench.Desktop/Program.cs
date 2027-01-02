@@ -24,7 +24,7 @@ namespace NexaTestBench.Desktop
                 single.CallFirst();return;
             }
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            using var splash = Nexa.Startup.StartupImage.Show("NexaOps.Simulator");
+            using var splash = Nexa.Startup.StartupImage.Show("NexaTestBench");
             string home = TesterFolder.Current;
             string samples = Path.Combine(AppContext.BaseDirectory, "profiles");
             var library = new ProjectLibrary(home);

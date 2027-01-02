@@ -288,8 +288,8 @@
     <EmbeddedResource Include="..\..\samples\testbench\client-plc-tc-demo.map.xml"><LogicalName>NexaTestBench.DefaultPlcMap</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\samples\testbench\client-plc-tc-demo.smd"><LogicalName>NexaTestBench.DefaultSecsSmd</LogicalName></EmbeddedResource>
   </ItemGroup>
-  <ItemGroup Condition="'$(NexaSplashDirectory)' != '' and Exists('$(NexaSplashDirectory)\NexaOps.Simulator.jpg')">
-    <EmbeddedResource Include="$(NexaSplashDirectory)\NexaOps.Simulator.jpg">
+  <ItemGroup Condition="Exists('Splash\NexaTestBench.jpg')">
+    <EmbeddedResource Include="Splash\NexaTestBench.jpg">
       <LogicalName>Nexa.Startup.jpg</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
