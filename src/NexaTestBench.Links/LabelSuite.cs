@@ -77,7 +77,10 @@ public sealed class LabelSuite
         return setups;
     }
 
-    public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value,string? Code128);
+    public sealed record LineEvent(int Sequence,DateTimeOffset Time,string Job,string Product,string Device,string State,long? Label,string? Value,string? Code128)
+    {
+        public CycleSegment[] Completed { get; init; } = Array.Empty<CycleSegment>();
+    }
 
     private static string Modules(string value)
     {
@@ -108,12 +111,16 @@ public sealed class LabelSuite
         session.Wire=wire;
         var events=new List<LineEvent>();
         var segments = new List<CycleSegment>();
+        int emitted = 0;
         var clock = new System.Diagnostics.Stopwatch();
         long NowUs() => clock.Elapsed.Ticks / 10;
         void Record(string key, string device, string kind, long start)
         {
-            string[] after = segments.Count == 0 ? Array.Empty<string>() : new[] { segments[segments.Count-1].Id };
-            segments.Add(new CycleSegment(key,device,kind,start,NowUs(),after));
+            lock (segments)
+            {
+                string[] after = segments.Count == 0 ? Array.Empty<string>() : new[] { segments[segments.Count-1].Id };
+                segments.Add(new CycleSegment(key,device,kind,start,NowUs(),after));
+            }
         }
         string run=Guid.NewGuid().ToString("N");
         var replied=new HashSet<long>();
@@ -133,9 +140,16 @@ public sealed class LabelSuite
             string? response=null;
             void Emit(string device,string state,string? value=null)
             {
-                var update=new LineEvent(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value,device=="printer"?bars:null);
-                events.Add(update);
-                progress?.Invoke(update);
+                lock (segments)
+                {
+                    var update=new LineEvent(events.Count+1,DateTimeOffset.UtcNow,job,product,device,state,label,value,device=="printer"?bars:null)
+                    {
+                        Completed = segments.Skip(emitted).ToArray()
+                    };
+                    emitted = segments.Count;
+                    events.Add(update);
+                    progress?.Invoke(update);
+                }
             }
             void Observe(LabelResult result)
             {
