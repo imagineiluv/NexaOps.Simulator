@@ -107,10 +107,19 @@ public sealed class LabelSuite
         await using var session=new LabelSession(TemporaryLinks(),readerTrigger,null);
         session.Wire=wire;
         var events=new List<LineEvent>();
+        var segments = new List<CycleSegment>();
+        var clock = new System.Diagnostics.Stopwatch();
+        long NowUs() => clock.Elapsed.Ticks / 10;
+        void Record(string key, string device, string kind, long start)
+        {
+            string[] after = segments.Count == 0 ? Array.Empty<string>() : new[] { segments[segments.Count-1].Id };
+            segments.Add(new CycleSegment(key,device,kind,start,NowUs(),after));
+        }
         string run=Guid.NewGuid().ToString("N");
         var replied=new HashSet<long>();
         int good=0, rejected=0;
         await session.StartAsync(token);
+        clock.Start();
         for (int i=1;i<=2;i++)
         {
             string job=run+"-"+i;
@@ -151,23 +160,34 @@ public sealed class LabelSuite
                 for (int attempt=1;attempt<=2 && !detected;attempt++)
                 {
                     Emit("conveyor-mock","move",product);
+                    long moveStart = NowUs();
                     await Task.Delay(120,token);
+                    Record($"job{i}.move{attempt}", "conveyor-mock", "Processing", moveStart);
                     detected=feedMode!="sensor-retry" || i!=2 || attempt==2;
                     Emit("sensor-mock",detected?"present":"timeout",detected?product:null);
                     Emit("conveyor-mock","stop",product);
-                    if (!detected) await Task.Delay(250,token);
+                    if (!detected)
+                    {
+                        long waitStart = NowUs();
+                        await Task.Delay(250,token);
+                        Record($"job{i}.retry{attempt}", "sensor-mock", "Retry", waitStart);
+                    }
                 }
                 if (!detected) throw new TimeoutException("Mock product sensor did not confirm arrival.");
             }
             Emit("plc-mock","request",product);
             session.Updated+=Observe;
+            long exchangeStart = NowUs();
             try { await session.RunAsync(command,false,token); }
             finally { session.Updated-=Observe; }
+            Record($"job{i}.exchange", "zpl-dmcc", "Communication", exchangeStart);
+            long verifyStart = NowUs();
             token.ThrowIfCancellationRequested();
             if (label==null || !replied.Add(label.Value) || session.Remaining!=0 || response==null)
                 throw new InvalidDataException("Duplicate or incomplete label response.");
             bool match=response==product;
             if (match) good++; else rejected++;
+            Record($"job{i}.verify", "plc-mock", "Processing", verifyStart);
             Emit("plc-mock",match?"OK":"NG",response);
             if (feedMode!=null)
             {
@@ -176,7 +196,8 @@ public sealed class LabelSuite
                 Emit("pc-mock",match?"accepted":"rejected",response);
             }
         }
-        return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events };
+        var cycle = new CycleTrace("nexa-cycle/1", rejected == 0 ? "Pass" : "Fail", segments.ToArray(), null);
+        return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events,cycle };
     }
     public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
     {

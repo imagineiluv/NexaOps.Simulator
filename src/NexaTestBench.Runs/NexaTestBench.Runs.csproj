@@ -75,6 +75,7 @@
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="CycleAnalysis.cs" />
     <Compile Include="EvidencePdf.cs" />
     <Compile Include="EvidenceWorkbook.cs" />
     <Compile Include="EvidenceReport.cs" />

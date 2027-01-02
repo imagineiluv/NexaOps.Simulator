@@ -1,0 +1,21 @@
+# 공정 시간 분석 (nexa-cycle/1)
+
+TestBench의 tb_label_case에서 line-normal, line-reconnect, line-misread를 모의 실행하면 결과의 cycle 객체에 두 제품의 측정값이 들어간다. 해당 객체만 프로젝트 폴더에 JSON 파일로 저장하고 읽기 전용 tb_cycle_analysis에 상대 경로를 전달한다. 이 도구는 장비에 연결하지 않는다.
+
+예시 입력 파일
+
+```json
+{
+  "schema":"nexa-cycle/1", "verdict":"Pass", "simulatedUs":null,
+  "segments":[
+    {"id":"A","device":"PLC","kind":"Processing","startUs":0,"endUs":2000000,"after":[]},
+    {"id":"B","device":"PC","kind":"Communication","startUs":0,"endUs":3000000,"after":[]},
+    {"id":"C","device":"Robot","kind":"Processing","startUs":3000000,"endUs":4000000,"after":["A","B"]}
+  ]
+}
+```
+
+- 모든 시각은 같은 단조 시계의 시험 시작 기준 마이크로초다. simulatedUs는 별도의 모의 시간이다. ID는 호출별로 달라야 한다. 선행 작업을 먼저 기재하고 after에 직접 선행 작업을 최대 32개 적는다. 기록은 최대 128구간이다.
+- elapsedUs는 마지막 완료 시각이다. 예시에서 B → C가 완료를 결정한 경로이고 총 4초다. 동률이면 대표 경로 하나만 반환한다. readyDelayUs는 마지막 선행 작업 종료부터 시작까지의 공백이다. joinWaitUs는 최초와 최종 선행 작업의 종료 시각 차이다. 이를 경과 시간에 더하지 않는다.
+- Processing, Communication, Retry, Synchronization, Pause, Warmup을 구분한다. Pass 중 Pause와 Warmup이 없는 경우에만 eligible이 참이다. Fail, Timeout, Cancelled, Incomplete는 비교에서 제외한다. 조건 일치와 반복 수는 별도 확인이 필요하다.
+- 라벨 측정은 리스너 시작 직후부터 마지막 판정까지다. 이송 지연은 모의 시간 대기를 포함한 실제 경과다. zpl-dmcc는 인쇄 요청부터 판독 응답까지의 통합 구간이다. 개별 장비의 내부 처리 시간은 추정하지 않는다. 마지막 판정 후 화면 갱신은 제외한다. 실행 중 예외로 결과가 반환되지 않으면 cycle도 생성되지 않는다.

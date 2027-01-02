@@ -222,6 +222,41 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Single(Directory.GetFiles(_root));
         }
         [Fact]
+        public async Task CycleTraceMeasuresParallelJoinAndRejectsImpossibleOrdering()
+        {
+            await using var session = new Session(_root,false);
+            await session.Initialize();
+            string path = Path.Combine(_root,"cycle.json");
+            void Save(string verdict, long start = 3000000, string kind = "Processing")
+            {
+                var segments = new[] {
+                    new { id="A", device="PLC", kind, startUs=0L, endUs=2000000L, after=Array.Empty<string>() },
+                    new { id="B", device="PC", kind="Communication", startUs=0L, endUs=3000000L, after=Array.Empty<string>() },
+                    new { id="C", device="Robot", kind="Processing", startUs=start, endUs=4000000L, after=new[]{"A","B"} }
+                };
+                File.WriteAllText(path,System.Text.Json.JsonSerializer.Serialize(new {schema="nexa-cycle/1",verdict,segments,simulatedUs=123}));
+            }
+            Task<JsonNode> Read() => session.Call("tb_cycle_analysis",new(){["path"]="cycle.json"});
+            Save("Pass");
+            var data = await Read();
+            Assert.Equal(4000000,(long)data["elapsedUs"]!);
+            Assert.Equal(123,(long)data["simulatedUs"]!);
+            Assert.Equal("B",(string?)data["criticalPath"]![0]);
+            Assert.Equal("C",(string?)data["criticalPath"]![1]);
+            Assert.Equal(1000000,(long)data["timeline"]![2]!["joinWaitUs"]!);
+            Assert.True((bool)data["eligible"]!);
+            foreach (string verdict in new[]{"Timeout","Cancelled","Incomplete","Fail"})
+            {
+                Save(verdict);
+                Assert.False((bool)(await Read())["eligible"]!);
+            }
+            Save("Pass",kind:"Pause");
+            Assert.False((bool)(await Read())["eligible"]!);
+            Save("Pass",2000000);
+            Assert.True((bool)(await session.RawCall("tb_cycle_analysis",new(){["path"]="cycle.json"}))["isError"]!);
+        }
+
+        [Fact]
         public async Task TemplatePreviewSeparatesReadersAndExportsOnlyVersionedReferences()
         {
             await using var session=new Session(_root,false);
@@ -660,6 +695,19 @@ namespace NexaTestBench.ConsoleHost.Tests
                 args["caseId"]=id;
                 var result=await runner.Call("tb_label_case",args);
                 Assert.Equal(id=="line-misread"?1:2,(int)result["good"]!);
+                string trace = result["cycle"]!.ToJsonString();
+                Assert.DoesNotContain("LOT-204",trace);
+                Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+                File.WriteAllText(Path.Combine(_root,"measured.json"),trace);
+                var timing = await runner.Call("tb_cycle_analysis",new(){["path"]="measured.json"});
+                Assert.Equal(trace,File.ReadAllText(Path.Combine(_root,"measured.json")));
+                File.Delete(Path.Combine(_root,"measured.json"));
+                Assert.Equal(id!="line-misread",(bool)timing["eligible"]!);
+                var rows = timing["timeline"]!.AsArray();
+                Assert.Equal(2,rows.Count(r=>(string?)r!["kind"]=="Communication"));
+                var retry = Assert.Single(rows.Where(r=>(string?)r!["kind"]=="Retry"));
+                Assert.True((long)retry!["durationUs"]! > 0);
+                Assert.Equal(8,rows.Count);
                 Assert.Equal(0,(int)result["pending"]!);
                 var events=result["events"]!.AsArray();
                 Assert.Single(events,e=>(string?)e!["state"]=="timeout");
