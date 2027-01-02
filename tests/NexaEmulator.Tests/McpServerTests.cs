@@ -400,6 +400,8 @@ namespace NexaEmulator.Tests
             Assert.Equal(guide, (await mcp.CallAsync("emu_nodes", new JsonObject { ["part"] = "workflow" })).Text);
             Assert.Contains("\"part\": \"tcp\"", guide);
             Assert.DoesNotContain("tcp.reply (", guide);
+            Assert.DoesNotContain("label.print (", guide);
+            Assert.DoesNotContain("label.read (", guide);
             var (tcpGuide, tcpError) = await mcp.CallAsync("emu_nodes", new JsonObject { ["part"] = "tcp" });
             Assert.False(tcpError);
             Assert.True(tcpGuide.Length < 2000, "TCP authoring guide must also be bounded.");
@@ -407,6 +409,13 @@ namespace NexaEmulator.Tests
             Assert.Contains("tcp.disconnect", tcpGuide);
             Assert.Contains("tcpreceived", tcpGuide);
             Assert.DoesNotContain("plc.write", tcpGuide);
+            Assert.DoesNotContain("label.print (", tcpGuide);
+            Assert.Contains("label", guide);
+            var (labelGuide,labelError)=await mcp.CallAsync("emu_nodes",new JsonObject {["part"]="label"});
+            Assert.False(labelError); Assert.True(labelGuide.Length<1800);
+            Assert.Contains("label.print",labelGuide); Assert.Contains("label.read",labelGuide); Assert.DoesNotContain("plc.write",labelGuide);
+            var labelExample=NexaEmulator.Workflows.WorkflowModel.Parse(System.Text.Encoding.UTF8.GetBytes(labelGuide.Substring(labelGuide.IndexOf('{'),labelGuide.IndexOf("\n}\n",StringComparison.Ordinal)+2-labelGuide.IndexOf('{'))),"label.workflow");
+            Assert.NotNull(labelExample.Compile().Workflow);
             var tcpExample = NexaEmulator.Workflows.WorkflowModel.Parse(System.Text.Encoding.UTF8.GetBytes(tcpGuide.Substring(tcpGuide.IndexOf('{'), tcpGuide.IndexOf("\n}\n", StringComparison.Ordinal) + 2 - tcpGuide.IndexOf('{'))), "tcp.workflow");
             Assert.Equal(NexaEmulator.Workflows.TriggerKind.TcpReceived, tcpExample.Trigger.Kind);
             Assert.NotNull(tcpExample.Compile().Workflow);

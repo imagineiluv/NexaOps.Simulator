@@ -154,7 +154,16 @@ namespace NexaEmulator.Mcp
             "}\n" +
             "trigger.on: tcpconnected | tcpreceived | tcpdisconnected. 변수: {$tcpDevice}, {$tcpSession}, {$tcpSequence}, {$tcpText}(인코딩 가능할 때), {$tcpHex}(payload), {$tcpWireHex}(경계 포함).\n" +
             "tcp.reply format: text | hex. 설정한 프레임 경계를 붙여 원래 요청 세션에만 보낸다. tcp.disconnect: 요청 세션 종료. 송신 생략=무응답. PLC 노드는 TCP 장치에서 사용할 수 없다.\n";
-        public const string Guide = Overview + "\n\n" + WorkflowGuide + "\n" + TcpGuide + "\n" + ExpectGuide;
+        public const string LabelGuide =
+            "Label station devices share StationId in one EmulatorHost. Printer: ASCII ^XA/^XZ framing, Reader: ASCII CRLF, exact trigger (default ||>TRIGGER ON). No PLC MAP.\n" +
+            "{\n" +
+            "  \"id\": \"print\", \"name\": \"Print ZPL\",\n" +
+            "  \"trigger\": { \"on\": \"tcpreceived\" },\n" +
+            "  \"nodes\": [{ \"id\": \"print1\", \"type\": \"label.print\" }],\n" +
+            "  \"edges\": []\n" +
+            "}\n" +
+            "Reader workflow uses label.read instead of label.print. Configure each device's tcp.label: role Printer or Reader, stationId, trigger, noRead, fixedResponse (optional), delayMs. Print parses supported ZPL Code128; reader consumes only on local send. No printer ACK or physical delivery is inferred. Use only role-matching nodes.\n";
+        public const string Guide = Overview + "\n\n" + WorkflowGuide + "\n" + TcpGuide + "\n" + LabelGuide + "\n" + ExpectGuide;
 
         private const string FreePortsHelp =
             "설정의 포트 대신 빈 포트에 따로 띄운다(기록 파일 없음, 실제 클라이언트는 붙지 않는다). 포트를 다른 프로그램이 쓸 때. 기본 false.";
@@ -183,7 +192,7 @@ namespace NexaEmulator.Mcp
                 new McpTool("emu_nodes", "쓰는 법과 노드 목록",
                     "쓰는 법을 보인다. 워크플로우(.workflow)를 쓰기 전에는 {\"part\": \"workflow\"}(축약형 JSON과 노드 목록), 기대 파일(.expect.yaml)을 쓰기 전에는 {\"part\": \"expect\"}로 부른다. 노드 하나의 속성 뜻과 기본값은 type. TCP: {\"part\": \"tcp\"}.",
                     Schema(P("type", "string", "노드 하나만 자세히 볼 때 그 typeId(예: plc.wait)."),
-                        P("part", "string", "workflow(기본, 워크플로우 쓰는 법) | tcp(Generic TCP workflow) | expect(기대 파일 쓰는 법) | all(모두, 일하는 순서와 노드 속성 설명까지).")), true, NodesAsync),
+                        P("part", "string", "workflow(기본, 워크플로우 쓰는 법) | tcp(Generic TCP workflow) | label(Label reader/printer) | expect(기대 파일 쓰는 법) | all(모두, 일하는 순서와 노드 속성 설명까지).")), true, NodesAsync),
                 new McpTool("emu_check", "설정·워크플로우 검사",
                     "띄우지 않고 설정과 모든 워크플로우를 검사한다(콘솔 --check와 같다): MAP·IOConfig·폴더, 워크플로우 형식·포트·연결, 없는 태그·항목(비슷한 이름을 알려 준다). 워크플로우 파일을 쓰거나 고친 뒤 부른다.",
                     Schema(P("strict", "boolean", "경고도 실패로 친다. 기본 false.")), true, CheckAsync),
@@ -438,9 +447,13 @@ namespace NexaEmulator.Mcp
                     text.AppendLine("노드(typeId, 나가는 포트, 속성: 이름 [종류, 필수, 기본값] 설명)");
                     foreach (var type in EmulatorNodeTypes.All) AppendNode(text, type);
                     break;
+                case "label":
+                    text.AppendLine(LabelGuide);
+                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t=>t.TypeId.StartsWith("label.",StringComparison.Ordinal)));
+                    break;
                 case "tcp":
                     text.AppendLine(TcpGuide);
-                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("plc.", StringComparison.Ordinal)));
+                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("plc.", StringComparison.Ordinal) && !t.TypeId.StartsWith("label.",StringComparison.Ordinal)));
                     text.AppendLine("{\"type\": \"tcp.reply\"}: 상세.");
                     break;
                 case "workflow":
@@ -448,11 +461,11 @@ namespace NexaEmulator.Mcp
                     text.AppendLine(WorkflowGuide);
                     text.AppendLine();
                     text.AppendLine("노드(typeId (이름) → 나가는 포트: 속성. *는 꼭 넣는다. 속성의 뜻·기본값은 type으로 본다)");
-                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("tcp.", StringComparison.Ordinal)));
-                    text.AppendLine("{\"part\": \"expect\"}: 기대 파일, {\"part\": \"tcp\"}: TCP, {\"part\": \"all\"}: 상세.");
+                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("tcp.", StringComparison.Ordinal) && !t.TypeId.StartsWith("label.",StringComparison.Ordinal)));
+                    text.AppendLine("{\"part\": \"expect\"}, {\"part\": \"tcp\"}, {\"part\": \"label\"}, {\"part\": \"all\"}");
                     break;
                 default:
-                    throw new ArgumentException("part는 workflow(기본), tcp, expect, all 가운데 하나다.");
+                    throw new ArgumentException("part는 workflow(기본), tcp, label, expect, all 가운데 하나다.");
             }
 
             return Done(text);
