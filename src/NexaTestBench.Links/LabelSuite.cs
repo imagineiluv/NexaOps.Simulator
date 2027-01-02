@@ -221,7 +221,9 @@ public sealed class LabelSuite
         measured?.Invoke(cycle);
         return new { id,runId=run,readerTrigger,good,rejected,pending=session.Remaining,events,cycle };
     }
-    public async Task<LabelEvidence> RunAsync(string id,CancellationToken stop)
+    internal string PrintedCode => code;
+    public Task<LabelEvidence> RunAsync(string id,CancellationToken stop) => RunAsync(id,null,stop);
+    internal async Task<LabelEvidence> RunAsync(string id,string? wrongOverride,CancellationToken stop)
     {
         var test = Cases.Concat(ExtendedCases).SingleOrDefault(c => c.Id == id) ?? throw new ArgumentException("Unknown label case.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -229,7 +231,9 @@ public sealed class LabelSuite
         var token = limit.Token;
         token.ThrowIfCancellationRequested();
         var setups = TemporaryLinks();
-        string wrong = code == "BAD001" ? "BAD002" : "BAD001";
+        string wrong = wrongOverride ?? (code == "BAD001" ? "BAD002" : "BAD001");
+        if(wrong==code || wrong.Length>32 || wrong.Any(c=>c<' '||c>'~'))
+            throw new ArgumentException("Synthetic misread must be a distinct bounded printable code.");
         await using var session = new LabelSession(setups,trigger,null)
         {
             Mode = id switch { "no-read" or "retry-no-read" => ReadMode.NoRead, "timeout" or "retry-timeout" => ReadMode.Silent, _ => ReadMode.Normal },

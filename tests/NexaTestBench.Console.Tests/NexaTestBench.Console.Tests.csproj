@@ -103,6 +103,7 @@
     <Compile Include="DebugConditionTests.cs" />
     <Compile Include="CliRunTests.cs" />
     <Compile Include="McpHostTests.cs" />
+    <Compile Include="CoverageMcpTests.cs" />
     <Compile Include="McpProtocolLoopbackTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="ReferenceTests.cs" />

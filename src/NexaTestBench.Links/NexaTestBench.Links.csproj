@@ -74,6 +74,7 @@
   <ItemGroup>
     <Compile Include="SignalImpact.cs" />
     <Compile Include="LabelSuite.cs" />
+    <Compile Include="LabelCoverageSuite.cs" />
     <Compile Include="LabelStation.cs" />
     <Compile Include="LabelSession.cs" />
     <Compile Include="HsmsLink.cs" />

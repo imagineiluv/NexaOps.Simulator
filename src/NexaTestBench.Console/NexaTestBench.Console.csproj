@@ -92,6 +92,7 @@
     <Compile Include="CliRun.cs" />
     <Compile Include="McpDiagnosis.cs" />
     <Compile Include="McpHost.cs" />
+    <Compile Include="CoverageMcp.cs" />
     <Compile Include="McpWorkspace.cs" />
     <Compile Include="OneThread.cs" />
     <Compile Include="Program.cs" />

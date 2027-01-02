@@ -80,6 +80,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="HsmsLinkTests.cs" />
+    <Compile Include="LabelCoverageTests.cs" />
     <Compile Include="Lab.cs" />
     <Compile Include="LinkDeskTests.cs" />
     <Compile Include="MqttLinkTests.cs" />
