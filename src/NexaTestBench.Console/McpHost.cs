@@ -366,10 +366,17 @@ namespace NexaTestBench.ConsoleHost
                     if (name == "tb_label_plan") return new { cases = NexaTestBench.Links.LabelSuite.Cases, extendedCases = NexaTestBench.Links.LabelSuite.ExtendedCases, lineCases = new[]{"line-normal","line-reconnect","line-misread"}, timeoutSeconds = 10 };
                     Confirm(args);
                     string labelCase=Need(args,"caseId");
-                    if (labelCase.StartsWith("line-",StringComparison.Ordinal)) return suite.RunLineAsync(labelCase,stop,notify,
+                    if (labelCase.StartsWith("line-",StringComparison.Ordinal))
+                    {
+                        var line = suite.RunLineAsync(labelCase,stop,notify,
                         args.ContainsKey("secondCode") ? Need(args,"secondCode") : null,
                         args.ContainsKey("readerTrigger") ? Need(args,"readerTrigger") : null,
-                        args.ContainsKey("feedMode") ? Need(args,"feedMode") : null).GetAwaiter().GetResult();
+                            args.ContainsKey("feedMode") ? Need(args,"feedMode") : null).GetAwaiter().GetResult();
+                        var response = JsonSerializer.SerializeToNode(line,Json)!.AsObject();
+                        var trace = response["cycle"]!.Deserialize<CycleTrace>(Json)!;
+                        response["analysis"] = JsonSerializer.SerializeToNode(CycleAnalysis.Analyze(trace),Json);
+                        return response;
+                    }
                     if (args.ContainsKey("secondCode") || args.ContainsKey("readerTrigger") || args.ContainsKey("feedMode"))
                         throw new ArgumentException("Product and trigger overrides require a line case.");
                     return suite.RunAsync(labelCase,stop).GetAwaiter().GetResult();

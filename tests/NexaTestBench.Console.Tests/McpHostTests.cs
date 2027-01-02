@@ -700,6 +700,7 @@ namespace NexaTestBench.ConsoleHost.Tests
                 Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
                 File.WriteAllText(Path.Combine(_root,"measured.json"),trace);
                 var timing = await runner.Call("tb_cycle_analysis",new(){["path"]="measured.json"});
+                Assert.True(JsonNode.DeepEquals(timing,result["analysis"]));
                 Assert.Equal(trace,File.ReadAllText(Path.Combine(_root,"measured.json")));
                 File.Delete(Path.Combine(_root,"measured.json"));
                 Assert.Equal(id!="line-misread",(bool)timing["eligible"]!);
