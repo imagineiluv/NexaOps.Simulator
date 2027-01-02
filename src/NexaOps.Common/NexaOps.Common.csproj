@@ -38,6 +38,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AppLog.cs" />
+    <Compile Include="Tcp\TcpFraming.cs" />
+    <Compile Include="Tcp\TcpSession.cs" />
+    <Compile Include="Tcp\TcpEventHost.cs" />
     <Compile Include="AtomicFile.cs" />
     <Compile Include="BuildInfo.cs" />
     <Compile Include="ConsoleLines.cs" />

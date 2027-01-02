@@ -1,8 +1,8 @@
 using System;
 
-namespace NexaTestBench.Links
+namespace NexaOps.Common.Tcp
 {
-    internal enum FrameState
+    public enum FrameState
     {
         /// <summary>더 받아야 한다.</summary>
         More,
@@ -15,7 +15,7 @@ namespace NexaTestBench.Links
     }
 
     /// <summary>끝없이 이어지는 TCP 바이트를 메시지 하나씩으로 나눈다.</summary>
-    internal interface ITcpFraming
+    public interface ITcpFraming
     {
         /// <summary>맨 앞의 메시지를 찾는다. 찾으면 메시지의 길이와, 그 뒤에 버릴 바이트까지 더한 길이를 알려 준다.</summary>
         FrameState Find(ReadOnlySpan<byte> bytes, out int length, out int used);
@@ -25,7 +25,7 @@ namespace NexaTestBench.Links
     }
 
     /// <summary>한 줄에 하나씩 보낸다.</summary>
-    internal sealed class LineFraming : ITcpFraming
+    public sealed class LineFraming : ITcpFraming
     {
         private const byte End = (byte)'\n';
 
@@ -53,7 +53,7 @@ namespace NexaTestBench.Links
     }
 
     /// <summary>맨 앞 2바이트에 전체 길이를 작은 자리부터 적은 메시지.</summary>
-    internal sealed class LengthFraming : ITcpFraming
+    public sealed class LengthFraming : ITcpFraming
     {
         private readonly int _shortest, _longest;
 
@@ -77,5 +77,54 @@ namespace NexaTestBench.Links
                 throw new ArgumentException("메시지의 길이와 머리에 적은 길이가 다릅니다.", nameof(message));
             return message;
         }
+    }
+    /// <summary>Immutable frame boundary options. Length includes start and end bytes.</summary>
+    public sealed class DelimitedFraming : ITcpFraming
+    {
+        private readonly byte[] start, end;
+        public int MaximumWireBytes { get; }
+        internal int PayloadOffset => start.Length;
+
+        public DelimitedFraming(byte[] start, byte[] end, int maximumWireBytes)
+        {
+            if (start == null || end == null || end.Length == 0 || start.Length > 64 || end.Length > 64 ||
+                maximumWireBytes < start.Length + end.Length || maximumWireBytes > 1024 * 1024)
+                throw new ArgumentException("Invalid TCP frame boundary or maximum length.");
+            this.start = (byte[])start.Clone(); this.end = (byte[])end.Clone(); MaximumWireBytes = maximumWireBytes;
+        }
+
+        public FrameState Find(ReadOnlySpan<byte> bytes, out int length, out int used)
+        {
+            length = used = 0;
+            int prefixBytes = Math.Min(bytes.Length, start.Length);
+            if (!bytes.Slice(0, prefixBytes).SequenceEqual(start.AsSpan(0, prefixBytes))) return FrameState.Bad;
+            if (bytes.Length < start.Length) return FrameState.More;
+            int index = bytes.Slice(start.Length).IndexOf(end.AsSpan());
+            if (index < 0) return bytes.Length >= MaximumWireBytes ? FrameState.Bad : FrameState.More;
+            used = start.Length + index + end.Length;
+            length = index;
+            return used <= MaximumWireBytes ? FrameState.Done : FrameState.Bad;
+        }
+
+        public byte[] Wrap(byte[] message)
+        {
+            if (message == null || message.Length > MaximumWireBytes - start.Length - end.Length)
+                throw new ArgumentException("TCP payload exceeds frame length.", nameof(message));
+            var wire = new byte[start.Length + message.Length + end.Length];
+            Buffer.BlockCopy(start, 0, wire, 0, start.Length);
+            Buffer.BlockCopy(message, 0, wire, start.Length, message.Length);
+            Buffer.BlockCopy(end, 0, wire, start.Length + message.Length, end.Length);
+            // Also catch a terminator crossing the payload/suffix boundary.
+            if (Find(wire, out int length, out int used) != FrameState.Done || length != message.Length || used != wire.Length)
+                throw new ArgumentException("TCP payload contains an ambiguous frame boundary.", nameof(message));
+            return wire;
+        }
+    }
+
+    public sealed class TcpReceivedFrame
+    {
+        public TcpReceivedFrame(byte[] payload, byte[] wireBytes) { Payload = payload; WireBytes = wireBytes; }
+        public byte[] Payload { get; }
+        public byte[] WireBytes { get; }
     }
 }

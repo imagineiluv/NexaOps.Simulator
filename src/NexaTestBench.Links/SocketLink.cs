@@ -1,3 +1,4 @@
+using NexaOps.Common.Tcp;
 using System;
 using System.Collections.Generic;
 using System.IO;

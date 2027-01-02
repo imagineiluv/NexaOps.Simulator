@@ -5,9 +5,9 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace NexaTestBench.Links
+namespace NexaOps.Common.Tcp
 {
-    internal enum TcpLoss
+    public enum TcpLoss
     {
         /// <summary>접속하지 못했거나 포트를 열지 못했다.</summary>
         NotOpened,
@@ -23,9 +23,12 @@ namespace NexaTestBench.Links
 
         /// <summary>네트워크 오류로 끊겼거나 이미 끊긴 연결이다.</summary>
         Broken,
+        QueueFull,
+        HandlerFailed,
+        Stopped,
     }
 
-    internal sealed class TcpLossException : IOException
+    public sealed class TcpLossException : IOException
     {
         public TcpLossException(TcpLoss loss, string message, Exception? inner = null)
             : base(message, inner)
@@ -41,7 +44,7 @@ namespace NexaTestBench.Links
     /// 끊김, 시간 초과, 취소, 읽을 수 없는 메시지 뒤에는 어디까지 주고받았는지 알 수 없다. 그래서 그때마다 소켓을 닫고, 닫힌 연결은 다시 쓰지 않는다.
     /// .NET Framework의 소켓 읽기와 쓰기는 취소할 수 없으므로 소켓을 닫아 멈춘다.
     /// </remarks>
-    internal sealed class TcpSession : IDisposable
+    public sealed class TcpSession : IDisposable
     {
         private readonly Socket _socket;
         private readonly NetworkStream _stream;
@@ -73,7 +76,7 @@ namespace NexaTestBench.Links
             Exception? last = null;
             try
             {
-                IPAddress[] addresses = IPAddress.TryParse(host, out IPAddress? address) ? new[] { address } : await Dns.GetHostAddressesAsync(host).WaitAsync(within.Token).ConfigureAwait(false);
+                IPAddress[] addresses = IPAddress.TryParse(host, out IPAddress? address) ? new[] { address } : await ResolveAsync(host, within.Token).ConfigureAwait(false);
                 foreach (IPAddress each in addresses)
                 {
                     var socket = new Socket(each.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -104,6 +107,28 @@ namespace NexaTestBench.Links
             throw new TcpLossException(TcpLoss.NotOpened, "접속하지 못했습니다.", last);
         }
 
+        private static async Task<IPAddress[]> ResolveAsync(string host, CancellationToken stop)
+        {
+            var resolve = Dns.GetHostAddressesAsync(host);
+            var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (stop.Register(() => cancelled.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(resolve, cancelled.Task).ConfigureAwait(false) != resolve)
+                {
+                    // Observe eventual DNS failure; .NET Framework cannot cancel DNS itself.
+                    _ = resolve.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+                    stop.ThrowIfCancellationRequested();
+                }
+                return await resolve.ConfigureAwait(false);
+            }
+        }
+
+        public async Task<TcpReceivedFrame> ReadFrameAsync(CancellationToken stop)
+        {
+            await _reader.WaitAsync(stop).ConfigureAwait(false);
+            try { return await NextFrameAsync(stop, true).ConfigureAwait(false); }
+            finally { _reader.Release(); }
+        }
         public async Task SendAsync(byte[] message, CancellationToken stop)
         {
             byte[] bytes = _framing.Wrap(message);
@@ -168,7 +193,9 @@ namespace NexaTestBench.Links
             return 0;
         }, _writeLimit, stop);
 
-        private async Task<byte[]> NextAsync(CancellationToken stop)
+        private async Task<byte[]> NextAsync(CancellationToken stop) => (await NextFrameAsync(stop, false).ConfigureAwait(false)).Payload;
+
+        private async Task<TcpReceivedFrame> NextFrameAsync(CancellationToken stop, bool captureWire)
         {
             using var limit = new CancellationTokenSource();
             if (_readLimit != Timeout.InfiniteTimeSpan) limit.CancelAfter(_readLimit);
@@ -178,10 +205,13 @@ namespace NexaTestBench.Links
                 {
                     case FrameState.Done:
                         var message = new byte[length];
-                        Buffer.BlockCopy(_buffer, 0, message, 0, length);
+                        int offset = _framing is DelimitedFraming delimiter ? delimiter.PayloadOffset : 0;
+                        Buffer.BlockCopy(_buffer, offset, message, 0, length);
+                        var wire = captureWire ? new byte[used] : Array.Empty<byte>();
+                        if (captureWire) Buffer.BlockCopy(_buffer, 0, wire, 0, used);
                         _filled -= used;
                         Buffer.BlockCopy(_buffer, used, _buffer, 0, _filled);
-                        return message;
+                        return new TcpReceivedFrame(message, wire);
                     case FrameState.Bad:
                         Dispose();
                         throw new TcpLossException(TcpLoss.BadFrame, "상대가 보낸 것을 읽을 수 없습니다.");
