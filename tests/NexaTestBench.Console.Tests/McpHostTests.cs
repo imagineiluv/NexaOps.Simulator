@@ -548,6 +548,45 @@ namespace NexaTestBench.ConsoleHost.Tests
         }
 
         [Fact]
+        public async Task VersionsRestoreOneStepWithoutOverwritingDraftOrMatchingReorderedRequests()
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            var baseline=Sample("127.0.0.1:48123");
+            var draft=JsonNode.Parse(baseline)!;
+            var steps=draft["scenarios"]![0]!["steps"]!.AsArray();
+            steps[0]!["text"]="Edited request";
+            steps[1]!["text"]="Edited reply";
+            steps[1]!["custom"]=42;
+            var args=new JsonObject { ["baseline"]=baseline,["current"]=draft.ToJsonString(),["restore"]=new JsonArray(0) };
+            // Unsupported fields must block the candidate, never be silently discarded.
+            Assert.True((bool)(await session.RawCall("tb_workflow_compare",args))["isError"]!);
+            steps[1]!.AsObject().Remove("custom");
+            args["current"]=draft.ToJsonString();
+            var result=await session.Call("tb_workflow_compare",args);
+            Assert.Equal(2,result["changes"]!.AsArray().Count);
+            Assert.Equal("/scenarios/@T1/steps/1",(string?)result["changes"]![1]!["path"]);
+            var candidate=JsonNode.Parse((string)result["candidate"]!)!;
+            var after=candidate["scenarios"]![0]!["steps"]!;
+            Assert.Equal("Request",(string?)after[0]!["text"]);
+            Assert.True(JsonNode.DeepEquals(steps[1],after[1]));
+            args.Remove("restore");
+            var first=steps[0]!;
+            steps.RemoveAt(0);
+            steps.Add(first);
+            args["current"]=draft.ToJsonString();
+            var reordered=await session.Call("tb_workflow_compare",args);
+            Assert.Equal("ordered-array",(string?)Assert.Single(reordered["changes"]!.AsArray())!["category"]);
+            steps[1]=steps[0]!.DeepClone();
+            steps[1]!["t"]=1;
+            args["baseline"]=draft.ToJsonString();
+            steps[0]!["text"]="Ambiguous";
+            args["current"]=draft.ToJsonString();
+            var repeated=await session.Call("tb_workflow_compare",args);
+            Assert.Equal("ordered-array",(string?)Assert.Single(repeated["changes"]!.AsArray())!["category"]);
+        }
+
+        [Fact]
         public async Task VersionsKeepScenarioStepOrderAndRequireCompatibleSchemas()
         {
             await using var session=new Session(_root,false);
@@ -557,7 +596,7 @@ namespace NexaTestBench.ConsoleHost.Tests
             current["scenarios"]![0]!["steps"]![0]!["text"]="Uncommitted";
             var args=new JsonObject { ["baseline"]=previous,["current"]=current.ToJsonString() };
             var diff=await session.Call("tb_workflow_compare",args);
-            Assert.Equal("ordered-array",(string?)Assert.Single(diff["changes"]!.AsArray())!["category"]);
+            Assert.Equal("step",(string?)Assert.Single(diff["changes"]!.AsArray())!["category"]);
             Assert.Equal("T1",Assert.Single(Strings(diff,"affected")));
             args["restore"]=new JsonArray(0);
             var restored=await session.Call("tb_workflow_compare",args);

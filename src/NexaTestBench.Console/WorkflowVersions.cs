@@ -38,6 +38,22 @@ internal static class WorkflowVersions
             changes.Add(new(changes.Count,path,kind,category,id));
             actions.Add(apply);
         }
+        // Time alone is not an identity: repeated requests may have swapped payloads.
+        bool AlignedSteps(JsonArray a,JsonArray b)
+        {
+            if (a.Count!=b.Count || a.Count>2048) return false;
+            var seen=new HashSet<string>(StringComparer.Ordinal);
+            var fields=new[]{"id","label","from","to","at","msg","reply"};
+            for (int i=0;i<a.Count;i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (a[i] is not JsonObject l || b[i] is not JsonObject r ||
+                    !JsonNode.DeepEquals(l["t"],r["t"]) ||
+                    fields.Any(k=>!JsonNode.DeepEquals(l[k],r[k]))) return false;
+                if (!seen.Add(JsonSerializer.Serialize(fields.Select(k=>l[k])))) return false;
+            }
+            return true;
+        }
         void Walk(JsonObject a,JsonObject b,string path,string? element)
         {
             token.ThrowIfCancellationRequested();
@@ -49,6 +65,18 @@ internal static class WorkflowVersions
                 string? id=path=="/editor/nodes"?key:element;
                 bool keyed=sequence ? p is "/scenarios" or "/links" or "/modes" or "/participants" :
                     p is "/graph/nodes" or "/graph/edges" or "/nodes" or "/edges";
+                if (sequence && key=="steps" && path.StartsWith("/scenarios/@",StringComparison.Ordinal) &&
+                    path.Split('/').Length==3 && left is JsonArray prior && right is JsonArray edited &&
+                    AlignedSteps(prior,edited))
+                {
+                    for (int i=0;i<prior.Count;i++)
+                    {
+                        int index=i;
+                        if (!JsonNode.DeepEquals(prior[i],edited[i]))
+                            Add(p+"/"+i,"changed","step",id,()=>edited[index]=prior[index]!.DeepClone());
+                    }
+                    continue;
+                }
                 if (keyed && left is JsonArray x && right is JsonArray y &&
                     x.Concat(y).All(n=>n is JsonObject && n["id"] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s)))
                 {
@@ -117,7 +145,7 @@ internal static class WorkflowVersions
             else ValidateGraph(draft,token);
         }
         return new {changes,compatible,candidate,affected=affected.Order().ToArray(),all,executed=false,saved=false,
-            limits="IDs are matched exactly. Add/remove pairs may be renames. Unkeyed arrays restore as a unit. Review unknown fields and external dependencies."};
+            limits="IDs are matched exactly. Add/remove pairs may be renames. Unique steps with unchanged timing, routing and order restore individually. Other unkeyed arrays restore as a unit. Review unknown fields and external dependencies."};
     }
 
     static void ValidateGraph(JsonObject document,CancellationToken token)
