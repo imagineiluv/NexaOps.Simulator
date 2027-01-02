@@ -422,6 +422,35 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Equal(64, ((string)result["profileRevision"]!).Length);
         }
         [Fact]
+        public async Task TypedWordImpactPreservesRepresentationAndFindsPhysicalOverlaps()
+        {
+            await using var session = new Session(_root, false);
+            await session.Initialize();
+            var profile = JsonNode.Parse(Sample("127.0.0.1:48123"))!.AsObject();
+            profile["links"] = new JsonArray(new JsonObject { ["id"]="mc",["name"]="PLC",["client"]="cim",["server"]="eqp",["kind"]="mc3e",["address"]="127.0.0.1:48123",["signals"]=true });
+            profile["signals"] = new JsonObject();
+            profile["messages"] = new JsonObject();
+            JsonObject Item(string address,string type,int points,bool readOnly=false) => new() { ["address"]=address,["representation"]=type,["points"]=points,["readOnly"]=readOnly };
+            profile["plcItems"] = new JsonObject { ["Data.LOT"]=Item("D18000","A",10),["Existing"]=Item("D18611","I",1),["ReadOnlyAlias"]=Item("D18612.0","BIT",1,true),["Separate"]=Item("D186080","I",1) };
+            profile["scenarios"] = new JsonArray(new JsonObject { ["id"]="T1",["name"]="Typed word",["steps"]=new JsonArray(new JsonObject { ["t"]=0,["from"]="cim",["to"]="eqp",["plcItem"]="Data.LOT",["plcValue"]="LOT-042",["text"]="Write lot",["expect"]="Lot matches",["limit"]="5초" },new JsonObject { ["t"]=1,["from"]="eqp",["to"]="cim",["plcItem"]="Data.LOT",["plcValue"]="LOT-042",["text"]="Read lot",["expect"]="Lot matches",["limit"]="5초" }) });
+            var before = profile.ToJsonString();
+            Assert.Empty(ProfileFile.Read(before).Problems);
+            JsonObject Args(string address) => new() { ["json"]=before,["tag"]="Data.LOT",["address"]=address };
+            var result=await session.Call("tb_signal_impact",Args("D018608"));
+            var impact=result["impact"]!;
+            Assert.Equal("D18608",(string?)impact["after"]);
+            Assert.Equal("A",(string?)impact["representation"]);
+            Assert.Equal(10,(int)impact["points"]!);
+            Assert.Equal(new[]{"Existing","ReadOnlyAlias"},Strings(impact,"conflicts").OrderBy(x=>x).ToArray());
+            Assert.Contains(impact["references"]!.AsArray(), r=>(string?)r!["reason"]=="plcItem");
+            Assert.False((bool)result["saved"]!);
+            Assert.False((bool)result["executed"]!);
+            Assert.Equal(before,profile.ToJsonString());
+            Assert.True((bool)(await session.RawCall("tb_signal_impact",Args("M100")))["isError"]!);
+            Assert.True((bool)(await session.RawCall("tb_signal_impact",Args("D16777215")))["isError"]!);
+        }
+
+        [Fact]
         public async Task SignalEvidenceMustAgreeWithMapBeforeOfflineDraftCompilation()
         {
             File.WriteAllText(Path.Combine(_root,"a.xml"),@"<PLCDriver><BlockMap>

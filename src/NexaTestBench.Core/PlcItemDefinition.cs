@@ -28,6 +28,8 @@ namespace NexaTestBench.Core
             catch (Exception error) when (error is ArgumentException || error is FormatException) { ValidationError = error.Message; }
         }
         public string Address { get; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string CanonicalAddress => _bits?.Address ?? Field.Address;
         public string RepresentationName { get; }
         public ItemRepresentation Representation => _representation;
         public int Points { get; }
