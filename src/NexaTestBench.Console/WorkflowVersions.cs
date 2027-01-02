@@ -164,8 +164,8 @@ internal static class WorkflowVersions
             if (node["ports"] is JsonArray ports && ports.Count>0 && !ports.Any(p=>(string?)p?["id"]==(string?)endpoint["portId"]))
                 throw new ArgumentException("Restore would leave an unknown port.");
         }
-        var report=JsonSerializer.SerializeToNode(NexaTestBench.Core.WorkflowQuality.Check(document.ToJsonString(),token))!;
-        if ((bool)report["truncated"]! || report["findings"]!.AsArray().Any(f=>(string?)f!["Severity"]=="error"))
+        var report=NexaTestBench.Core.WorkflowQuality.Check(document.ToJsonString(),token);
+        if (report.Truncated || report.Findings.Any(f=>f.Severity=="error"))
             throw new ArgumentException("Resolve structural errors before restoring.");
     }
 }
