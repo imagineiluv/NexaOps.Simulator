@@ -489,6 +489,12 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Equal(4,hits.Count);
             Assert.Contains(hits,h => (string?)h!["flow"]=="match");
             Assert.Contains(hits,h => (string?)h!["node"]=="call");
+            Put("a/sub.workflow",@"{""nodes"":[{""id"":""dynamic"",""properties"":{""tag"":""{input}""}},{""id"":""loop"",""typeId"":""flow.call"",""properties"":{""workflow"":""root""}}]}");
+            var uncertain=await session.Call("tb_map_impact",args);
+            Assert.True((bool)uncertain["regression"]!["fullSuite"]!);
+            Assert.Null(uncertain["regression"]!["selection"]);
+            Assert.Contains(uncertain["hits"]!.AsArray(),h=>(string?)h!["kind"]=="possible call sub" && (bool?)h["exact"]==false);
+            Assert.Equal(2,uncertain["hits"]!.AsArray().Count(h=>((string?)h!["kind"])!.StartsWith("possible call ")));
             var rename = args.DeepClone().AsObject();
             rename.Remove("address");
             rename["replacement"]="LotCode";

@@ -62,6 +62,7 @@ internal static class MapImpact
         if (rename && devices.Count(d => Same(Resolve(Field(d,"workflowFolder")).TrimEnd(Path.DirectorySeparatorChar),folder)) != 1)
             throw new ArgumentException("Shared workflow folder. Separate device workflows before renaming.");
         var hits = new List<object>();
+        var uncertain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var callers = new List<(string File,string Flow,string Node,string Target)>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -92,10 +93,15 @@ internal static class MapImpact
                 foreach (var pair in props)
                 {
                     if (pair.Value is not JsonValue v || !v.TryGetValue<string>(out var s)) continue;
-                    if (pair.Key == "tag" && Same(s,block)) Record(node,"tag",true);
+                    if (pair.Key is "tag" or "writes" or "condition" or "also" or "while" or "args" or "value" && s.Contains('{'))
+                    {
+                        uncertain.Add(flow);
+                        Record(node,"dynamic "+pair.Key,false);
+                    }
+                    else if (pair.Key == "tag" && Same(s,block)) Record(node,"tag",true);
                     else if (token.IsMatch(s))
                         Record(node,pair.Key,pair.Key is "writes" or "condition" or "also" && !s.Contains('{'));
-                    else if (pair.Key == "tag" && s.Contains('{')) Record(node,"dynamic",false);
+
                 }
             }
             Inspect(doc["metadata"]?["extensions"]?["nexa.plcemu"]?["trigger"] as JsonObject,"trigger");
@@ -107,6 +113,22 @@ internal static class MapImpact
                 if (n["typeId"]?.GetValue<string>() is "flow.call" or "flow.repeat" &&
                     props?["workflow"]?.GetValue<string>() is string target)
                     callers.Add((file,flow,id,target));
+            }
+        }
+        foreach (var call in callers.Where(c=>!ids.Contains(c.Target)))
+        {
+            hits.Add(new {file=call.File,flow=call.Flow,node=call.Node,kind="unresolved call",exact=false});
+            uncertain.Add(call.Flow);
+        }
+        // Keep speculative paths distinct from verified references, even through call cycles.
+        var pending = new Queue<string>(uncertain);
+        while(pending.TryDequeue(out string? candidate))
+        {
+            stop.ThrowIfCancellationRequested();
+            foreach(var call in callers.Where(c=>Same(c.Target,candidate)))
+            {
+                hits.Add(new {file=call.File,flow=call.Flow,node=call.Node,kind="possible call "+candidate,exact=false});
+                if(uncertain.Add(call.Flow))pending.Enqueue(call.Flow);
             }
         }
         var queue = new Queue<string>(affected);
@@ -126,6 +148,7 @@ internal static class MapImpact
             var selected = new List<int>();
             var guards = new List<int>();
             var reasons = new List<string>();
+            if(uncertain.Count>0)reasons.Add("dynamic or unresolved workflow dependencies");
             var defaultDevice = Field(suite,"device");
             int count = 0;
             foreach (string section in new[]{"expectations","client","run"})
@@ -145,6 +168,11 @@ internal static class MapImpact
                     if (string.IsNullOrWhiteSpace(owner)) owner = defaultDevice;
                     if (owner.Length != 0 && !Same(owner,device)) continue;
                     bool ambiguous = owner.Length == 0 && devices.Length > 1;
+                    if(section=="run" && (uncertain.Contains(Field(test,"workflow")) || !ids.Contains(Field(test,"workflow"))))
+                    {
+                        hits.Add(new { file,flow=Field(test,"workflow"),node="run",kind="possible test",exact=false,section,index });
+                        reasons.Add($"run[{index}] unresolved dependency");
+                    }
                     if (section == "run" && affected.Contains(Field(test,"workflow")))
                         reasons.Add($"run[{index}] {Field(test,"workflow")}");
                     foreach (var key in new[]{"when","then","never","write","wait"})
@@ -155,6 +183,11 @@ internal static class MapImpact
                             if (rename) throw new ArgumentException("Review structured expectation operands before renaming.");
                             reasons.Add($"{section}[{index}] structured {key}");
                             continue;
+                        }
+                        if(Field(test,key).Contains('{'))
+                        {
+                            hits.Add(new {file,flow=Field(test,"name"),node=key,kind="dynamic expectation",exact=false,section,index});
+                            reasons.Add($"{section}[{index}] dynamic {key}");
                         }
                         if (!token.IsMatch(Field(test,key))) continue;
                         if (ambiguous && rename) throw new ArgumentException("Specify the device for a matching expectation.");
