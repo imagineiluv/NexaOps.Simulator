@@ -104,15 +104,18 @@ namespace NexaTestBench.Desktop
         internal MainWindow? Replacement { get; private set; }
         internal BenchProject? Project { get; private set; }
 
-        internal static MainWindow PrepareProject(BenchProject? project, string home, string samples)
+        internal static MainWindow PrepareProject(BenchProject? project, string home, string samples, string? startupInput=null)
         {
             if (project != null) project = new ProjectLibrary(home).Resolve(project);
             var model = new BenchViewModel(project?.Profiles ?? samples, project?.Data ?? home);
+            MainWindow? window=null;
             try
             {
                 if (project != null && model.Profile == null)
                     throw new InvalidDataException("프로젝트에서 유효한 프로필을 열 수 없습니다.");
-                var window = new MainWindow(model) { Project = project };
+                window = new MainWindow(model) { Project = project };
+                if(startupInput!=null && !model.OpenDropped(startupInput))
+                    throw new InvalidDataException("Startup file could not be opened: "+model.Notice);
                 if (project != null) window.Title += "  ·  " + project.Name;
                 return window;
             }
@@ -120,6 +123,7 @@ namespace NexaTestBench.Desktop
             {
                 // No connection has been opened during preparation.
                 model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                if(window!=null){window._closeApproved=true;window.Close();}
                 throw;
             }
         }

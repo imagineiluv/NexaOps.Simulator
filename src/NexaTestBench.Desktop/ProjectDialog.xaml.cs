@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
@@ -20,10 +20,13 @@ internal partial class ProjectDialog : Window
     private readonly ProjectLibrary library;
     private readonly string home;
     private CancellationTokenSource? scan;
+    private CancellationTokenSource? probing;
+    private readonly Dictionary<Guid,ProjectProbe> probes=new();
     private IReadOnlyList<ProjectEntry> entries = Array.Empty<ProjectEntry>();
-    private sealed record Row(ProjectEntry Entry)
+    private sealed record Row(ProjectEntry Entry,ProjectProbe? Probe)
     {
         public string Label => (Entry.Pinned ? "★  " : "") + Entry.Project.Name;
+        public string Detail => Probe==null?"확인 중":Probe.Profiles.Length>0?Probe.Profiles+" · "+Probe.Detail:Probe.Detail;
         public string Date => Entry.Opened?.LocalDateTime.ToString("yyyy-MM-dd HH:mm") ?? "등록됨";
     }
 
@@ -35,7 +38,7 @@ internal partial class ProjectDialog : Window
         library = new(home);
         InitializeComponent();
         BenchTheme.Apply(this, false);
-        Closed += (_, _) => scan?.Cancel();
+        Closed += (_, _) => {scan?.Cancel();probing?.Cancel();};
         Loaded += (_, _) => Query.Focus();
         QuickButton("공정 라이브러리", () =>
         {
@@ -55,6 +58,7 @@ internal partial class ProjectDialog : Window
             var picker = new OpenFileDialog { Filter = "프로필 (*.json)|*.json" };
             if (picker.ShowDialog(this) == true) Create(new[]{picker.FileName});
         });
+        QuickButton("기존 프로필 · 시험 기록 가져오기", ImportLegacy);
         if (source?.Profile != null)
             QuickButton("현재 구성 복제", () => Create(source.Profiles.Select(p => p.Path), source.DataFolder));
         Try(Refresh);
@@ -85,16 +89,62 @@ internal partial class ProjectDialog : Window
         ResumeButton.IsEnabled = last != null;
         ResumeButton.ToolTip = last?.Name;
         Filter(null, null);
+        RefreshProbes(entries.ToArray());
+    }
+
+    private async void RefreshProbes(ProjectEntry[] snapshot)
+    {
+        probing?.Cancel();
+        using var stop=new CancellationTokenSource();probing=stop;
+        probes.Clear();
+        Filter(null,null);
+        try
+        {
+            // Only the background reader can wait on an unavailable path; name/path
+            // search and opening other entries remain usable throughout the probe.
+            foreach(var entry in snapshot.OrderBy(x=>x.Project.Folder.StartsWith(@"\\",StringComparison.Ordinal)))
+            {
+                var result=await Task.Run(()=>library.Probe(entry),stop.Token);
+                if(stop.IsCancellationRequested||!ReferenceEquals(probing,stop))return;
+                probes[entry.Project.Id]=result;
+                RenderRows(updateStatus:false);
+            }
+        }
+        catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+        finally{if(ReferenceEquals(probing,stop))probing=null;}
     }
 
     private void Filter(object? sender, TextChangedEventArgs? args)
     {
-        if (Recent == null) return;
-        var term = Query.Text.Trim();
-        Recent.ItemsSource = entries.Where(x => (x.Project.Name + " " + x.Project.Folder)
-            .Contains(term, StringComparison.OrdinalIgnoreCase)).Select(x => new Row(x)).ToArray();
-        Recent.SelectedIndex = Recent.Items.Count > 0 ? 0 : -1;
-        Status.Text = Recent.Items.Count == 0 ? "프로젝트를 새로 만들거나 폴더에서 찾아보세요." : $"{Recent.Items.Count}개 프로젝트";
+        RenderRows(updateStatus:true);
+    }
+
+    private void RenderRows(bool updateStatus)
+    {
+        if(Recent==null)return;
+        Guid? selected=(Recent.SelectedItem as Row)?.Entry.Project.Id;
+        var term=Query.Text.Trim();
+        var rows=entries.Select(x=>new Row(x,probes.TryGetValue(x.Project.Id,out var probe)?probe:null))
+            .Where(x=>x.Probe?.Matches(term)??(x.Entry.Project.Name+" "+x.Entry.Project.Folder).Contains(term,StringComparison.OrdinalIgnoreCase)).ToArray();
+        Recent.ItemsSource=rows;
+        Recent.SelectedIndex=Array.FindIndex(rows,x=>x.Entry.Project.Id==selected);
+        if(Recent.SelectedIndex<0 && rows.Length>0)Recent.SelectedIndex=0;
+        if(updateStatus)Status.Text=rows.Length==0?"프로젝트를 새로 만들거나 폴더에서 찾으세요.":$"{rows.Length}개 프로젝트";
+    }
+
+    private void ImportLegacy()
+    {
+        var profilePicker=new OpenFileDialog{Title="복사할 기존 프로필 선택",Filter="프로필 (*.json)|*.json",Multiselect=true};
+        if(profilePicker.ShowDialog(this)!=true)return;
+        var recordPicker=new OpenFileDialog{Title="가져올 시험 기록 선택 (원본은 유지, 통신 첨부 제외)",Filter="시험 기록 (*.json)|*.json",Multiselect=true};
+        string records=Path.Combine(home,"records");
+        if(Directory.Exists(records))recordPicker.InitialDirectory=records;
+        if(recordPicker.ShowDialog(this)!=true)return;
+        string links=Path.Combine(home,"links.json");
+        var input=AskName("",Path.Combine(home,"Projects"),File.Exists(links));
+        if(input==null)return;
+        var project=LegacyProjectImport.Create(input.Value.Parent,input.Value.Name,profilePicker.FileNames,input.Value.Copy?links:null,recordPicker.FileNames);
+        Choose(project);
     }
 
     private void SearchKey(object sender, KeyEventArgs e)
@@ -169,7 +219,7 @@ internal partial class ProjectDialog : Window
         var picker = new OpenFileDialog { Filter = "NexaTestBench|project.nexabench" };
         if (picker.ShowDialog(this) != true) return;
         var project = BenchProject.Open(Path.GetDirectoryName(picker.FileName)!);
-        library.Register(project);
+        library.ValidateRegistration(project);
         Choose(project);
     });
 

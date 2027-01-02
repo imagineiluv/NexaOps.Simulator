@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,7 +42,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
         return project;
     }
 
-    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null, string? libraryRequest = null)
+    public static BenchProject Create(string parent, string name, IEnumerable<string> profiles, string? links = null, LabelTemplate? template = null, string? libraryRequest = null, Action<BenchProject>? initializeData = null)
     {
         name = ValidName(name);
         parent = Path.GetFullPath(parent);
@@ -70,6 +70,7 @@ public sealed record BenchProject(Guid Id, string Name, string Folder)
             }
             draft.WriteMetadata();
             Open(draft.Folder);
+            initializeData?.Invoke(draft);
             Directory.Move(draft.Folder, target);
             return draft with { Folder = target };
         }
@@ -141,20 +142,102 @@ public sealed partial class ProjectLibrary
         set => BenchProject.SaveJson(PreferencePath, value);
     }
 
+    public void ValidateRegistration(BenchProject project,bool relocate=false) => CheckRegistration(List(),project,relocate);
+
+    private static void CheckRegistration(IEnumerable<ProjectEntry> entries,BenchProject project,bool relocate)
+    {
+        var previous=entries.SingleOrDefault(e=>e.Project.Id==project.Id);
+        if(previous!=null && !Same(previous.Project.Folder,project.Folder) && !relocate)
+            throw new InvalidDataException("같은 ID의 프로젝트가 있습니다. 위치 다시 지정을 확인하세요.");
+        if(entries.Any(e=>e.Project.Id!=project.Id && Same(e.Project.Folder,project.Folder)))
+            throw new InvalidDataException("이 경로에는 다른 프로젝트가 등록되어 있습니다.");
+    }
+
     public void Register(BenchProject project, bool opened = false, bool? pinned = null, bool relocate = false)
     {
-        var entries = List().ToList();
-        var previous = entries.SingleOrDefault(e => e.Project.Id == project.Id);
-        if (previous != null && !Same(previous.Project.Folder, project.Folder) && !relocate)
-            throw new InvalidDataException("같은 ID의 프로젝트가 있습니다. 위치 다시 지정을 확인하세요.");
-        if (entries.Any(e => e.Project.Id != project.Id && Same(e.Project.Folder, project.Folder)))
-            throw new InvalidDataException("이 경로에는 다른 프로젝트가 등록되어 있습니다.");
-        if (previous != null) entries.Remove(previous);
-        entries.Add(new(project, opened ? DateTimeOffset.UtcNow : previous?.Opened, pinned ?? previous?.Pinned ?? false));
-        BenchProject.SaveJson(file, entries);
+        var entries=List().ToList();
+        CheckRegistration(entries,project,relocate);
+        var previous=entries.SingleOrDefault(e=>e.Project.Id==project.Id);
+        if(previous!=null)entries.Remove(previous);
+        entries.Add(new(project,opened?DateTimeOffset.UtcNow:previous?.Opened,pinned??previous?.Pinned??false));
+        BenchProject.SaveJson(file,entries);
+    }
+
+    // This is a search/availability probe, not an admission check for execution.
+    // Read only bounded manifest/profile index headers; never resolve native MAP references.
+    public ProjectProbe Probe(ProjectEntry entry)
+    {
+        try
+        {
+            var folder=Path.GetFullPath(entry.Project.Folder);
+            RejectLink(folder);
+            using(var manifest=ReadIndex(Path.Combine(folder,BenchProject.Manifest),64*1024))
+            {
+                var root=manifest.RootElement;
+                if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("Version",out var version) || !version.TryGetInt32(out var v) || v!=1 ||
+                    !root.TryGetProperty("Id",out var identity)||!identity.TryGetGuid(out var id)||id!=entry.Project.Id||
+                    !root.TryGetProperty("Name",out var name)||name.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(name.GetString()))
+                    throw new InvalidDataException("프로젝트 메타데이터 또는 ID가 다릅니다.");
+            }
+            string profiles=Path.Combine(folder,"profiles");
+            RejectLink(profiles);
+            var labels=new List<string>();long bytes=0;
+            foreach(var path in Directory.EnumerateFiles(profiles,"*.json"))
+            {
+                if(labels.Count>=512)throw new InvalidDataException("프로필 검색 한도(512개)를 초과했습니다.");
+                bytes+=new FileInfo(path).Length;
+                if(bytes>64*1024*1024)throw new InvalidDataException("프로필 검색 크기 한도를 초과했습니다.");
+                using var profile=ReadIndex(path,16*1024*1024);
+                var value=profile.RootElement;
+                if(value.ValueKind!=JsonValueKind.Object || !value.TryGetProperty("schema",out var schema)||schema.ValueKind!=JsonValueKind.String||schema.GetString()!=ProfileFile.Schema||
+                    !value.TryGetProperty("id",out var id)||id.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(id.GetString())||
+                    !value.TryGetProperty("name",out var name)||name.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(name.GetString()))
+                    throw new InvalidDataException("프로필 제목을 읽을 수 없습니다: "+Path.GetFileName(path));
+                labels.Add(name.GetString()+" ("+id.GetString()+")");
+            }
+            if(labels.Count==0)throw new InvalidDataException("프로필이 없습니다.");
+            return new(entry,ProjectAvailability.Available,string.Join(" · ",labels),"메타데이터 확인");
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or NotSupportedException)
+        {
+            var state=AvailabilityOf(error,entry.Project.Folder);
+            return new(entry,state,"",AvailabilityText(state)+": "+error.Message);
+        }
+    }
+    internal static ProjectAvailability AvailabilityOf(Exception error,string path)
+    {
+        if(error is UnauthorizedAccessException || (error.HResult&0xffff)==5)return ProjectAvailability.Denied;
+        if(error is InvalidDataException or JsonException or ArgumentException or NotSupportedException)return ProjectAvailability.Invalid;
+        if(error is FileNotFoundException or DirectoryNotFoundException)
+            return path.StartsWith(@"\\",StringComparison.Ordinal)?ProjectAvailability.Unavailable:ProjectAvailability.Missing;
+        return ProjectAvailability.Unavailable;
+    }
+    public static string AvailabilityText(ProjectAvailability state)=>state switch
+    {
+        ProjectAvailability.Available=>"메타데이터 확인",
+        ProjectAvailability.Missing=>"위치 확인 필요",
+        ProjectAvailability.Denied=>"접근 권한 부족",
+        ProjectAvailability.Invalid=>"메타데이터 손상 또는 확인 필요",
+        _=>"경로 접근 불가 (오프라인 또는 I/O 오류)"
+    };
+    private static void RejectLink(string path)
+    {
+        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("연결된 경로는 검색하지 않습니다.");
+    }
+    private static JsonDocument ReadIndex(string path,int bound)
+    {
+        RejectLink(path);
+        using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(input.Length>bound)throw new InvalidDataException("검색 파일 크기 한도를 초과했습니다.");
+        return JsonDocument.Parse(input,new JsonDocumentOptions{AllowDuplicateProperties=false});
     }
 
     public void Remove(Guid id) => BenchProject.SaveJson(file, List().Where(e => e.Project.Id != id).ToArray());
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+}
+public enum ProjectAvailability { Available, Missing, Denied, Invalid, Unavailable }
+public sealed record ProjectProbe(ProjectEntry Entry,ProjectAvailability Availability,string Profiles,string Detail)
+{
+    public bool Matches(string term)=>(Entry.Project.Name+" "+Entry.Project.Folder+" "+Profiles).Contains(term,StringComparison.OrdinalIgnoreCase);
 }
 }

@@ -1,4 +1,4 @@
-﻿<Window x:ClassModifier="internal" x:Class="NexaTestBench.Desktop.ProjectDialog"
+<Window x:ClassModifier="internal" x:Class="NexaTestBench.Desktop.ProjectDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:nexa="urn:nexaframework:design"
@@ -22,7 +22,7 @@
         <DockPanel Grid.Row="1" Margin="0,0,0,10">
             <nexa:ButtonWidget Content="직접 열기" DockPanel.Dock="Right" Click="Browse"/>
             <nexa:ButtonWidget Content="폴더에서 찾기" DockPanel.Dock="Right" Click="Discover" x:Name="FindButton"/>
-            <TextBlock Text="이름 · 경로" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Text="이름 · 프로필 · 경로" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <TextBox x:Name="Query" AutomationProperties.Name="프로젝트 검색" TextChanged="Filter" KeyDown="SearchKey" VerticalContentAlignment="Center"/>
         </DockPanel>
         <ListBox x:Name="Recent" Grid.Row="2" HorizontalContentAlignment="Stretch" MouseDoubleClick="DoubleClick" KeyDown="ListKey" AutomationProperties.Name="최근 프로젝트">
@@ -32,6 +32,7 @@
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Date}" VerticalAlignment="Center"/>
                         <StackPanel>
                             <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}" FontSize="12"/>
                             <TextBlock Text="{Binding Entry.Project.Folder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Entry.Project.Folder}" FontSize="12"/>
                         </StackPanel>
                     </DockPanel>

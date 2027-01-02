@@ -41,7 +41,7 @@ namespace NexaTestBench.Desktop
             MainWindow? active = null;
             var errors = new ErrorLog(Path.Combine(home, "errors"));
 
-            void ShowBench(MainWindow window, string? input = null)
+            void ShowBench(MainWindow window)
             {
                 var project = window.Project;
                 var model = window.Model;
@@ -53,7 +53,6 @@ namespace NexaTestBench.Desktop
                         application.Dispatcher.InvokeAsync(() => ShowBench(replacement));
                     else application.Shutdown();
                 };
-                if (input != null) model.OpenDropped(input);
                 splash?.Dispose();
                 window.Show();
                 if (project == null) return;
@@ -90,15 +89,15 @@ namespace NexaTestBench.Desktop
             {
                 if (args.Length > 0)
                 {
-                    if (!Path.GetFileName(args[0]).Equals(BenchProject.Manifest, StringComparison.OrdinalIgnoreCase))
-                    {
-                        ShowBench(MainWindow.PrepareProject(null, home, samples), args[0]);
-                        return;
-                    }
                     try
                     {
+                        if (!Path.GetFileName(args[0]).Equals(BenchProject.Manifest, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ShowBench(MainWindow.PrepareProject(null, home, samples, args[0]));
+                            return;
+                        }
                         var project = BenchProject.Open(Path.GetDirectoryName(Path.GetFullPath(args[0]))!);
-                        library.Register(project);
+                        library.ValidateRegistration(project);
                         ShowBench(MainWindow.PrepareProject(project, home, samples));
                         return;
                     }

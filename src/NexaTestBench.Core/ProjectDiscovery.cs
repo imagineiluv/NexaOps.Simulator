@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,7 +53,7 @@ public sealed partial class ProjectLibrary
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                results.Add(new(folder, null, DiscoveryState.Review, ex.Message));
+                results.Add(new(folder, null, DiscoveryState.Review, AvailabilityText(AvailabilityOf(ex,folder))+": "+ex.Message));
             }
         }
         token.ThrowIfCancellationRequested();

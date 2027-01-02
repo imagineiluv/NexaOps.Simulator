@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -140,6 +140,25 @@ public sealed class ProjectLibraryTests : IDisposable
         Assert.All(library.Discover(root, default), r => Assert.False(r.Selectable));
         Assert.Throws<OperationCanceledException>(() => library.Discover(root, new CancellationToken(true)));
         Assert.Empty(library.List());
+    }
+    [Fact]
+    public void ProfileSearchAndAvailabilityProbeDoNotChangeRecentList()
+    {
+        var project=BenchProject.Create(root,"anonymous",new[]{Example});
+        var library=new ProjectLibrary(root);
+        library.Register(project,opened:true);
+        var entry=Assert.Single(library.List());
+        var profile=ProfileFile.Open(Example).Profile!;
+        var probe=library.Probe(entry);
+        Assert.Equal(ProjectAvailability.Available,probe.Availability);
+        Assert.True(probe.Matches(profile.Id));
+        Assert.True(probe.Matches(profile.Name));
+        Assert.Equal(entry,Assert.Single(library.List()));
+        File.WriteAllText(Path.Combine(project.Folder,BenchProject.Manifest),"{");
+        Assert.Equal(ProjectAvailability.Invalid,library.Probe(entry).Availability);
+        Directory.Move(project.Folder,Path.Combine(root,"gone"));
+        Assert.Equal(ProjectAvailability.Missing,library.Probe(entry).Availability);
+        Assert.Equal(entry,Assert.Single(library.List()));
     }
     public void Dispose() => Directory.Delete(root, true);
 }

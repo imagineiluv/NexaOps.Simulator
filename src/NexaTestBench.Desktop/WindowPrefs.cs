@@ -17,6 +17,7 @@ namespace NexaTestBench.Desktop
         public string? Program {get;set;}
         public Dictionary<string,string> Modes {get;set;}=new();
         public Dictionary<string,string> Opened {get;set;}=new();
+        public Dictionary<string,Dictionary<string,string>> Scenarios {get;set;}=new();
         public double[]? Place {get;set;}
         public bool Maximized {get;set;}
         public int Tab {get;set;}=1;
@@ -43,6 +44,7 @@ namespace NexaTestBench.Desktop
                     if(!Enum.IsDefined(typeof(BenchDensity),stored.Density))stored.Density=BenchDensity.Standard;
                     if(stored.WorkflowWorkspace!=BenchWorkspace.Run)stored.WorkflowWorkspace=BenchWorkspace.Edit;
                     stored.Modes ??= new Dictionary<string, string>();stored.Opened ??= new Dictionary<string, string>();
+                    stored.Scenarios ??= new Dictionary<string,Dictionary<string,string>>();
                     if(!Bcl.IsFinite(stored.LeftPane))stored.LeftPane=220;
                     if(!Bcl.IsFinite(stored.RightPane))stored.RightPane=270;
                     if(!Bcl.IsFinite(stored.CanvasZoom))stored.CanvasZoom=.95;

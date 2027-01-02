@@ -26,6 +26,8 @@ namespace NexaTestBench.Desktop
             }
             if(Profiles.FirstOrDefault(source=>source.Profile.Id==memory.Program) is { } profile)Profile=profile;
             if(Profile is not null && memory.Modes.TryGetValue(Profile.Profile.Id,out string? id) && Modes.FirstOrDefault(mode=>mode.Id==id) is { } mode)Mode=mode;
+            if(Profile is not null && Mode is not null && memory.Scenarios.TryGetValue(Profile.Profile.Id,out var choices) && choices!=null &&
+                choices.TryGetValue(Mode.Id,out var scenarioId) && Scenarios.FirstOrDefault(scenario=>scenario.Id==scenarioId) is { } scenario)Scenario=scenario;
         }
         internal void RememberChoices(WindowPrefs memory)
         {
@@ -33,6 +35,12 @@ namespace NexaTestBench.Desktop
             if(Profile is null||Mode is null)return;
             memory.Program=Profile.Profile.Id;
             memory.Modes[Profile.Profile.Id]=Mode.Id;
+            if(Scenario is not null)
+            {
+                if(!memory.Scenarios.TryGetValue(Profile.Profile.Id,out var choices)||choices==null)
+                    memory.Scenarios[Profile.Profile.Id]=choices=new Dictionary<string,string>();
+                choices[Mode.Id]=Scenario.Id;
+            }
             foreach(var source in Profiles)
             {
                 if(StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(source.Path),Path.GetFullPath(ProfileFolder).TrimEnd(Path.DirectorySeparatorChar)))
@@ -44,7 +52,7 @@ namespace NexaTestBench.Desktop
         internal bool OpenDropped(string path)
         {
             if(!CanChangeSelection)return false;
-            if(RunBook.RecordIn(path) is string record){ImportResult(record);return true;}
+            if(RunBook.RecordIn(path) is string record)return TryImportResult(record);
             return Open(path);
         }
     }

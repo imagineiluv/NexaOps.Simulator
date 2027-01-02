@@ -177,5 +177,35 @@ namespace NexaTestBench.Desktop.Tests
             }
             public ValueTask DisposeAsync()=>default;
         }
+        [Fact]
+        public void LegacyProjectImportCopiesOnlySelectedValidRecordsAndRollsBackFailure() => PreviewTests.OnSta(() =>
+        {
+            string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string profiles=Path.Combine(AppContext.BaseDirectory,"profiles"), legacy=Path.Combine(folder,"legacy");
+                var model=new BenchViewModel(profiles,legacy,_=>throw new InvalidOperationException("must never connect"),action=>action());
+                var book=new RunBook(Path.Combine(legacy,"records"));
+                var session=book.Start(model.Profile!.Profile,model.Mode!,DateTimeOffset.Now.AddDays(-1));
+                var run=new RunRecord(model.Plan!,session.CreatedAt,Array.Empty<string>());
+                run.Add(new StepRecord(run.Plan.Visible[0],StepResult.Pass,0.1));
+                run.Close(Array.Empty<string>(),Array.Empty<string>());book.Add(run);Assert.Null(book.Save(session));
+                string original=File.ReadAllText(session.File!);
+                string wire=book.WireOf(run)!;Directory.CreateDirectory(Path.GetDirectoryName(wire)!);File.WriteAllText(wire,"must not implicitly copy");
+                string selected=model.Profile.Path;
+                var p=LegacyProjectImport.Create(folder,"Imported",new[]{selected},null,new[]{session.File!});
+                Assert.Equal(original,File.ReadAllText(session.File!));
+                Assert.Single(Directory.GetFiles(Path.Combine(p.Data,"records"),"*.json"));
+                Assert.Empty(Directory.GetFiles(p.Data,"*.jsonl",SearchOption.AllDirectories));
+                var invalid=Path.Combine(legacy,"invalid.json");File.WriteAllText(invalid,"{}");
+                Assert.Throws<InvalidDataException>(()=>LegacyProjectImport.Create(folder,"Broken",new[]{selected},null,new[]{session.File!,invalid}));
+                Assert.False(Directory.Exists(Path.Combine(folder,"Broken")));
+                Assert.Empty(Directory.GetDirectories(folder,".creating-*"));
+                Assert.Equal(original,File.ReadAllText(session.File!));
+                model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            finally { Directory.Delete(folder,true); }
+        });
     }
 }

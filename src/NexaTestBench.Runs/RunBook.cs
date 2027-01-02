@@ -67,7 +67,7 @@ namespace NexaTestBench.Runs
         /// <summary>다른 곳에서 시험한 기록을 읽어 이 폴더에 사본을 저장한다. 원래 파일은 그대로 둔다.</summary>
         /// <param name="known">지금 연 프로필. 이 가운데 하나로 시험한 기록만 받는다. 아니면 가져와도 볼 곳이 없다.</param>
         /// <returns>가져온 기록. 이미 있는 기록이면 <c>Had</c>가 true이고 있던 것을 준다. 가져오지 못하면 까닭을 준다. 기록과 까닭을 함께 주면 기록은 가져왔고 통신 기록 가운데 저장하지 못한 것이 있다.</returns>
-        public (RunSession? Session, bool Had, string? Problem) Import(string path, IEnumerable<Profile> known)
+        public (RunSession? Session, bool Had, string? Problem) Import(string path, IEnumerable<Profile> known, bool includeWireRecords = true)
         {
             Profile[] profiles = known.ToArray();
             string from = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -78,11 +78,11 @@ namespace NexaTestBench.Runs
                 return (null, false, $"{session.Profile.Name} 프로필로 시험한 기록입니다. 그 프로필을 먼저 여세요.");
             if (open.Modes.All(mode => mode.Id != session.Mode.Id)) return (null, false, $"지금 연 {open.Name} 프로필에는 시험 방식 {Korean.Josa(session.Mode.Name, "이", "가")} 없습니다. 시험할 때 쓴 프로필을 여세요.");
             if (_sessions.Find(item => (item.Profile.NativeMapBindings is null&&session.Profile.NativeMapBindings is null?item.Profile.Id==session.Profile.Id:item.Profile.SameRevision(session.Profile)) && item.Mode.Id == session.Mode.Id && item.CreatedAt == session.CreatedAt &&
-                item.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)).SequenceEqual(session.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)))) is RunSession had) return (had, true, KeepWires(had, from));
+                item.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)).SequenceEqual(session.Runs.Select(run => (run.StartedAt, run.Plan.Scenario.Id)))) is RunSession had) return (had, true, includeWireRecords ? KeepWires(had, from) : null);
 
             (session.File, session.Imported) = (null, true);
             Keep(session);
-            if (Save(session) is not string unsaved) return (session, false, KeepWires(session, from));
+            if (Save(session) is not string unsaved) return (session, false, includeWireRecords ? KeepWires(session, from) : null);
             _sessions.Remove(session);
             return (null, false, unsaved);
         }

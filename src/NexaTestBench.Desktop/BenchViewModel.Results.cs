@@ -179,11 +179,12 @@ namespace NexaTestBench.Desktop
             Notice=problem;
             return Confirm("저장하지 않고 닫기",$"저장하지 못한 시험 기록 {unsaved.Count}개: {string.Join(", ",unsaved.Select(session=>session.Name))}\n{problem}\n닫으면 마지막 저장 뒤의 내용은 사라집니다. 사유를 해결한 뒤 다시 닫으면 저장합니다.\n저장하지 않고 닫을까요?");
         }
-        public void ImportResult(string path)
+        public void ImportResult(string path)=>TryImportResult(path);
+        internal bool TryImportResult(string path)
         {
-            if(!CanChangeSelection)return;
+            if(!CanChangeSelection)return false;
             var result=_book.Import(path,Profiles.Select(source=>source.Profile));
-            if(result.Session is not { } session){Notice=result.Problem ?? "";return;}
+            if(result.Session is not { } session){Notice=result.Problem ?? "";return false;}
             var source=Profiles.FirstOrDefault(p=>p.Profile.Id==session.Profile.Id);
             if(source is not null)
             {
@@ -192,6 +193,7 @@ namespace NexaTestBench.Desktop
             SessionFilter="";SelectedSession=session;RefreshResults();
             // 기록은 가져왔고 통신 기록만 빠졌을 때에도 알린다.
             Notice=result.Problem ?? "";
+            return true;
         }
         public void DeleteSession()
         {

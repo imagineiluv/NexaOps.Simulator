@@ -36,5 +36,43 @@ namespace NexaTestBench.Desktop.Tests
             }
             finally{Directory.Delete(folder,true);}
         });
+        [Fact]
+        public void ProjectScenarioRestoresSelectionOnlyAndFallsBackWhenRemoved() => PreviewTests.OnSta(() =>
+        {
+            string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+            try
+            {
+                var model=new BenchViewModel(Path.Combine(AppContext.BaseDirectory,"profiles"),folder,_=>throw new InvalidOperationException("must never connect"),action=>action());
+                var source=model.Profiles.Single(p=>p.Profile.Id=="client-plc-tc-extended-demo");
+                model.Profile=source;model.Scenario=model.Scenarios.Last();
+                string selected=model.Scenario!.Id;
+                var prefs=new WindowPrefs();model.RememberChoices(prefs);prefs.Save(Path.Combine(folder,"choices.json"));
+                model.Scenario=model.Scenarios.First();model.RestoreChoices(WindowPrefs.Load(Path.Combine(folder,"choices.json")));
+                Assert.Equal(selected,model.Scenario!.Id);
+                prefs.Scenarios[source.Profile.Id][model.Mode!.Id]="removed";
+                model.Scenario=model.Scenarios.First();var fallback=model.Scenario;
+                model.RestoreChoices(prefs);
+                Assert.Same(fallback,model.Scenario);
+                Assert.False(model.IsRunning);
+                model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            finally { Directory.Delete(folder,true); }
+        });
+        [Fact]
+        public void ExplicitStartupFileFailureDoesNotSilentlyOpenAnotherProfile() => PreviewTests.OnSta(() =>
+        {
+            string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+            try
+            {
+                string samples=Path.Combine(AppContext.BaseDirectory,"profiles");
+                var project=NexaTestBench.Core.BenchProject.Create(folder,"First",new[]{Path.Combine(samples,"sample-minimal.json")});
+                var library=new NexaTestBench.Core.ProjectLibrary(folder);
+                library.Register(project,opened:true);
+                Assert.Throws<InvalidDataException>(()=>MainWindow.PrepareProject(null,folder,samples,Path.Combine(folder,"missing.json")));
+                Assert.Equal(project,library.LastOpened());
+                Assert.False(File.Exists(Path.Combine(folder,"window-wpf.json")));
+            }
+            finally { Directory.Delete(folder,true); }
+        });
     }
 }
