@@ -712,7 +712,7 @@ namespace NexaEmulator.Runtime
                 {
                     host = await EmulatorHost.StartAsync(settings, engine =>
                     {
-                        logFiles?.Watch(engine.Device, engine);
+                        logFiles?.Watch(engine);
                         Watch(engine, console, options.Verbose, options.AgentLog);
                     }).ConfigureAwait(false);
                 }
@@ -997,8 +997,10 @@ namespace NexaEmulator.Runtime
 
         private static void Watch(WorkflowEngine engine, ConsoleLines console, bool verbose, bool agent)
         {
-            var device = engine.Device;
-            var name = device.Name;
+            var device = engine.Plc;
+            var name = engine.DeviceName;
+            if (device != null)
+            {
             device.ClientConnected += (s, e) => console.Write(name, null, "연결 " + e.RemoteEndPoint + " (#" + e.ConnectionId + ")", e.Timestamp);
             device.ClientDisconnected += (s, e) => console.Write(name, null, "끊김 " + e.RemoteEndPoint + " (#" + e.ConnectionId + ")", e.Timestamp);
             device.FaultInjected += (s, e) => console.Write(name, "경고", "통신 이상 " + e.RemoteEndPoint + " (#" + e.ConnectionId + "): " + e.Message, e.Timestamp);
@@ -1013,6 +1015,8 @@ namespace NexaEmulator.Runtime
                 };
             }
 
+            }
+            else engine.TcpTrace += e => console.Write(name, null, "TCP " + e.Direction + " " + e.Session + " " + e.Hex, e.Time);
             engine.Progress += (s, e) =>
             {
                 if (!verbose && EmulatorLogFiles.IsRoutine(e))

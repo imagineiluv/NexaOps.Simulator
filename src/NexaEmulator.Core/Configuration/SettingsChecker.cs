@@ -54,7 +54,7 @@ namespace NexaEmulator.Configuration
                 foreach (var device in group) findings.Add(new SettingsFinding(device, CheckLevel.Error, "장치 이름 '" + group.Key + "' 중복."));
             }
 
-            var enabled = settings.Devices.Where(d => d.Enabled).ToList();
+            var enabled = settings.Devices.Where(d => d.Enabled && d.Tcp?.IsConnect != true).ToList();
             for (var i = 0; i < enabled.Count; i++)
             {
                 for (var j = i + 1; j < enabled.Count; j++)
@@ -83,6 +83,14 @@ namespace NexaEmulator.Configuration
             void Add(CheckLevel level, string message) => findings.Add(new SettingsFinding(device, level, message));
 
             if (string.IsNullOrWhiteSpace(device.Name)) Add(CheckLevel.Error, "이름 없음.");
+            if (device.Tcp != null)
+            {
+                try { device.Validate(); Add(CheckLevel.Ok, "TCP " + device.Tcp.Role + " configuration."); }
+                catch (InvalidDataException error) { Add(CheckLevel.Error, error.Message); }
+                var tcpFolder = settings.Resolve(device.WorkflowFolder);
+                if (tcpFolder != null && File.Exists(tcpFolder)) Add(CheckLevel.Error, "Workflow folder points to a file.");
+                return findings;
+            }
             if (device.Port < 0 || device.Port > 65535) Add(CheckLevel.Error, "포트 " + device.Port + " 사용 불가. 1~65535 사이만 가능.");
             else if (device.Port == 0) Add(CheckLevel.Warning, "포트 0은 빈 포트를 아무거나 사용. 클라이언트가 접속할 포트 번호 입력.");
             if (string.IsNullOrWhiteSpace(device.ListenAddress) || !IPAddress.TryParse(device.ListenAddress.Trim(), out _))

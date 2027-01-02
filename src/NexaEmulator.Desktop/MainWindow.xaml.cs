@@ -152,6 +152,9 @@ namespace NexaEmulator.Desktop
                 new Choice<TriggerKind>(TriggerKind.Manual, "수동(실행 버튼)"),
                 new Choice<TriggerKind>(TriggerKind.Startup, "시작할 때 한 번"),
                 new Choice<TriggerKind>(TriggerKind.Write, "태그 값이 조건을 만족하게 바뀔 때"),
+                new Choice<TriggerKind>(TriggerKind.TcpConnected, "TCP Connected"),
+                new Choice<TriggerKind>(TriggerKind.TcpReceived, "TCP Received"),
+                new Choice<TriggerKind>(TriggerKind.TcpDisconnected, "TCP Disconnected"),
                 new Choice<TriggerKind>(TriggerKind.Interval, "일정 간격마다"),
             };
             TriggerOpBox.ItemsSource = Condition.Operators.Select(o => new Choice<string>(o, Condition.Describe(o))).ToList();
@@ -317,7 +320,7 @@ namespace NexaEmulator.Desktop
             var logFiles = _logFiles;
             _host = await EmulatorHost.StartAsync(settings, engine =>
             {
-                logFiles?.Watch(engine.Device, engine);
+                logFiles?.Watch(engine);
                 engine.Progress += OnProgress;
                 engine.WorkflowsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -329,6 +332,7 @@ namespace NexaEmulator.Desktop
             foreach (var runtime in _host.Devices)
             {
                 _commStats[runtime] = new CommStats();
+                if (runtime.Tcp != null && runtime.Engine != null) runtime.Engine.TcpTrace += e => AddComm(runtime, CommRow.ForTcp(e));
                 if (runtime.Device is PlcDevice device)
                 {
                     var watch = new TagWatch(device);

@@ -1,3 +1,5 @@
+using NexaOps.Common.Tcp;
+using NexaEmulator.Configuration;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -172,6 +174,12 @@ namespace NexaEmulator.Workflows
                 "(req_ = LOT_START_REQ.* → {$req_LOT_ID}, {$req_QTY}). 같은 블록의 값은 한 번에 읽은 같은 순간의 값. 뒤에서 {$변수}나 조건 $변수 = 값으로 사용.",
                 typeof(PlcReadNode), new[] { "out" },
                 new[] { new NodePropertyInfo("reads", "읽을 값 목록(한 줄에 하나. 예: lot = LOT_START_REQ.LOT_ID)", NodePropertyKind.Reads, true) }),
+            new NodeTypeInfo("tcp.reply", "TCP Reply", "Send one framed text or HEX payload to the originating session.",
+                typeof(TcpReplyNode), new[] { "out" },
+                new[] { new NodePropertyInfo("value", "Payload", NodePropertyKind.Text, false),
+                    new NodePropertyInfo("format", "text or hex", NodePropertyKind.Text, false, "text") }),
+            new NodeTypeInfo("tcp.disconnect", "TCP Disconnect", "Close the originating TCP session; do not redirect.",
+                typeof(TcpDisconnectNode), new[] { "out" }, Array.Empty<NodePropertyInfo>()),
             new NodeTypeInfo("delay", "기다리기", "정한 시간만큼 대기. 최대 시간을 적으면 그 사이의 무작위 시간만큼 대기(장비마다 다른 응답 시간 흉내).",
                 typeof(DelayNode), new[] { "out" },
                 new[] { new NodePropertyInfo("ms", "시간(ms)", NodePropertyKind.Integer, true, "500"),
@@ -328,14 +336,16 @@ namespace NexaEmulator.Workflows
         internal RunContext? Parent { get; set; }
         private readonly Action<RunEvent> _sink;
 
-        public RunContext(int runId, string workflowId, string workflowName, PlcDevice device, Action<RunEvent> sink,
-            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null, ClientWriteJournal? writes = null)
+        public RunContext(int runId, string workflowId, string workflowName, PlcDevice? device, Action<RunEvent> sink,
+            ConcurrentDictionary<string, string>? variables = null, int depth = 0, Func<string, RunContext, CancellationToken, Task<RunSummary>>? call = null, string lane = "", RunSteps? steps = null, ClientWriteJournal? writes = null, string? deviceName = null, TcpEvent? tcpEvent = null, TcpEventHost? tcpHost = null, System.Text.Encoding? tcpEncoding = null, Action<TcpWorkflowTrace>? tcpTrace = null)
         {
-            Writes = writes ?? new ClientWriteJournal(device);
+            WritesOrNull = writes ?? (device == null ? null : new ClientWriteJournal(device));
+            DeviceName = deviceName ?? device?.Name ?? throw new ArgumentNullException(nameof(deviceName));
+            TcpEvent = tcpEvent; TcpHost = tcpHost; TcpEncoding = tcpEncoding; TcpTrace = tcpTrace;
             RunId = runId;
             WorkflowId = workflowId;
             WorkflowName = workflowName;
-            Device = device;
+            DeviceOrNull = device;
             _sink = sink;
             Variables = variables ?? RunVariables.Create();
             Depth = depth;
@@ -345,7 +355,8 @@ namespace NexaEmulator.Workflows
         }
 
         /// <summary>이 실행을 시작한 뒤의 클라이언트 쓰기. 부른 워크플로우와 같이 쓴다.</summary>
-        public ClientWriteJournal Writes { get; }
+        public ClientWriteJournal? WritesOrNull { get; }
+        public ClientWriteJournal Writes => WritesOrNull ?? throw new InvalidOperationException("PLC journal unavailable in TCP workflow.");
 
         /// <summary>맨 위 실행부터 부른 실행까지 같이 쓰는 단계 수.</summary>
         public RunSteps Steps { get; }
@@ -370,10 +381,16 @@ namespace NexaEmulator.Workflows
 
         public string WorkflowName { get; }
 
-        public PlcDevice Device { get; }
+        public PlcDevice? DeviceOrNull { get; }
+        public PlcDevice Device => DeviceOrNull ?? throw new InvalidOperationException("PLC context unavailable in TCP workflow.");
+        public string DeviceName { get; }
+        public TcpEvent? TcpEvent { get; }
+        public TcpEventHost? TcpHost { get; }
+        public System.Text.Encoding? TcpEncoding { get; }
+        public Action<TcpWorkflowTrace>? TcpTrace { get; }
 
         public void Emit(RunEventKind kind, string? nodeId, string? status, string message, IReadOnlyList<ResolvedName>? names = null) =>
-            _sink(new RunEvent(RunId, Device.Name, WorkflowId, WorkflowName, kind, nodeId, status, message, DateTimeOffset.Now, names, Lane));
+            _sink(new RunEvent(RunId, DeviceName, WorkflowId, WorkflowName, kind, nodeId, status, message, DateTimeOffset.Now, names, Lane));
     }
 
     internal sealed class EmulatorScopeFactory : IWorkflowRunScopeFactory
@@ -404,6 +421,8 @@ namespace NexaEmulator.Workflows
                 if (type == typeof(PlcCheckNode)) return new PlcCheckNode(_run);
                 if (type == typeof(PlcCopyNode)) return new PlcCopyNode(_run);
                 if (type == typeof(PlcReadNode)) return new PlcReadNode(_run);
+                if (type == typeof(TcpReplyNode)) return new TcpReplyNode(_run);
+                if (type == typeof(TcpDisconnectNode)) return new TcpDisconnectNode(_run);
                 if (type == typeof(DelayNode)) return new DelayNode(_run);
                 if (type == typeof(LogNode)) return new LogNode(_run);
                 if (type == typeof(VarSetNode)) return new VarSetNode(_run);
@@ -480,7 +499,7 @@ namespace NexaEmulator.Workflows
         }
 
         /// <summary>값 글의 자리표시({태그.항목}, {태그.항목+1})를 지금 값으로 바꾼다(<see cref="ValueTemplate"/>).</summary>
-        protected string Expand(string text) => ValueTemplate.Expand(text, Run.Device, Run.Variables, Resolved);
+        protected string Expand(string text) => ValueTemplate.Expand(text, Run.DeviceOrNull, Run.Variables, Resolved);
 
         /// <summary>태그·항목 이름의 변수를 푼다(<see cref="NameTemplate"/>). 풀린 이름이 장치에 없으면 실패한다.</summary>
         protected (string Tag, string? Item) Names(string tag, string? item) => NameTemplate.Expand(tag, item, Run.Device.Catalog, Run.Variables, Resolved);
@@ -1095,6 +1114,35 @@ namespace NexaEmulator.Workflows
             }
 
             return ("done", workflow + " " + done + "번 실행함(" + ending + ").");
+        }
+    }
+    internal sealed class TcpReplyNode : EmulatorNode
+    {
+        public TcpReplyNode(RunContext run) : base(run) { }
+        protected override async Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            var request = Run.TcpEvent ?? throw new InvalidOperationException("TCP reply requires a request session.");
+            var host = Run.TcpHost ?? throw new InvalidOperationException("TCP host unavailable.");
+            string value = Expand(OptionalText(context, "value") ?? "");
+            string format = OptionalText(context, "format") ?? "text";
+            byte[] bytes = format == "hex" ? TcpDeviceSettings.ParseHex(value) : format == "text"
+                ? (Run.TcpEncoding ?? throw new InvalidOperationException("TCP encoding unavailable.")).GetBytes(value)
+                : throw new InvalidOperationException("TCP reply format must be text or hex.");
+            byte[] wire = await host.ReplyAsync(request.SessionId, bytes, cancellationToken).ConfigureAwait(false);
+            Run.TcpTrace?.Invoke(new TcpWorkflowTrace(DateTimeOffset.UtcNow, Run.DeviceName, request.SessionId, Run.RunId, "TX", value, wire));
+            return ("out", "TCP reply written to originating session.");
+        }
+    }
+
+    internal sealed class TcpDisconnectNode : EmulatorNode
+    {
+        public TcpDisconnectNode(RunContext run) : base(run) { }
+        protected override Task<(string? Port, string Message)> ExecuteCoreAsync(WorkflowNodeContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var request = Run.TcpEvent ?? throw new InvalidOperationException("TCP disconnect requires a request session.");
+            (Run.TcpHost ?? throw new InvalidOperationException("TCP host unavailable.")).Disconnect(request.SessionId);
+            return Task.FromResult<(string?, string)>(("out", "TCP session closed."));
         }
     }
 }

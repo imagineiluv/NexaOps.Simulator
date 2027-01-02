@@ -175,6 +175,7 @@ namespace NexaEmulator.Desktop
         {
             var row = Selected;
             DeviceForm.DataContext = row;
+            TcpSettingsPanel.Visibility = row?.IsTcp == true ? Visibility.Visible : Visibility.Collapsed;
             FormScroll.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
             NoDeviceText.Visibility = row is null ? Visibility.Visible : Visibility.Collapsed;
             // IOConfig를 쓰는 장치면 펴 둔다.
@@ -194,6 +195,14 @@ namespace NexaEmulator.Desktop
             SelectAndEdit(row);
         }
 
+        private void OnAddTcpDevice(object sender, RoutedEventArgs e)
+        {
+            string name = UniqueName("TCP");
+            var device = NewDevice(name, NextPort(), "127.0.0.1");
+            device.Tcp = new TcpDeviceSettings();
+            var row = new DeviceEditRow(device);
+            AddRow(row); Edited(); SelectAndEdit(row);
+        }
         private void OnDuplicateDevice(object sender, RoutedEventArgs e)
         {
             var from = Selected;

@@ -46,7 +46,8 @@ namespace NexaOps.Common.Tcp
         private readonly Encoding encoding;
         private readonly int maximumPeers, queueCapacity;
         private readonly TimeSpan readTimeout, writeTimeout;
-        private CancellationTokenSource? stop;
+        private CancellationTokenSource? stop, pendingDial;
+        private readonly Func<string,int,TimeSpan,ITcpFraming,TimeSpan,TimeSpan,CancellationToken,Task<TcpSession>> dial;
         private TcpListener? listener;
         private Task acceptTask = Task.CompletedTask;
         private bool disposed;
@@ -54,7 +55,13 @@ namespace NexaOps.Common.Tcp
 
         public TcpEventHost(string deviceId, DelimitedFraming framing, Encoding encoding, int maximumPeers, int queueCapacity,
             TimeSpan readTimeout, TimeSpan writeTimeout)
+            : this(deviceId, framing, encoding, maximumPeers, queueCapacity, readTimeout, writeTimeout, TcpSession.DialAsync) { }
+
+        internal TcpEventHost(string deviceId, DelimitedFraming framing, Encoding encoding, int maximumPeers, int queueCapacity,
+            TimeSpan readTimeout, TimeSpan writeTimeout,
+            Func<string,int,TimeSpan,ITcpFraming,TimeSpan,TimeSpan,CancellationToken,Task<TcpSession>> dial)
         {
+            this.dial = dial;
             if (string.IsNullOrWhiteSpace(deviceId)) throw new ArgumentException("Device id is required.", nameof(deviceId));
             if (framing == null) throw new ArgumentNullException(nameof(framing));
             if (encoding == null) throw new ArgumentNullException(nameof(encoding));
@@ -72,6 +79,7 @@ namespace NexaOps.Common.Tcp
         }
 
         public int BoundPort { get { lock (gate) return boundPort; } }
+        public int ActiveSessionCount { get { lock (gate) return peers.Values.Count(p => p.Active); } }
         public Exception? ListenerError { get; private set; }
 
         public async Task ListenAsync(IPAddress address, int port, Func<TcpEvent, CancellationToken, Task> handler)
@@ -99,7 +107,15 @@ namespace NexaOps.Common.Tcp
             try
             {
                 RequireIdle(handler);
-                var session = await TcpSession.DialAsync(host, port, connectTimeout, framing, readTimeout, writeTimeout, cancellationToken).ConfigureAwait(false);
+                using var pending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                lock (gate) pendingDial = pending;
+                TcpSession session;
+                try
+                {
+                    session = await dial(host, port, connectTimeout, framing, readTimeout, writeTimeout, pending.Token).ConfigureAwait(false);
+                    if (pending.IsCancellationRequested) { session.Dispose(); pending.Token.ThrowIfCancellationRequested(); }
+                }
+                finally { lock (gate) pendingDial = null; }
                 stop = new CancellationTokenSource();
                 if (!Register(session, handler, stop.Token)) { session.Dispose(); throw new InvalidOperationException("Cannot register TCP client."); }
             }
@@ -150,7 +166,7 @@ namespace NexaOps.Common.Tcp
         }
 
         /// <summary>Fail closed if the originating session is gone. A successful write is transport-only, not a peer ACK.</summary>
-        public async Task ReplyAsync(string sessionId, byte[] payload, CancellationToken ct)
+        public async Task<byte[]> ReplyAsync(string sessionId, byte[] payload, CancellationToken ct)
         {
             Peer peer;
             lock (gate)
@@ -161,7 +177,9 @@ namespace NexaOps.Common.Tcp
             }
             // Session object is never reused, even when the remote IP/port reconnects.
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, peer.Token);
+            byte[] wire = framing.Wrap(payload);
             await peer.Session.SendAsync(payload, linked.Token).ConfigureAwait(false);
+            return wire;
         }
 
         public void Disconnect(string sessionId)
@@ -224,6 +242,9 @@ namespace NexaOps.Common.Tcp
 
         public async Task StopAsync()
         {
+            CancellationTokenSource? pending;
+            lock (gate) pending = pendingDial;
+            try { pending?.Cancel(); } catch (ObjectDisposedException) { }
             await lifecycle.WaitAsync().ConfigureAwait(false);
             try
             {

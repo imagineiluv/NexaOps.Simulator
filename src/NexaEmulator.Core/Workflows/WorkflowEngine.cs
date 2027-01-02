@@ -1,3 +1,4 @@
+using NexaOps.Common.Tcp;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -187,11 +188,50 @@ namespace NexaEmulator.Workflows
 
         public WorkflowEngine(PlcDevice device, string folder)
         {
-            Device = device ?? throw new ArgumentNullException(nameof(device));
+            Plc = device ?? throw new ArgumentNullException(nameof(device)); DeviceName = device.Name;
             Folder = folder ?? throw new ArgumentNullException(nameof(folder));
         }
 
-        public PlcDevice Device { get; }
+        internal WorkflowEngine(string deviceName, string folder, TcpEventHost tcp, System.Text.Encoding encoding)
+        { DeviceName = deviceName; Folder = folder; Tcp = tcp; TcpEncoding = encoding; }
+
+        public PlcDevice? Plc { get; }
+        public PlcDevice Device => Plc ?? throw new InvalidOperationException("TCP device has no PLC memory.");
+        public string DeviceName { get; }
+        public TagCatalog Catalog => Plc?.Catalog ?? TagCatalog.Empty;
+        public TcpEventHost? Tcp { get; }
+        private System.Text.Encoding? TcpEncoding { get; }
+        public event Action<TcpWorkflowTrace>? TcpTrace;
+        private void Trace(TcpWorkflowTrace trace)
+        {
+            foreach (var observer in TcpTrace?.GetInvocationList() ?? Array.Empty<Delegate>())
+                try { ((Action<TcpWorkflowTrace>)observer)(trace); }
+                catch (Exception error) { AppLog.HandlerFailed("TCP trace observer", error); }
+        }
+
+        internal async Task DispatchTcpAsync(TcpEvent message, CancellationToken token)
+        {
+            var kind = message.Kind == TcpEventKind.Received ? TriggerKind.TcpReceived :
+                message.Kind == TcpEventKind.Connected ? TriggerKind.TcpConnected : TriggerKind.TcpDisconnected;
+            WorkflowEntry[] entries;
+            lock (_gate) entries = _entries.Where(e => e.Trigger.Kind == kind).ToArray();
+            bool ran = false;
+            foreach (var entry in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                RunSlot slot;
+                lock (_gate)
+                {
+                    if (!_started || entry.IsPaused || entry.IsRemoved || !_entries.Contains(entry) || entry.Compiled == null) continue;
+                    if (entry.Admit(message.SessionId, "TCP " + kind, false) != RunAdmission.Started)
+                        throw new InvalidOperationException("Concurrent dispatch on the same TCP session lane.");
+                    slot = Register(entry, null, message, token);
+                }
+                ran = true;
+                await RunAdmittedAsync("TCP " + kind, slot).ConfigureAwait(false);
+            }
+            if (!ran) Trace(new TcpWorkflowTrace(message.ObservedAt, DeviceName, message.SessionId, null, message.Kind.ToString(), message.Text, message.WireBytes, message.Error));
+        }
 
         public string Folder { get; }
 
@@ -211,7 +251,7 @@ namespace NexaEmulator.Workflows
         {
             // 읽기 전에 적어 둔다. 읽는 사이에 바뀐 파일은 다음 검사에서 다르게 보여 다시 읽힌다.
             var stamps = Stamp(Folder);
-            var entries = LoadFolder(Folder, Device.Catalog);
+            var entries = LoadFolder(Folder, Catalog, Tcp != null);
 
             lock (_gate)
             {
@@ -312,7 +352,7 @@ namespace NexaEmulator.Workflows
                     _stopping = new CancellationTokenSource();
                 }
 
-                Device.BlockWritten += OnBlockWritten;
+                if (Plc != null) Plc.BlockWritten += OnBlockWritten;
                 InitializeConditionStates(_entries);
                 StartTimers(_entries);
                 startup = _entries.Where(e => e.Trigger.Kind == TriggerKind.Startup && !e.IsPaused).ToList();
@@ -330,7 +370,7 @@ namespace NexaEmulator.Workflows
             {
                 if (!_started) return;
                 _started = false;
-                Device.BlockWritten -= OnBlockWritten;
+                if (Plc != null) Plc.BlockWritten -= OnBlockWritten;
                 StopTimers(_entries);
                 foreach (var entry in _entries) entry.ClearPending();
                 stopping = _stopping;
@@ -418,9 +458,9 @@ namespace NexaEmulator.Workflows
         }
 
         /// <summary>돌고 있는 실행으로 올린다(정지·멈춤이 취소할 수 있게). 잠금 안에서 부른다.</summary>
-        private RunSlot Register(WorkflowEntry entry, TriggerTarget? target)
+        private RunSlot Register(WorkflowEntry entry, TriggerTarget? target, TcpEvent? message = null, CancellationToken eventToken = default)
         {
-            var slot = new RunSlot(entry, target, new CancellationTokenSource(), _stopping.Token);
+            var slot = new RunSlot(entry, target, new CancellationTokenSource(), _stopping.Token, message, eventToken);
             _active.Add(slot);
             _runCount++;
             return slot;
@@ -463,10 +503,19 @@ namespace NexaEmulator.Workflows
                 var variables = RunVariables.Create();
                 if (slot.Target != null)
                     foreach (var pair in slot.Target.Variables) variables[pair.Key] = pair.Value;
-                using var writes = new ClientWriteJournal(Device);
-                if (WaitsForWrites()) writes.Start(); // 앞 노드가 도는 동안 온 쓰기도 놓치지 않게 처음부터 받는다
-                var run = new RunContext(runId, entry.Id, entry.Name, Device, Emit, variables, call: CallAsync, lane: slot.Lane, steps: new RunSteps(MaxRunSteps), writes: writes) { DebugSession=DebugSession };
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token, DebugSession?.Token ?? CancellationToken.None);
+                using var writes = Plc == null ? null : new ClientWriteJournal(Plc);
+                if (WaitsForWrites()) writes?.Start(); // 앞 노드가 도는 동안 온 쓰기도 놓치지 않게 처음부터 받는다
+                if (slot.Message is TcpEvent message)
+                {
+                    variables["tcpDevice"] = message.DeviceId; variables["tcpSession"] = message.SessionId;
+                    variables["tcpSequence"] = message.Sequence.ToString(CultureInfo.InvariantCulture);
+                    if (message.Text != null) variables["tcpText"] = message.Text;
+                    variables["tcpHex"] = Hex(message.Payload); variables["tcpWireHex"] = Hex(message.WireBytes);
+                    Trace(new TcpWorkflowTrace(message.ObservedAt, DeviceName, message.SessionId, runId, message.Kind.ToString(), message.Text, message.WireBytes, message.Error));
+                }
+                var run = new RunContext(runId, entry.Id, entry.Name, Plc, Emit, variables, call: CallAsync, lane: slot.Lane,
+                    steps: new RunSteps(MaxRunSteps), writes: writes, deviceName: DeviceName, tcpEvent: slot.Message, tcpHost: Tcp, tcpEncoding: TcpEncoding, tcpTrace: Trace) { DebugSession=DebugSession };
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, entry.RemovedToken, cancel.Token, DebugSession?.Token ?? CancellationToken.None, slot.EventToken);
                 var token = linked.Token;
                 try
                 {
@@ -509,19 +558,21 @@ namespace NexaEmulator.Workflows
         /// <summary>등록한 실행 하나: 항목과 트리거 대상, 정지가 취소하는 것과, 등록할 때의 엔진 멈춤 토큰.</summary>
         private sealed class RunSlot
         {
-            public RunSlot(WorkflowEntry entry, TriggerTarget? target, CancellationTokenSource cancel, CancellationToken stopping)
+            public RunSlot(WorkflowEntry entry, TriggerTarget? target, CancellationTokenSource cancel, CancellationToken stopping, TcpEvent? message, CancellationToken eventToken)
             {
                 Entry = entry;
                 Target = target;
                 Cancel = cancel;
-                Stopping = stopping;
+                Stopping = stopping; Message = message; EventToken = eventToken;
             }
 
             public WorkflowEntry Entry { get; }
 
             public TriggerTarget? Target { get; }
 
-            public string Lane => Target?.Lane ?? string.Empty;
+            public TcpEvent? Message { get; }
+            public CancellationToken EventToken { get; }
+            public string Lane => Message?.SessionId ?? Target?.Lane ?? string.Empty;
 
             public CancellationTokenSource Cancel { get; }
 
@@ -608,7 +659,7 @@ namespace NexaEmulator.Workflows
             if (caller.Depth + 1 > MaxCallDepth)
                 throw new InvalidOperationException("호출이 " + MaxCallDepth + "단계를 넘음(" + caller.WorkflowName + " → " + entry.Name + "). 서로 호출하는지 확인 필요.");
 
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.Writes) { DebugSession=caller.DebugSession, Parent=caller };
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Plc, Emit, caller.Variables, caller.Depth + 1, CallAsync, caller.Lane, caller.Steps, caller.WritesOrNull, DeviceName, caller.TcpEvent, Tcp, TcpEncoding, Trace) { DebugSession=caller.DebugSession, Parent=caller };
             run.Emit(RunEventKind.RunStarted, null, null, "호출: " + caller.WorkflowName + " #" + caller.RunId.ToString(CultureInfo.InvariantCulture));
             try
             {
@@ -634,6 +685,7 @@ namespace NexaEmulator.Workflows
             cancel.IsCancellationRequested ? "정지함" :
             stopping.IsCancellationRequested ? "엔진이 멈춤" : null;
 
+        private static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "");
         private static string FullPath(string path) => Path.GetFullPath(path);
 
         private static bool SamePath(string path, string full) => string.Equals(FullPath(path), full, StringComparison.OrdinalIgnoreCase);
@@ -644,7 +696,7 @@ namespace NexaEmulator.Workflows
 
         private void Notice(WorkflowEntry entry, string title, string message, string lane = "")
         {
-            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Device, Emit, lane: lane);
+            var run = new RunContext(Interlocked.Increment(ref _lastRunId), entry.Id, entry.Name, Plc, Emit, lane: lane, deviceName: DeviceName);
             run.Emit(RunEventKind.Notice, null, title, message);
         }
 
@@ -657,12 +709,12 @@ namespace NexaEmulator.Workflows
 
         /// <summary>폴더의 *.workflow를 이름 순서로 읽고 컴파일한다. 폴더가 없으면 빈 목록.</summary>
         /// <param name="catalog">태그 이름을 볼 목록. null이면 이름은 보지 않는다.</param>
-        internal static List<WorkflowEntry> LoadFolder(string folder, TagCatalog? catalog) =>
+        internal static List<WorkflowEntry> LoadFolder(string folder, TagCatalog? catalog, bool tcp = false) =>
             Directory.Exists(folder)
-                ? Directory.GetFiles(folder, "*.workflow").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => LoadEntry(p, catalog)).ToList()
+                ? Directory.GetFiles(folder, "*.workflow").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => LoadEntry(p, catalog, tcp)).ToList()
                 : new List<WorkflowEntry>();
 
-        private static WorkflowEntry LoadEntry(string path, TagCatalog? catalog)
+        private static WorkflowEntry LoadEntry(string path, TagCatalog? catalog, bool tcp)
         {
             WorkflowModel model;
             try
@@ -675,6 +727,8 @@ namespace NexaEmulator.Workflows
             }
 
             var (compiled, errors) = model.Compile();
+            var incompatible = tcp ? model.Trigger.Kind == TriggerKind.Write || model.Nodes.Any(n => n.TypeId.StartsWith("plc.", StringComparison.Ordinal)) : model.Trigger.IsTcp || model.Nodes.Any(n => n.TypeId.StartsWith("tcp.", StringComparison.Ordinal));
+            if (incompatible) return new WorkflowEntry(path, model, null, errors.Concat(new[] { "Workflow protocol does not match device type." }).ToArray(), Array.Empty<string>());
             return catalog is null
                 ? new WorkflowEntry(path, model, compiled, errors, Array.Empty<string>())
                 : new WorkflowEntry(path, model, compiled, errors, model.CheckTags(catalog), TriggerTarget.Of(model.Trigger, catalog));
@@ -697,7 +751,7 @@ namespace NexaEmulator.Workflows
 
             foreach (var (entry, target) in targets)
             {
-                if (!target.Observe(Device)) continue;
+                if (Plc == null || !target.Observe(Plc)) continue;
                 if (entry.IsPaused || !(entry.Trigger.AnySource || e.Source == McWriteSource.Client)) continue;
                 Dispatch(entry, "트리거: " + target.Describe(), target);
             }
@@ -705,7 +759,7 @@ namespace NexaEmulator.Workflows
 
         private void InitializeConditionStates(IEnumerable<WorkflowEntry> entries)
         {
-            foreach (var target in entries.SelectMany(e => e.Targets)) target.Reset(Device);
+            if (Plc != null) foreach (var target in entries.SelectMany(e => e.Targets)) target.Reset(Plc);
         }
 
         private void StartTimers(IEnumerable<WorkflowEntry> entries)
@@ -745,9 +799,24 @@ namespace NexaEmulator.Workflows
                 catch (Exception ex)
                 {
                     // 기록 처리기의 예외가 실행을 멈추지 않게 한다. 흔적은 남긴다.
-                    AppLog.HandlerFailed("장치 " + Device.Name + " 진행 기록 처리기", ex);
+                    AppLog.HandlerFailed("장치 " + DeviceName + " 진행 기록 처리기", ex);
                 }
             }
         }
+    }
+    public sealed class TcpWorkflowTrace
+    {
+        public TcpWorkflowTrace(DateTimeOffset time, string device, string session, int? runId, string direction,
+            string? text, byte[] wire, TcpLoss? error = null)
+        { Time = time; Device = device; Session = session; RunId = runId; Direction = direction;
+          Text = text; Hex = BitConverter.ToString(wire).Replace("-", ""); Error = error; }
+        public DateTimeOffset Time { get; }
+        public string Device { get; }
+        public string Session { get; }
+        public int? RunId { get; }
+        public string Direction { get; }
+        public string? Text { get; }
+        public string Hex { get; }
+        public TcpLoss? Error { get; }
     }
 }

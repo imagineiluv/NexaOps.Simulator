@@ -227,6 +227,8 @@ namespace NexaEmulator.Configuration
         /// <summary>PLC 드라이버 설정(MAP) XML. 블록과 항목 정의.</summary>
         public string MapFile { get; set; } = string.Empty;
 
+        public TcpDeviceSettings? Tcp { get; set; }
+
         /// <summary>클라이언트 IOConfig.json(선택). 있으면 워크플로우에서 IOName으로 블록을 가리킬 수 있다.</summary>
         public string? IoConfigFile { get; set; }
 
@@ -255,6 +257,12 @@ namespace NexaEmulator.Configuration
         {
             if (string.IsNullOrWhiteSpace(Name)) throw new InvalidDataException("장치 이름(name)이 비어 있음.");
             if (Port < 0 || Port > 65535) throw new InvalidDataException("장치 " + Name + "의 포트 " + Port + " 사용 불가. 0~65535 사이의 수 필요.");
+            if (Tcp != null)
+            {
+                Tcp.Validate(this);
+                if (string.IsNullOrWhiteSpace(WorkflowFolder)) WorkflowFolder = "workflows";
+                return;
+            }
             if (string.IsNullOrWhiteSpace(ListenAddress) || !System.Net.IPAddress.TryParse(ListenAddress.Trim(), out _))
                 throw new InvalidDataException("장치 " + Name + "의 listenAddress '" + ListenAddress + "'는 IP 주소가 아님(예: 0.0.0.0, 127.0.0.1).");
             if (string.IsNullOrWhiteSpace(MapFile)) throw new InvalidDataException("장치 " + Name + "의 mapFile이 비어 있음.");
@@ -262,6 +270,57 @@ namespace NexaEmulator.Configuration
         }
 
         /// <summary>값을 그대로 옮긴 새 객체(설정 화면에서 고치다가 취소할 수 있게).</summary>
-        public DeviceSettings Clone() => (DeviceSettings)MemberwiseClone();
+        public DeviceSettings Clone() { var clone = (DeviceSettings)MemberwiseClone(); clone.Tcp = Tcp?.Clone(); return clone; }
+    }
+    public sealed class TcpDeviceSettings
+    {
+        public string Role { get; set; } = "Listen";
+        public string Host { get; set; } = "127.0.0.1";
+        public string Encoding { get; set; } = "utf-8";
+        public string StartHex { get; set; } = "";
+        public string EndHex { get; set; } = "0D0A";
+        public int MaximumWireBytes { get; set; } = 4096;
+        public int MaximumPeers { get; set; } = 4;
+        public int QueueCapacity { get; set; } = 16;
+        public int ConnectTimeoutMs { get; set; } = 3000;
+        public int ReadTimeoutMs { get; set; } = 0;
+        public int WriteTimeoutMs { get; set; } = 3000;
+        [YamlIgnore] public bool IsConnect => string.Equals(Role, "Connect", StringComparison.OrdinalIgnoreCase);
+        public TcpDeviceSettings Clone() => (TcpDeviceSettings)MemberwiseClone();
+
+        public void Validate(DeviceSettings device)
+        {
+            if (!IsConnect && !string.Equals(Role, "Listen", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("TCP role must be Listen or Connect.");
+            if (IsConnect ? string.IsNullOrWhiteSpace(Host) || device.Port == 0 :
+                !System.Net.IPAddress.TryParse(device.ListenAddress, out _))
+                throw new InvalidDataException("TCP address or port is invalid.");
+            if (ConnectTimeoutMs < 1 || ConnectTimeoutMs > 60000 || ReadTimeoutMs < 0 || ReadTimeoutMs > 600000 ||
+                WriteTimeoutMs < 1 || WriteTimeoutMs > 60000)
+                throw new InvalidDataException("TCP timeout is out of range.");
+            if (device.WriteInitValues || !string.IsNullOrWhiteSpace(device.IoConfigFile) || !string.IsNullOrWhiteSpace(device.SnapshotFile))
+                throw new InvalidDataException("TCP device cannot use PLC IOConfig, initial values or memory snapshots.");
+            try { using var probe = CreateHost(device); }
+            catch (ArgumentException error) { throw new InvalidDataException("TCP framing/encoding/queue settings are invalid.", error); }
+            catch (FormatException error) { throw new InvalidDataException("TCP framing HEX is invalid.", error); }
+        }
+
+        internal NexaOps.Common.Tcp.TcpEventHost CreateHost(DeviceSettings device) => new NexaOps.Common.Tcp.TcpEventHost(device.Name,
+            new NexaOps.Common.Tcp.DelimitedFraming(ParseHex(StartHex), ParseHex(EndHex), MaximumWireBytes),
+            TextEncoding(), MaximumPeers, QueueCapacity,
+            ReadTimeoutMs == 0 ? System.Threading.Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(ReadTimeoutMs),
+            TimeSpan.FromMilliseconds(WriteTimeoutMs));
+
+        internal System.Text.Encoding TextEncoding() => System.Text.Encoding.GetEncoding(Encoding, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        internal static byte[] ParseHex(string? value)
+        {
+            var hex = string.Concat((value ?? "").Where(c => !char.IsWhiteSpace(c)));
+            if (hex.Length % 2 != 0) throw new FormatException("HEX requires complete byte pairs.");
+            var bytes = new byte[hex.Length / 2];
+            for (int i = 0; i < bytes.Length; i++)
+                if (!byte.TryParse(hex.Substring(i * 2, 2), System.Globalization.NumberStyles.AllowHexSpecifier,
+                    System.Globalization.CultureInfo.InvariantCulture, out bytes[i])) throw new FormatException("Invalid HEX.");
+            return bytes;
+        }
     }
 }

@@ -1,3 +1,4 @@
+using NexaOps.Common.Tcp;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -32,6 +33,7 @@ namespace NexaEmulator.Runtime
         public PlcDevice? Device { get; }
 
         public WorkflowEngine? Engine { get; }
+        public TcpEventHost? Tcp { get; internal set; }
 
         public string? Error { get; }
         public string? DisplayError => PortInUse ? $"포트 {Settings.Port} 사용 중 · 설정 편집에서 포트 변경" : Error;
@@ -153,6 +155,7 @@ namespace NexaEmulator.Runtime
 
                 try
                 {
+                    if (runtime.Tcp != null) { await runtime.Tcp.StopAsync().ConfigureAwait(false); runtime.Tcp.Dispose(); }
                     if (runtime.Device != null) await runtime.Device.DisposeAsync().ConfigureAwait(false);
                 }
                 catch (Exception ex)
@@ -179,6 +182,7 @@ namespace NexaEmulator.Runtime
         {
             if (!settings.Enabled) return new DeviceRuntime(settings, null, null, "설정에서 꺼져 있음(enabled: false).");
 
+            if (settings.Tcp != null) return await StartTcpAsync(root, settings, beforeStart).ConfigureAwait(false);
             PlcDevice? device = null;
             WorkflowEngine? engine = null;
             try
@@ -223,6 +227,30 @@ namespace NexaEmulator.Runtime
         }
 
         /// <summary>설정의 메모리 상태 파일을 쓴다. 파일을 읽지 못해도 장치는 띄운다(이유는 <see cref="WriteReport.Problems"/>에).</summary>
+        private static async Task<DeviceRuntime> StartTcpAsync(EmulatorSettings root, DeviceSettings settings, Action<WorkflowEngine>? beforeStart)
+        {
+            TcpEventHost? tcp = null;
+            WorkflowEngine? engine = null;
+            try
+            {
+                settings.Validate();
+                var options = settings.Tcp!;
+                tcp = options.CreateHost(settings);
+                engine = new WorkflowEngine(settings.Name, root.Resolve(settings.WorkflowFolder)!, tcp, options.TextEncoding()) { WatchFolder = true };
+                engine.Reload(); beforeStart?.Invoke(engine); engine.Start();
+                if (options.IsConnect)
+                    await tcp.ConnectAsync(options.Host, settings.Port, TimeSpan.FromMilliseconds(options.ConnectTimeoutMs), engine.DispatchTcpAsync).ConfigureAwait(false);
+                else await tcp.ListenAsync(IPAddress.Parse(settings.ListenAddress), settings.Port, engine.DispatchTcpAsync).ConfigureAwait(false);
+                return new DeviceRuntime(settings, null, engine, null) { Tcp = tcp };
+            }
+            catch (Exception error)
+            {
+                engine?.Dispose();
+                if (tcp != null) { try { await tcp.StopAsync().ConfigureAwait(false); tcp.Dispose(); } catch (Exception close) { AppLog.HandlerFailed("TCP device close", close); } }
+                return new DeviceRuntime(settings, null, null, Describe(settings, error))
+                    { PortInUse = error is SocketException socket && socket.SocketErrorCode == SocketError.AddressAlreadyInUse };
+            }
+        }
         private static WriteReport LoadSnapshot(EmulatorSettings root, DeviceSettings settings, PlcDevice device)
         {
             var path = root.Resolve(settings.SnapshotFile);

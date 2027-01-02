@@ -19,6 +19,7 @@ namespace NexaEmulator.Workflows
         Write,
         /// <summary>정해진 간격마다(살아 있음 비트 토글 등). 앞 실행이 끝나지 않았으면 건너뛴다.</summary>
         Interval,
+        TcpConnected, TcpReceived, TcpDisconnected,
     }
 
     /// <summary>
@@ -85,6 +86,7 @@ namespace NexaEmulator.Workflows
         public bool QueueWhileRunning { get; set; }
 
         /// <summary>엔진이 실제로 기억해 두는지. 간격·시작 트리거는 늘 건너뛴다.</summary>
+        public bool IsTcp => Kind == TriggerKind.TcpConnected || Kind == TriggerKind.TcpReceived || Kind == TriggerKind.TcpDisconnected;
         public bool QueuesWhileRunning => QueueWhileRunning && (Kind == TriggerKind.Write || Kind == TriggerKind.Manual);
 
         public string Describe()
@@ -93,6 +95,9 @@ namespace NexaEmulator.Workflows
             switch (Kind)
             {
                 case TriggerKind.Startup: return "시작할 때";
+                case TriggerKind.TcpConnected: return "TCP Connected";
+                case TriggerKind.TcpReceived: return "TCP Received";
+                case TriggerKind.TcpDisconnected: return "TCP Disconnected";
                 case TriggerKind.Interval: return IntervalMs.ToString(CultureInfo.InvariantCulture) + "ms마다";
                 case TriggerKind.Write:
                     return (Tag ?? "?") + (string.IsNullOrWhiteSpace(Item) ? string.Empty : "." + Item) + " " + Condition.Describe(Op) + " " + (Value ?? "?") + DescribeAlso() +
@@ -179,6 +184,9 @@ namespace NexaEmulator.Workflows
                 "startup" => TriggerKind.Startup,
                 "write" => TriggerKind.Write,
                 "interval" => TriggerKind.Interval,
+                "tcpconnected" => TriggerKind.TcpConnected,
+                "tcpreceived" => TriggerKind.TcpReceived,
+                "tcpdisconnected" => TriggerKind.TcpDisconnected,
                 _ => TriggerKind.Manual,
             };
             spec.Tag = Text(trigger, "tag");

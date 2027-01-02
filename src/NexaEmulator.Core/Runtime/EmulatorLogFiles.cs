@@ -125,6 +125,13 @@ namespace NexaEmulator.Runtime
         /// <summary>
         /// 장치의 쓰기·접속·끊김·통신 이상(읽기를 남기게 했으면 읽기도)과 엔진의 진행 기록을 받아 남긴다. 장치를 띄우기 전에 부른다.
         /// </summary>
+        public void Watch(WorkflowEngine engine)
+        {
+            if (engine.Plc is PlcDevice plc) { Watch(plc, engine); return; }
+            engine.Progress += (s,e) => AddRun(e);
+            engine.TcpTrace += e => Comm(e.Time, e.Device, "TCP " + e.Direction, e.Session, null,
+                e.RunId?.ToString(CultureInfo.InvariantCulture), (e.Text ?? "<binary>") + " HEX " + e.Hex + (e.Error == null ? "" : " " + e.Error));
+        }
         public void Watch(PlcDevice device, WorkflowEngine? engine)
         {
             if (device is null) throw new ArgumentNullException(nameof(device));

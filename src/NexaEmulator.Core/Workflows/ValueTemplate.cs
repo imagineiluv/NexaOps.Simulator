@@ -154,12 +154,11 @@ namespace NexaEmulator.Workflows
         public static string Expand(string text, PlcDevice device, IReadOnlyDictionary<string, string>? variables) => Expand(text, device, variables, null);
 
         /// <param name="resolved">이름 안의 변수를 푼 것을 적어 둘 곳.</param>
-        internal static string Expand(string text, PlcDevice device, IReadOnlyDictionary<string, string>? variables, ICollection<ResolvedName>? resolved)
+        internal static string Expand(string text, PlcDevice? device, IReadOnlyDictionary<string, string>? variables, ICollection<ResolvedName>? resolved)
         {
-            if (device is null) throw new ArgumentNullException(nameof(device));
-            var catalog = device.Catalog;
+            var catalog = device?.Catalog ?? TagCatalog.Empty;
             return Expand(text, (tag, item) => !IsVariable(tag) && Has(catalog, tag, item),
-                (tag, item) => IsVariable(tag) ? Variable(variables, tag, item) : device.ReadItem(tag, item),
+                (tag, item) => IsVariable(tag) ? Variable(variables, tag, item) : (device ?? throw new InvalidOperationException("PLC reference unavailable in TCP workflow.")).ReadItem(tag, item),
                 (tag, item) => IsVariable(tag) ? null : RangeOf(catalog, tag, item),
                 placeholder => placeholder.ExpandNames(catalog, variables, resolved));
         }

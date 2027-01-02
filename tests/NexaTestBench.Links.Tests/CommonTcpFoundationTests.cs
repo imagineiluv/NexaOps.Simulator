@@ -161,6 +161,34 @@ namespace NexaTestBench.Links.Tests
             Assert.Equal("client", Assert.Single(events.Where(x => x.Kind == TcpEventKind.Received)).DeviceId);
             await host.StopAsync();
         }
+        [Fact]
+        public async Task StopCancelsInFlightDialBeforeWaitingForLifecycle()
+        {
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var host = new TcpEventHost("dial", new DelimitedFraming(Array.Empty<byte>(), new byte[] { 10 }, 64),
+                Encoding.ASCII, 1, 8, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3),
+                async (h, p, t, f, r, w, ct) =>
+                {
+                    entered.TrySetResult(true);
+                    await Task.Delay(Timeout.Infinite, ct);
+                    throw new InvalidOperationException("Unreachable");
+                });
+            using var escape = new CancellationTokenSource();
+            Task connecting = host.ConnectAsync("localhost", 12345, TimeSpan.FromSeconds(30), (e, ct) => Task.CompletedTask, escape.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            Task stopping = host.StopAsync();
+            try
+            {
+                await stopping.WaitAsync(TimeSpan.FromSeconds(2));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
+            }
+            finally
+            {
+                escape.Cancel();
+                try { await connecting; } catch (OperationCanceledException) { }
+                await stopping;
+            }
+        }
         private static async Task<byte[]> Read(TcpClient client, int count)
         {
             var result = new byte[count];
@@ -175,5 +203,3 @@ namespace NexaTestBench.Links.Tests
         }
     }
 }
-
-

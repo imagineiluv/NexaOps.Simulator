@@ -32,8 +32,8 @@ namespace NexaEmulator.Workflows
             if (folder is null || !Directory.Exists(folder)) return findings;
 
             // MAP을 읽지 못하면 이름은 볼 수 없다. 그 까닭은 설정 검사가 말한다.
-            var catalog = new EditorCatalog().Get(settings, device);
-            var entries = WorkflowEngine.LoadFolder(folder, catalog);
+            var catalog = device.Tcp != null ? TagCatalog.Empty : new EditorCatalog().Get(settings, device);
+            var entries = WorkflowEngine.LoadFolder(folder, catalog, device.Tcp != null);
             var called = CalledWorkflows(entries.Select(e => e.Model));
             var shown = false;
             foreach (var entry in entries)

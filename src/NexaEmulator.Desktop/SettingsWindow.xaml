@@ -86,6 +86,7 @@
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <nexa:ButtonWidget x:Name="AddDeviceButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Add}" ToolTip="장치 추가" Click="OnAddDevice" />
+              <Button x:Name="AddTcpDeviceButton" Content="+ TCP" ToolTip="Generic TCP device" Click="OnAddTcpDevice" Margin="4,0" />
               <nexa:ButtonWidget x:Name="DuplicateDeviceButton" FillMode="Flat" Icon="{x:Static nexa:Icons.Copy}" ToolTip="장치 복제 (포트는 다음 번호)"
                                  AutomationProperties.Name="장치 복제" Click="OnDuplicateDevice" DisabledReason="고른 장치 없음" />
               <nexa:ButtonWidget x:Name="RemoveDeviceButton" FillMode="Flat" Variant="Danger" Icon="{x:Static nexa:Icons.Delete}" ToolTip="장치 빼기"
@@ -164,8 +165,8 @@
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <TextBox x:Name="MapBox" Text="{Binding MapFile, UpdateSourceTrigger=PropertyChanged}" />
-              <Button x:Name="BrowseMapButton" Grid.Column="1" Content="찾아보기…" AutomationProperties.Name="MAP 파일 찾아보기" Click="OnBrowseMap" Margin="8,0,0,0" />
+              <TextBox IsEnabled="{Binding IsPlc}" x:Name="MapBox" Text="{Binding MapFile, UpdateSourceTrigger=PropertyChanged}" />
+              <Button IsEnabled="{Binding IsPlc}" x:Name="BrowseMapButton" Grid.Column="1" Content="찾아보기…" AutomationProperties.Name="MAP 파일 찾아보기" Click="OnBrowseMap" Margin="8,0,0,0" />
             </Grid>
           </nexa:FormFieldWidget>
           <nexa:FormFieldWidget Label="메모리 상태 (선택)" Hint="시작할 때 블록에 쓸 값. 태그 탭의 &quot;상태 저장…&quot;으로 만든 파일. 빈 칸이면 쓰지 않음.">
@@ -174,8 +175,8 @@
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <TextBox x:Name="SnapshotBox" Text="{Binding SnapshotFile, UpdateSourceTrigger=PropertyChanged}" />
-              <Button x:Name="BrowseSnapshotButton" Grid.Column="1" Content="찾아보기…" AutomationProperties.Name="메모리 상태 파일 찾아보기"
+              <TextBox IsEnabled="{Binding IsPlc}" x:Name="SnapshotBox" Text="{Binding SnapshotFile, UpdateSourceTrigger=PropertyChanged}" />
+              <Button IsEnabled="{Binding IsPlc}" x:Name="BrowseSnapshotButton" Grid.Column="1" Content="찾아보기…" AutomationProperties.Name="메모리 상태 파일 찾아보기"
                       Click="OnBrowseSnapshot" Margin="8,0,0,0" />
             </Grid>
           </nexa:FormFieldWidget>
@@ -192,7 +193,21 @@
           </nexa:FormFieldWidget>
           <TextBlock Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" Text="상대 경로의 기준은 설정 파일이 있는 폴더. 그 아래의 파일은 저장할 때 상대 경로로 기록." />
 
-          <Expander x:Name="IoConfigExpander" Header="IOConfig 쓰기 (선택)" Margin="0,16,0,0">
+          <StackPanel x:Name="TcpSettingsPanel" Visibility="Collapsed">
+            <TextBlock Text="Generic TCP" Style="{StaticResource Section}" />
+            <nexa:FormFieldWidget Label="TCP Role"><ComboBox SelectedValue="{Binding TcpRole}" SelectedValuePath="Content"><ComboBoxItem Content="Listen"/><ComboBoxItem Content="Connect"/></ComboBox></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Connect Host"><TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Encoding"><TextBox Text="{Binding TcpEncoding, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Start HEX"><TextBox Text="{Binding TcpStartHex, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="End HEX" Hint="CR=0D, LF=0A, CRLF=0D0A"><TextBox Text="{Binding TcpEndHex, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Max wire bytes"><TextBox Text="{Binding TcpMaximumWireBytes, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Max sessions"><TextBox Text="{Binding TcpMaximumPeers, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Queue capacity"><TextBox Text="{Binding TcpQueueCapacity, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Connect timeout (ms)"><TextBox Text="{Binding TcpConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Read timeout (ms, 0=infinite)"><TextBox Text="{Binding TcpReadTimeoutMs, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+            <nexa:FormFieldWidget Label="Write timeout (ms)"><TextBox Text="{Binding TcpWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}"/></nexa:FormFieldWidget>
+          </StackPanel>
+          <Expander IsEnabled="{Binding IsPlc}" x:Name="IoConfigExpander" Header="IOConfig 쓰기 (선택)" Margin="0,16,0,0">
             <StackPanel>
               <TextBlock Style="{DynamicResource {x:Static nexa:TextStyles.Muted}}" Margin="0,0,0,10"
                          Text="워크플로우에서 클라이언트의 IOName으로 블록을 가리킬 때만 필요. 블록과 항목은 MAP만으로 충분." />

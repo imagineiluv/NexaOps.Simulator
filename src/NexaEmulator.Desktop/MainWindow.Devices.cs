@@ -32,6 +32,8 @@ namespace NexaEmulator.Desktop
 
             _dirty = false;
             _device = row?.Runtime;
+            bool tcp = _device?.Settings.Tcp != null;
+            NodeTypeList.ItemsSource = NexaEmulator.Workflows.EmulatorNodeTypes.All.Where(t => tcp ? !t.TypeId.StartsWith("plc.", StringComparison.Ordinal) : !t.TypeId.StartsWith("tcp.", StringComparison.Ordinal)).Select(t => new NodeTypeChoice(t)).ToList();
             ShowEditor(null, null);
             ShowWorkflows();
             ShowTags();

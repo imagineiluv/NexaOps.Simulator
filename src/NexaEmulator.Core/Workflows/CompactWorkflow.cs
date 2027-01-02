@@ -32,7 +32,7 @@ namespace NexaEmulator.Workflows
         /// <summary>트리거에 적는 키(<see cref="TriggerSpec.FromExtensions"/>가 읽는 것).</summary>
         private static readonly string[] TriggerKeys = { "on", "tag", "item", "op", "value", "equals", "source", "also", "match", "intervalMs", "whileRunning" };
 
-        private static readonly string[] TriggerKinds = { "startup", "write", "interval", "manual" };
+        private static readonly string[] TriggerKinds = { "startup", "write", "interval", "manual", "tcpconnected", "tcpreceived", "tcpdisconnected" };
 
         /// <summary>노드 자체의 키. 나머지는 속성이라 properties 안에 적는다.</summary>
         private static readonly string[] NodeKeys = { "id", "type", "typeId", "joinPolicy", "properties", "ports", "label" };

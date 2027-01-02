@@ -13,6 +13,7 @@ namespace NexaEmulator.Desktop.ViewModels
     /// <summary>설정 화면에서 고치는 장치 하나. 포트는 글자로 들고 있어서 틀리게 적은 값도 그대로 보인다.</summary>
     public sealed class DeviceEditRow : ViewModelBase
     {
+        private readonly TcpDeviceSettings? _tcp;
         private string _name;
         private string _listenAddress;
         private string _portText;
@@ -29,6 +30,7 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public DeviceEditRow(DeviceSettings device)
         {
+            _tcp = device.Tcp?.Clone();
             _name = device.Name ?? string.Empty;
             _listenAddress = device.ListenAddress ?? string.Empty;
             _portText = device.Port.ToString(CultureInfo.InvariantCulture);
@@ -58,6 +60,21 @@ namespace NexaEmulator.Desktop.ViewModels
             }
         }
 
+        public bool IsTcp => _tcp != null;
+        public bool IsPlc => !IsTcp;
+        public string TcpRole { get => _tcp?.Role ?? "Listen"; set { if (_tcp != null) { _tcp.Role = value; TcpEdited(); } } }
+        public string TcpHost { get => _tcp?.Host ?? ""; set { if (_tcp != null) { _tcp.Host = value; TcpEdited(); } } }
+        public string TcpEncoding { get => _tcp?.Encoding ?? ""; set { if (_tcp != null) { _tcp.Encoding = value; TcpEdited(); } } }
+        public string TcpStartHex { get => _tcp?.StartHex ?? ""; set { if (_tcp != null) { _tcp.StartHex = value; TcpEdited(); } } }
+        public string TcpEndHex { get => _tcp?.EndHex ?? ""; set { if (_tcp != null) { _tcp.EndHex = value; TcpEdited(); } } }
+        private string? _TcpMaximumWireBytes; public string TcpMaximumWireBytes { get => _TcpMaximumWireBytes ?? (_tcp?.MaximumWireBytes ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpMaximumWireBytes = value; _tcp.MaximumWireBytes = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private string? _TcpMaximumPeers; public string TcpMaximumPeers { get => _TcpMaximumPeers ?? (_tcp?.MaximumPeers ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpMaximumPeers = value; _tcp.MaximumPeers = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private string? _TcpQueueCapacity; public string TcpQueueCapacity { get => _TcpQueueCapacity ?? (_tcp?.QueueCapacity ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpQueueCapacity = value; _tcp.QueueCapacity = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private string? _TcpConnectTimeoutMs; public string TcpConnectTimeoutMs { get => _TcpConnectTimeoutMs ?? (_tcp?.ConnectTimeoutMs ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpConnectTimeoutMs = value; _tcp.ConnectTimeoutMs = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private string? _TcpReadTimeoutMs; public string TcpReadTimeoutMs { get => _TcpReadTimeoutMs ?? (_tcp?.ReadTimeoutMs ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpReadTimeoutMs = value; _tcp.ReadTimeoutMs = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private string? _TcpWriteTimeoutMs; public string TcpWriteTimeoutMs { get => _TcpWriteTimeoutMs ?? (_tcp?.WriteTimeoutMs ?? 0).ToString(CultureInfo.InvariantCulture); set { if (_tcp != null) { _TcpWriteTimeoutMs = value; _tcp.WriteTimeoutMs = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : int.MinValue; TcpEdited(); } } }
+        private void TcpEdited([CallerMemberName] string? property = null)
+        { OnPropertyChanged(property); OnPropertyChanged(nameof(Endpoint)); Edited?.Invoke(this, EventArgs.Empty); }
         public string ListenAddress
         {
             get => _listenAddress;
@@ -126,7 +143,7 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public string DisplayName => string.IsNullOrWhiteSpace(_name) ? "(이름 없음)" : _name.Trim();
 
-        public string Endpoint => (_listenAddress ?? string.Empty).Trim() + ":" + (_portText ?? string.Empty).Trim();
+        public string Endpoint => (_tcp?.IsConnect == true ? _tcp.Host : _listenAddress ?? string.Empty).Trim() + ":" + (_portText ?? string.Empty).Trim();
 
         /// <summary>포트 칸이 0~65535의 숫자인지.</summary>
         public bool TryGetPort(out int port) =>
@@ -170,6 +187,7 @@ namespace NexaEmulator.Desktop.ViewModels
         /// <summary>저장·검사에 쓸 설정. 포트가 숫자가 아니면 0으로 둔다(검사는 따로 알린다).</summary>
         public DeviceSettings ToSettings() => new DeviceSettings
         {
+            Tcp = _tcp?.Clone(),
             Name = (_name ?? string.Empty).Trim(),
             ListenAddress = (_listenAddress ?? string.Empty).Trim(),
             Port = TryGetPort(out var port) ? port : 0,

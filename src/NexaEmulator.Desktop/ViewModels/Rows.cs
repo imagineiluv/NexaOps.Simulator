@@ -74,9 +74,9 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public string? Error => Runtime.Error;
 
-        public bool HasError => Runtime.Device is null;
+        public bool HasError => Runtime.Device is null && Runtime.Tcp is null;
 
-        public bool CanSuspend => !HasError;
+        public bool CanSuspend => Runtime.Device != null;
 
         public string Endpoint
         {
@@ -123,7 +123,17 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public void Refresh()
         {
-            var device = Runtime.Device;
+            if (Runtime.Tcp != null)
+            {
+                var tcp = Runtime.Tcp;
+                bool dial = Runtime.Settings.Tcp?.IsConnect == true;
+                Endpoint = dial ? Runtime.Settings.Tcp!.Host + ":" + Runtime.Settings.Port : Runtime.Settings.ListenAddress + ":" + tcp.BoundPort;
+                State = tcp.ListenerError != null ? DeviceState.Failed : tcp.BoundPort > 0 || tcp.ActiveSessionCount > 0 ? DeviceState.Listening : DeviceState.Suspended;
+                ConnectionText = "TCP " + (dial ? "Connect" : "Listen") + " / " + tcp.ActiveSessionCount + " session(s)";
+                SuspendTip = "TCP device: use project restart/stop.";
+                SuspendText = SuspendTip;
+                return;
+            }            var device = Runtime.Device;
             if (device is null)
             {
                 State = DeviceState.Failed;
@@ -788,7 +798,8 @@ namespace NexaEmulator.Desktop.ViewModels
 
         public string Time => Timestamp.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
-        public string KindText => Kind switch
+        private string? tcpKind;
+        public string KindText => tcpKind ?? (Kind switch
         {
             CommKind.Write => "쓰기",
             CommKind.HostWrite => "내부 쓰기",
@@ -796,8 +807,18 @@ namespace NexaEmulator.Desktop.ViewModels
             CommKind.Connect => "연결",
             CommKind.Disconnect => "끊김",
             _ => "알림",
-        };
+        });
 
+        public static CommRow ForTcp(NexaEmulator.Workflows.TcpWorkflowTrace e)
+        {
+            var kind = e.Direction == "Connected" ? CommKind.Connect : e.Direction == "Disconnected" ? CommKind.Disconnect : CommKind.Notice;
+            return new CommRow(e.Device, kind, e.Time)
+            {
+                tcpKind = "TCP " + e.Direction, Address = e.Session, Tags = e.RunId?.ToString(CultureInfo.InvariantCulture) ?? "-",
+                Size = (e.Hex.Length / 2).ToString(CultureInfo.InvariantCulture),
+                Preview = (e.Text ?? "<binary>") + " HEX " + e.Hex + (e.Error == null ? "" : " " + e.Error)
+            };
+        }
         public string Address { get; private set; } = "-";
 
         public string Tags { get; private set; } = "-";
