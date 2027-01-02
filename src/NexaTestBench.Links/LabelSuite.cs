@@ -178,9 +178,15 @@ public sealed class LabelSuite
             Emit("plc-mock","request",product);
             session.Updated+=Observe;
             long exchangeStart = NowUs();
+            session.StageCompleted = stage =>
+            {
+                Record($"job{i}.{stage}", stage == "zpl" ? "printer" : "reader",
+                    stage == "zpl" ? "Communication" : "Retry", exchangeStart);
+                exchangeStart = NowUs();
+            };
             try { await session.RunAsync(command,false,token); }
-            finally { session.Updated-=Observe; }
-            Record($"job{i}.exchange", "zpl-dmcc", "Communication", exchangeStart);
+            finally { session.StageCompleted=null; session.Updated-=Observe; }
+            Record($"job{i}.dmcc", "reader", "Communication", exchangeStart);
             long verifyStart = NowUs();
             token.ThrowIfCancellationRequested();
             if (label==null || !replied.Add(label.Value) || session.Remaining!=0 || response==null)

@@ -38,6 +38,7 @@ public class LabelSession : IAsyncDisposable
     private volatile LabelEvent? reading;
     private TaskCompletionSource<LabelEvent>? sent;
     public string? Misread { set => station.Misread = value; }
+    internal Action<string>? StageCompleted { get; set; }
     public event Action<LabelResult>? Updated;
     public int Remaining => station.Remaining;
     public ReadMode Mode { set => station.Mode = value; }
@@ -130,6 +131,7 @@ public class LabelSession : IAsyncDisposable
             Wire?.Invoke("ZPL TX",zpl);
             await printer.GetStream().WriteAsync(Encoding.ASCII.GetBytes(zpl),0,zpl.Length,token);
             await printed.Task.WaitAsync(token);
+            StageCompleted?.Invoke("zpl");
         }
         if (reader == null) return;
         if (ReconnectAfterPrint && !retry)
@@ -139,6 +141,7 @@ public class LabelSession : IAsyncDisposable
             Updated?.Invoke(new("연결 해제",null,"",Remaining,0));
             reader = new TcpClient();
             await reader.ConnectAsync(IPAddress.Loopback,setups.Single(s => s.Link.Id == "dmcc").PortNumber!.Value).WaitAsync(token);
+            StageCompleted?.Invoke("reconnect");
             Updated?.Invoke(new("재접속",null,"",Remaining,0));
         }
         var stream = reader.GetStream();

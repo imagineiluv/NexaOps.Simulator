@@ -704,10 +704,12 @@ namespace NexaTestBench.ConsoleHost.Tests
                 File.Delete(Path.Combine(_root,"measured.json"));
                 Assert.Equal(id!="line-misread",(bool)timing["eligible"]!);
                 var rows = timing["timeline"]!.AsArray();
-                Assert.Equal(2,rows.Count(r=>(string?)r!["kind"]=="Communication"));
-                var retry = Assert.Single(rows.Where(r=>(string?)r!["kind"]=="Retry"));
+                foreach (var device in new[]{"printer","reader"})
+                    Assert.Equal(2,rows.Count(r=>(string?)r!["kind"]=="Communication" && (string?)r["device"]==device));
+                Assert.Equal(id=="line-reconnect"?1:0,rows.Count(r=>(string?)r!["kind"]=="Retry" && (string?)r["device"]=="reader"));
+                var retry = Assert.Single(rows.Where(r=>(string?)r!["kind"]=="Retry" && (string?)r["device"]=="sensor-mock"));
                 Assert.True((long)retry!["durationUs"]! > 0);
-                Assert.Equal(8,rows.Count);
+                Assert.Equal(id=="line-reconnect"?11:10,rows.Count);
                 Assert.Equal(0,(int)result["pending"]!);
                 var events=result["events"]!.AsArray();
                 Assert.Single(events,e=>(string?)e!["state"]=="timeout");
