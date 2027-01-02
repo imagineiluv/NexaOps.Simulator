@@ -169,12 +169,14 @@ namespace NexaTestBench.ConsoleHost
             private readonly McpWorkspace _workspace;
             private readonly bool _execution;
             private readonly CancellationToken _lifetime;
+            private readonly CoverageMcp _coverage;
 
             public Tools(McpWorkspace workspace, bool execution, CancellationToken lifetime)
             {
                 _workspace = workspace;
                 _execution = execution;
                 _lifetime = lifetime;
+                _coverage = new CoverageMcp(execution);
             }
 
             private readonly object gate = new();
@@ -265,7 +267,7 @@ namespace NexaTestBench.ConsoleHost
             }
 
             private static object Tool(string name, string description, bool readOnly, string[] required, params (string name, string type)[] fields) =>
-                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : new { type = f.type }),
+                new { name, description, inputSchema = new { type = "object", properties = fields.ToDictionary(f => f.name, f => f.type == "array" ? (object)new { type = f.type, items = new { type = f.name=="restore"?"integer":"string" } } : name=="tb_coverage_plan" && f.name=="rounds" ? new { type=f.type, minimum=1, maximum=2 } : (object)new { type = f.type }),
                     required, additionalProperties = false }, annotations = new { readOnlyHint = readOnly, destructiveHint = !readOnly, openWorldHint = false } };
 
             // Additive v2 descriptor alongside the original v1 response. Tool schemas are copied from
@@ -319,6 +321,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_template_catalog","Read versioned process templates and required bindings.",true,Array.Empty<string>()),
                     Tool("tb_template_preview","Compile isolated template instances from an inline JSON array. No writes or execution.",true,new[]{"json"},("json","string")),
                     Tool("tb_label_plan","Review label simulation cases.",true,new[]{"json"},("json","string")),
+                    Tool("tb_coverage_plan","Preview a deterministic synthetic label loopback plan. One or two rounds, bounded deadline; no connection or execution. Excluded and unsupported remain unverified.",true,new[]{"json","seed","rounds","timeoutSeconds"},("json","string"),("seed","integer"),("rounds","integer"),("timeoutSeconds","integer"),("excludeCaseIds","array")),
                     Tool("tb_profiles", "List validated NexaTestBench profiles in project root, profiles folder or samples/testbench folder.", true, Array.Empty<string>()),
                     Tool("tb_validate", "Validate a project-relative profile or a candidate JSON string without saving.", true, Array.Empty<string>(), ("profile", "string"), ("json", "string")),
                     Tool("tb_import_native", "Read ONLY explicitly named project-local native PLC .workflow + MAP .xml or SECS .yaml/.yml + SMD .smd/.xml files into a bounded canonical draft preview. For both choose order plcThenSecs|secsThenPlc OR explicitStepOrder (exact source locators, one per generated step); for SECS choose secsOwner tcHost|clientEquipment and explicit secsT3Seconds. No save/run/network. Review diagnostics.", true, Array.Empty<string>(),
@@ -341,6 +344,8 @@ namespace NexaTestBench.ConsoleHost
                 };
                 return _execution ? items.Concat(new[] {
                     Tool("tb_label_case","Run a confirmed isolated label simulation.",false,new[]{"json","caseId","confirm"},("json","string"),("caseId","string"),("confirm","boolean"),("secondCode","string"),("readerTrigger","string"),("feedMode","string")),
+                    Tool("tb_coverage_run","Run only the previewed synthetic label loopback plan; approval and isolated reset required, same request ID returns its receipt. No real equipment.",false,new[]{"planFingerprint","requestId","confirm","resetConfirmed"},("planFingerprint","string"),("requestId","string"),("confirm","boolean"),("resetConfirmed","boolean")),
+                    Tool("tb_coverage_retest","Retry only failed or untested synthetic label cases with approval and isolated reset; append-only evidence.",false,new[]{"planFingerprint","requestId","confirm","resetConfirmed","selection"},("planFingerprint","string"),("requestId","string"),("confirm","boolean"),("resetConfirmed","boolean"),("selection","string")),
                     Tool("tb_debug_write", "Apply one version-checked change to an eligible local simulation value. Requires explicit approval. Never repeat an uncertain write.", false,
                         new[]{"runId","profileRevision","requestId","pauseId","target","version","value","confirm"},                        ("runId","string"),("profileRevision","string"),("requestId","string"),("pauseId","integer"),("target","string"),("version","integer"),("value","integer"),("confirm","boolean")),
                     Tool("tb_debug_control", "Control an opted-in debug run. pause stops at the next step boundary. continue, step and runTo require the current pauseId. runTo uses a later visible targetIndex. move requires profileRevision and current pauseId and pauses before targetIndex without executing intermediate steps. breakpoints replaces the visible index set without resuming. Use change:var.Name or change:tag.Name to pause at the next boundary after a numeric value changes. Use index or index:condition strings, e.g. 2:tag.Ready == true AND step.completed >= 1.", false, new[]{"runId","action"}, ("runId","string"), ("action","string"), ("pauseId","integer"), ("targetIndex","integer"), ("profileRevision","string"), ("breakpoints","array")),
@@ -387,6 +392,10 @@ namespace NexaTestBench.ConsoleHost
                     foreach(var instance in instances) ValidateEntireDraft(instance.ProfileJson,stop);
                     return new { instances, package=ProcessLibrary.Package(instances), saved=false, executed=false };
                 }
+                case "tb_coverage_plan":
+                case "tb_coverage_run" when _execution:
+                case "tb_coverage_retest" when _execution:
+                    return _coverage.Call(name,args,stop);
                 case "tb_label_plan":
                 case "tb_label_case" when _execution:
                     string writtenLabel = Need(args,"json");
@@ -488,6 +497,9 @@ namespace NexaTestBench.ConsoleHost
                 "tb_signal_impact" => new[]{"json","tag","address"},
                     "tb_validate_all" or "tb_template_preview" or "tb_label_plan" => new[]{"json"},
                     "tb_label_case" => new[]{"json","caseId","confirm","secondCode","readerTrigger","feedMode"},
+                    "tb_coverage_plan" => new[]{"json","seed","rounds","timeoutSeconds","excludeCaseIds"},
+                    "tb_coverage_run" => new[]{"planFingerprint","requestId","confirm","resetConfirmed"},
+                    "tb_coverage_retest" => new[]{"planFingerprint","requestId","confirm","resetConfirmed","selection"},
                     "tb_validate" => new[] { "profile", "json" },
                     "tb_import_native" => new[] { "plcWorkflow", "plcMap", "secsScenario", "secsSmd", "order", "explicitStepOrder", "secsOwner", "secsT3Seconds", "plcAddress", "secsAddress", "profileId", "profileName" },
                     "tb_validate_draft" => new[] { "json", "mode", "scenario" },

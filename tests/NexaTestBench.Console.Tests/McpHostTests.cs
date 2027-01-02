@@ -849,6 +849,41 @@ namespace NexaTestBench.ConsoleHost.Tests
         }
 
         [Fact]
+        public async Task SyntheticCoverageHostAdvertisesOnlyAuthorizedActionsAndPreservesReceipt()
+        {
+            JsonObject Plan()=>new(){["json"]=LabelProject.Sample(LabelTemplate.Combined),["seed"]=5,["rounds"]=1,["timeoutSeconds"]=10,
+                ["excludeCaseIds"]=new JsonArray(NexaTestBench.Links.LabelSuite.Cases.Concat(NexaTestBench.Links.LabelSuite.ExtendedCases).Where(c=>c.Id!="normal").Select(c=>(JsonNode?)JsonValue.Create(c.Id)).ToArray())};
+            await using var observer=new Session(_root,false);
+            await observer.Initialize();
+            var tools=(await observer.CatalogTools())["tools"]!.AsArray();
+            var coverageTool=Assert.Single(tools.Where(t=>(string?)t!["name"]=="tb_coverage_plan"));
+            Assert.Equal(2,(int)coverageTool!["inputSchema"]!["properties"]!["rounds"]!["maximum"]!);
+            Assert.True((bool)coverageTool["annotations"]!["readOnlyHint"]!);
+            Assert.DoesNotContain(tools,t=>(string?)t!["name"]=="tb_coverage_run"||(string?)t!["name"]=="tb_coverage_retest");
+            var plan=await observer.Call("tb_coverage_plan",Plan());
+            Assert.Equal(0,(int)plan["executed"]!);
+            Assert.Contains("Synthetic label loopback",(string?)plan["scope"]);
+            JsonObject Run(string hash)=>new(){["planFingerprint"]=hash,["requestId"]=Guid.NewGuid().ToString("N"),["confirm"]=true,["resetConfirmed"]=true};
+            Assert.True((bool)(await observer.RawCall("tb_coverage_run",Run((string)plan["planFingerprint"]!)))["isError"]!);
+            await using var runner=new Session(_root,true);
+            await runner.Initialize();
+            var enabled=(await runner.CatalogTools())["tools"]!.AsArray();
+            Assert.Contains(enabled,t=>(string?)t!["name"]=="tb_coverage_run");
+            Assert.Contains(enabled,t=>(string?)t!["name"]=="tb_coverage_retest");
+            var own=await runner.Call("tb_coverage_plan",Plan());
+            var req=Run((string)own["planFingerprint"]!);
+            req["resetConfirmed"]=false;
+            Assert.True((bool)(await runner.RawCall("tb_coverage_run",req))["isError"]!);
+            req["resetConfirmed"]=true;
+            var first=await runner.Call("tb_coverage_run",req);
+            Assert.Equal(1,(int)first["passed"]!);
+            var again=await runner.Call("tb_coverage_run",req);
+            Assert.True(JsonNode.DeepEquals(first["attempts"],again["attempts"]));
+            Assert.Single(again["attempts"]!.AsArray());
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        }
+
+        [Fact]
         public async Task LabelProcessRequiresOptInAndPreservesTwoDistinctReceiptsAcrossRetry()
         {
             string json=LabelProject.Sample(LabelTemplate.Combined);
