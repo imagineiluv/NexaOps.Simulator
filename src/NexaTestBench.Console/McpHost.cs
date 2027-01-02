@@ -296,6 +296,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_cycle_batch", "Read per-device and per-node timing distributions for successful trials, or select a one-based round for a timeline.", true, new[]{"path"}, ("path","string"),("round","integer")),
                     Tool("tb_cycle_compare", "Compare two nexa-cycle-batch/1 JSON files under matched conditions. Read only.", true, new[] { "baseline","candidate" }, ("baseline","string"),("candidate","string")),
                     Tool("tb_cycle_analysis", "Analyze a nexa-cycle/1 JSON trace. Monotonic microseconds, latest predecessor path and join waits. No execution.", true, new[] { "path" }, ("path", "string")),
+                    Tool("tb_trial_timing", "Read recorded step checkpoints for a scenario and one-based trial. Times can overlap. No execution.",true,new[]{"path","scenario","round"},("path","string"),("scenario","string"),("round","integer")),
                     Tool("tb_evidence_report", "Read trial history and measured coverage from a saved session. No payloads, writes or execution.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_diagnose", "Read bounded result.json and matching sibling run record. Structured observed failures, missing/slow/manual/stopped steps and residual counts; no payloads or invented root cause.", true, new[] { "path" }, ("path", "string"), ("scenario", "string")),
@@ -413,6 +414,7 @@ namespace NexaTestBench.ConsoleHost
                     case "tb_cycle_batch": return Batch(Need(args,"path"),args);
                     case "tb_cycle_compare": return CompareCycles(Need(args,"baseline"),Need(args,"candidate"));
                     case "tb_cycle_analysis": return Cycle(Need(args,"path"));
+                    case "tb_trial_timing": return TrialTiming(Need(args,"path"),Need(args,"scenario"),args);
                     case "tb_evidence_report": return Evidence(Need(args,"path"));
                     case "tb_result": return Result(Need(args, "path"));
                     case "tb_diagnose": return McpDiagnosis.Read(_workspace, Need(args, "path"), stop).View(Text(args, "scenario"));
@@ -467,6 +469,7 @@ namespace NexaTestBench.ConsoleHost
                     "tb_create_draft" => new[] { "path", "json", "confirm" },
                     "tb_cycle_batch" => new[]{"path","round"},
                     "tb_cycle_compare" => new[] { "baseline","candidate" },
+                    "tb_trial_timing" => new[]{"path","scenario","round"},
                     "tb_result" or "tb_cycle_analysis" or "tb_evidence_report" => new[] { "path" },
                     "tb_diagnose" => new[] { "path", "scenario" },
                     "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
@@ -586,6 +589,23 @@ namespace NexaTestBench.ConsoleHost
                 catch (Exception e) when (e is not OutOfMemoryException && e is not OperationCanceledException)
                 {
                     throw new ArgumentException("Invalid nexa-cycle/1 trace. Check timing and predecessor order.");
+                }
+            }
+
+            private object TrialTiming(string path,string scenario,JsonObject args)
+            {
+                if(!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase) ||
+                    args["round"] is not JsonValue value || !value.TryGetValue<int>(out int round) || round<1 ||
+                    scenario.Length is <1 or >96 || !scenario.All(c=>char.IsLetterOrDigit(c) || c is '-' or '_' or '.'))
+                    throw new ArgumentException("Choose a scenario and a recorded round.");
+                string full=_workspace.File(path);
+                try
+                {
+                    return EvidenceReport.ReadCheckpoints(full,scenario,round);
+                }
+                catch(Exception ex) when(ex is not OutOfMemoryException && ex is not OperationCanceledException)
+                {
+                    throw new ArgumentException("Invalid trial timing record or missing round.");
                 }
             }
 

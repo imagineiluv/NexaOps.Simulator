@@ -207,6 +207,14 @@ namespace NexaTestBench.ConsoleHost.Tests
             await using var session=new Session(_root,false);
             await session.Initialize();
             var evidence=await session.Call("tb_evidence_report",new(){["path"]="history.json"});
+            var query=new JsonObject {["path"]="history.json",["scenario"]="label-test",["round"]=2};
+            var checkpoints=await session.Call("tb_trial_timing",query);
+            Assert.Equal(500000,(long)checkpoints["checkpoints"]![0]!["atUs"]!);
+            Assert.Null(checkpoints["checkpoints"]![0]!["usedUs"]);
+            Assert.Equal((string?)evidence["trials"]![1]!["verdict"],(string?)checkpoints["verdict"]);
+            Assert.DoesNotContain("private-",checkpoints.ToJsonString());
+            query["round"]=3;
+            Assert.True((bool)(await session.RawCall("tb_trial_timing",query))["isError"]!);
             Assert.Equal("nexa-evidence/1",(string?)evidence["schema"]);
             Assert.Equal("1.2.3",(string?)evidence["profileVersion"]);
             Assert.Equal("Line A",(string?)evidence["trials"]![0]!["group"]);

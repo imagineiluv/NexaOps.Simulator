@@ -41,6 +41,21 @@ namespace NexaTestBench.Runs
         public double? AverageSeconds => Trials.Average(t => t.Seconds);
         public double? MaximumSeconds => Trials.Max(t => t.Seconds);
 
+        public static object ReadCheckpoints(string path,string scenario,int round)
+        {
+            if(round<1)throw new ArgumentOutOfRangeException(nameof(round));
+            var session=RecordFile.Read(path,_=>null).Session??throw new ArgumentException();
+            var run=session.Runs.Where(r=>r.Plan.Scenario.Id==scenario).Skip(round-1).First();
+            long Us(double seconds)=>seconds>=0 && seconds<=9007199254d ?
+                checked((long)Math.Round(seconds*1000000)) : throw new ArgumentException();
+            var checkpoints=run.Steps.Select(s=>new {
+                step=s.Index+1,kind=run.Plan.KindOf(s.Index).ToString(),result=s.Result.ToString(),
+                atUs=Us(s.Time),usedUs=s.Used.HasValue?(long?)Us(s.Used.Value):null,s.Missed,s.Late
+            }).ToArray();
+            return new {schema="nexa-checkpoints/1",scenario,round,run.PositionChanged,
+                verdict=run.IsOver?run.Verdict.ToString():"Incomplete",checkpoints};
+        }
+
         public static EvidenceReport ReadSummary(string path)
         {
             var result=RecordFile.Read(path,_=>null);
