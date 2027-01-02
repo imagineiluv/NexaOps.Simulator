@@ -398,6 +398,18 @@ namespace NexaEmulator.Tests
             Assert.DoesNotContain("일하는 순서", guide);
             Assert.True(guide.Length < 3100, "emu_nodes가 길어졌다: " + guide.Length + "자");
             Assert.Equal(guide, (await mcp.CallAsync("emu_nodes", new JsonObject { ["part"] = "workflow" })).Text);
+            Assert.Contains("\"part\": \"tcp\"", guide);
+            Assert.DoesNotContain("tcp.reply (", guide);
+            var (tcpGuide, tcpError) = await mcp.CallAsync("emu_nodes", new JsonObject { ["part"] = "tcp" });
+            Assert.False(tcpError);
+            Assert.True(tcpGuide.Length < 2000, "TCP authoring guide must also be bounded.");
+            Assert.Contains("tcp.reply", tcpGuide);
+            Assert.Contains("tcp.disconnect", tcpGuide);
+            Assert.Contains("tcpreceived", tcpGuide);
+            Assert.DoesNotContain("plc.write", tcpGuide);
+            var tcpExample = NexaEmulator.Workflows.WorkflowModel.Parse(System.Text.Encoding.UTF8.GetBytes(tcpGuide.Substring(tcpGuide.IndexOf('{'), tcpGuide.IndexOf("\n}\n", StringComparison.Ordinal) + 2 - tcpGuide.IndexOf('{'))), "tcp.workflow");
+            Assert.Equal(NexaEmulator.Workflows.TriggerKind.TcpReceived, tcpExample.Trigger.Kind);
+            Assert.NotNull(tcpExample.Compile().Workflow);
             // 먼저 나오는 예는 그대로 읽히는 가장 단순한 모양이다. 작은 모델은 예에 있는 확인·기다리기 노드까지 따라 쓴다.
             var example = NexaEmulator.Workflows.WorkflowModel.Parse(System.Text.Encoding.UTF8.GetBytes(guide.Substring(guide.IndexOf('{'), guide.IndexOf("\n}\n", StringComparison.Ordinal) + 2 - guide.IndexOf('{'))), "x.workflow");
             Assert.Equal(new[] { "answer", "clear" }, example.Nodes.Select(n => n.Id));

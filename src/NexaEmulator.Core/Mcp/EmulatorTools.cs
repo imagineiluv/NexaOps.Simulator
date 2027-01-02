@@ -141,7 +141,20 @@ namespace NexaEmulator.Mcp
             "- 클라이언트가 답하지 않는 경우는 client에 그 쓰기를 적지 않는 것으로 시험한다(파일을 따로 둔다). within은 워크플로우가 기다리는 시간보다 길게 적는다(3초를 기다리면 5s). 조건에는 태그.항목의 값과 $clients, $listening만 적는다.";
 
         /// <summary>쓰는 법 모두(예전 emu_nodes와 같다).</summary>
-        public const string Guide = Overview + "\n\n" + WorkflowGuide + "\n" + ExpectGuide;
+        public const string TcpGuide =
+            "Generic TCP 워크플로우(JSON .workflow). TCP 장치의 workflowFolder에 저장. MAP 불필요.\n" +
+            "{\n" +
+            "  \"id\": \"echo\", \"name\": \"TCP echo\",\n" +
+            "  \"trigger\": { \"on\": \"tcpreceived\" },\n" +
+            "  \"nodes\": [\n" +
+            "    { \"id\": \"wait\", \"type\": \"delay\", \"properties\": { \"ms\": 100 } },\n" +
+            "    { \"id\": \"reply\", \"type\": \"tcp.reply\", \"properties\": { \"value\": \"{$tcpText}\", \"format\": \"text\" } }\n" +
+            "  ],\n" +
+            "  \"edges\": [ \"wait -> reply\" ]\n" +
+            "}\n" +
+            "trigger.on: tcpconnected | tcpreceived | tcpdisconnected. 변수: {$tcpDevice}, {$tcpSession}, {$tcpSequence}, {$tcpText}(인코딩 가능할 때), {$tcpHex}(payload), {$tcpWireHex}(경계 포함).\n" +
+            "tcp.reply format: text | hex. 설정한 프레임 경계를 붙여 원래 요청 세션에만 보낸다. tcp.disconnect: 요청 세션 종료. 송신 생략=무응답. PLC 노드는 TCP 장치에서 사용할 수 없다.\n";
+        public const string Guide = Overview + "\n\n" + WorkflowGuide + "\n" + TcpGuide + "\n" + ExpectGuide;
 
         private const string FreePortsHelp =
             "설정의 포트 대신 빈 포트에 따로 띄운다(기록 파일 없음, 실제 클라이언트는 붙지 않는다). 포트를 다른 프로그램이 쓸 때. 기본 false.";
@@ -168,9 +181,9 @@ namespace NexaEmulator.Mcp
                     Schema(P("device", "string", "장치 이름. 비우면 모든 장치에서 찾는다."), P("query", "string", "찾을 낱말(예: lot start req, D2000). 비우면 블록 목록."),
                         P("max", "integer", "보일 개수(1~" + TagSearch.MaxCount + "). 기본 50, 장치 여럿에서 찾으면 장치마다 10.")), true, TagsAsync),
                 new McpTool("emu_nodes", "쓰는 법과 노드 목록",
-                    "쓰는 법을 보인다. 워크플로우(.workflow)를 쓰기 전에는 {\"part\": \"workflow\"}(축약형 JSON과 노드 목록), 기대 파일(.expect.yaml)을 쓰기 전에는 {\"part\": \"expect\"}로 부른다. 노드 하나의 속성 뜻과 기본값은 type.",
+                    "쓰는 법을 보인다. 워크플로우(.workflow)를 쓰기 전에는 {\"part\": \"workflow\"}(축약형 JSON과 노드 목록), 기대 파일(.expect.yaml)을 쓰기 전에는 {\"part\": \"expect\"}로 부른다. 노드 하나의 속성 뜻과 기본값은 type. TCP: {\"part\": \"tcp\"}.",
                     Schema(P("type", "string", "노드 하나만 자세히 볼 때 그 typeId(예: plc.wait)."),
-                        P("part", "string", "workflow(기본, 워크플로우 쓰는 법) | expect(기대 파일 쓰는 법) | all(모두, 일하는 순서와 노드 속성 설명까지).")), true, NodesAsync),
+                        P("part", "string", "workflow(기본, 워크플로우 쓰는 법) | tcp(Generic TCP workflow) | expect(기대 파일 쓰는 법) | all(모두, 일하는 순서와 노드 속성 설명까지).")), true, NodesAsync),
                 new McpTool("emu_check", "설정·워크플로우 검사",
                     "띄우지 않고 설정과 모든 워크플로우를 검사한다(콘솔 --check와 같다): MAP·IOConfig·폴더, 워크플로우 형식·포트·연결, 없는 태그·항목(비슷한 이름을 알려 준다). 워크플로우 파일을 쓰거나 고친 뒤 부른다.",
                     Schema(P("strict", "boolean", "경고도 실패로 친다. 기본 false.")), true, CheckAsync),
@@ -425,26 +438,33 @@ namespace NexaEmulator.Mcp
                     text.AppendLine("노드(typeId, 나가는 포트, 속성: 이름 [종류, 필수, 기본값] 설명)");
                     foreach (var type in EmulatorNodeTypes.All) AppendNode(text, type);
                     break;
+                case "tcp":
+                    text.AppendLine(TcpGuide);
+                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("plc.", StringComparison.Ordinal)));
+                    text.AppendLine("{\"type\": \"tcp.reply\"}: 상세.");
+                    break;
                 case "workflow":
-                    // 작은 모델의 컨텍스트를 아끼려고 노드는 한 줄씩만 보이고, 속성의 뜻은 type으로 따로 본다.
-                    // 일하는 순서도 뺀다: 서버 설명(initialize)과 키트의 AGENTS.md에 있고, 8K 모델은 이 글 하나로 남은 자리를 다 쓴다.
+                    // Keep PLC guide within the existing small-model context budget.
                     text.AppendLine(WorkflowGuide);
                     text.AppendLine();
-                    text.AppendLine("노드(typeId (이름) → 나가는 포트: 속성. *는 꼭 적는다. 속성의 뜻·기본값은 type으로 본다)");
-                    foreach (var type in EmulatorNodeTypes.All)
-                        text.AppendLine(type.TypeId + " (" + type.DisplayName + ") → " + string.Join(", ", type.OutputPorts) + ": " +
-                                        string.Join(", ", type.Properties.Select(p => p.Name + (p.Required && p.DefaultValue is null ? "*" : string.Empty))));
-                    text.AppendLine();
-                    text.AppendLine("기대 파일 쓰는 법은 {\"part\": \"expect\"}, 모두 한 번에(노드 속성 설명까지)는 {\"part\": \"all\"}로 부른다.");
+                    text.AppendLine("노드(typeId (이름) → 나가는 포트: 속성. *는 꼭 넣는다. 속성의 뜻·기본값은 type으로 본다)");
+                    AppendCompactNodes(text, EmulatorNodeTypes.All.Where(t => !t.TypeId.StartsWith("tcp.", StringComparison.Ordinal)));
+                    text.AppendLine("{\"part\": \"expect\"}: 기대 파일, {\"part\": \"tcp\"}: TCP, {\"part\": \"all\"}: 상세.");
                     break;
                 default:
-                    throw new ArgumentException("part는 workflow(기본), expect, all 가운데 하나다.");
+                    throw new ArgumentException("part는 workflow(기본), tcp, expect, all 가운데 하나다.");
             }
 
             return Done(text);
         }
 
         /// <summary>기대 파일 쓰는 법. 설정에 장치가 여럿이면 예에 device 줄을 넣는다: 작은 모델은 예를 그대로 따라 쓴다.</summary>
+        private static void AppendCompactNodes(StringBuilder text, IEnumerable<NodeTypeInfo> types)
+        {
+            foreach (var type in types)
+                text.AppendLine(type.TypeId + " (" + type.DisplayName + ") → " + string.Join(", ", type.OutputPorts) + ": " +
+                                string.Join(", ", type.Properties.Select(p => p.Name + (p.Required && p.DefaultValue is null ? "*" : string.Empty))));
+        }
         private string ExpectGuideHere()
         {
             const string After = "name: LOT 시작 주고받기\n";
