@@ -222,6 +222,36 @@ namespace NexaTestBench.ConsoleHost.Tests
             Assert.Single(Directory.GetFiles(_root));
         }
         [Fact]
+        public async Task CycleComparisonRequiresMatchingConditionsAndFunctionalEvidence()
+        {
+            await using var session=new Session(_root,false);
+            await session.Initialize();
+            void Save(string version,int time,int seed=1,string verdict="Pass",bool functionalPass=true,int count=3)
+            {
+                var conditions=new {scenario="line",inputId="private-input",seed,load=2,repetitions=3,method="median"};
+                var runs=Enumerable.Range(0,count).Select(i=>new {schema="nexa-cycle/1",verdict=i==0?verdict:"Pass",
+                    segments=new[]{new {id="A",device="PC",kind="Processing",startUs=0,endUs=i==2?999:time,after=Array.Empty<string>()}}});
+                File.WriteAllText(Path.Combine(_root,version+".json"),System.Text.Json.JsonSerializer.Serialize(
+                    new {schema="nexa-cycle-batch/1",version,conditions,functionalPass,runs}));
+            }
+            Task<JsonNode> Read()=>session.Call("tb_cycle_compare",new(){["baseline"]="a.json",["candidate"]="b.json"});
+            Save("a",100);
+            Save("b",80);
+            var report=await Read();
+            Assert.Equal(-20d,(double)report["changePercent"]!);
+            Assert.DoesNotContain("private-input",report.ToJsonString());
+            Save("b",10,seed:2);
+            Assert.Null((await Read())["changePercent"]);
+            Save("b",10,verdict:"Timeout",functionalPass:false);
+            var failed=await Read();
+            Assert.Null(failed["changePercent"]);
+            Assert.Equal(1,(int)failed["candidate"]!["failed"]!);
+            Assert.Contains("candidate_functional_failure",failed.ToJsonString());
+            Save("b",10,count:2);
+            Assert.Null((await Read())["changePercent"]);
+        }
+
+        [Fact]
         public async Task CycleTraceMeasuresParallelJoinAndRejectsImpossibleOrdering()
         {
             await using var session = new Session(_root,false);

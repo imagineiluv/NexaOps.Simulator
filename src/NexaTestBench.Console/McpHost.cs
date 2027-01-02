@@ -293,6 +293,7 @@ namespace NexaTestBench.ConsoleHost
                     Tool("tb_plan", "Inspect one scenario OR preview an exact named group (group) or ungrouped:true with optional skipScenarioIds. Group preview never runs, all cases Not Run; returns planFingerprint for one separately approved/reset case. Canonical MAP plans also require exact profileRevision and effectiveBindingRevision for execution.", true, new[] { "profile", "mode" }, ("profile", "string"), ("mode", "string"), ("scenario", "string"), ("group", "string"), ("ungrouped", "boolean"), ("skipScenarioIds", "array")),
                     Tool("tb_workflow_export", "Read-only canonical NexaFramework v2 workflow document for a validated Work profile/mode/scenario. Requires the matching Work step adapter/session to execute; no file creation, connection or run.", true, new[] { "profile", "mode", "scenario" }, ("profile", "string"), ("mode", "string"), ("scenario", "string")),
                     Tool("tb_create_draft", "With explicit user approval, create a schema- and canonical-workflow-validated JSON profile at a new project-relative path. Never overwrites or runs.", false, new[] { "path", "json", "confirm" }, ("path", "string"), ("json", "string"), ("confirm", "boolean")),
+                    Tool("tb_cycle_compare", "Compare two nexa-cycle-batch/1 JSON files under matched conditions. Read only.", true, new[] { "baseline","candidate" }, ("baseline","string"),("candidate","string")),
                     Tool("tb_cycle_analysis", "Analyze a nexa-cycle/1 JSON trace. Monotonic microseconds, latest predecessor path and join waits. No execution.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_evidence_report", "Read trial history and measured coverage from a saved session. No payloads, writes or execution.", true, new[] { "path" }, ("path", "string")),
                     Tool("tb_result", "Read an existing bounded result.json summary without running tests.", true, new[] { "path" }, ("path", "string")),
@@ -408,6 +409,7 @@ namespace NexaTestBench.ConsoleHost
                         ValidateEntireDraft(Need(args, "json"), stop);
                         _workspace.CreateDraft(Need(args, "path"), Need(args, "json"));
                         return new { created = true, workflowValidated = true, path = Need(args, "path") };
+                    case "tb_cycle_compare": return CompareCycles(Need(args,"baseline"),Need(args,"candidate"));
                     case "tb_cycle_analysis": return Cycle(Need(args,"path"));
                     case "tb_evidence_report": return Evidence(Need(args,"path"));
                     case "tb_result": return Result(Need(args, "path"));
@@ -461,6 +463,7 @@ namespace NexaTestBench.ConsoleHost
                     "tb_plan" => new[] { "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds" },
                     "tb_workflow_export" => new[] { "profile", "mode", "scenario" },
                     "tb_create_draft" => new[] { "path", "json", "confirm" },
+                    "tb_cycle_compare" => new[] { "baseline","candidate" },
                     "tb_result" or "tb_cycle_analysis" or "tb_evidence_report" => new[] { "path" },
                     "tb_diagnose" => new[] { "path", "scenario" },
                     "tb_retest_plan" => new[] { "priorResult", "profile", "mode", "scenario", "group", "ungrouped", "skipScenarioIds", "planFingerprint", "profileRevision", "effectiveBindingRevision" },
@@ -520,6 +523,21 @@ namespace NexaTestBench.ConsoleHost
                 return new[] { "password", "secret", "credential", "token", "authorization", "api_key" }
                     .Any(word => bounded.Contains(word, StringComparison.OrdinalIgnoreCase))
                     ? "Credential-related profile validation error (details omitted)." : bounded;
+            }
+
+            private object CompareCycles(string baseline,string candidate)
+            {
+                CycleBatch Read(string path)
+                {
+                    if (!Path.GetExtension(path).Equals(".json",StringComparison.OrdinalIgnoreCase)) throw new ArgumentException();
+                    return JsonSerializer.Deserialize<CycleBatch>(File.ReadAllText(_workspace.File(path)),
+                        new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.CamelCase,MaxDepth=12 }) ?? throw new ArgumentException();
+                }
+                try { return CycleComparison.Compare(Read(baseline),Read(candidate)); }
+                catch (Exception e) when (e is not OutOfMemoryException && e is not OperationCanceledException)
+                {
+                    throw new ArgumentException("Choose two valid nexa-cycle-batch/1 project records.");
+                }
             }
 
             private object Cycle(string path)

@@ -19,3 +19,15 @@ TestBench의 tb_label_case에서 line-normal, line-reconnect, line-misread를 �
 - elapsedUs는 마지막 완료 시각이다. 예시에서 B → C가 완료를 결정한 경로이고 총 4초다. 동률이면 대표 경로 하나만 반환한다. readyDelayUs는 마지막 선행 작업 종료부터 시작까지의 공백이다. joinWaitUs는 최초와 최종 선행 작업의 종료 시각 차이다. 이를 경과 시간에 더하지 않는다.
 - Processing, Communication, Retry, Synchronization, Pause, Warmup을 구분한다. Pass 중 Pause와 Warmup이 없는 경우에만 eligible이 참이다. Fail, Timeout, Cancelled, Incomplete는 비교에서 제외한다. 조건 일치와 반복 수는 별도 확인이 필요하다.
 - 라벨 측정은 리스너 시작 직후부터 마지막 판정까지다. 이송 지연은 모의 시간 대기를 포함한 실제 경과다. printer는 인쇄 완료 확인까지, reader는 판독 응답 확인까지 측정한다. 리더 재연결은 별도 Retry 구간이다. 개별 장비의 내부 처리 시간은 추정하지 않는다. 마지막 판정 후 화면 갱신은 제외한다. 실행 중 예외로 결과가 반환되지 않으면 cycle도 생성되지 않는다.
+
+## 버전별 반복 시험 비교
+
+NexaCoder에서 Compare cycles를 열고 연결한 프로젝트 안의 기준 파일과 후보 파일을 차례로 선택한다. 읽기 전용 MCP 도구 tb_cycle_compare의 baseline, candidate는 프로젝트 상대 경로다. 각 파일의 구조는 다음과 같다.
+
+```json
+{"schema":"nexa-cycle-batch/1","version":"v1","conditions":{"scenario":"line-normal","inputId":"fixture1","seed":1,"load":2,"repetitions":3,"method":"median"},"functionalPass":true,"runs":[]}
+```
+
+runs에 매회 반환된 cycle 객체를 순서대로 넣는다. 예시의 빈 배열은 자료 부족으로 처리된다. 입력 ID는 같은 입력 데이터에만 재사용한다. 기능 회귀 시험의 결과를 functionalPass에 기록한다. 입력 ID와 판정은 기록 작성자가 제공한 값으로 실제 입력 파일이나 시험 실행 여부까지 검증하지 않는다.
+
+두 파일의 조건이 일치하고 각 버전에 3회 이상의 유효 기록이 선언한 횟수만큼 있으며 양쪽 기능 시험이 통과해야 변화율을 표시한다. 조건별 중앙값은 마이크로초 단위이며 변화율은 (후보 − 기준) / 기준 × 100이다. 음수는 측정 시간 단축을 뜻한다. 통계적 유의성은 평가하지 않는다.
